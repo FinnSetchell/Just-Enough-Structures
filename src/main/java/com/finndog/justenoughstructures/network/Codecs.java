@@ -682,6 +682,16 @@ public final class Codecs {
             buf.writeVarInt(rolled.items().size());
             rolled.items().forEach(buf::writeResourceLocation);
         });
+        buf.writeUtf(scan.rolledUnder());
+        buf.writeVarInt(scan.parts().size());
+        scan.parts().forEach((structure, parts) -> {
+            buf.writeResourceLocation(structure);
+            buf.writeVarInt(parts.size());
+            parts.forEach((part, hash) -> {
+                buf.writeUtf(part);
+                buf.writeUtf(hash);
+            });
+        });
     }
 
     public static StructureScan readScan(FriendlyByteBuf buf) {
@@ -710,7 +720,19 @@ public final class Codecs {
             }
             rolled.put(table, new StructureScan.Rolled(hash, items));
         }
-        return new StructureScan(tables, templates, patches, retry, placed, rolled);
+        String rolledUnder = buf.readUtf();
+        int structures = buf.readVarInt();
+        Map<ResourceLocation, Map<String, String>> parts = new TreeMap<>();
+        for (int i = 0; i < structures; i++) {
+            ResourceLocation structure = buf.readResourceLocation();
+            int partCount = buf.readVarInt();
+            Map<String, String> of = new TreeMap<>();
+            for (int p = 0; p < partCount; p++) {
+                of.put(buf.readUtf(), buf.readUtf());
+            }
+            parts.put(structure, of);
+        }
+        return new StructureScan(tables, templates, patches, retry, placed, rolled, rolledUnder, parts);
     }
 
     private static void writeIdMap(FriendlyByteBuf buf, Map<ResourceLocation, Set<ResourceLocation>> map) {

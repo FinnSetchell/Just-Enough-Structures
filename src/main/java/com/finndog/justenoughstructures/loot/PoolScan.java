@@ -45,11 +45,16 @@ import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemp
  * Loot that structure code sets as it generates still needs a real generation to find.
  */
 final class PoolScan {
-    private record Pool(Set<ResourceLocation> tables, Set<ResourceLocation> pools, Set<ResourceLocation> templates, Set<ResourceLocation> items) {
+    private record Pool(Set<ResourceLocation> tables, Set<ResourceLocation> pools, Set<ResourceLocation> templates, Set<ResourceLocation> items,
+                        Set<ResourceLocation> processorLists) {
     }
 
-    /** The loot tables a structure's pieces can hold, the templates those pieces are, and the items they place. */
-    record Reach(Set<ResourceLocation> tables, Set<ResourceLocation> templates, Set<ResourceLocation> items) {
+    /**
+     * The loot tables a structure's pieces can hold, the templates those pieces are, and the items they
+     * place, and the pools and processor lists that took it there.
+     */
+    record Reach(Set<ResourceLocation> tables, Set<ResourceLocation> templates, Set<ResourceLocation> items,
+                 Set<ResourceLocation> pools, Set<ResourceLocation> processorLists) {
     }
 
     private final MinecraftServer server;
@@ -77,6 +82,7 @@ final class PoolScan {
         Set<ResourceLocation> tables = new HashSet<>();
         Set<ResourceLocation> templates = new HashSet<>();
         Set<ResourceLocation> items = new HashSet<>();
+        Set<ResourceLocation> lists = new HashSet<>();
         Set<ResourceLocation> seen = new HashSet<>();
         Deque<ResourceLocation> queue = new ArrayDeque<>(starts);
         while (!queue.isEmpty()) {
@@ -88,9 +94,10 @@ final class PoolScan {
             tables.addAll(pool.tables());
             templates.addAll(pool.templates());
             items.addAll(pool.items());
+            lists.addAll(pool.processorLists());
             queue.addAll(pool.pools());
         }
-        return new Reach(tables, templates, items);
+        return new Reach(tables, templates, items, seen, lists);
     }
 
     private Pool pool(ResourceLocation id) {
@@ -102,13 +109,17 @@ final class PoolScan {
         Set<ResourceLocation> next = new HashSet<>();
         Set<ResourceLocation> locations = new HashSet<>();
         Set<ResourceLocation> items = new HashSet<>();
+        Set<ResourceLocation> lists = new HashSet<>();
         Registry<StructureTemplatePool> registry = server.registryAccess().registryOrThrow(Registries.TEMPLATE_POOL);
         StructureTemplatePool pool = Regs.value(registry, id);
         JsonElement json = pool == null ? null : StructureTemplatePool.DIRECT_CODEC.encodeStart(ops, pool).result().orElse(null);
         if (json != null) {
             strings(json, "fallback", next::add);
             strings(json, "loot_table", tables::add);
-            strings(json, "processors", list -> tables.addAll(processorList(list)));
+            strings(json, "processors", list -> {
+                lists.add(list);
+                tables.addAll(processorList(list));
+            });
             strings(json, "location", locations::add);
             for (ResourceLocation location : locations) {
                 Pool template = template(location);
@@ -118,7 +129,7 @@ final class PoolScan {
             }
         }
         next.remove(Ids.parse("empty"));
-        Pool result = new Pool(tables, next, locations, items);
+        Pool result = new Pool(tables, next, locations, items, lists);
         pools.put(id, result);
         return result;
     }
@@ -158,7 +169,7 @@ final class PoolScan {
         } catch (RuntimeException e) {
             JesLog.debug("Couldn't read structure piece {}", id, e);
         }
-        Pool result = new Pool(tables, next, Set.of(), items);
+        Pool result = new Pool(tables, next, Set.of(), items, Set.of());
         templates.put(id, result);
         return result;
     }

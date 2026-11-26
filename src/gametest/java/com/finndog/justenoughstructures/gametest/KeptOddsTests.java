@@ -72,8 +72,8 @@ public final class KeptOddsTests {
         String[] failed = {null};
         LootIndexStore.stop();
         try {
-            Files.deleteIfExists(JustEnoughStructures.cacheDir().resolve("loot-index").resolve(LootIndexStore.fingerprintOf(server) + ".bin"));
-            Files.deleteIfExists(JustEnoughStructures.cacheDir().resolve("loot-index").resolve(LootIndexStore.fingerprintOf(server) + ".partial"));
+            Files.deleteIfExists(JustEnoughStructures.cacheDir().resolve("loot-index").resolve(LootIndexStore.packKeyOf() + ".bin"));
+            Files.deleteIfExists(JustEnoughStructures.cacheDir().resolve("loot-index").resolve(LootIndexStore.packKeyOf() + ".partial"));
         } catch (IOException e) {
             throw new AssertionError("couldn't delete the saved index", e);
         }

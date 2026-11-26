@@ -185,12 +185,22 @@ public record LootIndex(Map<ResourceLocation, Set<ResourceLocation>> tablesByStr
 
     /** The same, with {@code progress} counting the structures generated again so far, of {@link #toGenerateAgain}. */
     public static StructureScan update(MinecraftServer server, StructureScan base, BooleanSupplier cancelled, IntConsumer progress) {
+        return update(server, base, Set.of(), cancelled, progress);
+    }
+
+    /**
+     * The same, also generating again {@code stale}: structures whose scan was made from something
+     * that has changed since (see {@link ScanParts}), and structures the scan doesn't have yet.
+     */
+    public static StructureScan update(MinecraftServer server, StructureScan base, Set<ResourceLocation> stale, BooleanSupplier cancelled,
+                                       IntConsumer progress) {
         Map<ResourceLocation, String> now = templatePatches();
         Set<ResourceLocation> changed = base.changedTemplates(now);
-        if (changed.isEmpty() && base.retry().isEmpty()) {
+        if (changed.isEmpty() && base.retry().isEmpty() && stale.isEmpty()) {
             return base;
         }
         Set<ResourceLocation> affected = generateAgain(base, changed);
+        affected.addAll(stale);
         StructureScan part = scan(server, new ArrayList<>(affected), progress, cancelled, new AtomicInteger());
         if (part == null) {
             return null;
@@ -198,17 +208,20 @@ public record LootIndex(Map<ResourceLocation, Set<ResourceLocation>> tablesByStr
         Map<ResourceLocation, Set<ResourceLocation>> tables = new TreeMap<>(base.tables());
         Map<ResourceLocation, Set<ResourceLocation>> templates = new TreeMap<>(base.templates());
         Map<ResourceLocation, Set<ResourceLocation>> placed = new TreeMap<>(base.placed());
+        Map<ResourceLocation, Map<String, String>> parts = new TreeMap<>(base.parts());
         for (ResourceLocation structure : affected) {
             tables.remove(structure);
             templates.remove(structure);
             placed.remove(structure);
+            parts.remove(structure);
         }
         tables.putAll(part.tables());
         templates.putAll(part.templates());
         placed.putAll(part.placed());
-        JesLog.debug("Generated {} of {} structures again for what was changed in {} and {} tried again", affected.size(), base.templates().size(),
-                changed, base.retry());
-        return new StructureScan(tables, templates, now, part.retry(), placed, base.rolled());
+        parts.putAll(part.parts());
+        JesLog.debug("Generated {} of {} structures again for what was changed in {}, {} tried again and {} made from something that has changed",
+                affected.size(), base.templates().size(), changed, base.retry(), stale.size());
+        return new StructureScan(tables, templates, now, part.retry(), placed, base.rolled(), base.rolledUnder(), parts);
     }
 
     /**
@@ -424,10 +437,12 @@ public record LootIndex(Map<ResourceLocation, Set<ResourceLocation>> tablesByStr
     /** The scan so far, with the structures still to generate ({@code left}) among those to try again. */
     private static StructureScan soFar(Map<ResourceLocation, Set<ResourceLocation>> tables, Map<ResourceLocation, Set<ResourceLocation>> templates,
                                        Map<ResourceLocation, String> patches, Set<ResourceLocation> retry, Set<ResourceLocation> left,
-                                       Map<ResourceLocation, Set<ResourceLocation>> placed) {
+                                       Map<ResourceLocation, Set<ResourceLocation>> placed, Map<ResourceLocation, Map<String, String>> parts) {
         Set<ResourceLocation> again = new TreeSet<>(retry);
         again.addAll(left);
-        return new StructureScan(new TreeMap<>(tables), new TreeMap<>(templates), patches, again, new TreeMap<>(placed));
+        Map<ResourceLocation, Map<String, String>> done = new TreeMap<>(parts);
+        again.forEach(done::remove);
+        return new StructureScan(new TreeMap<>(tables), new TreeMap<>(templates), patches, again, new TreeMap<>(placed), Map.of(), "", done);
     }
 
     private static StructureScan scanQuietly(MinecraftServer server, List<ResourceLocation> ids, IntConsumer progress, BooleanSupplier cancelled,
@@ -440,6 +455,8 @@ public record LootIndex(Map<ResourceLocation, Set<ResourceLocation>> tablesByStr
         Set<ResourceLocation> retry = new TreeSet<>();
         Registry<Structure> registry = server.registryAccess().registryOrThrow(Registries.STRUCTURE);
         PoolScan scan = new PoolScan(server);
+        ScanParts partsOf = new ScanParts(server);
+        Map<ResourceLocation, Map<String, String>> parts = new TreeMap<>();
         int done = 0;
         // First what's found without generating anything: every structure's pools are read, and what
         // vanilla's structures without pools name in their code is known. That is most of the loot,
@@ -471,7 +488,7 @@ public record LootIndex(Map<ResourceLocation, Set<ResourceLocation>> tablesByStr
             }
         }
         toGenerate.putAll(pooled);
-        early.accept(soFar(tables, templates, patches, retry, toGenerate.keySet(), placed));
+        early.accept(soFar(tables, templates, patches, retry, toGenerate.keySet(), placed, parts));
         Set<ResourceLocation> left = new LinkedHashSet<>(toGenerate.keySet());
         long saved = System.nanoTime();
         for (Map.Entry<ResourceLocation, PoolScan.Reach> entry : toGenerate.entrySet()) {
@@ -486,10 +503,13 @@ public record LootIndex(Map<ResourceLocation, Set<ResourceLocation>> tablesByStr
             } else if (!found.generated()) {
                 failed.incrementAndGet();
             }
+            if (!found.tryAgain()) {
+                parts.put(id, partsOf(partsOf, id, entry.getValue(), found));
+            }
             left.remove(id);
             progress.accept(++done);
             if (!left.isEmpty() && System.nanoTime() - saved >= soFarEveryNanos) {
-                sofar.accept(soFar(tables, templates, patches, retry, left, placed));
+                sofar.accept(soFar(tables, templates, patches, retry, left, placed, parts));
                 saved = System.nanoTime();
             }
         }
@@ -503,12 +523,18 @@ public record LootIndex(Map<ResourceLocation, Set<ResourceLocation>> tablesByStr
             if (!again.tryAgain()) {
                 retry.remove(id);
                 keep(id, again, tables, templates, placed);
+                parts.put(id, partsOf(partsOf, id, pooled.get(id), again));
                 if (!again.generated()) {
                     failed.incrementAndGet();
                 }
             }
         }
-        return new StructureScan(tables, templates, patches, retry, placed);
+        return new StructureScan(tables, templates, patches, retry, placed, Map.of(), "", parts);
+    }
+
+    /** What a structure's entry was made from: the pools and processor lists it reaches, if any, and the templates it places. */
+    private static Map<String, String> partsOf(ScanParts partsOf, ResourceLocation id, PoolScan.Reach reach, Found found) {
+        return partsOf.of(id, reach == null ? Set.of() : reach.pools(), reach == null ? Set.of() : reach.processorLists(), found.templates());
     }
 
     /**

@@ -24,13 +24,20 @@ import net.minecraft.resources.ResourceLocation;
  * <p>{@code rolled} holds, per loot table, the items rolling it gave that reading it doesn't show,
  * like those a loot modifier adds. Rolling takes the server's own time, so it's kept here rather than
  * done after every start, under a hash of the table so it's done again once the table changes.
+ * {@code rolledUnder} is what else the rolls depended on (loot modifier files, mod versions): when it
+ * changes, every table is rolled again.
+ *
+ * <p>{@code parts} holds what each structure's entry was made from, each part with a hash (see
+ * {@link ScanParts}). Where one has changed by the next start, that structure is generated again.
  */
 public record StructureScan(Map<ResourceLocation, Set<ResourceLocation>> tables,
                             Map<ResourceLocation, Set<ResourceLocation>> templates,
                             Map<ResourceLocation, String> patches,
                             Set<ResourceLocation> retry,
                             Map<ResourceLocation, Set<ResourceLocation>> placed,
-                            Map<ResourceLocation, Rolled> rolled) {
+                            Map<ResourceLocation, Rolled> rolled,
+                            String rolledUnder,
+                            Map<ResourceLocation, Map<String, String>> parts) {
 
     /** What rolling a loot table gave that reading it doesn't show, and the hash of the table it was rolled as. */
     public record Rolled(String hash, Set<ResourceLocation> items) {
@@ -49,6 +56,22 @@ public record StructureScan(Map<ResourceLocation, Set<ResourceLocation>> tables,
     public StructureScan(Map<ResourceLocation, Set<ResourceLocation>> tables, Map<ResourceLocation, Set<ResourceLocation>> templates,
                          Map<ResourceLocation, String> patches, Set<ResourceLocation> retry, Map<ResourceLocation, Set<ResourceLocation>> placed) {
         this(tables, templates, patches, retry, placed, Map.of());
+    }
+
+    public StructureScan(Map<ResourceLocation, Set<ResourceLocation>> tables, Map<ResourceLocation, Set<ResourceLocation>> templates,
+                         Map<ResourceLocation, String> patches, Set<ResourceLocation> retry, Map<ResourceLocation, Set<ResourceLocation>> placed,
+                         Map<ResourceLocation, Rolled> rolled) {
+        this(tables, templates, patches, retry, placed, rolled, "", Map.of());
+    }
+
+    /** The scan with these parts for its structures. */
+    public StructureScan withParts(Map<ResourceLocation, Map<String, String>> now) {
+        return new StructureScan(tables, templates, patches, retry, placed, rolled, rolledUnder, now);
+    }
+
+    /** The scan with its rolls made under {@code key}, and none of the rolls it had if that's not what they were made under. */
+    public StructureScan rolledUnder(String key) {
+        return new StructureScan(tables, templates, patches, retry, placed, key.equals(rolledUnder) ? rolled : Map.of(), key, parts);
     }
 
     /** Every loot table the structures use. */
@@ -72,7 +95,7 @@ public record StructureScan(Map<ResourceLocation, Set<ResourceLocation>> tables,
                 kept.put(table, r);
             }
         });
-        return new StructureScan(tables, templates, patches, retry, placed, kept);
+        return new StructureScan(tables, templates, patches, retry, placed, kept, rolledUnder, parts);
     }
 
     /** The templates whose changes differ between the scan and {@code now}. */

@@ -24,6 +24,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
@@ -45,6 +46,8 @@ import net.minecraft.world.item.Items;
 
 /** What a player is sent while the server builds its loot index from nothing, and once that server has stopped. */
 public final class IndexStoreTests {
+    private static final ResourceLocation IGLOO = Ids.parse("igloo");
+
     private IndexStoreTests() {
     }
 
@@ -239,7 +242,7 @@ public final class IndexStoreTests {
                 pace.keep();
                 helper.assertTrue(idle.isDone(), "the loot index's thread is still busy with the last build");
                 started[0] = true;
-                forgetSaved(JustEnoughStructures.cacheDir().resolve("loot-index"), LootIndexStore.fingerprintOf(server));
+                forgetSaved(JustEnoughStructures.cacheDir().resolve("loot-index"), LootIndexStore.packKeyOf());
                 LootIndexStore.watchProgress(done::set);
                 // What the server starting does with the index (JesServer's reload). Nobody asks for it.
                 LootIndexStore.refresh(server);
@@ -266,7 +269,7 @@ public final class IndexStoreTests {
         JesNetwork.setServerSender(recorder(player, server.registryAccess(), before, sent, progress -> {
         }));
         long keptEvery = LootIndex.keepSoFarEvery(0);
-        forgetSaved(JustEnoughStructures.cacheDir().resolve("loot-index"), LootIndexStore.fingerprintOf(server));
+        forgetSaved(JustEnoughStructures.cacheDir().resolve("loot-index"), LootIndexStore.packKeyOf());
         LootIndexStore.stop();
         JesServer.onRequestIndex(player);
         boolean[] done = new boolean[1];
@@ -301,6 +304,79 @@ public final class IndexStoreTests {
                 }
             }
             JustEnoughStructures.LOGGER.info("In the test of an index filling in: {} early indexes, then the finished one", early.size());
+        });
+    }
+
+    /**
+     * A pack update only generates again the structures it changes. After a build from nothing, a new
+     * version of a mod that owns no structure (here the test mod) generates none again, and a change
+     * in what one structure was made from generates only that one again.
+     */
+    public static void aModUpdateRebuildsOnlyItsStructures(GameTestHelper helper) {
+        MinecraftServer server = helper.getLevel().getServer();
+        Path folder = JustEnoughStructures.cacheDir().resolve("loot-index");
+        Map<String, String> real = Map.copyOf(JustEnoughStructures.modVersions());
+        AtomicInteger generated = new AtomicInteger();
+        int[] stage = {0};
+        LootIndexStore.stop();
+        forgetSaved(folder, LootIndexStore.packKeyOf());
+        LootIndexStore.watchProgress(d -> generated.incrementAndGet());
+        LootIndexStore.refresh(server);
+        CompletableFuture<?>[] savedAll = new CompletableFuture<?>[1];
+        Pace pace = new Pace(server);
+        helper.succeedWhen(() -> {
+            if (stage[0] == 0) {
+                boolean ready = LootIndexStore.ready();
+                if (!ready) {
+                    pace.keep();
+                }
+                helper.assertTrue(ready, "the build from nothing isn't finished yet");
+                savedAll[0] = LootIndexStore.workSoFarDone();
+                stage[0] = 1;
+            }
+            if (stage[0] == 1) {
+                if (!savedAll[0].isDone()) {
+                    pace.keep();
+                }
+                helper.assertTrue(savedAll[0].isDone(), "the build from nothing is still saving what it found");
+                Map<String, String> bumped = new TreeMap<>(real);
+                bumped.put("justenoughstructures_gametest", real.getOrDefault("justenoughstructures_gametest", "0") + "-bumped");
+                JustEnoughStructures.setModVersions(() -> bumped);
+                generated.set(0);
+                stage[0] = 2;
+                LootIndexStore.refresh(server);
+            }
+            if (stage[0] == 2) {
+                boolean ready = LootIndexStore.ready();
+                if (!ready) {
+                    pace.keep();
+                }
+                helper.assertTrue(ready, "the index isn't up to date again after the test mod's new version");
+            }
+            if (stage[0] == 2) {
+                helper.assertTrue(generated.get() == 0, "after a new version of a mod that owns no structure, "
+                        + generated.get() + " structures were generated again");
+                // What one structure was made from, as if it had changed since: only that one is generated again.
+                JustEnoughStructures.setModVersions(() -> real);
+                LootIndexStore.stop();
+                StructureScan kept = LootIndexStore.read(folder, LootIndexStore.packKeyOf());
+                helper.assertTrue(kept != null && kept.parts().containsKey(IGLOO), "the saved index has no parts for the igloo");
+                Map<ResourceLocation, Map<String, String>> parts = new TreeMap<>(kept.parts());
+                Map<String, String> igloo = new TreeMap<>(parts.get(IGLOO));
+                igloo.put("structure", "changed");
+                parts.put(IGLOO, igloo);
+                LootIndexStore.write(folder, LootIndexStore.packKeyOf(), kept.withParts(parts));
+                generated.set(0);
+                stage[0] = 3;
+                LootIndexStore.refresh(server);
+            }
+            boolean again = LootIndexStore.ready();
+            if (!again) {
+                pace.keep();
+            }
+            helper.assertTrue(again, "the index isn't up to date again after one structure's parts changed");
+            helper.assertTrue(generated.get() == 1, "after one structure's parts changed, " + generated.get() + " structures were generated again, not 1");
+            LootIndexStore.watchProgress(null);
         });
     }
 
@@ -497,7 +573,7 @@ public final class IndexStoreTests {
         JesNetwork.setServerSender(recorder(player, server.registryAccess(), before, sent, progress -> {
         }));
         // Built from nothing and saved, as on a server's first start: what was saved for these sources goes first.
-        String fingerprint = LootIndexStore.fingerprintOf(server);
+        String fingerprint = LootIndexStore.packKeyOf();
         Path saved = JustEnoughStructures.cacheDir().resolve("loot-index");
         try {
             Files.deleteIfExists(saved.resolve(fingerprint + ".bin"));
@@ -573,7 +649,7 @@ public final class IndexStoreTests {
         JesNetwork.setServerSender(recorder(player, server.registryAccess(), before, sent, progress -> {
         }));
         Path folder = JustEnoughStructures.cacheDir().resolve("loot-index");
-        String fingerprint = LootIndexStore.fingerprintOf(server);
+        String fingerprint = LootIndexStore.packKeyOf();
         int structures = server.registryAccess().registryOrThrow(Registries.STRUCTURE).size();
         // 0: a build from nothing. 1: waiting for what it saves after sending its index. 2: built again
         // from nothing, to be cut short once its early index is out. 3: the start after the cut.
@@ -681,6 +757,8 @@ public final class IndexStoreTests {
         MinecraftServer server = helper.getLevel().getServer();
         Path folder = JustEnoughStructures.cacheDir().resolve("loot-index");
         String fingerprint = LootIndexStore.fingerprintOf(server);
+        // What the scan and what a cut-short build keeps are saved under.
+        String pack = LootIndexStore.packKeyOf();
         // 0: the build from nothing, held at its third structure. 1: the start after the cut, held at its first.
         AtomicInteger stage = new AtomicInteger();
         CountDownLatch cutHeld = new CountDownLatch(1);
@@ -721,7 +799,7 @@ public final class IndexStoreTests {
             LootIndexStore.watchProgress(null);
             LootIndex.keepSoFarEvery(keptEvery);
         };
-        forgetSaved(folder, fingerprint);
+        forgetSaved(folder, pack);
         LootIndexStore.stop();
         LootIndexStore.refresh(server);
         Pace pace = new Pace(server);
@@ -740,7 +818,7 @@ public final class IndexStoreTests {
                     pace.keep();
                 }
                 helper.assertTrue(cutHeld.getCount() == 0, "the build from nothing hasn't reached its third structure yet");
-                helper.assertTrue(Files.exists(folder.resolve(fingerprint + ".partial")), "the build from nothing kept nothing of what it had done");
+                helper.assertTrue(Files.exists(folder.resolve(pack + ".partial")), "the build from nothing kept nothing of what it had done");
                 stage.set(1);
                 // A /reload: the build under way stops at its next structure, and what it kept is gone on with.
                 JesServer.reload(server);

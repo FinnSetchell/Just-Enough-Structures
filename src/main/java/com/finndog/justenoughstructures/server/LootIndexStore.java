@@ -10,6 +10,7 @@ import com.finndog.justenoughstructures.Threads;
 import com.finndog.justenoughstructures.capture.StructureCapture;
 import com.finndog.justenoughstructures.loot.LootIndex;
 import com.finndog.justenoughstructures.loot.LootIntegrations;
+import com.finndog.justenoughstructures.loot.ScanParts;
 import com.finndog.justenoughstructures.loot.LootMath;
 import com.finndog.justenoughstructures.loot.LootOdds;
 import com.finndog.justenoughstructures.loot.LootRolls;
@@ -59,18 +60,23 @@ import net.minecraft.server.packs.resources.ResourceManager;
  * The loot index, saved to disk so it's only rebuilt when its sources change.
  *
  * <p>The slow part, which loot tables each structure uses and what it places itself, is saved as a {@link StructureScan}
- * under a fingerprint of the game and mod versions and every structure, pool, processor, template
- * and loot modifier file. Loot tables aren't in the fingerprint: what each table can give is read
- * again after every start and /reload, which is quick. Pack tools changes to containers, and spawners
- * switched to or from trial spawners, regenerate only the structures that place those templates, as
- * do structures that failed for a temporary reason. Anything else that changes, or a failed update,
- * rebuilds the whole scan.
+ * under a key of the game, JES and the set of mods ({@link ScanParts#packKey}): a mod added or taken
+ * out rebuilds the whole scan. Within it each structure's entry keeps what it was made from, part by
+ * part ({@link ScanParts}): the structure, the pools, processor lists and templates it reaches, and
+ * the versions of the mods that own it. A start generates again only the structures where one of
+ * those has changed, so a pack update that changes a few mods only rescans their structures. Loot
+ * tables aren't in it: what each table can give is read again after every start and /reload, which
+ * is quick. Pack tools changes to containers, and spawners switched to or from trial spawners,
+ * regenerate only the structures that place those templates, as do structures that failed for a
+ * temporary reason. A failed update rebuilds the whole scan, and so does deleting the loot-index
+ * folder in the cache before a /reload.
  *
  * <p>Loot modifiers on Forge and NeoForge, and Fabric's event that changes what a table drops, only
  * show what they add when a table is rolled. So before the finished index goes out, each table is
  * rolled a few hundred times on the server thread, in the time its ticks leave over, and what that
  * adds is saved with the scan under a hash of the table. Only a table that changed, or one no
- * structure used before, is rolled again.
+ * structure used before, is rolled again, or every table once the loot modifier files or any mod's
+ * version have changed, as mod code can change what a table gives as it's rolled.
  *
  * <p>It all runs on a separate thread and never holds up the server starting or players joining.
  * It builds as soon as the server has started, in singleplayer too, so it's as far on as it can be
@@ -82,7 +88,7 @@ import net.minecraft.server.packs.resources.ResourceManager;
  */
 public final class LootIndexStore {
     /** Bump when the saved format or what goes in it changes, so old files aren't read as new. */
-    private static final String FORMAT = "7";
+    private static final String FORMAT = "8";
     private static final int KEPT_FILES = 4;
     /** What a build cut short kept, beside the finished scans' ".bin" files. */
     private static final String KEPT_SUFFIX = ".partial";
@@ -119,6 +125,9 @@ public final class LootIndexStore {
     private static LootIndex index;
     private static byte[] payload;
     private static String fingerprint;
+    // What the scan is saved under (ScanParts.packKey), and what its rolls depend on (rollsKeyOf).
+    private static String packKey;
+    private static String rollsKey;
     private static boolean checking;
     private static boolean building;
     // Building failed, and won't be tried again until the next /reload.
@@ -183,7 +192,7 @@ public final class LootIndexStore {
         checking = true;
         building = false;
         broken = false;
-        String known = scan == null ? null : fingerprint;
+        String known = scan == null ? null : packKey;
         StructureScan knownScan = scan;
         Path dir = folder();
         // Read at once, not behind a build that's going on, so a player's odds aren't rolled again meanwhile.
@@ -191,6 +200,8 @@ public final class LootIndexStore {
         inBackground(server, generation, () -> {
             long started = System.nanoTime();
             String current = fingerprintOf(server);
+            String pack = packKeyOf();
+            String rolls = rollsKeyOf(server);
             if (generation != GENERATION.get()) {
                 return;
             }
@@ -200,30 +211,32 @@ public final class LootIndexStore {
                 return null;
             }).join();
             if (wiping) {
-                if (current != null) {
-                    // Here, on the index's thread, after anything it was saving, so nothing saves it again after.
-                    forgetSaved(dir, current);
-                }
+                // Here, on the index's thread, after anything it was saving, so nothing saves it again after.
+                forgetSaved(dir, pack);
                 server.execute(() -> {
                     if (generation == GENERATION.get()) {
                         wipe = false;
                     }
                 });
             }
-            StructureScan base = wiping || current == null ? null : current.equals(known) ? knownScan : read(dir, current);
+            StructureScan saved = wiping || rolls == null ? null : pack.equals(known) ? knownScan : read(dir, pack);
             // A build that was cut short, by quitting, a crash, a stop or a /reload, is gone on with from
             // what it kept: its structures still to generate are among those to try again.
             boolean goingOn = false;
-            if (base == null && current != null && !wiping) {
-                base = readKept(dir, current);
-                goingOn = base != null;
+            if (saved == null && rolls != null && !wiping) {
+                saved = readKept(dir, pack);
+                goingOn = saved != null;
             }
+            // Rolls made with other loot modifiers or mod versions are made again. Structures made from
+            // something that has changed since, or that are new, are generated again (ScanParts).
+            StructureScan base = saved == null ? null : stillHere(server, saved).rolledUnder(rolls);
             if (base != null) {
                 // Everyone is told the fingerprint before the update generates anything, which going on
                 // with a build cut short can take minutes to do, so saved list pictures and first views
                 // are used meanwhile, as they are while a build from nothing goes on.
                 server.execute(() -> handOver(server, generation, current));
             }
+            Set<ResourceLocation> stale = base == null ? Set.of() : stale(server, base);
             StructureScan updated = null;
             LootIndex updatedIndex = null;
             Map<ResourceLocation, String> unrolled = Map.of();
@@ -231,12 +244,11 @@ public final class LootIndexStore {
                 // Only structures placing patched templates, and those to retry, are generated
                 // again; what each table can give is read from the current loot tables.
                 try {
-                    IntConsumer progress = d -> {
-                    };
+                    IntConsumer progress = d -> progressWatcher.accept(d);
                     if (goingOn) {
                         progress = goOnFrom(server, generation, base);
                     }
-                    updated = LootIndex.update(server, base, () -> generation != GENERATION.get() || !server.isRunning(), progress);
+                    updated = LootIndex.update(server, base, stale, () -> generation != GENERATION.get() || !server.isRunning(), progress);
                     if (updated == null) {
                         return;
                     }
@@ -247,8 +259,8 @@ public final class LootIndexStore {
                     updated = LootIndex.rehashed(server, updated, hashes);
                     updatedIndex = LootIndex.of(server, updated, hashes);
                     unrolled = LootIndex.unrolled(updated, hashes);
-                    if ((updated != base || goingOn) && current != null) {
-                        write(dir, current, updated);
+                    if (updated != saved || goingOn) {
+                        write(dir, pack, updated);
                     }
                 } catch (RuntimeException | LinkageError | StackOverflowError e) {
                     JesLog.debug("Couldn't bring the saved loot index up to date, so it's built again", e);
@@ -271,13 +283,15 @@ public final class LootIndexStore {
                 boolean handedOver = !checking;
                 checking = false;
                 fingerprint = current;
+                packKey = rolls == null ? null : pack;
+                rollsKey = rolls;
                 if (!handedOver) {
                     JesServer.fingerprintKnown(server, current);
                 }
                 if (ready != null) {
                     JesLog.debug("The loot index is up to date in {} ms, with {} loot tables to roll", millis, toRoll.size());
                     lastToRoll = Set.copyOf(toRoll.keySet());
-                    rollThenPublish(server, generation, ready, readyIndex, toRoll, current, dir);
+                    rollThenPublish(server, generation, ready, readyIndex, toRoll, packKey, dir);
                     return;
                 }
                 scan = null;
@@ -363,6 +377,8 @@ public final class LootIndexStore {
         index = null;
         payload = null;
         fingerprint = null;
+        packKey = null;
+        rollsKey = null;
         checking = false;
         building = false;
         broken = false;
@@ -416,7 +432,8 @@ public final class LootIndexStore {
         List<ResourceLocation> ids = new ArrayList<>(server.registryAccess().registryOrThrow(Registries.STRUCTURE).keySet());
         done = 0;
         total = ids.size();
-        String key = fingerprint;
+        String key = packKey;
+        String rolls = rollsKey;
         Path dir = folder();
         inBackground(server, generation, () -> {
             long started = System.nanoTime();
@@ -426,7 +443,7 @@ public final class LootIndexStore {
             AtomicInteger failed = new AtomicInteger();
             // This also captures every structure's first view along the way, which is saved for players.
             // What it has done is kept as it goes, so a build cut short is gone on with at the next start.
-            StructureScan scanned = LootIndex.scan(server, ids, d -> {
+            StructureScan made = LootIndex.scan(server, ids, d -> {
                         done = d;
                         sayProgress(server, generation);
                         progressWatcher.accept(d);
@@ -445,11 +462,12 @@ public final class LootIndexStore {
                         // What's been generated so far goes out too, so the browser and Found in fill in as it comes.
                         publishEarly(server, generation, sofar, started);
                     });
-            if (scanned == null) {
+            if (made == null) {
                 JesLog.debug("Stopped building the loot index after {} of {} structures, as {}", done, ids.size(),
                         server.isRunning() ? "the server's data was reloaded" : "the server is stopping");
                 return;
             }
+            StructureScan scanned = rolls == null ? made : made.rolledUnder(rolls);
             LootIndex built = LootIndex.of(server, scanned);
             Map<ResourceLocation, String> unrolled = LootIndex.unrolled(server, scanned);
             JesLog.debug("Indexed the loot of {} structures in {} s ({} wouldn't generate, {} to try again)", ids.size(),
@@ -834,12 +852,95 @@ public final class LootIndexStore {
         return new LootIndex(tables, items, placed, kinds);
     }
 
+    /** What the scan is saved under: the same while the game, JES and the set of mods are (see {@link ScanParts#packKey}). Also for tests that delete what is saved. */
+    public static String packKeyOf() {
+        //? if >=26.1 {
+        /*String game = SharedConstants.getCurrentVersion().name();
+        *///?} else {
+        String game = SharedConstants.getCurrentVersion().getName();
+        //?}
+        return ScanParts.packKey(FORMAT, game);
+    }
+
     /**
-     * A hash of everything that decides which loot tables each structure uses: the game and mod
-     * versions, since structure code can change with them, and the bytes of every structure, pool,
-     * processor and template file, in every mod and datapack. Loot modifier files too, as what they
-     * add is saved with the scan. Null if the files couldn't be read. Loot tables and Pack tools
-     * patches aren't in it; they're brought up to date without generating everything again.
+     * What the rolls kept with a scan depend on besides each table: the loot modifier files and every
+     * mod's version, as mod code can change what a table gives as it's rolled. Null if the files can't
+     * be read, and then nothing is saved.
+     */
+    private static String rollsKeyOf(MinecraftServer server) {
+        try {
+            Hasher hasher = Hashing.sha256().newHasher();
+            new TreeMap<>(JustEnoughStructures.modVersions()).forEach((id, version) -> hasher.putString(id + "@" + version + "|", StandardCharsets.UTF_8));
+            hashFiles(hasher, server.getResourceManager(), List.of("loot_modifiers"), null);
+            return hasher.hash().toString();
+        } catch (IOException | RuntimeException e) {
+            JesLog.debug("Couldn't read the loot modifier files, so the loot index won't be saved", e);
+            return null;
+        }
+    }
+
+    /** The saved scan without the structures the game no longer has. */
+    private static StructureScan stillHere(MinecraftServer server, StructureScan saved) {
+        Set<ResourceLocation> now = server.registryAccess().registryOrThrow(Registries.STRUCTURE).keySet();
+        Set<ResourceLocation> gone = new TreeSet<>();
+        for (Map<ResourceLocation, ?> map : List.of(saved.tables(), saved.templates(), saved.placed(), saved.parts())) {
+            map.keySet().stream().filter(id -> !now.contains(id)).forEach(gone::add);
+        }
+        if (gone.isEmpty()) {
+            return saved;
+        }
+        JesLog.debug("{} structures in the saved loot index are gone from the game: {}", gone.size(), gone);
+        Map<ResourceLocation, Set<ResourceLocation>> tables = new TreeMap<>(saved.tables());
+        Map<ResourceLocation, Set<ResourceLocation>> templates = new TreeMap<>(saved.templates());
+        Map<ResourceLocation, Set<ResourceLocation>> placed = new TreeMap<>(saved.placed());
+        Map<ResourceLocation, Map<String, String>> parts = new TreeMap<>(saved.parts());
+        Set<ResourceLocation> retry = new TreeSet<>(saved.retry());
+        for (ResourceLocation id : gone) {
+            tables.remove(id);
+            templates.remove(id);
+            placed.remove(id);
+            parts.remove(id);
+            retry.remove(id);
+        }
+        return new StructureScan(tables, templates, saved.patches(), retry, placed, saved.rolled(), saved.rolledUnder(), parts);
+    }
+
+    /**
+     * The structures to generate again because something their entry was made from has changed, or
+     * because the saved scan doesn't have them at all. The debug log says which and why.
+     */
+    private static Set<ResourceLocation> stale(MinecraftServer server, StructureScan base) {
+        ScanParts partsOf = new ScanParts(server);
+        Set<ResourceLocation> stale = new TreeSet<>();
+        List<String> why = new ArrayList<>();
+        for (ResourceLocation id : new TreeSet<>(server.registryAccess().registryOrThrow(Registries.STRUCTURE).keySet())) {
+            if (base.retry().contains(id)) {
+                continue;
+            }
+            Map<String, String> saved = base.parts().get(id);
+            if (saved == null) {
+                stale.add(id);
+                why.add(id + " (new)");
+                continue;
+            }
+            Set<String> changed = ScanParts.changed(saved, partsOf.again(id, saved));
+            if (!changed.isEmpty()) {
+                stale.add(id);
+                why.add(id + " " + changed);
+            }
+        }
+        if (!stale.isEmpty()) {
+            JesLog.debug("{} structures are generated again, as what they were made from changed: {}", stale.size(),
+                    why.subList(0, Math.min(why.size(), 40)));
+        }
+        return stale;
+    }
+
+    /**
+     * A hash of the game and mod versions and every structure, pool, processor, template and loot
+     * modifier file, in every mod and datapack: what the structure list and its saved first views are
+     * kept under, as a structure's picture can change with any of them. Null if the files couldn't be
+     * read. The loot index's scan is kept under {@link #packKeyOf} instead, structure by structure.
      */
     public static String fingerprintOf(MinecraftServer server) {
         try {
