@@ -352,6 +352,17 @@ public final class IndexStoreTests {
                     pace.keep();
                 }
                 helper.assertTrue(ready, "the index isn't up to date again after the test mod's new version");
+                // What the update saves is written on the index's thread after the index is sent. Edited
+                // before that, the saved scan would be written over again.
+                savedAll[0] = LootIndexStore.workSoFarDone();
+                stage[0] = 4;
+            }
+            if (stage[0] == 4) {
+                if (!savedAll[0].isDone()) {
+                    pace.keep();
+                }
+                helper.assertTrue(savedAll[0].isDone(), "the update after the test mod's new version is still saving what it found");
+                stage[0] = 2;
             }
             if (stage[0] == 2) {
                 helper.assertTrue(generated.get() == 0, "after a new version of a mod that owns no structure, "
