@@ -738,7 +738,7 @@ public final class IndexStoreTests {
             helper.assertTrue(earlyAgain, "the start after the cut sent no early index of what was kept");
             helper.assertTrue(resumed.tablesByStructure().equals(fromNothing[0].tablesByStructure()),
                     "after the cut the index has the loot tables of " + resumed.tablesByStructure().size() + " structures, not the same as the "
-                            + fromNothing[0].tablesByStructure().size() + " a build from nothing has");
+                            + fromNothing[0].tablesByStructure().size() + " a build from nothing has: " + differing(resumed.tablesByStructure(), fromNothing[0].tablesByStructure()));
             helper.assertTrue(resumed.itemsByTable().equals(fromNothing[0].itemsByTable()), "after the cut the index lists other items than a build from nothing");
             helper.assertTrue(resumed.placedByStructure().equals(fromNothing[0].placedByStructure()),
                     "after the cut the index lists other items structures place than a build from nothing");
@@ -847,6 +847,19 @@ public final class IndexStoreTests {
             }
             JustEnoughStructures.LOGGER.info("In the test of the fingerprint while a cut-short build goes on: known {} ms into going on", waited);
         });
+    }
+
+    /** The keys whose values differ between two maps, each with both values, for a failure's message. */
+    private static String differing(Map<ResourceLocation, ?> a, Map<ResourceLocation, ?> b) {
+        Set<ResourceLocation> keys = new java.util.TreeSet<>(a.keySet());
+        keys.addAll(b.keySet());
+        List<String> out = new java.util.ArrayList<>();
+        for (ResourceLocation key : keys) {
+            if (!java.util.Objects.equals(a.get(key), b.get(key))) {
+                out.add(key + " " + a.get(key) + " against " + b.get(key));
+            }
+        }
+        return String.join("; ", out);
     }
 
     /** The first finished index among what was sent from {@code from} on, or null. */
