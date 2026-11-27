@@ -241,7 +241,6 @@ public final class LootIndexStore {
                 // are used meanwhile, as they are while a build from nothing goes on.
                 server.execute(() -> handOver(server, generation, current));
             }
-            Set<ResourceLocation> stale = base == null ? Set.of() : stale(server, base);
             StructureScan updated = null;
             LootIndex updatedIndex = null;
             Map<ResourceLocation, String> unrolled = Map.of();
@@ -249,6 +248,8 @@ public final class LootIndexStore {
                 // Only structures placing patched templates, and those to retry, are generated
                 // again; what each table can give is read from the current loot tables.
                 try {
+                    // Inside the try, so anything that fails while working out what's changed builds the index again instead.
+                    Set<ResourceLocation> stale = stale(server, base);
                     IntConsumer progress = d -> progressWatcher.accept(d);
                     if (goingOn) {
                         progress = goOnFrom(server, generation, base);

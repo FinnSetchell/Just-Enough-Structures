@@ -2,6 +2,7 @@ package com.finndog.justenoughstructures.loot;
 
 import com.finndog.justenoughstructures.Folders;
 import com.finndog.justenoughstructures.Ids;
+import com.finndog.justenoughstructures.JesLog;
 import com.finndog.justenoughstructures.JustEnoughStructures;
 import com.finndog.justenoughstructures.Regs;
 import com.google.common.hash.Hashing;
@@ -43,6 +44,11 @@ import net.minecraft.world.level.levelgen.structure.templatesystem.StructureProc
 public final class ScanParts {
     /** A part that isn't there any more, or can't be read, as its hash. */
     static final String GONE = "-";
+    /**
+     * A part whose own code fails as it's written out, as its hash. It never counts as changed, so a
+     * datapack edit to it isn't noticed, but its mod's new version still is, through its mod part.
+     */
+    static final String UNREADABLE = "?";
 
     // Structures whose own code is made to fail as they're written out, as BMC4's Aether large aercloud's does. Test hook.
     private static volatile Set<ResourceLocation> failingForTests = Set.of();
@@ -131,10 +137,12 @@ public final class ScanParts {
     private String hashOf(ResourceLocation structure, String part) {
         if (part.equals("structure")) {
             Structure value = Regs.value(structures, structure);
-            if (value != null && failingForTests.contains(structure)) {
-                throw new NullPointerException("made to fail for a test, as a structure's own code can");
-            }
-            return value == null ? GONE : json(Structure.DIRECT_CODEC.encodeStart(ops, value).result().orElse(null));
+            return value == null ? GONE : encoded(part + " of " + structure, () -> {
+                if (failingForTests.contains(structure)) {
+                    throw new NullPointerException("made to fail for a test, as a structure's own code can");
+                }
+                return Structure.DIRECT_CODEC.encodeStart(ops, value).result().orElse(null);
+            });
         }
         if (part.startsWith("mod:")) {
             return JustEnoughStructures.modVersions().getOrDefault(part.substring(4), GONE);
@@ -152,11 +160,11 @@ public final class ScanParts {
         switch (part.substring(0, colon)) {
             case "pool" -> {
                 StructureTemplatePool pool = Regs.value(server.registryAccess().registryOrThrow(Registries.TEMPLATE_POOL), id);
-                return pool == null ? GONE : json(StructureTemplatePool.DIRECT_CODEC.encodeStart(ops, pool).result().orElse(null));
+                return pool == null ? GONE : encoded(part, () -> StructureTemplatePool.DIRECT_CODEC.encodeStart(ops, pool).result().orElse(null));
             }
             case "processors" -> {
                 StructureProcessorList list = Regs.value(server.registryAccess().registryOrThrow(Registries.PROCESSOR_LIST), id);
-                return list == null ? GONE : json(StructureProcessorType.DIRECT_CODEC.encodeStart(ops, list).result().orElse(null));
+                return list == null ? GONE : encoded(part, () -> StructureProcessorType.DIRECT_CODEC.encodeStart(ops, list).result().orElse(null));
             }
             case "template" -> {
                 // The file the game loads the template from: the one on top of every mod's and datapack's.
@@ -173,6 +181,19 @@ public final class ScanParts {
             default -> {
                 return GONE;
             }
+        }
+    }
+
+    /**
+     * The hash of what a part's codec writes out. Another mod's code can fail while doing that, as BMC4's
+     * Aether large aercloud's does, and then the part is unreadable instead of the whole index failing.
+     */
+    private static String encoded(String what, java.util.function.Supplier<JsonElement> write) {
+        try {
+            return json(write.get());
+        } catch (RuntimeException | LinkageError | StackOverflowError e) {
+            JesLog.debug("Couldn't write out {} to tell when it changes, so only its mod's version counts for it", what, e);
+            return UNREADABLE;
         }
     }
 
