@@ -381,6 +381,55 @@ public final class IndexStoreTests {
     }
 
     /**
+     * A structure whose own code fails as it's written out, as BMC4's Aether large aercloud's does,
+     * doesn't stop the loot index: a build from nothing finishes, and so does the next start, which
+     * checks the saved scan against what every structure is made from now.
+     */
+    public static void aStructureThatCantBeWrittenOutDoesntStopTheIndex(GameTestHelper helper) {
+        MinecraftServer server = helper.getLevel().getServer();
+        Path folder = JustEnoughStructures.cacheDir().resolve("loot-index");
+        int[] stage = {0};
+        CompletableFuture<?>[] savedAll = new CompletableFuture<?>[1];
+        Runnable letGo = () -> com.finndog.justenoughstructures.loot.ScanParts.failWritingOut(Set.of());
+        com.finndog.justenoughstructures.loot.ScanParts.failWritingOut(Set.of(IGLOO));
+        LootIndexStore.stop();
+        forgetSaved(folder, LootIndexStore.packKeyOf());
+        LootIndexStore.refresh(server);
+        Pace pace = new Pace(server);
+        helper.succeedWhen(() -> {
+            if (LootIndexStore.broken()) {
+                letGo.run();
+                helper.assertTrue(false, stage[0] == 0 ? "the build from nothing failed, as the igloo couldn't be written out"
+                        : "the start with the scan saved failed, as the igloo couldn't be written out");
+            }
+            if (stage[0] == 0) {
+                boolean ready = LootIndexStore.ready();
+                if (!ready) {
+                    pace.keep();
+                }
+                helper.assertTrue(ready, "the build from nothing isn't finished yet");
+                savedAll[0] = LootIndexStore.workSoFarDone();
+                stage[0] = 1;
+            }
+            if (stage[0] == 1) {
+                if (!savedAll[0].isDone()) {
+                    pace.keep();
+                }
+                helper.assertTrue(savedAll[0].isDone(), "the build from nothing is still saving what it found");
+                stage[0] = 2;
+                // As the next start does, with the scan saved.
+                LootIndexStore.refresh(server);
+            }
+            boolean ready = LootIndexStore.ready();
+            if (!ready) {
+                pace.keep();
+            }
+            helper.assertTrue(ready, "the start with the scan saved isn't finished yet");
+            letGo.run();
+        });
+    }
+
+    /**
      * In singleplayer, opening another world stops the server and starts the next one in the same
      * game, so what the index kept from before is still there. A player who asks the next server
      * before it has checked its own index is told that nothing is known yet, not how far the build

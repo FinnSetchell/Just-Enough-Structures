@@ -44,6 +44,9 @@ public final class ScanParts {
     /** A part that isn't there any more, or can't be read, as its hash. */
     static final String GONE = "-";
 
+    // Structures whose own code is made to fail as they're written out, as BMC4's Aether large aercloud's does. Test hook.
+    private static volatile Set<ResourceLocation> failingForTests = Set.of();
+
     private final MinecraftServer server;
     private final DynamicOps<JsonElement> ops;
     private final Registry<Structure> structures;
@@ -109,6 +112,11 @@ public final class ScanParts {
         return now;
     }
 
+    /** Makes these structures' own code fail as they're written out, or none if empty. Test hook. */
+    public static void failWritingOut(Set<ResourceLocation> structures) {
+        failingForTests = Set.copyOf(structures);
+    }
+
     /** The parts that differ, for the debug log. */
     public static Set<String> changed(Map<String, String> saved, Map<String, String> now) {
         Set<String> out = new TreeSet<>();
@@ -123,6 +131,9 @@ public final class ScanParts {
     private String hashOf(ResourceLocation structure, String part) {
         if (part.equals("structure")) {
             Structure value = Regs.value(structures, structure);
+            if (value != null && failingForTests.contains(structure)) {
+                throw new NullPointerException("made to fail for a test, as a structure's own code can");
+            }
             return value == null ? GONE : json(Structure.DIRECT_CODEC.encodeStart(ops, value).result().orElse(null));
         }
         if (part.startsWith("mod:")) {

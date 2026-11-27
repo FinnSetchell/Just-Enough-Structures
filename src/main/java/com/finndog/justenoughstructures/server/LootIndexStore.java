@@ -170,6 +170,11 @@ public final class LootIndexStore {
         return lastToRoll;
     }
 
+    /** Whether the last build or check failed, so no index comes until the next /reload. Test hook. Server thread only. */
+    public static boolean broken() {
+        return broken;
+    }
+
     /** Whether the index is built and up to date, so nothing's generating structures for it. Server thread only. */
     public static boolean ready() {
         return !checking && !building && index != null;

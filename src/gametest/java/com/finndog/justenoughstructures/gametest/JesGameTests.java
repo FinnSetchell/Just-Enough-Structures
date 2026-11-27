@@ -1349,6 +1349,12 @@ public final class JesGameTests {
         IndexStoreTests.indexFillsInAsItsBuilt(helper);
     }
 
+    // Builds the whole loot index with one structure that can't be written out, then starts again, so it runs on its own.
+    @GameTest(template = EMPTY_STRUCTURE, batch = "loot_index_unwritable", timeoutTicks = 6000)
+    public void aStructureThatCantBeWrittenOutDoesntStopTheIndex(GameTestHelper helper) {
+        IndexStoreTests.aStructureThatCantBeWrittenOutDoesntStopTheIndex(helper);
+    }
+
     // Builds the whole loot index, then brings it up to date twice, so it runs on its own.
     @GameTest(template = EMPTY_STRUCTURE, batch = "loot_index_parts", timeoutTicks = 6000)
     public void aModUpdateRebuildsOnlyItsStructures(GameTestHelper helper) {
