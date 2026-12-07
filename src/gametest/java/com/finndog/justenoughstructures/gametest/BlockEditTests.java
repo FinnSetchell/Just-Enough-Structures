@@ -6,6 +6,7 @@ import static com.finndog.justenoughstructures.gametest.TestSupport.reload;
 
 import com.finndog.justenoughstructures.Ids;
 import com.finndog.justenoughstructures.JesLog;
+import com.finndog.justenoughstructures.JustEnoughStructures;
 import com.finndog.justenoughstructures.Nbt;
 import com.finndog.justenoughstructures.mixin.StructureTemplateAccessor;
 import com.finndog.justenoughstructures.overrides.BlockPatches;
@@ -384,6 +385,7 @@ public final class BlockEditTests {
         Spots spots = spots(wreck);
         StructureTemplate own = copy(wreck);
         ServerConfig.Settings before = ServerConfig.get();
+        Path configRoot = JustEnoughStructures.configDir().getParent();
         ServerConfig.Settings off = new ServerConfig.Settings(before.hiddenStructures(), before.hiddenMods(), before.locatePermission(),
                 before.teleportPermission(), before.showLootLocations(), before.packTools(), false);
         freshFolder();
@@ -413,6 +415,14 @@ public final class BlockEditTests {
                         problems[0] = "edits saved again before /reload were made against " + (again == null ? "nothing" : again.original()) + ", not " + ownState;
                     }
                 }
+                // Turned off in server.json5, as /reload reads it again: in a folder of the test's own, until that /reload has read it.
+                try {
+                    JustEnoughStructures.setConfigDir(Files.createTempDirectory("jes-blocks-off"));
+                    ServerConfig.save(ServerConfig.file(), off);
+                } catch (IOException e) {
+                    JustEnoughStructures.setConfigDir(configRoot);
+                    throw new AssertionError("couldn't write the test's settings", e);
+                }
                 ServerConfig.set(off);
                 Component refused = BlockPatches.save(server.getStructureManager(), WRECK, PALETTE, spots.edits());
                 if (!key(refused).endsWith("block.turned_off")) {
@@ -425,6 +435,7 @@ public final class BlockEditTests {
                 // Templates load when first asked for after a /reload, so this one loads with changes still off.
                 StructureTemplate reloaded = server.getStructureManager().get(WRECK).orElse(null);
                 // Back on at once, so other tests never run with it off.
+                JustEnoughStructures.setConfigDir(configRoot);
                 ServerConfig.set(before);
                 if (problems[1] == null) {
                     problems[1] = reloaded == null ? "the piece didn't load after the second /reload" : allAsTheyWere(own, reloaded);
