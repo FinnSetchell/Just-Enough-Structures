@@ -105,15 +105,20 @@ public final class EditTests {
                 server.getWorldData().worldGenSettingsLifecycle(), stems.registryKeySet(), plain);
         helper.assertTrue(plain == Lifecycle.stable(), "vanilla's dimensions alone count as experimental here (" + plain + "), so the rest can't be told");
 
-        Map<ResourceKey<LevelStem>, LevelStem> withEdit = new LinkedHashMap<>(vanilla);
-        withEdit.put(EditPlots.STEM, edit);
-        Lifecycle editLifecycle = baked(withEdit);
-        helper.assertTrue(editLifecycle == Lifecycle.stable(), "a world with the structure edit dimension counts as experimental (" + editLifecycle + ")");
+        // With JES's own dimension type, and with the overworld's, as worlds made before JES had its own have it.
+        LevelStem withOverworldType = new LevelStem(vanilla.get(LevelStem.OVERWORLD).type(), edit.generator());
+        for (LevelStem stem : List.of(edit, withOverworldType)) {
+            String type = stem == edit ? "JES's own dimension type" : "the overworld's dimension type";
+            Map<ResourceKey<LevelStem>, LevelStem> withEdit = new LinkedHashMap<>(vanilla);
+            withEdit.put(EditPlots.STEM, stem);
+            Lifecycle editLifecycle = baked(withEdit);
+            helper.assertTrue(editLifecycle == Lifecycle.stable(), "a world with the structure edit dimension, with " + type + ", counts as experimental (" + editLifecycle + ")");
 
-        Map<ResourceKey<LevelStem>, LevelStem> withOther = new LinkedHashMap<>(withEdit);
-        // The same dimension under another name, as another mod's or data pack's would be.
-        withOther.put(ResourceKey.create(Registries.LEVEL_STEM, Ids.of("justenoughstructures_gametest", "other_dimension")), new LevelStem(edit.type(), edit.generator()));
-        helper.assertTrue(baked(withOther) != Lifecycle.stable(), "a world with another added dimension doesn't count as experimental");
+            Map<ResourceKey<LevelStem>, LevelStem> withOther = new LinkedHashMap<>(withEdit);
+            // The same dimension under another name, as another mod's or data pack's would be.
+            withOther.put(ResourceKey.create(Registries.LEVEL_STEM, Ids.of("justenoughstructures_gametest", "other_dimension")), new LevelStem(stem.type(), stem.generator()));
+            helper.assertTrue(baked(withOther) != Lifecycle.stable(), "a world with another added dimension, with " + type + ", doesn't count as experimental");
+        }
         helper.succeed();
     }
 
@@ -226,10 +231,16 @@ public final class EditTests {
         wrong = difference(had.ender(), player.getEnderChestInventory(), "the ender chest");
         helper.assertTrue(wrong == null, String.valueOf(wrong));
         helper.assertTrue(selected(player) == 8, "the selected hotbar slot is " + selected(player) + ", not 8 again");
-        helper.assertTrue(player.experienceLevel == had.xpLevel() && player.experienceProgress == had.xpProgress() && player.totalExperience == had.xpTotal(),
-                "the player has experience level " + player.experienceLevel + " and " + player.experienceProgress + " of the next, not "
-                        + had.xpLevel() + " and " + had.xpProgress());
-        helper.assertTrue(respawn(player).equals(had.respawn()), "the player's respawn point is " + respawn(player) + ", not " + had.respawn() + " again");
+        // Both told at once, so one doesn't hide the other.
+        List<String> wrongs = new ArrayList<>();
+        if (player.experienceLevel != had.xpLevel() || player.experienceProgress != had.xpProgress() || player.totalExperience != had.xpTotal()) {
+            wrongs.add("the player has experience level " + player.experienceLevel + " and " + player.experienceProgress + " of the next, not "
+                    + had.xpLevel() + " and " + had.xpProgress());
+        }
+        if (!respawn(player).equals(had.respawn())) {
+            wrongs.add("the player's respawn point is " + respawn(player) + ", not " + had.respawn() + " again");
+        }
+        helper.assertTrue(wrongs.isEmpty(), String.join("; ", wrongs));
         helper.assertTrue(!EditSessions.editing(player), "the player still counts as editing");
     }
 
@@ -548,5 +559,50 @@ public final class EditTests {
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
+    }
+
+    /**
+     * The edit dimension stays lit as at midday, with no rain or storm, while the overworld has a
+     * stormy night: its sky isn't darkened, it doesn't rain there, and the sun is overhead.
+     */
+    public static void editDimensionStaysAtMidday(GameTestHelper helper) {
+        MinecraftServer server = helper.getLevel().getServer();
+        ServerLevel overworld = server.overworld();
+        ServerLevel edit = EditPlots.level(server);
+        //? if >=26.1 {
+        /*var clock = overworld.dimensionType().defaultClock().orElseThrow();
+        long time = overworld.getDefaultClockTime();
+        overworld.clockManager().setTotalTicks(clock, 18000);
+        server.setWeatherParameters(0, 6000, true, true);
+        *///?} else {
+        long time = overworld.getDayTime();
+        overworld.setDayTime(18000);
+        overworld.setWeatherParameters(0, 6000, true, true);
+        //?}
+        // Rain and storms come on over 100 ticks.
+        helper.runAfterDelay(120, () -> {
+            try {
+                helper.assertTrue(overworld.getSkyDarken() > 3,
+                        "the night and storm didn't darken the overworld (its sky is darkened by " + overworld.getSkyDarken() + "), so this shows nothing");
+                helper.assertTrue(edit.getSkyDarken() == 0, "the edit dimension's sky is darkened by " + edit.getSkyDarken() + ", not lit as at midday");
+                helper.assertTrue(edit.getRainLevel(1.0F) == 0.0F && edit.getThunderLevel(1.0F) == 0.0F,
+                        "it rains (" + edit.getRainLevel(1.0F) + ") or storms (" + edit.getThunderLevel(1.0F) + ") in the edit dimension");
+                //? if >=26.1 {
+                /*float sun = edit.environmentAttributes().getDimensionValue(net.minecraft.world.attribute.EnvironmentAttributes.SUN_ANGLE);
+                helper.assertTrue(sun == 0.0F, "the sun is at " + sun + " degrees in the edit dimension, not overhead");
+                *///?} else {
+                helper.assertTrue(edit.getTimeOfDay(1.0F) == 0.0F, "the edit dimension's time of day is " + edit.getTimeOfDay(1.0F) + ", not midday (0)");
+                //?}
+            } finally {
+                //? if >=26.1 {
+                /*overworld.clockManager().setTotalTicks(clock, time);
+                server.setWeatherParameters(0, 0, false, false);
+                *///?} else {
+                overworld.setDayTime(time);
+                overworld.setWeatherParameters(0, 0, false, false);
+                //?}
+            }
+            helper.succeed();
+        });
     }
 }

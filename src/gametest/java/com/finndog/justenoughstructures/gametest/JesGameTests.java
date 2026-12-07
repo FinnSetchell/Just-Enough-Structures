@@ -1398,4 +1398,9 @@ public final class JesGameTests {
     public void unreadableSessionFilesAreKeptAside(GameTestHelper helper) {
         EditTests.unreadableSessionFilesAreKeptAside(helper);
     }
+
+    @GameTest(template = EMPTY_STRUCTURE, batch = "edit_light", timeoutTicks = 300)
+    public void editDimensionStaysAtMidday(GameTestHelper helper) {
+        EditTests.editDimensionStaysAtMidday(helper);
+    }
 }
