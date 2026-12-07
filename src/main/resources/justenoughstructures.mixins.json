@@ -24,7 +24,8 @@
     "StructureTemplateMixin",
     "StructureTemplatePaletteMixin",
     "TemplateStructurePieceAccessor",
-    "TierifyAttributesMixin"
+    "TierifyAttributesMixin",
+    "WorldDimensionsMixin"
   ],
   "client": [
     "ClientLanguageMixin",
