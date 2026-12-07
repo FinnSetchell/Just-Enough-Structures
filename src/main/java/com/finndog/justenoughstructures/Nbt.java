@@ -57,6 +57,30 @@ public final class Nbt {
         //?}
     }
 
+    public static double getDouble(CompoundTag tag, String key) {
+        //? if >=1.21.5 {
+        /*return tag.getDoubleOr(key, 0.0);
+        *///?} else {
+        return tag.getDouble(key);
+        //?}
+    }
+
+    public static float getFloat(CompoundTag tag, String key) {
+        //? if >=1.21.5 {
+        /*return tag.getFloatOr(key, 0.0F);
+        *///?} else {
+        return tag.getFloat(key);
+        //?}
+    }
+
+    public static int[] intArray(CompoundTag tag, String key) {
+        //? if >=1.21.5 {
+        /*return tag.getIntArray(key).orElse(new int[0]);
+        *///?} else {
+        return tag.getIntArray(key);
+        //?}
+    }
+
     public static CompoundTag compound(CompoundTag tag, String key) {
         //? if >=1.21.5 {
         /*return tag.getCompoundOrEmpty(key);

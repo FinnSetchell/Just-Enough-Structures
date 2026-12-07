@@ -5,9 +5,9 @@ import com.finndog.justenoughstructures.catalog.StructureInfo;
 //? if explorers_compass {
 import com.finndog.justenoughstructures.compat.explorerscompass.ExplorersCompassSearch;
 //?}
+import com.finndog.justenoughstructures.server.EditSessions;
 import com.finndog.justenoughstructures.server.JesCommands;
 import com.finndog.justenoughstructures.server.JesServer;
-import com.finndog.justenoughstructures.server.PackToolsAccess;
 import com.finndog.justenoughstructures.server.SpareTime;
 import java.util.stream.Collectors;
 import net.minecraft.server.MinecraftServer;
@@ -54,7 +54,17 @@ public final class JustEnoughStructuresForge {
         RegisterCommandsEvent.BUS.addListener(event -> JesCommands.register(event.getDispatcher()));
         PlayerEvent.PlayerLoggedInEvent.BUS.addListener(event -> {
             if (event.getEntity() instanceof ServerPlayer player) {
-                PackToolsAccess.joined(player);
+                JesServer.joined(player);
+            }
+        });
+        PlayerEvent.PlayerRespawnEvent.BUS.addListener(event -> {
+            if (event.getEntity() instanceof ServerPlayer player) {
+                EditSessions.respawned(player);
+            }
+        });
+        PlayerEvent.PlayerChangedDimensionEvent.BUS.addListener(event -> {
+            if (event.getEntity() instanceof ServerPlayer player) {
+                EditSessions.changedLevel(player, event.getFrom());
             }
         });
         PlayerEvent.PlayerLoggedOutEvent.BUS.addListener(event -> {
@@ -64,10 +74,10 @@ public final class JustEnoughStructuresForge {
         });
         AddReloadListenerEvent.BUS.addListener(event -> event.addListener(new StructureInfo.Loader()));
         ServerStartingEvent.BUS.addListener(event -> JesServer.starting(event.getServer()));
-        ServerStartedEvent.BUS.addListener(event -> JesServer.reload(event.getServer()));
+        ServerStartedEvent.BUS.addListener(event -> JesServer.started(event.getServer()));
         ServerStoppingEvent.BUS.addListener(event -> JesServer.stop());
         TickEvent.ServerTickEvent.Pre.BUS.addListener(event -> SpareTime.tickStarted(event.server()));
-        TickEvent.ServerTickEvent.Post.BUS.addListener(event -> SpareTime.tickEnded(event.server()));
+        TickEvent.ServerTickEvent.Post.BUS.addListener(event -> JesServer.tickEnded(event.server()));
         // Sent to all players at once only after /reload, partway through applying the new data, so
         // JES reloads on the next tick, once all of it is in place.
         OnDatapackSyncEvent.BUS.addListener(event -> {
@@ -84,7 +94,17 @@ public final class JustEnoughStructuresForge {
         MinecraftForge.EVENT_BUS.addListener((RegisterCommandsEvent event) -> JesCommands.register(event.getDispatcher()));
         MinecraftForge.EVENT_BUS.addListener((PlayerEvent.PlayerLoggedInEvent event) -> {
             if (event.getEntity() instanceof ServerPlayer player) {
-                PackToolsAccess.joined(player);
+                JesServer.joined(player);
+            }
+        });
+        MinecraftForge.EVENT_BUS.addListener((PlayerEvent.PlayerRespawnEvent event) -> {
+            if (event.getEntity() instanceof ServerPlayer player) {
+                EditSessions.respawned(player);
+            }
+        });
+        MinecraftForge.EVENT_BUS.addListener((PlayerEvent.PlayerChangedDimensionEvent event) -> {
+            if (event.getEntity() instanceof ServerPlayer player) {
+                EditSessions.changedLevel(player, event.getFrom());
             }
         });
         MinecraftForge.EVENT_BUS.addListener((PlayerEvent.PlayerLoggedOutEvent event) -> {
@@ -94,13 +114,13 @@ public final class JustEnoughStructuresForge {
         });
         MinecraftForge.EVENT_BUS.addListener((AddReloadListenerEvent event) -> event.addListener(new StructureInfo.Loader()));
         MinecraftForge.EVENT_BUS.addListener((ServerStartingEvent event) -> JesServer.starting(event.getServer()));
-        MinecraftForge.EVENT_BUS.addListener((ServerStartedEvent event) -> JesServer.reload(event.getServer()));
+        MinecraftForge.EVENT_BUS.addListener((ServerStartedEvent event) -> JesServer.started(event.getServer()));
         MinecraftForge.EVENT_BUS.addListener((ServerStoppingEvent event) -> JesServer.stop());
         MinecraftForge.EVENT_BUS.addListener((TickEvent.ServerTickEvent event) -> {
             if (event.phase == TickEvent.Phase.START) {
                 SpareTime.tickStarted(event.getServer());
             } else {
-                SpareTime.tickEnded(event.getServer());
+                JesServer.tickEnded(event.getServer());
             }
         });
         // Sent to all players at once only after /reload, partway through applying the new data, so

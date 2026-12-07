@@ -76,10 +76,19 @@ public final class Players {
 
     /** Moves the player there, facing the way they already were. */
     public static void teleport(ServerPlayer player, ServerLevel level, double x, double y, double z) {
+        teleport(player, level, x, y, z, player.getYRot(), player.getXRot());
+    }
+
+    /**
+     * Moves the player there, facing that way, with the game's own teleport, which Forge and NeoForge
+     * let other mods refuse between dimensions. Says whether the player is in that level afterwards.
+     */
+    public static boolean teleport(ServerPlayer player, ServerLevel level, double x, double y, double z, float yRot, float xRot) {
         //? if >=1.21.2 {
-        /*player.teleportTo(level, x, y, z, Set.of(), player.getYRot(), player.getXRot(), true);
+        /*player.teleportTo(level, x, y, z, Set.of(), yRot, xRot, true);
         *///?} else {
-        player.teleportTo(level, x, y, z, player.getYRot(), player.getXRot());
+        player.teleportTo(level, x, y, z, yRot, xRot);
         //?}
+        return level(player) == level;
     }
 }

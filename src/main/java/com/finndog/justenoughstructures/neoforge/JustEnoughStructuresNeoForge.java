@@ -5,9 +5,9 @@ import com.finndog.justenoughstructures.catalog.StructureInfo;
 //? if explorers_compass {
 import com.finndog.justenoughstructures.compat.explorerscompass.ExplorersCompassSearch;
 //?}
+import com.finndog.justenoughstructures.server.EditSessions;
 import com.finndog.justenoughstructures.server.JesCommands;
 import com.finndog.justenoughstructures.server.JesServer;
-import com.finndog.justenoughstructures.server.PackToolsAccess;
 import com.finndog.justenoughstructures.server.SpareTime;
 import java.util.stream.Collectors;
 import net.minecraft.server.MinecraftServer;
@@ -57,7 +57,17 @@ public final class JustEnoughStructuresNeoForge {
         NeoForge.EVENT_BUS.addListener((RegisterCommandsEvent event) -> JesCommands.register(event.getDispatcher()));
         NeoForge.EVENT_BUS.addListener((PlayerEvent.PlayerLoggedInEvent event) -> {
             if (event.getEntity() instanceof ServerPlayer player) {
-                PackToolsAccess.joined(player);
+                JesServer.joined(player);
+            }
+        });
+        NeoForge.EVENT_BUS.addListener((PlayerEvent.PlayerRespawnEvent event) -> {
+            if (event.getEntity() instanceof ServerPlayer player) {
+                EditSessions.respawned(player);
+            }
+        });
+        NeoForge.EVENT_BUS.addListener((PlayerEvent.PlayerChangedDimensionEvent event) -> {
+            if (event.getEntity() instanceof ServerPlayer player) {
+                EditSessions.changedLevel(player, event.getFrom());
             }
         });
         NeoForge.EVENT_BUS.addListener((PlayerEvent.PlayerLoggedOutEvent event) -> {
@@ -72,10 +82,10 @@ public final class JustEnoughStructuresNeoForge {
         NeoForge.EVENT_BUS.addListener((AddReloadListenerEvent event) -> event.addListener(new StructureInfo.Loader()));
         //?}
         NeoForge.EVENT_BUS.addListener((ServerStartingEvent event) -> JesServer.starting(event.getServer()));
-        NeoForge.EVENT_BUS.addListener((ServerStartedEvent event) -> JesServer.reload(event.getServer()));
+        NeoForge.EVENT_BUS.addListener((ServerStartedEvent event) -> JesServer.started(event.getServer()));
         NeoForge.EVENT_BUS.addListener((ServerStoppingEvent event) -> JesServer.stop());
         NeoForge.EVENT_BUS.addListener((ServerTickEvent.Pre event) -> SpareTime.tickStarted(event.getServer()));
-        NeoForge.EVENT_BUS.addListener((ServerTickEvent.Post event) -> SpareTime.tickEnded(event.getServer()));
+        NeoForge.EVENT_BUS.addListener((ServerTickEvent.Post event) -> JesServer.tickEnded(event.getServer()));
         // Sent to all players at once only after /reload, partway through applying the new data, so
         // JES reloads on the next tick, once all of it is in place.
         NeoForge.EVENT_BUS.addListener((OnDatapackSyncEvent event) -> {

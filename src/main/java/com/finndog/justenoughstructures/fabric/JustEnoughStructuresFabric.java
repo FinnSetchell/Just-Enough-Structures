@@ -4,12 +4,18 @@ import com.finndog.justenoughstructures.JustEnoughStructures;
 //? if explorers_compass {
 import com.finndog.justenoughstructures.compat.explorerscompass.ExplorersCompassSearch;
 //?}
+import com.finndog.justenoughstructures.server.EditSessions;
 import com.finndog.justenoughstructures.server.JesCommands;
 import com.finndog.justenoughstructures.server.JesServer;
-import com.finndog.justenoughstructures.server.PackToolsAccess;
 import net.fabricmc.api.ModInitializer;
 import java.util.stream.Collectors;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
+//? if >=26.1 {
+/*import net.fabricmc.fabric.api.entity.event.v1.ServerEntityLevelChangeEvents;
+*///?} else {
+import net.fabricmc.fabric.api.entity.event.v1.ServerEntityWorldChangeEvents;
+//?}
+import net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.fabricmc.loader.api.FabricLoader;
 
@@ -32,7 +38,15 @@ public final class JustEnoughStructuresFabric implements ModInitializer {
         //?}
         FabricPermissions.install();
         CommandRegistrationCallback.EVENT.register((dispatcher, registries, environment) -> JesCommands.register(dispatcher));
-        ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> PackToolsAccess.joined(handler.getPlayer()));
+        ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> JesServer.joined(handler.getPlayer()));
+        ServerPlayerEvents.AFTER_RESPAWN.register((oldPlayer, newPlayer, alive) -> EditSessions.respawned(newPlayer));
+        //? if >=26.1 {
+        /*ServerEntityLevelChangeEvents.AFTER_PLAYER_CHANGE_LEVEL.register((player, origin, destination) ->
+                EditSessions.changedLevel(player, origin.dimension()));
+        *///?} else {
+        ServerEntityWorldChangeEvents.AFTER_PLAYER_CHANGE_WORLD.register((player, origin, destination) ->
+                EditSessions.changedLevel(player, origin.dimension()));
+        //?}
         ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> JesServer.left(handler.getPlayer()));
     }
 }

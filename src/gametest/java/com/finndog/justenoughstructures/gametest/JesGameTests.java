@@ -1320,4 +1320,40 @@ public final class JesGameTests {
     public void spawnerPatchesApplyOnReload(GameTestHelper helper) {
         SpawnerTests.patchesApplyOnReload(helper);
     }
+
+    // The structure edit dimension. Each test that moves players runs on its own, as editing is kept per server.
+    @GameTest(template = EMPTY_STRUCTURE)
+    public void editDimensionLoads(GameTestHelper helper) {
+        EditTests.editDimensionLoads(helper);
+    }
+
+    @GameTest(template = EMPTY_STRUCTURE, batch = "edit_restore")
+    public void editingSavesAndRestoresThePlayer(GameTestHelper helper) {
+        EditTests.editingSavesAndRestoresThePlayer(helper);
+    }
+
+    @GameTest(template = EMPTY_STRUCTURE, batch = "edit_plots")
+    public void sameStructureSharesAPlot(GameTestHelper helper) {
+        EditTests.sameStructureSharesAPlot(helper);
+    }
+
+    @GameTest(template = EMPTY_STRUCTURE, batch = "edit_restart")
+    public void restartsSendPlayersBack(GameTestHelper helper) {
+        EditTests.restartsSendPlayersBack(helper);
+    }
+
+    @GameTest(template = EMPTY_STRUCTURE, batch = "edit_access")
+    public void losingAccessSendsPlayersBack(GameTestHelper helper) {
+        EditTests.losingAccessSendsPlayersBack(helper);
+    }
+
+    @GameTest(template = EMPTY_STRUCTURE, batch = "edit_other_way")
+    public void leavingAnotherWayGivesThingsBack(GameTestHelper helper) {
+        EditTests.leavingAnotherWayGivesThingsBack(helper);
+    }
+
+    @GameTest(template = EMPTY_STRUCTURE, batch = "edit_refused")
+    public void refusedMovesLoseNothing(GameTestHelper helper) {
+        EditTests.refusedMovesLoseNothing(helper);
+    }
 }

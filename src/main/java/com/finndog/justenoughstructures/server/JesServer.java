@@ -126,6 +126,24 @@ public final class JesServer {
         return running;
     }
 
+    /** When the server has started and its worlds are loaded. */
+    public static void started(MinecraftServer server) {
+        reload(server);
+        EditSessions.started(server);
+    }
+
+    /** When a player has joined. */
+    public static void joined(ServerPlayer player) {
+        PackToolsAccess.joined(player);
+        EditSessions.joined(player);
+    }
+
+    /** At the end of each server tick. */
+    public static void tickEnded(MinecraftServer server) {
+        SpareTime.tickEnded(server);
+        EditSessions.tick(server);
+    }
+
     /**
      * Reads the server settings again and starts over, when the server starts and after /reload.
      * Mentions hidden ids that aren't structures, which are usually typos.
@@ -343,10 +361,12 @@ public final class JesServer {
     }
 
     /**
-     * When a player leaves: drops anything they were halfway through sending, stops their previews and
+     * When a player leaves, before their data is saved: sends them back if they're editing a structure,
+     * drops anything they were halfway through sending, stops their previews and
      * pictures, and stops sending them the loot index, as they may come back without the mod.
      */
     public static void left(ServerPlayer player) {
+        EditSessions.left(player);
         UUID id = player.getUUID();
         Uploads.forget(id);
         RequestLimits.forget(id);
@@ -358,6 +378,10 @@ public final class JesServer {
 
     /** When the server stops: drops what belonged to that world, and stops the loot index and the captures under way. */
     public static void stop() {
+        if (running != null) {
+            // First, while players are still in the game.
+            EditSessions.stopping(running);
+        }
         OddsStore.stop(running);
         running = null;
         reloadedFor = null;

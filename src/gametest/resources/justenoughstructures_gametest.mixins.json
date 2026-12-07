@@ -10,6 +10,7 @@
     "LegacyRandomSourceMixin",
     "NearMiddleRegionMixin",
     "QuietProgressMixin",
+    "RefusedTeleportsMixin",
     "ThrowingNamesMixin",
     "ThrowingShapesMixin"
   ],

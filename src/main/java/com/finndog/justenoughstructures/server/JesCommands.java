@@ -27,6 +27,9 @@ import net.minecraft.server.level.ServerPlayer;
  * can use Pack tools, and the server console. Not while Pack tools has changes waiting for a /reload,
  * as changed containers and spawners only take effect with one, and the index would be built from
  * changes the structures don't have yet.
+ *
+ * <p>{@code /jes edit <structure>} and {@code /jes edit leave}: edit a structure in the edit
+ * dimension, and go back. For those who can use Pack tools. See {@link EditSessions}.
  */
 public final class JesCommands {
     private JesCommands() {
@@ -44,7 +47,46 @@ public final class JesCommands {
                         .requires(JesCommands::mayReload)
                         .executes(context -> reload(context.getSource(), true))
                         .then(Commands.literal("loot")
-                                .executes(context -> reload(context.getSource(), false)))));
+                                .executes(context -> reload(context.getSource(), false))))
+                .then(Commands.literal("edit")
+                        .requires(source -> source.getPlayer() != null)
+                        // Open to anyone editing, so someone who's lost Pack tools can still leave.
+                        .then(Commands.literal("leave")
+                                .executes(context -> reply(context.getSource(), EditSessions.leave(context.getSource().getPlayerOrException()))))
+                        .then(Commands.argument("structure", ResourceLocationArgument.id())
+                                .requires(JesCommands::mayEdit)
+                                .suggests((context, builder) -> SharedSuggestionProvider.suggestResource(
+                                        context.getSource().getServer().registryAccess().registryOrThrow(Registries.STRUCTURE).keySet(), builder))
+                                .executes(context -> edit(context.getSource(), ResourceLocationArgument.getId(context, "structure"))))));
+    }
+
+    private static boolean mayEdit(CommandSourceStack source) {
+        ServerPlayer player = source.getPlayer();
+        return player != null && PackToolsAccess.allowed(player);
+    }
+
+    private static int edit(CommandSourceStack source, ResourceLocation structure) throws CommandSyntaxException {
+        ServerPlayer player = source.getPlayerOrException();
+        if (!PackToolsAccess.allowed(player)) {
+            source.sendFailure(Component.translatableWithFallback("commands.justenoughstructures.edit.denied",
+                    "Only those who can use Pack tools can edit structures"));
+            return 0;
+        }
+        if (!source.getServer().registryAccess().registryOrThrow(Registries.STRUCTURE).containsKey(structure)) {
+            source.sendFailure(Component.translatableWithFallback("commands.justenoughstructures.edit.unknown",
+                    "There's no structure %s to edit", structure.toString()));
+            return 0;
+        }
+        return reply(source, EditSessions.enter(player, structure));
+    }
+
+    private static int reply(CommandSourceStack source, EditSessions.Result result) {
+        if (result.done()) {
+            source.sendSuccess(result::message, false);
+            return 1;
+        }
+        source.sendFailure(result.message());
+        return 0;
     }
 
     /** Those who can use Pack tools, and sources that aren't players at operator level, as /reload needs: the console, command blocks, functions. */
