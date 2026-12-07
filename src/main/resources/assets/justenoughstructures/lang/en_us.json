@@ -918,6 +918,7 @@
   "commands.justenoughstructures.reload.failed": "The loot index couldn't be built again. The log says why",
   "commands.justenoughstructures.reload.waiting": "Pack tools has changes waiting for /reload. Run /reload first, which brings the loot index up to date too",
   "commands.justenoughstructures.edit.entered": "Editing %s. Type /jes edit leave to go back",
+  "commands.justenoughstructures.edit.other_slots": "Accessory slots and backpacks from other mods stay as they are while you edit, so don't move anything in or out of them until you've left",
   "commands.justenoughstructures.edit.left": "You're back where you were before editing",
   "commands.justenoughstructures.edit.unknown": "There's no structure %s to edit",
   "commands.justenoughstructures.edit.denied": "Only those who can use Pack tools can edit structures",

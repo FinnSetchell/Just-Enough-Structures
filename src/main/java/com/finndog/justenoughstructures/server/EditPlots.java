@@ -2,6 +2,7 @@ package com.finndog.justenoughstructures.server;
 
 import com.finndog.justenoughstructures.JustEnoughStructures;
 import com.finndog.justenoughstructures.Levels;
+import com.finndog.justenoughstructures.capture.StructureSnapshot;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceKey;
@@ -21,15 +22,15 @@ import net.minecraft.world.phys.AABB;
 /**
  * The structure edit dimension, declared in JES's own data pack, and the plots in it: one per
  * structure being edited, {@link #SPACING} blocks apart along x, so the biggest structure JES shows
- * (1024 blocks across) never reaches the next. While a plot is in use its middle chunks are kept
- * loaded the way /forceload does it, and it is emptied when the last player leaves.
+ * ({@link StructureSnapshot#MAX_SIZE} blocks across) never reaches the next. While a plot is in use its
+ * middle chunks are kept loaded the way /forceload does it, and it is emptied when the last player leaves.
  */
 public final class EditPlots {
     public static final ResourceKey<Level> LEVEL = ResourceKey.create(Registries.DIMENSION, JustEnoughStructures.id("structure_edit"));
     /** The same dimension as the data pack declares it, which worlds count as stable (see WorldDimensionsMixin). */
     public static final ResourceKey<LevelStem> STEM = ResourceKey.create(Registries.LEVEL_STEM, JustEnoughStructures.id("structure_edit"));
-    /** How far apart plots are, in blocks. */
-    public static final int SPACING = 2048;
+    /** How far apart plots are, in blocks: twice the biggest structure, so one in the middle of a plot keeps out of the next. */
+    public static final int SPACING = 2 * StructureSnapshot.MAX_SIZE;
     /** How far a plot reaches either side of its middle, in blocks. */
     static final int HALF = SPACING / 2;
     /** How many chunks around a plot's middle stay loaded while it is in use. */
@@ -53,6 +54,12 @@ public final class EditPlots {
     /** The plot whose ground the x coordinate is on. */
     public static int plotAt(double x) {
         return Math.floorDiv((int) Math.floor(x) + HALF, SPACING);
+    }
+
+    /** Empties the plot and lets its chunks go, when no one is editing in it any more. */
+    static void release(ServerLevel level, int index) {
+        clear(level, index);
+        hold(level, index, false);
     }
 
     /** Keeps the plot's middle chunks loaded, or lets them go. */

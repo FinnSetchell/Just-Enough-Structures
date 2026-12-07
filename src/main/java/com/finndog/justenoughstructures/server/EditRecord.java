@@ -4,6 +4,7 @@ import com.finndog.justenoughstructures.Ids;
 import com.finndog.justenoughstructures.JustEnoughStructures;
 import com.finndog.justenoughstructures.Nbt;
 import com.finndog.justenoughstructures.Players;
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
@@ -21,24 +22,37 @@ import net.minecraft.world.level.Level;
 
 /**
  * What a player had before going into the structure edit dimension: where they were, which way they
- * faced, their game mode, and everything in their inventory and ender chest, so leaving puts all of it
- * back. Items are kept as the game saves them, slot by slot.
+ * faced, their game mode, everything in their inventory and ender chest, their experience and their
+ * respawn point, so leaving puts all of it back. Items are kept as the game saves them, slot by slot.
+ * Not kept: health, hunger, effects, and what other mods keep on the player (accessory slots,
+ * backpacks), which stay with them as they are.
  */
 record EditRecord(ResourceLocation structure, ResourceKey<Level> home, double x, double y, double z, float yRot, float xRot,
-                  int gameMode, int selected, ListTag inventory, ListTag enderChest) {
+                  int gameMode, int selected, ListTag inventory, ListTag enderChest,
+                  int xpLevel, float xpProgress, int xpTotal, CompoundTag respawn) {
 
     static EditRecord capture(ServerPlayer player, ResourceLocation structure) {
         return new EditRecord(structure, Players.level(player).dimension(), player.getX(), player.getY(), player.getZ(),
                 player.getYRot(), player.getXRot(), player.gameMode.getGameModeForPlayer().getId(), selected(player),
-                slots(player, player.getInventory()), slots(player, player.getEnderChestInventory()));
+                slots(player, player.getInventory()), slots(player, player.getEnderChestInventory()),
+                player.experienceLevel, player.experienceProgress, player.totalExperience, respawn(player));
     }
 
-    /** Puts back the player's game mode, inventory and ender chest, replacing whatever they hold now. */
+    /**
+     * Puts back the player's game mode, inventory, ender chest, experience and respawn point, replacing
+     * what they have now: experience lost by dying inside comes back, and a bed slept in inside doesn't
+     * keep their own respawn point from coming back.
+     */
     void restore(ServerPlayer player) {
         fill(player, player.getInventory(), inventory);
         fill(player, player.getEnderChestInventory(), enderChest);
         setSelected(player, selected);
         player.setGameMode(GameType.byId(gameMode));
+        player.experienceProgress = xpProgress;
+        player.totalExperience = xpTotal;
+        // Also has the new experience sent to the player.
+        player.setExperienceLevels(xpLevel);
+        setRespawn(player, respawn);
     }
 
     /** Empties the inventory and ender chest, for the edit dimension. */
@@ -112,6 +126,43 @@ record EditRecord(ResourceLocation structure, ResourceKey<Level> home, double x,
         //?}
     }
 
+    /** The player's respawn point as the game saves it, or an empty tag when they have none of their own. */
+    private static CompoundTag respawn(ServerPlayer player) {
+        //? if >=26.1 {
+        /*ServerPlayer.RespawnConfig config = player.getRespawnConfig();
+        return config == null ? new CompoundTag()
+                : (CompoundTag) ServerPlayer.RespawnConfig.CODEC.encodeStart(NbtOps.INSTANCE, config).getOrThrow();
+        *///?} else {
+        CompoundTag tag = new CompoundTag();
+        BlockPos pos = player.getRespawnPosition();
+        if (pos != null) {
+            tag.putString("dimension", Ids.of(player.getRespawnDimension()).toString());
+            tag.putIntArray("pos", new int[] {pos.getX(), pos.getY(), pos.getZ()});
+            tag.putFloat("angle", player.getRespawnAngle());
+            tag.putBoolean("forced", player.isRespawnForced());
+        }
+        return tag;
+        //?}
+    }
+
+    private static void setRespawn(ServerPlayer player, CompoundTag tag) {
+        //? if >=26.1 {
+        /*ServerPlayer.RespawnConfig config = tag.isEmpty() ? null : ServerPlayer.RespawnConfig.CODEC.parse(NbtOps.INSTANCE, tag)
+                .resultOrPartial(error -> JustEnoughStructures.LOGGER.warn("Couldn't give {} back their respawn point {}: {}",
+                        player.getScoreboardName(), tag, error))
+                .orElse(null);
+        player.setRespawnPosition(config, false);
+        *///?} else {
+        int[] pos = Nbt.intArray(tag, "pos");
+        if (pos.length == 3) {
+            player.setRespawnPosition(ResourceKey.create(Registries.DIMENSION, Ids.parse(Nbt.string(tag, "dimension"))),
+                    new BlockPos(pos[0], pos[1], pos[2]), Nbt.getFloat(tag, "angle"), Nbt.getByte(tag, "forced") != 0, false);
+        } else {
+            player.setRespawnPosition(Level.OVERWORLD, null, 0.0F, false, false);
+        }
+        //?}
+    }
+
     CompoundTag save() {
         CompoundTag tag = new CompoundTag();
         tag.putString("structure", structure.toString());
@@ -125,6 +176,10 @@ record EditRecord(ResourceLocation structure, ResourceKey<Level> home, double x,
         tag.putInt("selected", selected);
         tag.put("inventory", inventory);
         tag.put("ender_chest", enderChest);
+        tag.putInt("xp_level", xpLevel);
+        tag.putFloat("xp_progress", xpProgress);
+        tag.putInt("xp_total", xpTotal);
+        tag.put("respawn", respawn);
         return tag;
     }
 
@@ -133,6 +188,7 @@ record EditRecord(ResourceLocation structure, ResourceKey<Level> home, double x,
                 ResourceKey.create(Registries.DIMENSION, Ids.parse(Nbt.string(tag, "home"))),
                 Nbt.getDouble(tag, "x"), Nbt.getDouble(tag, "y"), Nbt.getDouble(tag, "z"),
                 Nbt.getFloat(tag, "y_rot"), Nbt.getFloat(tag, "x_rot"), Nbt.getInt(tag, "game_mode"), Nbt.getInt(tag, "selected"),
-                Nbt.list(tag, "inventory", Tag.TAG_COMPOUND), Nbt.list(tag, "ender_chest", Tag.TAG_COMPOUND));
+                Nbt.list(tag, "inventory", Tag.TAG_COMPOUND), Nbt.list(tag, "ender_chest", Tag.TAG_COMPOUND),
+                Nbt.getInt(tag, "xp_level"), Nbt.getFloat(tag, "xp_progress"), Nbt.getInt(tag, "xp_total"), Nbt.compound(tag, "respawn"));
     }
 }
