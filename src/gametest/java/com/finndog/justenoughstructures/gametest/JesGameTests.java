@@ -1203,6 +1203,21 @@ public final class JesGameTests {
         BlockEditTests.blockEditsChangeOnlyTheirPalette(helper);
     }
 
+    @GameTest(template = EMPTY_STRUCTURE)
+    public void blockEditsToOneSpotKeepTheLast(GameTestHelper helper) {
+        BlockEditTests.blockEditsToOneSpotKeepTheLast(helper);
+    }
+
+    @GameTest(template = EMPTY_STRUCTURE)
+    public void blockEditOverAStaleOneApplies(GameTestHelper helper) {
+        BlockEditTests.blockEditOverAStaleOneApplies(helper);
+    }
+
+    @GameTest(template = EMPTY_STRUCTURE)
+    public void oldBlockEntityDataIsBroughtUpToDate(GameTestHelper helper) {
+        BlockEditTests.oldBlockEntityDataIsBroughtUpToDate(helper);
+    }
+
     // Reloads the server's datapacks twice, so it runs on its own rather than alongside other tests.
     @GameTest(template = EMPTY_STRUCTURE, batch = "block_patch_reload", timeoutTicks = 1200)
     public void blockEditsApplyOnReload(GameTestHelper helper) {

@@ -1,6 +1,7 @@
 package com.finndog.justenoughstructures.overrides;
 
 import com.finndog.justenoughstructures.JesLog;
+import com.finndog.justenoughstructures.Nbt;
 import com.finndog.justenoughstructures.Regs;
 import com.finndog.justenoughstructures.mixin.StructureTemplateAccessor;
 import com.finndog.justenoughstructures.mixin.StructureTemplatePaletteAccessor;
@@ -8,6 +9,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
+import com.mojang.serialization.Dynamic;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
@@ -17,14 +19,20 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.TreeMap;
+import net.minecraft.SharedConstants;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Vec3i;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.NbtOps;
+import net.minecraft.nbt.Tag;
 import net.minecraft.nbt.TagParser;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.util.datafix.DataFixers;
+import net.minecraft.util.datafix.fixes.References;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.Property;
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate;
@@ -38,8 +46,9 @@ import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemp
  * all get the changed piece, without the template's file being edited.
  *
  * <p>A patch whose spot no longer holds the block it was made against, because the structure's mod
- * changed its template, is skipped and logged once, never forced. Nothing here can stop a template
- * loading.
+ * changed its template, is skipped and logged once, never forced. Block entity data is saved with the
+ * game's data version and brought up to date by the game's own fixers when a newer game reads it.
+ * Nothing here can stop a template loading.
  */
 public final class BlockPatches {
     private static final String VOID = "void";
@@ -93,10 +102,10 @@ public final class BlockPatches {
     }
 
     /**
-     * Saves changes to one palette of a template, each replacing any saved for the same spot. Each
-     * remembers the template's own block at its spot: the one an earlier patch there was made
-     * against, or else the one in the template as loaded now, unless that's from a patch undone since
-     * the last /reload. They apply from the next /reload.
+     * Saves changes to one palette of a template, each replacing any saved for the same spot; of two
+     * for one spot, the last is kept. Each remembers the template's own block at its spot: the block
+     * in the template as loaded now, or, when that block is a patch's, the one that patch was made
+     * against. They apply from the next /reload.
      */
     public static Component save(StructureTemplateManager templates, ResourceLocation id, int palette, List<Edit> edits) {
         Optional<StructureTemplate> loaded = templates.get(id);
@@ -115,24 +124,33 @@ public final class BlockPatches {
                 saved.put(patch.pos(), patch);
             }
         }
-        List<Patch> patches = new ArrayList<>();
+        Map<BlockPos, Edit> last = new LinkedHashMap<>();
         for (Edit edit : edits) {
             if (!inside(size, edit.pos())) {
                 return Component.translatable("screen.justenoughstructures.block.outside");
             }
-            StructureTemplate.StructureBlockInfo info = now.get(edit.pos());
-            BlockState here = info == null ? null : info.state();
-            Patch earlier = saved.get(edit.pos());
-            Patch undone = STORE.undone(id, palette, edit.pos());
-            BlockState original = earlier != null ? earlier.original()
-                    : undone != null && Objects.equals(here, undone.block()) ? undone.original() : here;
-            patches.add(new Patch(id, palette, edit.pos().immutable(), original, edit.block(), edit.nbt() == null ? null : edit.nbt().copy()));
+            last.put(edit.pos().immutable(), edit);
         }
+        List<Patch> patches = new ArrayList<>();
+        last.forEach((pos, edit) -> {
+            StructureTemplate.StructureBlockInfo info = now.get(pos);
+            BlockState here = info == null ? null : info.state();
+            // The loaded template has the patch saved at the last /reload, if it still fitted. A patch
+            // saved since, or one that no longer fits, isn't in it, so the block there is the template's own.
+            Patch earlier = saved.get(pos);
+            Patch undone = STORE.undone(id, palette, pos);
+            BlockState original = earlier != null && Objects.equals(here, earlier.block()) ? earlier.original()
+                    : undone != null && Objects.equals(here, undone.block()) ? undone.original() : here;
+            patches.add(new Patch(id, palette, pos, original, edit.block(), edit.nbt() == null ? null : edit.nbt().copy()));
+        });
         return STORE.save(patches);
     }
 
     /** Stops changing these spots of one palette of a template. The patches move to the file's removed list. */
     public static Component remove(ResourceLocation template, int palette, Collection<BlockPos> spots) {
+        if (palette < 0) {
+            return Component.translatable("screen.justenoughstructures.block.no_piece");
+        }
         return STORE.remove(template, palette, spots);
     }
 
@@ -157,6 +175,11 @@ public final class BlockPatches {
     /** The key a skipped patch is logged under, once. Test hook for the game tests. */
     public static String skippedKey(ResourceLocation template, int palette, BlockPos pos) {
         return "block-patch:" + template + "#" + palette + "@" + pos.toShortString();
+    }
+
+    /** The key an entry that doesn't name a template, palette and spot is logged under, once. Test hook for the game tests. */
+    public static String skippedKey(JsonElement entry) {
+        return "block-patch-entry:" + entry;
     }
 
     private static void applyTo(ResourceLocation id, StructureTemplate template, List<StructureTemplate.Palette> palettes, int index, List<Patch> patches) {
@@ -228,8 +251,11 @@ public final class BlockPatches {
         entry.add("original", state(patch.original()));
         entry.add("block", state(patch.block()));
         if (patch.nbt() != null) {
-            // As SNBT, which keeps the kind of every number, where JSON numbers wouldn't.
+            // As SNBT, which keeps the kind of every number, where JSON numbers wouldn't. With the game's data
+            // version, so a newer game can bring it up to date. In each entry, as one file can hold entries
+            // saved by different versions.
             entry.addProperty("nbt", patch.nbt().toString());
+            entry.addProperty("data_version", dataVersion());
         }
         return entry;
     }
@@ -260,26 +286,91 @@ public final class BlockPatches {
     }
 
     private static Patch parse(JsonElement element) {
-        ResourceLocation template = null;
-        BlockPos pos = null;
-        int palette = -1;
+        ResourceLocation template;
+        BlockPos pos;
+        int palette;
         try {
             JsonObject entry = element.getAsJsonObject();
-            template = ResourceLocation.tryParse(entry.get("template").getAsString());
+            String name = entry.get("template").getAsString();
+            template = ResourceLocation.tryParse(name);
             pos = PatchFile.pos(entry);
             palette = PatchFile.palette(entry);
-            if (template == null || pos == null || palette < 0) {
-                return null;
+            if (template == null) {
+                throw new IllegalArgumentException(name + " isn't a template id");
             }
-            CompoundTag nbt = entry.has("nbt") ? parseNbt(entry.get("nbt").getAsString()) : null;
-            return new Patch(template, palette, pos, state(entry.get("original")), state(entry.get("block")), nbt);
-        } catch (RuntimeException | CommandSyntaxException e) {
-            if (template != null && pos != null) {
-                // A block from a mod that's gone, or an entry broken by hand.
-                JesLog.warnOnce(skippedKey(template, palette, pos), "Not changing the block at {} in palette {} of {}: {}", pos, palette, template, e.getMessage());
+            if (pos == null) {
+                throw new IllegalArgumentException("it names no spot");
             }
+            if (palette < 0) {
+                throw new IllegalArgumentException(palette == PatchStore.Spot.EVERY_PALETTE ? "it names no palette" : palette + " isn't a palette");
+            }
+        } catch (RuntimeException e) {
+            // An entry broken by hand.
+            JesLog.warnOnce(skippedKey(element), "Skipping an entry in blocks.json, {}: {}", element, e.getMessage());
             return null;
         }
+        try {
+            JsonObject entry = element.getAsJsonObject();
+            BlockState block = state(entry.get("block"));
+            CompoundTag nbt = entry.has("nbt") ? parseNbt(entry.get("nbt").getAsString()) : null;
+            if (nbt != null && entry.has("data_version")) {
+                nbt = upToDate(nbt, block, entry.get("data_version").getAsInt());
+            }
+            return new Patch(template, palette, pos, state(entry.get("original")), block, nbt);
+        } catch (RuntimeException | CommandSyntaxException e) {
+            // A block from a mod that's gone, data that can't be brought up to date, or an entry broken by hand.
+            JesLog.warnOnce(skippedKey(template, palette, pos), "Not changing the block at {} in palette {} of {}: {}", pos, palette, template, e.getMessage());
+            return null;
+        }
+    }
+
+    /**
+     * Block entity data saved by an older game, brought up to date by the game's own fixers, as it
+     * does for a template's file. The fixers go by the data's block entity id, taken from the block
+     * when the data doesn't name it. Throws if that can't be done.
+     */
+    private static CompoundTag upToDate(CompoundTag nbt, BlockState block, int from) {
+        int now = dataVersion();
+        if (from >= now) {
+            return nbt;
+        }
+        CompoundTag tag = nbt.copy();
+        boolean named = Nbt.hasString(tag, "id");
+        if (!named) {
+            ResourceLocation type = blockEntityType(block);
+            if (type == null) {
+                throw new IllegalArgumentException("its block entity data is from an older game and its block has no block entity, so it can't be brought up to date");
+            }
+            tag.putString("id", type.toString());
+        }
+        Tag fixed = DataFixers.getDataFixer().update(References.BLOCK_ENTITY, new Dynamic<>(NbtOps.INSTANCE, (Tag) tag), from, now).getValue();
+        if (!(fixed instanceof CompoundTag out)) {
+            throw new IllegalArgumentException("its block entity data from an older game couldn't be brought up to date");
+        }
+        if (!named) {
+            out.remove("id");
+        }
+        return out;
+    }
+
+    private static ResourceLocation blockEntityType(BlockState block) {
+        if (block == null) {
+            return null;
+        }
+        for (BlockEntityType<?> type : BuiltInRegistries.BLOCK_ENTITY_TYPE) {
+            if (type.isValid(block)) {
+                return BuiltInRegistries.BLOCK_ENTITY_TYPE.getKey(type);
+            }
+        }
+        return null;
+    }
+
+    private static int dataVersion() {
+        //? if >=26.1 {
+        /*return SharedConstants.getCurrentVersion().dataVersion().version();
+        *///?} else {
+        return SharedConstants.getCurrentVersion().getDataVersion().getVersion();
+        //?}
     }
 
     /** The block written by {@link #state(BlockState)}, or a block's id alone for its usual state. Throws if it isn't a block in this game. */

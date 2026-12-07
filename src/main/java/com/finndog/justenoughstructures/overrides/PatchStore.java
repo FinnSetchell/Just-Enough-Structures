@@ -10,8 +10,10 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
 import net.minecraft.core.BlockPos;
@@ -20,18 +22,21 @@ import net.minecraft.resources.ResourceLocation;
 
 /**
  * Stores one kind of patch (containers, spawners or blocks) in its file. The file is read once, then again
- * whenever it changes. Patches are saved and removed one spot at a time. An undone patch is
- * remembered until the next /reload, since templates loaded before then still have it.
+ * whenever it changes. Patches are saved and removed by spot. A patch undone or replaced is
+ * remembered until the next /reload, since templates loaded before then may still have it.
  */
 final class PatchStore<P extends PatchStore.Spot> {
-    /** What every patch names: its template, its spot in it, and the palette it's for, or -1 for every palette. */
+    /** What every patch names: its template, its spot in it, and the palette it's for, or {@link #EVERY_PALETTE}. */
     interface Spot {
+        /** The palette of a patch that's for the spot in every palette of its template, as container and spawner patches are. */
+        int EVERY_PALETTE = -1;
+
         ResourceLocation template();
 
         BlockPos pos();
 
         default int palette() {
-            return -1;
+            return EVERY_PALETTE;
         }
     }
 
@@ -41,7 +46,7 @@ final class PatchStore<P extends PatchStore.Spot> {
     private final Function<JsonElement, P> parse;
     private final Function<P, JsonObject> toJson;
     private volatile Map<ResourceLocation, List<P>> byTemplate;
-    /** Patches undone, by template, palette and spot. */
+    /** Patches undone or replaced since the last /reload, by template, palette and spot: the first at each, which is the one loaded templates may have. */
     private final Map<List<Object>, P> undone = new ConcurrentHashMap<>();
 
     /** {@code parse} returns null for an invalid entry, which is then skipped. */
@@ -120,7 +125,7 @@ final class PatchStore<P extends PatchStore.Spot> {
     }
 
     P find(ResourceLocation template, BlockPos pos) {
-        return find(template, -1, pos);
+        return find(template, Spot.EVERY_PALETTE, pos);
     }
 
     P find(ResourceLocation template, int palette, BlockPos pos) {
@@ -139,6 +144,9 @@ final class PatchStore<P extends PatchStore.Spot> {
 
     /** Saves patches all at once, each replacing any for the same spot. They apply from the next /reload. */
     synchronized Component save(List<P> patches) {
+        Set<List<Object>> spots = new HashSet<>();
+        patches.forEach(patch -> spots.add(spotOf(patch)));
+        List<P> replaced = all().stream().filter(patch -> spots.contains(spotOf(patch))).toList();
         try {
             file.save(patches.stream().map(toJson).toList());
         } catch (IOException | RuntimeException e) {
@@ -149,43 +157,50 @@ final class PatchStore<P extends PatchStore.Spot> {
             JesLog.debug("Couldn't save the " + kind + " patch for {} in {}", where, template, e);
             return Component.translatable("screen.justenoughstructures.override.save_failed", String.valueOf(e.getMessage()));
         }
+        replaced.forEach(patch -> undone.putIfAbsent(spotOf(patch), patch));
         load();
         return Component.translatable("screen.justenoughstructures." + kind + ".saved");
     }
 
     /** Stops patching a spot. The patch moves to the file's removed list instead of being deleted. */
     Component remove(ResourceLocation template, BlockPos pos) {
-        return remove(template, -1, List.of(pos));
+        return remove(template, Spot.EVERY_PALETTE, List.of(pos));
     }
 
-    /** Stops patching these spots of one palette of a template, or of every palette for -1. */
+    /**
+     * Stops patching these spots of one palette of a template, or the patches made for every palette
+     * for {@link Spot#EVERY_PALETTE}.
+     */
     synchronized Component remove(ResourceLocation template, int palette, Collection<BlockPos> spots) {
+        Set<BlockPos> wanted = new HashSet<>(spots);
         List<P> removing = new ArrayList<>();
         for (P patch : all()) {
-            if (patch.template().equals(template) && patch.palette() == palette && spots.contains(patch.pos())) {
+            if (patch.template().equals(template) && patch.palette() == palette && wanted.contains(patch.pos())) {
                 removing.add(patch);
             }
         }
         try {
-            if (!file.remove(spots.stream().map(pos -> PatchFile.key(template, palette, pos)).toList())) {
+            if (!file.remove(wanted.stream().map(pos -> PatchFile.key(template, palette, pos)).toList())) {
                 return Component.translatable("screen.justenoughstructures." + kind + ".none");
             }
         } catch (IOException | RuntimeException e) {
             return Component.translatable("screen.justenoughstructures.override.save_failed", String.valueOf(e.getMessage()));
         }
-        for (P patch : removing) {
-            undone.put(List.of(template, palette, patch.pos()), patch);
-        }
+        removing.forEach(patch -> undone.putIfAbsent(spotOf(patch), patch));
         load();
         return Component.translatable("screen.justenoughstructures." + kind + ".removed");
     }
 
-    /** The patch undone at a spot since the last /reload, or null. */
+    /** The first patch undone or replaced at a spot since the last /reload, or null. */
     P undone(ResourceLocation template, BlockPos pos) {
-        return undone(template, -1, pos);
+        return undone(template, Spot.EVERY_PALETTE, pos);
     }
 
     P undone(ResourceLocation template, int palette, BlockPos pos) {
         return undone.get(List.of(template, palette, pos));
+    }
+
+    private static List<Object> spotOf(Spot patch) {
+        return List.of(patch.template(), patch.palette(), patch.pos());
     }
 }

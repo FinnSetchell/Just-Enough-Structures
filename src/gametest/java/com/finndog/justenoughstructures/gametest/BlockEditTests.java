@@ -18,6 +18,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicReference;
 import net.minecraft.core.BlockPos;
@@ -63,7 +64,8 @@ public final class BlockEditTests {
         try {
             Path dir = Files.createTempDirectory("jes-blocks");
             LootOverrides.setFolder(dir);
-            BlockPatches.load();
+            // As after a /reload, so edits other tests took back or replaced are forgotten.
+            BlockPatches.reloaded();
             return dir;
         } catch (IOException e) {
             throw new AssertionError("couldn't make a temporary folder", e);
@@ -210,9 +212,13 @@ public final class BlockEditTests {
                       {"template": "%1$s", "palette": %2$d, "pos": [%6$d, %7$d, %8$d], "original": "void", "block": {"Name": "nosuchmod:thing"}},
                       {"template": "%1$s", "palette": 99, "pos": [0, 0, 0], "original": "void", "block": {"Name": "minecraft:gold_block"}},
                       {"template": "%1$s", "palette": %2$d, "pos": "here"},
+                      {"template": "%1$s", "pos": [1, 1, 1], "original": "void", "block": {"Name": "minecraft:gold_block"}},
+                      {"template": "%1$s", "palette": -2, "pos": [1, 1, 1], "original": "void", "block": {"Name": "minecraft:gold_block"}},
+                      {"template": "Not A Template!", "palette": %2$d, "pos": [1, 1, 1], "original": "void", "block": {"Name": "minecraft:gold_block"}},
                       7
                     ]}
                     """.formatted(WRECK, PALETTE, spots.replaced().getX(), spots.replaced().getY(), spots.replaced().getZ(), far.getX(), far.getY(), far.getZ()));
+            JsonArray written = JsonParser.parseString(Files.readString(file)).getAsJsonObject().getAsJsonArray("patches");
             BlockPatches.load();
             StructureTemplate stale = copy(wreck);
             BlockPatches.apply(WRECK, stale);
@@ -221,6 +227,9 @@ public final class BlockEditTests {
             helper.assertTrue(JesLog.reportedToGameLog(BlockPatches.skippedKey(WRECK, PALETTE, spots.replaced())), "the edit that no longer fits wasn't logged");
             helper.assertTrue(JesLog.reportedToGameLog(BlockPatches.skippedKey(WRECK, PALETTE, far)), "the edit with a missing block wasn't logged");
             helper.assertTrue(JesLog.reportedToGameLog(BlockPatches.skippedKey(WRECK, 99, BlockPos.ZERO)), "the edit for a missing palette wasn't logged");
+            helper.assertTrue(JesLog.reportedToGameLog(BlockPatches.skippedKey(written.get(4))), "the edit naming no palette wasn't logged");
+            helper.assertTrue(JesLog.reportedToGameLog(BlockPatches.skippedKey(written.get(5))), "the edit naming a negative palette wasn't logged");
+            helper.assertTrue(JesLog.reportedToGameLog(BlockPatches.skippedKey(written.get(6))), "the edit naming no real template wasn't logged");
 
             // Without the file, nothing changes.
             Files.delete(file);
@@ -237,6 +246,119 @@ public final class BlockEditTests {
             helper.assertTrue(json.getAsJsonArray("patches").isEmpty() && json.getAsJsonArray("removed").size() == 3,
                     "the edits taken back weren't kept aside: " + json);
             helper.assertTrue(key(BlockPatches.remove(WRECK, PALETTE, List.of(spots.replaced()))).endsWith("block.none"), "taking an edit back twice didn't say so");
+            helper.assertTrue(key(BlockPatches.remove(WRECK, -1, List.of(spots.replaced()))).endsWith("block.no_piece"), "taking back edits for no palette wasn't refused");
+        } catch (IOException e) {
+            throw new AssertionError("couldn't write the test's files", e);
+        } finally {
+            leaveFolder();
+        }
+        helper.succeed();
+    }
+
+    /** Of two edits to one spot in one save, the last is kept, and it applies. */
+    public static void blockEditsToOneSpotKeepTheLast(GameTestHelper helper) {
+        MinecraftServer server = helper.getLevel().getServer();
+        StructureTemplate wreck = server.getStructureManager().get(WRECK).orElse(null);
+        helper.assertTrue(wreck != null && palettes(wreck).size() > PALETTE, "the shipwreck piece didn't load with its palettes");
+        Spots spots = spots(wreck);
+        Path dir = freshFolder();
+        try {
+            Path file = dir.resolve("blocks.json");
+            BlockPatches.save(server.getStructureManager(), WRECK, PALETTE, List.of(new BlockPatches.Edit(spots.replaced(), Blocks.GOLD_BLOCK.defaultBlockState(), null),
+                    new BlockPatches.Edit(spots.replaced(), Blocks.DIAMOND_BLOCK.defaultBlockState(), null)));
+            JsonArray patches = JsonParser.parseString(Files.readString(file)).getAsJsonObject().getAsJsonArray("patches");
+            helper.assertTrue(patches.size() == 1 && "minecraft:diamond_block".equals(patches.get(0).getAsJsonObject().getAsJsonObject("block").get("Name").getAsString()),
+                    "two edits to one spot weren't saved as the last one: " + patches);
+            StructureTemplate twice = copy(wreck);
+            BlockPatches.apply(WRECK, twice);
+            StructureTemplate.StructureBlockInfo last = at(palettes(twice).get(PALETTE), spots.replaced());
+            helper.assertTrue(last != null && last.state().is(Blocks.DIAMOND_BLOCK), "after two edits to one spot the piece has " + last + ", not diamond");
+        } catch (IOException e) {
+            throw new AssertionError("couldn't write the test's files", e);
+        } finally {
+            leaveFolder();
+        }
+        helper.succeed();
+    }
+
+    /**
+     * An edit saved over one that no longer fits the piece is made against the block the piece has
+     * now, not the stale one's, so it applies.
+     */
+    public static void blockEditOverAStaleOneApplies(GameTestHelper helper) {
+        MinecraftServer server = helper.getLevel().getServer();
+        StructureTemplate wreck = server.getStructureManager().get(WRECK).orElse(null);
+        helper.assertTrue(wreck != null && palettes(wreck).size() > PALETTE, "the shipwreck piece didn't load with its palettes");
+        Spots spots = spots(wreck);
+        BlockState removedState = at(palettes(wreck).get(PALETTE), spots.removed()).state();
+        Path dir = freshFolder();
+        try {
+            Path file = dir.resolve("blocks.json");
+            // Saved against emerald, which the piece doesn't have there, as if its mod had changed it since.
+            Files.writeString(file, """
+                    {"patches": [
+                      {"template": "%s", "palette": %d, "pos": [%d, %d, %d], "original": {"Name": "minecraft:emerald_block"}, "block": {"Name": "minecraft:gold_block"}}
+                    ]}
+                    """.formatted(WRECK, PALETTE, spots.removed().getX(), spots.removed().getY(), spots.removed().getZ()));
+            BlockPatches.load();
+            BlockPatches.save(server.getStructureManager(), WRECK, PALETTE, List.of(new BlockPatches.Edit(spots.removed(), Blocks.DIAMOND_BLOCK.defaultBlockState(), null)));
+            BlockPatches.Patch over = BlockPatches.find(WRECK, PALETTE, spots.removed());
+            helper.assertTrue(over != null && Objects.equals(over.original(), removedState),
+                    "an edit saved over one that no longer fits was made against " + (over == null ? "nothing" : over.original()) + ", not " + removedState);
+            StructureTemplate fixed = copy(wreck);
+            BlockPatches.apply(WRECK, fixed);
+            StructureTemplate.StructureBlockInfo now = at(palettes(fixed).get(PALETTE), spots.removed());
+            helper.assertTrue(now != null && now.state().is(Blocks.DIAMOND_BLOCK), "the edit saved over one that no longer fits left " + now + ", not diamond");
+        } catch (IOException e) {
+            throw new AssertionError("couldn't write the test's files", e);
+        } finally {
+            leaveFolder();
+        }
+        helper.succeed();
+    }
+
+    /**
+     * Block entity data is saved with the game's data version. Data saved by an older game is brought
+     * up to date as it's read: a sign from before signs had two sides gets its text on the front. Old
+     * data for a block that has no block entity can't be, so it's skipped and logged once.
+     */
+    public static void oldBlockEntityDataIsBroughtUpToDate(GameTestHelper helper) {
+        MinecraftServer server = helper.getLevel().getServer();
+        StructureTemplate wreck = server.getStructureManager().get(WRECK).orElse(null);
+        helper.assertTrue(wreck != null && palettes(wreck).size() > PALETTE, "the shipwreck piece didn't load with its palettes");
+        Spots spots = spots(wreck);
+        StructureTemplate own = copy(wreck);
+        Path dir = freshFolder();
+        try {
+            Path file = dir.resolve("blocks.json");
+            // A 1.19.2 sign: its four lines of text as JSON strings, with no sides yet.
+            CompoundTag sign = new CompoundTag();
+            sign.putString("Text1", "{\"text\":\"hello\"}");
+            for (int line = 2; line <= 4; line++) {
+                sign.putString("Text" + line, "\"\"");
+            }
+            CompoundTag odd = new CompoundTag();
+            odd.putString("Colour", "red");
+            BlockPatches.save(server.getStructureManager(), WRECK, PALETTE, List.of(new BlockPatches.Edit(spots.added(), Blocks.OAK_SIGN.defaultBlockState(), sign),
+                    new BlockPatches.Edit(spots.removed(), Blocks.STONE.defaultBlockState(), odd)));
+            JsonObject json = JsonParser.parseString(Files.readString(file)).getAsJsonObject();
+            JsonArray patches = json.getAsJsonArray("patches");
+            for (int i = 0; i < patches.size(); i++) {
+                JsonObject entry = patches.get(i).getAsJsonObject();
+                helper.assertTrue(entry.has("data_version") && entry.get("data_version").getAsInt() > 3120, "block entity data was saved without the game's data version: " + entry);
+                entry.addProperty("data_version", 3120);
+            }
+            Files.writeString(file, json.toString());
+            BlockPatches.load();
+            StructureTemplate edited = copy(wreck);
+            BlockPatches.apply(WRECK, edited);
+            StructureTemplate.StructureBlockInfo placed = at(palettes(edited).get(PALETTE), spots.added());
+            helper.assertTrue(placed != null && placed.state().is(Blocks.OAK_SIGN) && placed.nbt() != null, "the old sign wasn't added: " + placed);
+            helper.assertTrue(placed.nbt().contains("front_text") && !placed.nbt().contains("Text1"), "the old sign's data wasn't brought up to date: " + placed.nbt());
+            helper.assertTrue(!placed.nbt().contains("id"), "bringing the sign up to date left a block entity id it didn't have: " + placed.nbt());
+            helper.assertTrue(Objects.equals(at(palettes(edited).get(PALETTE), spots.removed()), at(palettes(own).get(PALETTE), spots.removed())),
+                    "old data for a block with no block entity was used");
+            helper.assertTrue(JesLog.reportedToGameLog(BlockPatches.skippedKey(WRECK, PALETTE, spots.removed())), "old data that can't be brought up to date wasn't logged");
         } catch (IOException e) {
             throw new AssertionError("couldn't write the test's files", e);
         } finally {
@@ -275,6 +397,16 @@ public final class BlockEditTests {
                 problems[0] = reloaded == null ? "the piece didn't load after /reload" : checkEdited(own, reloaded, spots);
                 if (problems[0] == null) {
                     problems[0] = placed(level, helper.absolutePos(BlockPos.ZERO).above(12), reloaded, spots);
+                }
+                if (problems[0] == null) {
+                    // Two more edits to the gold spot before the next /reload are still made against the piece's own block.
+                    BlockState ownState = at(palettes(own).get(PALETTE), spots.replaced()).state();
+                    BlockPatches.save(server.getStructureManager(), WRECK, PALETTE, List.of(new BlockPatches.Edit(spots.replaced(), Blocks.IRON_BLOCK.defaultBlockState(), null)));
+                    BlockPatches.save(server.getStructureManager(), WRECK, PALETTE, List.of(new BlockPatches.Edit(spots.replaced(), Blocks.DIAMOND_BLOCK.defaultBlockState(), null)));
+                    BlockPatches.Patch again = BlockPatches.find(WRECK, PALETTE, spots.replaced());
+                    if (again == null || !Objects.equals(again.original(), ownState)) {
+                        problems[0] = "edits saved again before /reload were made against " + (again == null ? "nothing" : again.original()) + ", not " + ownState;
+                    }
                 }
                 checked[0] = true;
                 BlockPatches.remove(WRECK, PALETTE, List.of(spots.replaced(), spots.removed(), spots.added()));

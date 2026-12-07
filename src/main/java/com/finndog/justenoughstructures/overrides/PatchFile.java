@@ -13,7 +13,9 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceLocation;
 
@@ -43,9 +45,10 @@ final class PatchFile {
     /** Saves entries, each replacing any for the same spot. Every entry names its own template, palette and spot. */
     void save(List<JsonObject> entries) throws IOException {
         JsonObject json = read();
+        Set<String> spots = spots(entries);
         JsonArray kept = new JsonArray();
         for (JsonElement element : json.getAsJsonArray("patches")) {
-            if (entries.stream().noneMatch(entry -> sameSpot(element, entry))) {
+            if (!spots.contains(spot(element))) {
                 kept.add(element);
             }
         }
@@ -64,9 +67,10 @@ final class PatchFile {
         JsonArray kept = new JsonArray();
         JsonArray removed = json.getAsJsonArray("removed");
         String now = Instant.now().toString();
+        Set<String> wanted = spots(spots);
         boolean found = false;
         for (JsonElement element : json.getAsJsonArray("patches")) {
-            if (spots.stream().anyMatch(spot -> sameSpot(element, spot))) {
+            if (wanted.contains(spot(element))) {
                 JsonObject gone = element.getAsJsonObject().deepCopy();
                 gone.addProperty("removed", now);
                 removed.add(gone);
@@ -82,20 +86,20 @@ final class PatchFile {
         return found;
     }
 
-    /** What names a spot in an entry: its template, its palette if it has one (-1 for none), and its spot. */
+    /** What names a spot in an entry: its template, its palette unless it's for every palette, and its spot. */
     static JsonObject key(ResourceLocation template, int palette, BlockPos pos) {
         JsonObject key = new JsonObject();
         key.addProperty("template", template.toString());
-        if (palette >= 0) {
+        if (palette != PatchStore.Spot.EVERY_PALETTE) {
             key.addProperty("palette", palette);
         }
         key.add("pos", pos(pos));
         return key;
     }
 
-    /** The palette an entry is for, or -1 if it's for every palette. */
+    /** The palette an entry is for, or {@link PatchStore.Spot#EVERY_PALETTE} if it doesn't name one. */
     static int palette(JsonObject entry) {
-        return entry.has("palette") ? entry.get("palette").getAsInt() : -1;
+        return entry.has("palette") ? entry.get("palette").getAsInt() : PatchStore.Spot.EVERY_PALETTE;
     }
 
     static JsonArray pos(BlockPos pos) {
@@ -112,14 +116,27 @@ final class PatchFile {
         return pos.size() == 3 ? new BlockPos(pos.get(0).getAsInt(), pos.get(1).getAsInt(), pos.get(2).getAsInt()) : null;
     }
 
-    private static boolean sameSpot(JsonElement element, JsonObject spot) {
+    private static Set<String> spots(List<JsonObject> entries) {
+        Set<String> out = new HashSet<>();
+        for (JsonObject entry : entries) {
+            String spot = spot(entry);
+            if (spot != null) {
+                out.add(spot);
+            }
+        }
+        return out;
+    }
+
+    /** The template, palette and spot an entry names, as one string, or null if it doesn't name them all. */
+    private static String spot(JsonElement element) {
         try {
             JsonObject entry = element.getAsJsonObject();
-            return ResourceLocation.tryParse(spot.get("template").getAsString()).equals(ResourceLocation.tryParse(entry.get("template").getAsString()))
-                    && palette(spot) == palette(entry) && pos(spot).equals(pos(entry));
+            ResourceLocation template = ResourceLocation.tryParse(entry.get("template").getAsString());
+            BlockPos pos = pos(entry);
+            return template == null || pos == null ? null : template + "#" + palette(entry) + "@" + pos.toShortString();
         } catch (RuntimeException e) {
             // Nonsense in the file is kept as it is.
-            return false;
+            return null;
         }
     }
 
