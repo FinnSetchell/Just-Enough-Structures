@@ -5,8 +5,10 @@ import com.finndog.justenoughstructures.Ids;
 import com.finndog.justenoughstructures.JesLog;
 import com.finndog.justenoughstructures.JustEnoughStructures;
 import com.finndog.justenoughstructures.Regs;
+import com.google.common.hash.HashCode;
 import com.google.common.hash.Hashing;
 import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
 import com.mojang.serialization.DynamicOps;
 import com.mojang.serialization.JsonOps;
 import java.io.IOException;
@@ -19,6 +21,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
+import java.util.function.Supplier;
 import net.minecraft.core.Registry;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
@@ -37,7 +40,7 @@ import net.minecraft.world.level.levelgen.structure.templatesystem.StructureProc
  * other mods have changed them, each template's file, and the version of each mod that owns it. A
  * start works these out again for the structures in the saved scan, and generates again only those
  * where one has changed, so a pack update that changes a few mods doesn't build the whole loot index
- * again. Which mods' versions count is decided in {@link #owners}.
+ * again. Which mods' versions count is decided in {@link #owners} and {@link #codeMods}.
  *
  * <p>Not thread-safe: one is made for each scan or check, on the index's thread.
  */
@@ -57,11 +60,24 @@ public final class ScanParts {
     private final DynamicOps<JsonElement> ops;
     private final Registry<Structure> structures;
     private final Map<String, String> hashes = new HashMap<>();
+    // The mods whose code each part written out names (see codeMods), by part.
+    private final Map<String, Set<String>> mods = new HashMap<>();
+    // Each data file's hash, by its place, where the caller has already read them all; otherwise empty.
+    private final Map<String, HashCode> files;
 
     public ScanParts(MinecraftServer server) {
+        this(server, Map.of());
+    }
+
+    /**
+     * With {@code files}, the hash of each data file by its place (as text), as {@code LootIndexStore} works them
+     * out on every start: templates are looked up there instead of being read a second time.
+     */
+    public ScanParts(MinecraftServer server, Map<String, HashCode> files) {
         this.server = server;
         this.ops = RegistryOps.create(JsonOps.INSTANCE, server.registryAccess());
         this.structures = server.registryAccess().registryOrThrow(Registries.STRUCTURE);
+        this.files = files;
     }
 
     /**
@@ -78,7 +94,8 @@ public final class ScanParts {
 
     /**
      * The mods whose version a structure's scan depends on: the one its id is from, and the one its
-     * type is from, whose code places it. This is the rule to change if more mods should count.
+     * type is from, whose code places it. The mods whose code its pools and processors name count too
+     * ({@link #codeMods}). This is the rule to change if more mods should count.
      */
     static Set<String> owners(ResourceLocation structure, ResourceLocation type) {
         Set<String> mods = new TreeSet<>();
@@ -96,17 +113,21 @@ public final class ScanParts {
         parts.put("structure", hashOf(structure, "structure"));
         Structure value = Regs.value(structures, structure);
         ResourceLocation type = value == null ? null : BuiltInRegistries.STRUCTURE_TYPE.getKey(value.type());
-        for (String mod : owners(structure, type)) {
-            parts.put("mod:" + mod, hashOf(structure, "mod:" + mod));
-        }
+        Set<String> owners = new TreeSet<>(owners(structure, type));
+        owners.addAll(mods.getOrDefault(structureKey(structure), Set.of()));
         for (ResourceLocation pool : pools) {
             parts.put("pool:" + pool, hashOf(structure, "pool:" + pool));
+            owners.addAll(mods.getOrDefault("pool:" + pool, Set.of()));
         }
         for (ResourceLocation list : processorLists) {
             parts.put("processors:" + list, hashOf(structure, "processors:" + list));
+            owners.addAll(mods.getOrDefault("processors:" + list, Set.of()));
         }
         for (ResourceLocation template : templates) {
             parts.put("template:" + template, hashOf(structure, "template:" + template));
+        }
+        for (String mod : owners) {
+            parts.put("mod:" + mod, hashOf(structure, "mod:" + mod));
         }
         return parts;
     }
@@ -137,7 +158,7 @@ public final class ScanParts {
     private String hashOf(ResourceLocation structure, String part) {
         if (part.equals("structure")) {
             Structure value = Regs.value(structures, structure);
-            return value == null ? GONE : encoded(part + " of " + structure, () -> {
+            return value == null ? GONE : encoded(structureKey(structure), part + " of " + structure, () -> {
                 if (failingForTests.contains(structure)) {
                     throw new NullPointerException("made to fail for a test, as a structure's own code can");
                 }
@@ -160,15 +181,20 @@ public final class ScanParts {
         switch (part.substring(0, colon)) {
             case "pool" -> {
                 StructureTemplatePool pool = Regs.value(server.registryAccess().registryOrThrow(Registries.TEMPLATE_POOL), id);
-                return pool == null ? GONE : encoded(part, () -> StructureTemplatePool.DIRECT_CODEC.encodeStart(ops, pool).result().orElse(null));
+                return pool == null ? GONE : encoded(part, part, () -> StructureTemplatePool.DIRECT_CODEC.encodeStart(ops, pool).result().orElse(null));
             }
             case "processors" -> {
                 StructureProcessorList list = Regs.value(server.registryAccess().registryOrThrow(Registries.PROCESSOR_LIST), id);
-                return list == null ? GONE : encoded(part, () -> StructureProcessorType.DIRECT_CODEC.encodeStart(ops, list).result().orElse(null));
+                return list == null ? GONE : encoded(part, part, () -> StructureProcessorType.DIRECT_CODEC.encodeStart(ops, list).result().orElse(null));
             }
             case "template" -> {
                 // The file the game loads the template from: the one on top of every mod's and datapack's.
-                Optional<Resource> file = server.getResourceManager().getResource(Ids.of(id.getNamespace(), Folders.STRUCTURES + "/" + id.getPath() + ".nbt"));
+                ResourceLocation place = Ids.of(id.getNamespace(), Folders.STRUCTURES + "/" + id.getPath() + ".nbt");
+                HashCode known = files.get(place.toString());
+                if (known != null) {
+                    return known.toString();
+                }
+                Optional<Resource> file = server.getResourceManager().getResource(place);
                 if (file.isEmpty()) {
                     return GONE;
                 }
@@ -184,16 +210,54 @@ public final class ScanParts {
         }
     }
 
+    private static String structureKey(ResourceLocation structure) {
+        return "structure:" + structure;
+    }
+
     /**
-     * The hash of what a part's codec writes out. Another mod's code can fail while doing that, as BMC4's
-     * Aether large aercloud's does, and then the part is unreadable instead of the whole index failing.
+     * The hash of what a part's codec writes out, noting the mods whose code it names under {@code key}.
+     * Another mod's code can fail while writing it out, as BMC4's Aether large aercloud's does, and then
+     * the part is unreadable instead of the whole index failing.
      */
-    private static String encoded(String what, java.util.function.Supplier<JsonElement> write) {
+    private String encoded(String key, String what, Supplier<JsonElement> write) {
         try {
-            return json(write.get());
+            JsonElement json = write.get();
+            Set<String> named = new TreeSet<>();
+            codeMods(json, named);
+            mods.put(key, named);
+            return json(json);
         } catch (RuntimeException | LinkageError | StackOverflowError e) {
             JesLog.debug("Couldn't write out {} to tell when it changes, so only its mod's version counts for it", what, e);
             return UNREADABLE;
+        }
+    }
+
+    /**
+     * Adds the mods whose code a part written out names: the namespaces of its types, such as a pool
+     * element's, a processor's or a rule's predicate's ({@code element_type}, {@code processor_type},
+     * {@code predicate_type}, {@code type}). A new version of a library whose pool elements or
+     * processors a structure uses can change what it places, as much as its own mod's can. Only loaded
+     * mods count; a datapack's namespace has no version.
+     */
+    static void codeMods(JsonElement json, Set<String> out) {
+        if (json == null) {
+            return;
+        }
+        if (json.isJsonArray()) {
+            json.getAsJsonArray().forEach(element -> codeMods(element, out));
+        } else if (json.isJsonObject()) {
+            JsonObject object = json.getAsJsonObject();
+            for (Map.Entry<String, JsonElement> entry : object.entrySet()) {
+                JsonElement value = entry.getValue();
+                if (entry.getKey().endsWith("type") && value.isJsonPrimitive() && value.getAsJsonPrimitive().isString()) {
+                    ResourceLocation type = ResourceLocation.tryParse(value.getAsString());
+                    if (type != null && JustEnoughStructures.modVersions().containsKey(type.getNamespace())) {
+                        out.add(type.getNamespace());
+                    }
+                } else {
+                    codeMods(value, out);
+                }
+            }
         }
     }
 
