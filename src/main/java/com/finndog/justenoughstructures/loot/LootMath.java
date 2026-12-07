@@ -54,6 +54,9 @@ public final class LootMath {
             "set_fireworks", "set_firework_explosion", "set_custom_model_data", "modify_contents");
     /** Functions that give an item the enchantments or potion the odds list beside it, which only rolls show. */
     private static final Set<String> VARIANTS = Set.of("enchant_randomly", "enchant_with_levels", "set_enchantments", "set_potion");
+    /** Functions of {@link #KEEP_ITEM} that change only a stack's count or wear, not what it is or is called. */
+    private static final Set<String> COUNT_OR_WEAR = Set.of("apply_bonus", "looting_enchant", "enchanted_count_increase", "explosion_decay",
+            "set_damage", "toggle_tooltips");
 
     /** One item's numbers for one roll. */
     public static final class Stat {
@@ -85,9 +88,10 @@ public final class LootMath {
     /**
      * What a table gives. {@code unknown} names what it couldn't work out; with anything there, the
      * numbers are only a guess. {@code variants} is whether an item can come with enchantments or a
-     * potion, which only rolls show.
+     * potion, which only rolls show. {@code dressed} are the items the table gives a name, a potion,
+     * contents or other data, which a bare stack of them doesn't have.
      */
-    public record Result(Map<ResourceLocation, Stat> items, double empty, Set<String> unknown, boolean variants) {
+    public record Result(Map<ResourceLocation, Stat> items, double empty, Set<String> unknown, boolean variants, Set<ResourceLocation> dressed) {
         public boolean exact() {
             return unknown.isEmpty();
         }
@@ -102,6 +106,7 @@ public final class LootMath {
     private final ServerLevel level;
     private final Set<String> unknown = new TreeSet<>();
     private boolean variants;
+    private final Set<ResourceLocation> dressed = new TreeSet<>();
     private final Map<ResourceLocation, Gives> tables = new HashMap<>();
     private final List<ResourceLocation> inside = new ArrayList<>();
 
@@ -132,8 +137,10 @@ public final class LootMath {
 
     /**
      * What checking rolled odds against the worked-out table found: the odds to give players (worked
-     * out if they fit, otherwise the rolled ones), whether they fit, and whether an item can come with
-     * enchantments or a potion, which the odds list from rolls, so more rolls list more of them.
+     * out if they fit, otherwise the rolled ones), whether they fit, and whether the odds show the
+     * items as the rolls gave them, so more rolls show them better: an item can come with enchantments
+     * or a potion, a roll gave one of those kinds, or no roll gave an item the table names or fills
+     * with data, which a bare stack then stands for (a potion with none reads as Uncraftable Potion).
      */
     public record Checked(LootOdds odds, boolean fits, boolean variants) {
     }
@@ -177,8 +184,10 @@ public final class LootMath {
         });
         rows.sort((x, y) -> x.hits() != y.hits() ? Integer.compare(y.hits(), x.hits())
                 : x.example().getItem().getDescriptionId().compareTo(y.example().getItem().getDescriptionId()));
+        boolean kinds = rolled.rows().stream().anyMatch(row -> !row.kinds().isEmpty());
+        boolean unseen = math.dressed().stream().anyMatch(id -> math.items().containsKey(id) && !byId.containsKey(id));
         return new Checked(new LootOdds(rolled.tableId(), WORKED_OUT_ROLLS, (int) Math.round(math.empty() * WORKED_OUT_ROLLS), rows, 0, true),
-                true, math.variants());
+                true, math.variants() || kinds || unseen);
     }
 
     /**
@@ -263,7 +272,7 @@ public final class LootMath {
                 out.put(BuiltInRegistries.ITEM.getKey(item), stat);
             }
         });
-        return new Result(out, gives.nothing(), math.unknown, math.variants);
+        return new Result(out, gives.nothing(), math.unknown, math.variants, math.dressed);
     }
 
     // ---- loot modifiers ----
@@ -699,6 +708,9 @@ public final class LootMath {
         String kind = kind(f, "function", "type");
         if (VARIANTS.contains(kind)) {
             variants = true;
+        }
+        if (KEEP_ITEM.contains(kind) && !COUNT_OR_WEAR.contains(kind)) {
+            dressed.add(BuiltInRegistries.ITEM.getKey(item));
         }
         switch (kind) {
             case "set_count" -> {

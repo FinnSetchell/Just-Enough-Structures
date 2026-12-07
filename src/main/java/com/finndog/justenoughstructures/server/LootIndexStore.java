@@ -675,8 +675,9 @@ public final class LootIndexStore {
                     if (!broke) {
                         LootOdds odds = roller.odds();
                         // Where the rolls fit what the table gives, its chances are worked out from it, and
-                        // players get those without the table being rolled again for them. Not where an item
-                        // can come with enchantments or a potion: the odds roll more times, which lists more of those.
+                        // players get those without the table being rolled again for them. Not where the odds
+                        // show items as these few rolls gave them, like the kinds of potion and book: a player's
+                        // odds roll the table in full, which lists every kind and each named item as it comes.
                         LootMath.Checked checked = LootMath.check(server, odds);
                         boolean forPlayers = checked.fits() && !checked.variants();
                         if (forPlayers) {
