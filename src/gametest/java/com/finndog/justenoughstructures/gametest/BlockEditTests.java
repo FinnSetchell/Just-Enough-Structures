@@ -355,7 +355,9 @@ public final class BlockEditTests {
             BlockPatches.apply(WRECK, edited);
             StructureTemplate.StructureBlockInfo placed = at(palettes(edited).get(PALETTE), spots.added());
             helper.assertTrue(placed != null && placed.state().is(Blocks.OAK_SIGN) && placed.nbt() != null, "the old sign wasn't added: " + placed);
-            helper.assertTrue(placed.nbt().contains("front_text") && !placed.nbt().contains("Text1"), "the old sign's data wasn't brought up to date: " + placed.nbt());
+            // The game's own fix puts the text on the front and leaves the old lines beside it, unused.
+            helper.assertTrue(placed.nbt().contains("front_text") && placed.nbt().get("front_text").toString().contains("hello"),
+                    "the old sign's data wasn't brought up to date: " + placed.nbt());
             helper.assertTrue(!placed.nbt().contains("id"), "bringing the sign up to date left a block entity id it didn't have: " + placed.nbt());
             helper.assertTrue(Objects.equals(at(palettes(edited).get(PALETTE), spots.removed()), at(palettes(own).get(PALETTE), spots.removed())),
                     "old data for a block with no block entity was used");
