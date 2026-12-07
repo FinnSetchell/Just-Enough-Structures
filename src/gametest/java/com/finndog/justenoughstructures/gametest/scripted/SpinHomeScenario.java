@@ -33,8 +33,8 @@ import net.minecraft.resources.ResourceLocation;
 /**
  * The preview spins only at its default view: when a structure opens, after Reset view and on a new
  * layout. Turning, panning, zooming or flying the camera stops it until Reset view, and Back to a
- * camera the player turned keeps it still. The layer slider, a chest's popup and a click whose mouse
- * wobbles a pixel leave it spinning, and the setting still turns it off. Every check is made with
+ * camera the player turned keeps it still. The layer slider, a chest's popup and clicks whose mouse
+ * wobbles a pixel, one or several, leave it spinning, and the setting still turns it off. Every check is made with
  * the mouse away from the preview, as it never spins with the mouse over it.
  */
 final class SpinHomeScenario {
@@ -98,15 +98,14 @@ final class SpinHomeScenario {
                 .then(pause(20))
                 .then(spins(mc, true, "the preview stopped spinning after a chest's popup was opened and closed"))
 
-                // Nor a click in the preview whose mouse wobbles a pixel on the way.
-                .then(moveTo(() -> browser(mc).viewportCentre(), 8))
-                .then(pause(3))
-                .then(dragBy(1, 0, 2))
-                .then(pause(20))
-                .then(skipIf(() -> !anyPopup(mc), pressKey(InputConstants.KEY_ESCAPE)))
-                .then(until(() -> !anyPopup(mc), 40))
-                .then(pause(20))
+                // Nor clicks in the preview whose mouse wobbles a pixel on the way, however many: each
+                // wobble is a click, not the camera being moved.
+                .then(wobblyClick(mc))
                 .then(spins(mc, true, "the preview stopped spinning after a click whose mouse wobbled a pixel"))
+                .then(wobblyClick(mc))
+                .then(wobblyClick(mc))
+                .then(wobblyClick(mc))
+                .then(spins(mc, true, "the preview stopped spinning after four clicks whose mouse wobbled a pixel"))
 
                 // A new layout is the default view again.
                 .then(moveTo(() -> browser(mc).button("reroll"), 8))
@@ -225,6 +224,18 @@ final class SpinHomeScenario {
                         throw new IllegalStateException(failure + ": it turned " + turned + " degrees in a second with the mouse away");
                     }
                 }));
+    }
+
+    /** A click in the middle of the preview whose mouse moves a pixel while held, and Esc for any popup it opened. */
+    private static Director.Action wobblyClick(Minecraft mc) {
+        return chain(
+                moveTo(() -> browser(mc).viewportCentre(), 8),
+                pause(3),
+                dragBy(1, 0, 2),
+                pause(20),
+                skipIf(() -> !anyPopup(mc), pressKey(InputConstants.KEY_ESCAPE)),
+                until(() -> !anyPopup(mc), 40),
+                pause(20));
     }
 
     /** Clicks Reset view, after which it spins again. */

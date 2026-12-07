@@ -136,8 +136,8 @@ public final class StructureViewport implements AutoCloseable {
      */
     private boolean moved;
     /**
-     * How far the mouse has turned or panned the camera since the default view, in GUI pixels. A click
-     * in the preview can wobble the mouse a pixel or two, which turns it a little but isn't a move.
+     * How far the mouse has turned or panned the camera since the last press in the preview, in GUI
+     * pixels. A click can wobble the mouse a pixel or two, which turns it a little but isn't a move.
      */
     private double nudged;
     private static final double NUDGE = 3;
@@ -436,6 +436,11 @@ public final class StructureViewport implements AutoCloseable {
         Vector3f right = inverse.transformDirection(new Vector3f(1, 0, 0)).normalize();
         Vector3f up = inverse.transformDirection(new Vector3f(0, 1, 0)).normalize();
         focus.add(right.mul((float) -dx * scale)).add(up.mul((float) dy * scale));
+    }
+
+    /** A press in the preview starts a new drag, so the wobble of earlier clicks doesn't add up to a move. */
+    public void pressed() {
+        nudged = 0;
     }
 
     private void nudge(double dx, double dy) {

@@ -3489,6 +3489,7 @@ public class JesScreen extends BackdropScreen implements Nav.Page {
                     // As beside a container's popup: a drag turns around the spawner or mob, a click
                     // opens what's under it or closes the popup.
                     pressedInViewport = true;
+                    viewport.pressed();
                     dragged = false;
                 } else {
                     closePopup();
@@ -3518,6 +3519,7 @@ public class JesScreen extends BackdropScreen implements Nav.Page {
                     // In the preview beside a container's popup: a drag turns the camera around the
                     // container, and a click opens the container under it or closes the popup.
                     pressedInViewport = true;
+                    viewport.pressed();
                     dragged = false;
                 } else {
                     closePopup();
@@ -3564,6 +3566,7 @@ public class JesScreen extends BackdropScreen implements Nav.Page {
         }
         if (view != null && mouseX >= viewX && mouseX < viewX + viewW && mouseY >= viewY && mouseY < viewY + viewH) {
             pressedInViewport = true;
+            viewport.pressed();
             dragged = false;
             setFocused(null);
             return true;
