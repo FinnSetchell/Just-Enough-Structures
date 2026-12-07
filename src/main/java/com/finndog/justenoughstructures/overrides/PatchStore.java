@@ -46,8 +46,11 @@ final class PatchStore<P extends PatchStore.Spot> {
     private final Function<JsonElement, P> parse;
     private final Function<P, JsonObject> toJson;
     private volatile Map<ResourceLocation, List<P>> byTemplate;
-    /** Patches undone or replaced since the last /reload, by template, palette and spot: the first at each, which is the one loaded templates may have. */
-    private final Map<List<Object>, P> undone = new ConcurrentHashMap<>();
+    /**
+     * Patches undone or replaced since the last /reload, by template, palette and spot, oldest first.
+     * Loaded templates may have any one of them, so callers check which against the template.
+     */
+    private final Map<List<Object>, List<P>> undone = new ConcurrentHashMap<>();
 
     /** {@code parse} returns null for an invalid entry, which is then skipped. */
     PatchStore(String fileName, String kind, Function<JsonElement, P> parse, Function<P, JsonObject> toJson) {
@@ -157,7 +160,7 @@ final class PatchStore<P extends PatchStore.Spot> {
             JesLog.debug("Couldn't save the " + kind + " patch for {} in {}", where, template, e);
             return Component.translatable("screen.justenoughstructures.override.save_failed", String.valueOf(e.getMessage()));
         }
-        replaced.forEach(patch -> undone.putIfAbsent(spotOf(patch), patch));
+        replaced.forEach(this::displaced);
         load();
         return Component.translatable("screen.justenoughstructures." + kind + ".saved");
     }
@@ -186,18 +189,29 @@ final class PatchStore<P extends PatchStore.Spot> {
         } catch (IOException | RuntimeException e) {
             return Component.translatable("screen.justenoughstructures.override.save_failed", String.valueOf(e.getMessage()));
         }
-        removing.forEach(patch -> undone.putIfAbsent(spotOf(patch), patch));
+        removing.forEach(this::displaced);
         load();
         return Component.translatable("screen.justenoughstructures." + kind + ".removed");
     }
 
-    /** The first patch undone or replaced at a spot since the last /reload, or null. */
+    /** The last patch undone or replaced at a spot since the last /reload, or null. */
     P undone(ResourceLocation template, BlockPos pos) {
-        return undone(template, Spot.EVERY_PALETTE, pos);
+        List<P> list = undone(template, Spot.EVERY_PALETTE, pos);
+        return list.isEmpty() ? null : list.get(list.size() - 1);
     }
 
-    P undone(ResourceLocation template, int palette, BlockPos pos) {
-        return undone.get(List.of(template, palette, pos));
+    /** Every patch undone or replaced at a spot since the last /reload, oldest first. */
+    List<P> undone(ResourceLocation template, int palette, BlockPos pos) {
+        return undone.getOrDefault(List.of(template, palette, pos), List.of());
+    }
+
+    private void displaced(P patch) {
+        // A new list each time, so a reader on another thread never sees one half changed.
+        undone.merge(spotOf(patch), List.of(patch), (before, added) -> {
+            List<P> out = new ArrayList<>(before);
+            out.addAll(added);
+            return List.copyOf(out);
+        });
     }
 
     private static List<Object> spotOf(Spot patch) {

@@ -140,12 +140,22 @@ public final class BlockPatches {
         last.forEach((pos, edit) -> {
             StructureTemplate.StructureBlockInfo info = now.get(pos);
             BlockState here = info == null ? null : info.state();
-            // The loaded template has the patch saved at the last /reload, if it still fitted. A patch
-            // saved since, or one that no longer fits, isn't in it, so the block there is the template's own.
+            // The loaded template has the patch in use at the last /reload, if it still fitted: the one saved
+            // here, or one undone or replaced since. A patch saved since, or one that no longer fits, isn't in
+            // it, so then the block there is the template's own.
+            Patch applied = null;
             Patch earlier = saved.get(pos);
-            Patch undone = STORE.undone(id, palette, pos);
-            BlockState original = earlier != null && Objects.equals(here, earlier.block()) ? earlier.original()
-                    : undone != null && Objects.equals(here, undone.block()) ? undone.original() : here;
+            if (earlier != null && Objects.equals(here, earlier.block())) {
+                applied = earlier;
+            } else {
+                List<Patch> undone = STORE.undone(id, palette, pos);
+                for (int i = undone.size() - 1; i >= 0 && applied == null; i--) {
+                    if (Objects.equals(here, undone.get(i).block())) {
+                        applied = undone.get(i);
+                    }
+                }
+            }
+            BlockState original = applied != null ? applied.original() : here;
             patches.add(new Patch(id, palette, pos, original, edit.block(), edit.nbt() == null ? null : edit.nbt().copy()));
         });
         return STORE.save(patches);
