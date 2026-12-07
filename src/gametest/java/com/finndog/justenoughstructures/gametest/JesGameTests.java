@@ -1327,6 +1327,11 @@ public final class JesGameTests {
         EditTests.editDimensionLoads(helper);
     }
 
+    @GameTest(template = EMPTY_STRUCTURE)
+    public void onlyTheEditDimensionCountsAsStable(GameTestHelper helper) {
+        EditTests.onlyTheEditDimensionCountsAsStable(helper);
+    }
+
     @GameTest(template = EMPTY_STRUCTURE, batch = "edit_restore")
     public void editingSavesAndRestoresThePlayer(GameTestHelper helper) {
         EditTests.editingSavesAndRestoresThePlayer(helper);

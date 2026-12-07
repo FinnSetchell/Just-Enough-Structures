@@ -15,6 +15,7 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.level.chunk.LevelChunkSection;
+import net.minecraft.world.level.dimension.LevelStem;
 import net.minecraft.world.phys.AABB;
 
 /**
@@ -25,6 +26,8 @@ import net.minecraft.world.phys.AABB;
  */
 public final class EditPlots {
     public static final ResourceKey<Level> LEVEL = ResourceKey.create(Registries.DIMENSION, JustEnoughStructures.id("structure_edit"));
+    /** The same dimension as the data pack declares it, which worlds count as stable (see WorldDimensionsMixin). */
+    public static final ResourceKey<LevelStem> STEM = ResourceKey.create(Registries.LEVEL_STEM, JustEnoughStructures.id("structure_edit"));
     /** How far apart plots are, in blocks. */
     public static final int SPACING = 2048;
     /** How far a plot reaches either side of its middle, in blocks. */

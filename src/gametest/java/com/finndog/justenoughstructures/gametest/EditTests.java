@@ -8,11 +8,17 @@ import com.finndog.justenoughstructures.Players;
 import com.finndog.justenoughstructures.server.EditPlots;
 import com.finndog.justenoughstructures.server.EditSessions;
 import com.finndog.justenoughstructures.server.ServerConfig;
+import com.mojang.serialization.Lifecycle;
 import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.MappedRegistry;
+import net.minecraft.core.Registry;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
@@ -22,6 +28,8 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.dimension.LevelStem;
+import net.minecraft.world.level.levelgen.WorldDimensions;
 import net.minecraft.world.level.levelgen.FlatLevelSource;
 
 /**
@@ -49,6 +57,33 @@ public final class EditTests {
         helper.assertTrue(level.getChunkSource().getGenerator() instanceof FlatLevelSource, "the edit dimension isn't flat");
         BlockPos below = EditPlots.middle(0).atY(Levels.minY(level) + 1);
         helper.assertTrue(level.getBlockState(below).isAir(), "the edit dimension isn't empty at the bottom");
+        helper.succeed();
+    }
+
+    /**
+     * A world with JES opens without the game's experimental settings warning, as the edit dimension
+     * counts as stable, while any other added dimension still makes a world experimental. The test
+     * server's world has the edit dimension (see DataPackDimensionsMixin); the other world is baked
+     * the way the game bakes a world's dimensions when it opens it.
+     */
+    public static void onlyTheEditDimensionCountsAsStable(GameTestHelper helper) {
+        MinecraftServer server = helper.getLevel().getServer();
+        Registry<LevelStem> stems = server.registryAccess().registryOrThrow(Registries.LEVEL_STEM);
+        LevelStem edit = stems.getOptional(EditPlots.STEM).orElse(null);
+        helper.assertTrue(edit != null, "the test server's world has no structure edit dimension");
+        Lifecycle world = server.getWorldData().worldGenSettingsLifecycle();
+        helper.assertTrue(world == Lifecycle.stable(), "a world with the structure edit dimension counts as experimental (" + world + ")");
+
+        ResourceKey<LevelStem> other = ResourceKey.create(Registries.LEVEL_STEM, Ids.of("justenoughstructures_gametest", "other_dimension"));
+        //? if >=1.21 {
+        /*WorldDimensions added = new WorldDimensions(Map.of(other, edit));
+        *///?} else {
+        MappedRegistry<LevelStem> one = new MappedRegistry<>(Registries.LEVEL_STEM, Lifecycle.stable());
+        one.register(other, edit, Lifecycle.stable());
+        WorldDimensions added = new WorldDimensions(one.freeze());
+        //?}
+        Lifecycle withOther = added.bake(stems).lifecycle();
+        helper.assertTrue(withOther != Lifecycle.stable(), "a world with another added dimension doesn't count as experimental");
         helper.succeed();
     }
 
