@@ -14,6 +14,12 @@ import com.finndog.justenoughstructures.overrides.LootOverrides;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import com.finndog.justenoughstructures.mixin.StructureTemplateAccessor;
+import com.finndog.justenoughstructures.mixin.StructureTemplateManagerAccessor;
+import com.finndog.justenoughstructures.server.JesServer;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.CompletableFuture;
 import java.util.HashMap;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
@@ -368,6 +374,136 @@ public final class EditPlaceTests {
             }
         }
         return owned;
+    }
+
+    /**
+     * A change saved in an edit plot is used after /reload: the template then has it, and the
+     * structure placed again in a new plot shows it. The test's patches are then put away and the
+     * changed template dropped, so later tests load it as it was.
+     */
+    public static void editSavesShowAfterReload(GameTestHelper helper) {
+        MinecraftServer server = helper.getLevel().getServer();
+        ServerConfig.Settings before = ServerConfig.get();
+        ServerConfig.set(packToolsFor(0));
+        try {
+            LootOverrides.setFolder(Files.createTempDirectory("jes-edit-reload"));
+        } catch (IOException e) {
+            throw new AssertionError("couldn't make a temporary folder", e);
+        }
+        BlockPatches.reloaded();
+        ServerPlayer player = TestPlayers.mock(helper);
+        player.setGameMode(GameType.CREATIVE);
+        ServerLevel level = EditPlots.level(server);
+        String[] failed = {null};
+        int[] phase = {0};
+        Spot[] gold = {null};
+        // JES's own handling of the /reload, which reads server.json5 again, comes after the reload on some loaders.
+        int[] reloadsBefore = {0};
+        List<CompletableFuture<Void>> reloads = new ArrayList<>();
+        // On a failure too: the test's patches are put away, and the template they changed is dropped,
+        // so it's loaded as it was when next asked for.
+        Runnable putAway = () -> {
+            EditSessions.leave(player);
+            LootOverrides.setFolder(null);
+            BlockPatches.load();
+            ServerConfig.set(before);
+            if (gold[0] != null) {
+                ((StructureTemplateManagerAccessor) server.getStructureManager()).justenoughstructures$loaded().remove(gold[0].piece().template().id());
+            }
+            JesServer.invalidate();
+            phase[0] = 3;
+        };
+        EditSessions.Result entered = EditSessions.enter(player, OUTPOST);
+        if (!entered.done()) {
+            failed[0] = "editing " + OUTPOST + " was refused: " + entered.message().getString();
+            putAway.run();
+        }
+        helper.succeedWhen(() -> {
+            try {
+                if (phase[0] == 0) {
+                    PlacedStructure placed = EditSessions.placed(OUTPOST);
+                    helper.assertTrue(placed != null, OUTPOST + " isn't placed yet");
+                    BlockPos solid = null;
+                    for (Map.Entry<Long, Spot> entry : owned(placed).entrySet()) {
+                        BlockState expected = entry.getValue().expected();
+                        BlockPos pos = BlockPos.of(entry.getKey());
+                        if (solid == null && !expected.isAir() && !expected.is(Blocks.JIGSAW) && !expected.hasBlockEntity()
+                                && expected.isCollisionShapeFullBlock(level, pos)) {
+                            solid = pos;
+                            gold[0] = entry.getValue();
+                        }
+                    }
+                    if (solid == null) {
+                        failed[0] = "the outpost has no solid block to change";
+                        putAway.run();
+                        return;
+                    }
+                    level.setBlock(solid, Blocks.GOLD_BLOCK.defaultBlockState(), Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE);
+                    EditSessions.Saved saved = EditSessions.save(player);
+                    if (!saved.done()) {
+                        failed[0] = "the save failed: " + saved.message().getString();
+                        putAway.run();
+                        return;
+                    }
+                    EditSessions.leave(player);
+                    reloadsBefore[0] = JesServer.reloads();
+                    reloads.add(TestSupport.reload(server));
+                    phase[0] = 1;
+                }
+                if (phase[0] == 1) {
+                    helper.assertTrue(reloads.get(reloads.size() - 1).isDone() && JesServer.reloads() > reloadsBefore[0], "still reloading");
+                    ResourceLocation id = gold[0].piece().template().id();
+                    StructureTemplate template = server.getStructureManager().get(id).orElse(null);
+                    BlockState there = null;
+                    if (template != null) {
+                        for (StructureTemplate.StructureBlockInfo info : ((StructureTemplateAccessor) template).justenoughstructures$palettes()
+                                .get(gold[0].piece().palette()).blocks()) {
+                            if (info.pos().equals(gold[0].local())) {
+                                there = info.state();
+                            }
+                        }
+                    }
+                    if (there == null || !there.is(Blocks.GOLD_BLOCK)) {
+                        failed[0] = "after /reload " + id + " has " + there + " at " + gold[0].local().toShortString() + ", not the gold block saved";
+                        putAway.run();
+                        return;
+                    }
+                    // JES read server.json5 again for the /reload, which doesn't give the test's player Pack tools.
+                    ServerConfig.set(packToolsFor(0));
+                    EditSessions.Result again = EditSessions.enter(player, OUTPOST);
+                    if (!again.done()) {
+                        failed[0] = "editing " + OUTPOST + " again was refused: " + again.message().getString();
+                        putAway.run();
+                        return;
+                    }
+                    phase[0] = 2;
+                }
+                if (phase[0] == 2) {
+                    PlacedStructure placed = EditSessions.placed(OUTPOST);
+                    helper.assertTrue(placed != null, OUTPOST + " isn't placed again yet");
+                    BlockPos world = null;
+                    for (Map.Entry<Long, Spot> entry : owned(placed).entrySet()) {
+                        Spot spot = entry.getValue();
+                        if (spot.piece().template().id().equals(gold[0].piece().template().id()) && spot.piece().palette() == gold[0].piece().palette()
+                                && spot.local().equals(gold[0].local())) {
+                            world = BlockPos.of(entry.getKey());
+                        }
+                    }
+                    if (world == null || !level.getBlockState(world).is(Blocks.GOLD_BLOCK)) {
+                        failed[0] = "placed again after /reload, " + OUTPOST + " doesn't show the saved gold block"
+                                + (world == null ? ": its piece isn't there" : " at " + world.toShortString() + " but " + level.getBlockState(world));
+                    }
+                    putAway.run();
+                }
+                helper.assertTrue(failed[0] == null, String.valueOf(failed[0]));
+            } catch (RuntimeException e) {
+                if (phase[0] != 3 && !String.valueOf(e.getMessage()).contains("yet") && !String.valueOf(e.getMessage()).contains("reloading")) {
+                    failed[0] = String.valueOf(e.getMessage());
+                    putAway.run();
+                }
+                throw e;
+            }
+        });
     }
 
     private record Spot(PlacedStructure.Piece piece, BlockPos local, BlockState expected) {
