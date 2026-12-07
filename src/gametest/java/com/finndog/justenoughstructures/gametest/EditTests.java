@@ -3,6 +3,7 @@ package com.finndog.justenoughstructures.gametest;
 import static com.finndog.justenoughstructures.gametest.TestSupport.packToolsFor;
 
 import com.finndog.justenoughstructures.Ids;
+import com.finndog.justenoughstructures.JustEnoughStructures;
 import com.finndog.justenoughstructures.Levels;
 import com.finndog.justenoughstructures.Players;
 import com.finndog.justenoughstructures.server.EditPlots;
@@ -11,6 +12,7 @@ import com.finndog.justenoughstructures.server.ServerConfig;
 import com.mojang.serialization.Lifecycle;
 import java.nio.file.Files;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import net.minecraft.core.BlockPos;
@@ -62,29 +64,47 @@ public final class EditTests {
 
     /**
      * A world with JES opens without the game's experimental settings warning, as the edit dimension
-     * counts as stable, while any other added dimension still makes a world experimental. The test
-     * server's world has the edit dimension (see DataPackDimensionsMixin); the other world is baked
-     * the way the game bakes a world's dimensions when it opens it.
+     * counts as stable, while any other added dimension still makes a world experimental. Each world
+     * here is baked the way the game bakes a world's dimensions when it opens it, from the test
+     * server's own dimensions (the edit dimension is among them, see DataPackDimensionsMixin).
      */
     public static void onlyTheEditDimensionCountsAsStable(GameTestHelper helper) {
         MinecraftServer server = helper.getLevel().getServer();
         Registry<LevelStem> stems = server.registryAccess().registryOrThrow(Registries.LEVEL_STEM);
+        Map<ResourceKey<LevelStem>, LevelStem> vanilla = new LinkedHashMap<>();
+        for (ResourceKey<LevelStem> key : List.of(LevelStem.OVERWORLD, LevelStem.NETHER, LevelStem.END)) {
+            stems.getOptional(key).ifPresent(stem -> vanilla.put(key, stem));
+        }
         LevelStem edit = stems.getOptional(EditPlots.STEM).orElse(null);
         helper.assertTrue(edit != null, "the test server's world has no structure edit dimension");
-        Lifecycle world = server.getWorldData().worldGenSettingsLifecycle();
-        helper.assertTrue(world == Lifecycle.stable(), "a world with the structure edit dimension counts as experimental (" + world + ")");
+        Lifecycle plain = baked(vanilla);
+        // Kept in the log: the test server turns every experimental feature on, so its own world may count as experimental anyway.
+        JustEnoughStructures.LOGGER.info("In the test of stable worlds: the test server's world is {}, its dimensions {}, and vanilla's alone bake {}",
+                server.getWorldData().worldGenSettingsLifecycle(), stems.registryKeySet(), plain);
+        helper.assertTrue(plain == Lifecycle.stable(), "vanilla's dimensions alone count as experimental here (" + plain + "), so the rest can't be told");
 
-        ResourceKey<LevelStem> other = ResourceKey.create(Registries.LEVEL_STEM, Ids.of("justenoughstructures_gametest", "other_dimension"));
-        //? if >=1.21 {
-        /*WorldDimensions added = new WorldDimensions(Map.of(other, edit));
-        *///?} else {
-        MappedRegistry<LevelStem> one = new MappedRegistry<>(Registries.LEVEL_STEM, Lifecycle.stable());
-        one.register(other, edit, Lifecycle.stable());
-        WorldDimensions added = new WorldDimensions(one.freeze());
-        //?}
-        Lifecycle withOther = added.bake(stems).lifecycle();
-        helper.assertTrue(withOther != Lifecycle.stable(), "a world with another added dimension doesn't count as experimental");
+        Map<ResourceKey<LevelStem>, LevelStem> withEdit = new LinkedHashMap<>(vanilla);
+        withEdit.put(EditPlots.STEM, edit);
+        Lifecycle editLifecycle = baked(withEdit);
+        helper.assertTrue(editLifecycle == Lifecycle.stable(), "a world with the structure edit dimension counts as experimental (" + editLifecycle + ")");
+
+        Map<ResourceKey<LevelStem>, LevelStem> withOther = new LinkedHashMap<>(withEdit);
+        withOther.put(ResourceKey.create(Registries.LEVEL_STEM, Ids.of("justenoughstructures_gametest", "other_dimension")), edit);
+        helper.assertTrue(baked(withOther) != Lifecycle.stable(), "a world with another added dimension doesn't count as experimental");
         helper.succeed();
+    }
+
+    /** How stable a world with these dimensions counts as. */
+    private static Lifecycle baked(Map<ResourceKey<LevelStem>, LevelStem> stems) {
+        Registry<LevelStem> none = new MappedRegistry<>(Registries.LEVEL_STEM, Lifecycle.stable()).freeze();
+        //? if >=1.21 {
+        /*WorldDimensions dimensions = new WorldDimensions(stems);
+        *///?} else {
+        MappedRegistry<LevelStem> registry = new MappedRegistry<>(Registries.LEVEL_STEM, Lifecycle.stable());
+        stems.forEach((key, stem) -> registry.register(key, stem, Lifecycle.stable()));
+        WorldDimensions dimensions = new WorldDimensions(registry.freeze());
+        //?}
+        return dimensions.bake(none).lifecycle();
     }
 
     /** What a player had, slot by slot, to compare with later. */
