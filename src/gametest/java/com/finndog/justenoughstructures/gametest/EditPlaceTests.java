@@ -22,6 +22,12 @@ import net.minecraft.network.chat.contents.TranslatableContents;
 import net.minecraft.world.level.block.Block;
 import java.util.Map;
 import net.minecraft.core.BlockPos;
+import net.minecraft.server.MinecraftServer;
+//? if >=26.1 {
+/*import net.minecraft.world.level.gamerules.GameRules;
+*///?} else {
+import net.minecraft.world.level.GameRules;
+//?}
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
@@ -226,6 +232,96 @@ public final class EditPlaceTests {
         Object[] args = ((TranslatableContents) component.getContents()).getArgs();
         helper.assertTrue(count == -1 || args.length > 0 && String.valueOf(count).equals(String.valueOf(args[0])),
                 "expected " + count + " in " + component.getString());
+    }
+
+    /**
+     * A placed structure stays as it was placed: after 400 ticks with the editor beside it, nothing in
+     * the plot counts as changed, as random ticks don't run in the edit dimension.
+     */
+    public static void editPlotsStayStillOverTime(GameTestHelper helper) {
+        ServerConfig.Settings before = ServerConfig.get();
+        ServerConfig.set(packToolsFor(0));
+        ServerPlayer player = TestPlayers.mock(helper);
+        player.setGameMode(GameType.CREATIVE);
+        // As in a world: from 1.21 the game test server turns random ticks off.
+        int speed = randomTickSpeed(helper.getLevel().getServer(), 3);
+        EditSessions.Result entered = EditSessions.enter(player, OUTPOST);
+        Runnable after = () -> {
+            EditSessions.leave(player);
+            ServerConfig.set(before);
+            randomTickSpeed(helper.getLevel().getServer(), speed);
+        };
+        if (!entered.done()) {
+            after.run();
+            helper.fail("editing " + OUTPOST + " was refused: " + entered.message().getString());
+            return;
+        }
+        ServerLevel level = EditPlots.level(helper.getLevel().getServer());
+        int[] ticked = {0};
+        String[] failed = {null};
+        helper.succeedWhen(() -> {
+            helper.assertTrue(failed[0] == null, String.valueOf(failed[0]));
+            PlacedStructure placed = EditSessions.placed(OUTPOST);
+            helper.assertTrue(placed != null, OUTPOST + " isn't placed yet");
+            helper.assertTrue(ticked[0]++ >= 400, "letting the placed " + OUTPOST + " tick");
+            // Checked before leaving, which empties the plot.
+            String now = breakdown(level, placed);
+            after.run();
+            if (!STILL.equals(now)) {
+                failed[0] = OUTPOST + " changed by itself in 400 ticks: " + now;
+            }
+            helper.assertTrue(failed[0] == null, String.valueOf(failed[0]));
+        });
+    }
+
+    private static final String STILL = "(in pieces [], outside 0, code-built 0, jigsaws 0)";
+
+    /** Random ticks still run in other levels: grass with stone on it turns to dirt there within 400 ticks. */
+    public static void randomTicksStillRunElsewhere(GameTestHelper helper) {
+        // Random ticks only run near a player.
+        ServerPlayer player = TestPlayers.mock(helper);
+        BlockPos middle = helper.absolutePos(new BlockPos(3, 4, 3));
+        Players.teleport(player, helper.getLevel(), middle.getX() + 0.5, middle.getY(), middle.getZ() + 0.5, 0.0F, 0.0F);
+        // A mock player has no connection to report the move, so the chunk map is told here.
+        helper.getLevel().getChunkSource().move(player);
+        for (int x = 1; x <= 6; x++) {
+            for (int z = 1; z <= 6; z++) {
+                helper.setBlock(new BlockPos(x, 1, z), Blocks.GRASS_BLOCK.defaultBlockState());
+                helper.setBlock(new BlockPos(x, 2, z), Blocks.STONE.defaultBlockState());
+            }
+        }
+        // As in a world: from 1.21 the game test server turns random ticks off.
+        MinecraftServer server = helper.getLevel().getServer();
+        int speed = randomTickSpeed(server, 3);
+        helper.runAfterDelay(398, () -> randomTickSpeed(server, speed));
+        helper.succeedWhen(() -> {
+            boolean dirt = false;
+            for (int x = 1; x <= 6 && !dirt; x++) {
+                for (int z = 1; z <= 6 && !dirt; z++) {
+                    dirt = helper.getBlockState(new BlockPos(x, 1, z)).is(Blocks.DIRT);
+                }
+            }
+            helper.assertTrue(dirt, "no grass under stone has turned to dirt in the test's level yet");
+            randomTickSpeed(server, speed);
+        });
+    }
+
+    /** Sets the server's random tick speed and gives back what it was. */
+    private static int randomTickSpeed(MinecraftServer server, int speed) {
+        //? if >=26.1 {
+        /*int was = server.getGameRules().get(GameRules.RANDOM_TICK_SPEED);
+        server.getGameRules().set(GameRules.RANDOM_TICK_SPEED, speed, server);
+        *///?} else {
+        int was = server.getGameRules().getInt(GameRules.RULE_RANDOMTICKING);
+        server.getGameRules().getRule(GameRules.RULE_RANDOMTICKING).set(speed, server);
+        //?}
+        return was;
+    }
+
+    private static String breakdown(ServerLevel level, PlacedStructure placed) {
+        PlacedStructure.Changes changes = placed.changes(level, false);
+        return "(in pieces " + changes.inPieces().stream().map(change -> change.world().toShortString()).toList() + ", outside " + changes.outside()
+                + ", code-built " + changes.codeBuilt() + ", jigsaws " + changes.jigsaws() + ")";
     }
 
     /**
