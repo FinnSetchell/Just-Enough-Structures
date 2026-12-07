@@ -33,6 +33,9 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 //? if >=26.1 {
 /*import net.minecraft.world.entity.monster.zombie.Zombie;
 *///?} else {
@@ -157,7 +160,8 @@ public final class EditPlaceTests {
 
     /**
      * A placed structure stays as it was placed: after 400 ticks with the editor beside it, nothing in
-     * the plot counts as changed, as random ticks don't run in the edit dimension.
+     * the plot counts as changed, as random ticks don't run in the edit dimension. Everything else still
+     * ticks: an item dropped there, as from a broken container, ages and can be picked up.
      */
     public static void editPlotsStayStillOverTime(GameTestHelper helper) {
         ServerConfig.Settings before = ServerConfig.get();
@@ -180,16 +184,32 @@ public final class EditPlaceTests {
         ServerLevel level = EditPlots.level(helper.getLevel().getServer());
         int[] ticked = {0};
         String[] failed = {null};
+        ItemEntity[] dropped = {null};
         helper.succeedWhen(() -> {
             helper.assertTrue(failed[0] == null, String.valueOf(failed[0]));
             PlacedStructure placed = EditSessions.placed(OUTPOST);
             helper.assertTrue(placed != null, OUTPOST + " isn't placed yet");
+            if (dropped[0] == null) {
+                BlockPos arrival = placed.arrival();
+                dropped[0] = new ItemEntity(level, arrival.getX() + 0.5, arrival.getY() + 0.5, arrival.getZ() + 0.5, new ItemStack(Items.DIAMOND));
+                // It can only be picked up once this has counted down, which takes the item ticking.
+                dropped[0].setDefaultPickUpDelay();
+                level.addFreshEntity(dropped[0]);
+            }
             helper.assertTrue(ticked[0]++ >= 400, "letting the placed " + OUTPOST + " tick");
             // Checked before leaving, which empties the plot.
             String now = breakdown(level, placed);
+            ItemEntity item = dropped[0];
+            int age = item.getAge();
+            item.playerTouch(player);
+            boolean pickedUp = item.isRemoved() && player.getInventory().contains(new ItemStack(Items.DIAMOND));
             after.run();
             if (!STILL.equals(now)) {
                 failed[0] = OUTPOST + " changed by itself in 400 ticks: " + now;
+            } else if (age <= 0) {
+                failed[0] = "an item dropped in the plot didn't tick: its age is " + age;
+            } else if (!pickedUp) {
+                failed[0] = "an item dropped in the plot couldn't be picked up";
             }
             helper.assertTrue(failed[0] == null, String.valueOf(failed[0]));
         });
