@@ -220,7 +220,7 @@ public final class JesServer {
     public static int lateReloads() {
         return lateReloads;
     }
-    /** Whether the loaders' next reload hook is kept from JES, as another mod's failing listener can. Test hook. */
+    /** Whether the loaders' next reload hook is kept from JES, as another mod's mixin can stop the event firing. Test hook. */
     private static volatile boolean missReloadHooks;
 
     /**
@@ -256,9 +256,10 @@ public final class JesServer {
     private static int noticedAt;
 
     /**
-     * As each server tick starts: a /reload whose hook didn't reach JES, as another mod's listener
-     * failing before JES's can stop it, is caught up with here, from the server's resources being new
-     * half a second after they were first seen so.
+     * As each server tick starts: a /reload whose hook didn't reach JES is caught up with here, from the
+     * server's resources being new half a second after they were first seen so. Another mod's mixin can
+     * return from the server's reload before Fabric's end-of-reload event is fired, and then no mod's
+     * listener for it runs.
      */
     static void noticeReload(MinecraftServer server) {
         if (server != running || reloadedFor == null) {
@@ -278,8 +279,8 @@ public final class JesServer {
             return;
         }
         noticed = null;
-        JesLog.warnOnce("late-reload", "A /reload didn't reach Just Enough Structures within half a second, so it caught up then. "
-                + "Another mod's reload listener may have failed before JES's");
+        JesLog.warnOnce("late-reload", "The loader's end-of-reload event didn't come within half a second of a /reload, "
+                + "so Just Enough Structures caught up then. Another mod may be keeping that event from firing");
         lateReloads++;
         // On a tick, where a throw would stop the server, not in a task as the hook is.
         try {

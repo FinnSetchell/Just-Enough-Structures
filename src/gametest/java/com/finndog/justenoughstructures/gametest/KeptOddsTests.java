@@ -393,10 +393,10 @@ public final class KeptOddsTests {
     }
 
     /**
-     * A /reload whose hook doesn't reach JES, as in Prominence II, where another mod's reload listener
-     * failing before JES's stops it, is still caught up with: an edited table's odds asked for a second
-     * after are the edited table's, not those kept in memory from before. The hook is kept from JES
-     * here, and let through again before the edit is taken out.
+     * A /reload whose hook doesn't reach JES, as in Prominence II, where another mod's mixin returns
+     * from the server's reload before the end-of-reload event fires, is still caught up with: an edited
+     * table's odds asked for a second after are the edited table's, not those kept in memory from
+     * before. The hook is kept from JES here, and let through again before the edit is taken out.
      */
     public static void aReloadThatMissesJesIsCaughtUpWith(GameTestHelper helper) {
         MinecraftServer server = helper.getLevel().getServer();
