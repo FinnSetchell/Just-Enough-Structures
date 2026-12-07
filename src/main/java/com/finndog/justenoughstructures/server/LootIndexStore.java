@@ -147,6 +147,8 @@ public final class LootIndexStore {
     private static volatile Map<String, HashCode> lastFiles = Map.of();
     // For tests: the tables the last check of a saved index found to roll again. Null until one is checked.
     private static volatile Set<ResourceLocation> lastToRoll;
+    // For tests: the structures the last check of a saved index found made from something that has changed. Null until one is checked.
+    private static volatile Set<ResourceLocation> lastStale;
     // For tests: called with the number of structures done, each time one finishes.
     private static volatile IntConsumer progressWatcher = d -> {
     };
@@ -173,6 +175,15 @@ public final class LootIndexStore {
     /** Whether the last build or check failed, so no index comes until the next /reload. Test hook. Server thread only. */
     public static boolean broken() {
         return broken;
+    }
+
+    /**
+     * The structures the last check of a saved index generated again because something they were made
+     * from had changed, or they were new, or null if no saved index has been checked since the server
+     * started. Test hook.
+     */
+    public static Set<ResourceLocation> lastStale() {
+        return lastStale;
     }
 
     /** Whether the index is built and up to date, so nothing's generating structures for it. Server thread only. */
@@ -204,7 +215,8 @@ public final class LootIndexStore {
         CompletableFuture<Void> odds = CompletableFuture.runAsync(() -> OddsStore.refresh(server, () -> generation == GENERATION.get(), wiping), ODDS);
         inBackground(server, generation, () -> {
             long started = System.nanoTime();
-            String current = fingerprintOf(server);
+            Sources sources = sourcesOf(server);
+            String current = sources.fingerprint();
             String pack = packKeyOf();
             String rolls = rollsKeyOf(server);
             if (generation != GENERATION.get()) {
@@ -249,10 +261,12 @@ public final class LootIndexStore {
                 // again; what each table can give is read from the current loot tables.
                 try {
                     // Inside the try, so anything that fails while working out what's changed builds the index again instead.
-                    Set<ResourceLocation> stale = stale(server, base);
+                    Set<ResourceLocation> stale = stale(server, base, sources.files());
                     IntConsumer progress = d -> progressWatcher.accept(d);
-                    if (goingOn) {
-                        progress = goOnFrom(server, generation, base);
+                    if (goingOn || !stale.isEmpty()) {
+                        // Players with no index get what was saved meanwhile, as an early one, and
+                        // are told how far the rest has got, as while a build from nothing goes on.
+                        progress = goOnFrom(server, generation, base, LootIndex.toGenerateAgain(base, stale), goingOn);
                     }
                     updated = LootIndex.update(server, base, stale, () -> generation != GENERATION.get() || !server.isRunning(), progress);
                     if (updated == null) {
@@ -379,6 +393,7 @@ public final class LootIndexStore {
     public static void stop() {
         GENERATION.incrementAndGet();
         lastToRoll = null;
+        lastStale = null;
         scan = null;
         index = null;
         payload = null;
@@ -718,13 +733,13 @@ public final class LootIndexStore {
     }
 
     /**
-     * For a start that goes on with a build cut short: players get what it kept as an early index, as
-     * the build had sent it, and are told how far it has got as the rest is generated. Hands back what
+     * For a start that goes on with a build cut short ({@code cutShort}), or that generates again the
+     * structures made from something that has changed: players get what was kept as an early index,
+     * and are told how far it has got as the {@code left} structures are generated. Hands back what
      * counts those for {@link LootIndex#update}. Called on the index's thread.
      */
-    private static IntConsumer goOnFrom(MinecraftServer server, int generation, StructureScan kept) {
+    private static IntConsumer goOnFrom(MinecraftServer server, int generation, StructureScan kept, int left, boolean cutShort) {
         int structures = server.registryAccess().registryOrThrow(Registries.STRUCTURE).size();
-        int left = LootIndex.toGenerateAgain(kept);
         total = structures;
         done = Math.max(0, structures - left);
         if (chestItems == null) {
@@ -735,7 +750,8 @@ public final class LootIndexStore {
             if (generation != GENERATION.get() || (index != null && !partial)) {
                 return;
             }
-            JesLog.debug("Going on with the loot index build that was cut short: {} of {} structures still to generate", left, structures);
+            JesLog.debug(cutShort ? "Going on with the loot index build that was cut short: {} of {} structures still to generate"
+                    : "Bringing the saved loot index up to date: {} of {} structures to generate again", left, structures);
             index = soon;
             partial = true;
             send(server);
@@ -915,8 +931,8 @@ public final class LootIndexStore {
      * The structures to generate again because something their entry was made from has changed, or
      * because the saved scan doesn't have them at all. The debug log says which and why.
      */
-    private static Set<ResourceLocation> stale(MinecraftServer server, StructureScan base) {
-        ScanParts partsOf = new ScanParts(server);
+    private static Set<ResourceLocation> stale(MinecraftServer server, StructureScan base, Map<String, HashCode> files) {
+        ScanParts partsOf = new ScanParts(server, files);
         Set<ResourceLocation> stale = new TreeSet<>();
         List<String> why = new ArrayList<>();
         for (ResourceLocation id : new TreeSet<>(server.registryAccess().registryOrThrow(Registries.STRUCTURE).keySet())) {
@@ -939,6 +955,7 @@ public final class LootIndexStore {
             JesLog.debug("{} structures are generated again, as what they were made from changed: {}", stale.size(),
                     why.subList(0, Math.min(why.size(), 40)));
         }
+        lastStale = Set.copyOf(stale);
         return stale;
     }
 
@@ -949,6 +966,18 @@ public final class LootIndexStore {
      * read. The loot index's scan is kept under {@link #packKeyOf} instead, structure by structure.
      */
     public static String fingerprintOf(MinecraftServer server) {
+        return sourcesOf(server).fingerprint();
+    }
+
+    /**
+     * The fingerprint ({@link #fingerprintOf}), and the hash of each source file by its place, which the
+     * check of a saved scan uses for templates rather than reading them all again. A null fingerprint
+     * and no files if they couldn't be read.
+     */
+    private record Sources(String fingerprint, Map<String, HashCode> files) {
+    }
+
+    private static Sources sourcesOf(MinecraftServer server) {
         try {
             Hasher hasher = Hashing.sha256().newHasher();
             //? if >=26.1 {
@@ -959,15 +988,15 @@ public final class LootIndexStore {
             hasher.putString(FORMAT + "|" + game + "|", StandardCharsets.UTF_8);
             new TreeMap<>(JustEnoughStructures.modVersions()).forEach((id, version) ->
                     hasher.putString(id + "@" + version + "|", StandardCharsets.UTF_8));
-            Map<String, HashCode> files = JesLog.enabled() ? new HashMap<>() : null;
+            Map<String, HashCode> files = new HashMap<>();
             hashFiles(hasher, server.getResourceManager(), SOURCES, files);
-            if (files != null) {
+            if (JesLog.enabled()) {
                 logChanges(files);
             }
-            return hasher.hash().toString();
+            return new Sources(hasher.hash().toString(), files);
         } catch (IOException | RuntimeException e) {
             JesLog.debug("Couldn't fingerprint the loot index's sources, so it won't be saved", e);
-            return null;
+            return new Sources(null, Map.of());
         }
     }
 

@@ -183,7 +183,7 @@ public record LootIndex(Map<ResourceLocation, Set<ResourceLocation>> tablesByStr
         });
     }
 
-    /** The same, with {@code progress} counting the structures generated again so far, of {@link #toGenerateAgain}. */
+    /** The same, with {@code progress} counting the structures generated again so far, of {@link #toGenerateAgain(StructureScan, Set)}. */
     public static StructureScan update(MinecraftServer server, StructureScan base, BooleanSupplier cancelled, IntConsumer progress) {
         return update(server, base, Set.of(), cancelled, progress);
     }
@@ -234,9 +234,11 @@ public record LootIndex(Map<ResourceLocation, Set<ResourceLocation>> tablesByStr
         return was;
     }
 
-    /** How many structures {@link #update} generates again for {@code base}. */
-    public static int toGenerateAgain(StructureScan base) {
-        return generateAgain(base, base.changedTemplates(templatePatches())).size();
+    /** How many structures {@link #update} generates again for {@code base} and {@code stale}. */
+    public static int toGenerateAgain(StructureScan base, Set<ResourceLocation> stale) {
+        Set<ResourceLocation> affected = generateAgain(base, base.changedTemplates(templatePatches()));
+        affected.addAll(stale);
+        return affected.size();
     }
 
     private static Set<ResourceLocation> generateAgain(StructureScan base, Set<ResourceLocation> changedTemplates) {
