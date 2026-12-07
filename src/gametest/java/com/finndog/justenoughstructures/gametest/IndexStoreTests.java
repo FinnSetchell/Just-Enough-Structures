@@ -974,7 +974,7 @@ public final class IndexStoreTests {
     }
 
     /** Deletes the index saved under this fingerprint, and what a build cut short kept, so the next start builds from nothing. */
-    private static void forgetSaved(Path folder, String fingerprint) {
+    static void forgetSaved(Path folder, String fingerprint) {
         try {
             Files.deleteIfExists(folder.resolve(fingerprint + ".bin"));
             Files.deleteIfExists(folder.resolve(fingerprint + ".partial"));

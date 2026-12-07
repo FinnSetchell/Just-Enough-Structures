@@ -824,6 +824,13 @@ public final class JesGameTests {
         PerfTests.captureEveryStructure(helper);
     }
 
+    // Times the loot index's starts; does nothing without -Pperf=scan_keys. It builds the index from
+    // nothing four times, so it runs on its own with a long timeout.
+    @GameTest(template = EMPTY_STRUCTURE, batch = "perf_scan_keys", timeoutTicks = 72000)
+    public void scanKeys(GameTestHelper helper) {
+        PerfTests.scanKeys(helper);
+    }
+
     @GameTest(template = EMPTY_STRUCTURE)
     public void unknownLootTableIsEmpty(GameTestHelper helper) {
         ServiceTests.unknownLootTableIsEmpty(helper);
