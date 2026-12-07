@@ -364,9 +364,10 @@ public final class JesServer {
     }
 
     /**
-     * When a player leaves, before their data is saved: sends them back if they're editing a structure,
-     * drops anything they were halfway through sending, stops their previews and
-     * pictures, and stops sending them the loot index, as they may come back without the mod.
+     * When a player leaves, as the game removes them and before it saves them (Forge's and NeoForge's
+     * logout event, Fabric API's leave event, or on Fabric 1.20.1 a mixin at the same place): sends them
+     * back if they're editing a structure, drops anything they were halfway through sending, stops their
+     * previews and pictures, and stops sending them the loot index, as they may come back without the mod.
      */
     public static void left(ServerPlayer player) {
         EditSessions.left(player);

@@ -1,5 +1,6 @@
 package com.finndog.justenoughstructures;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import org.objectweb.asm.tree.ClassNode;
@@ -34,14 +35,20 @@ public final class JesMixinPlugin implements IMixinConfigPlugin {
 
     @Override
     public List<String> getMixins() {
+        List<String> mixins = new ArrayList<>();
         // The FTB Quests link's, only on the builds that have it, as every mixin the config lists must
         // exist, and only with FTB Quests installed: Mixin warns about a missing target before asking
         // shouldApplyMixin about a mixin handed over here.
         //? if ftbquests {
-        return installed("dev.ftb.mods.ftbquests.client.gui.quests.TaskButton") ? List.of("FtbQuestsTaskButtonMixin") : null;
-        //?} else {
-        /*return null;
-        *///?}
+        if (installed("dev.ftb.mods.ftbquests.client.gui.quests.TaskButton")) {
+            mixins.add("FtbQuestsTaskButtonMixin");
+        }
+        //?}
+        // The leave hook Fabric API 1.20.1 lacks; later builds use Fabric API's own leave event.
+        //? if fabric && <1.21 {
+        mixins.add("fabric.PlayerListMixin");
+        //?}
+        return mixins.isEmpty() ? null : mixins;
     }
 
     /** Whether another mod's class is there, found without loading it. */

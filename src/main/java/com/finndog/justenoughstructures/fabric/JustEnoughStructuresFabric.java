@@ -18,8 +18,6 @@ import net.fabricmc.fabric.api.entity.event.v1.ServerEntityWorldChangeEvents;
 import net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.fabricmc.loader.api.FabricLoader;
-import net.minecraft.server.TickTask;
-import net.minecraft.server.level.ServerPlayer;
 
 public final class JustEnoughStructuresFabric implements ModInitializer {
     @Override
@@ -49,20 +47,11 @@ public final class JustEnoughStructuresFabric implements ModInitializer {
         ServerEntityWorldChangeEvents.AFTER_PLAYER_CHANGE_WORLD.register((player, origin, destination) ->
                 EditSessions.changedLevel(player, origin.dimension()));
         //?}
-        // Fabric fires this on the connection's own thread when the connection closes before the server
-        // thread sees it, so the leaving is handed to the server thread, which handles the player too. A
-        // task the server never runs, as it's stopping, leaves editing players to be sent back on joining.
-        ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> {
-            ServerPlayer player = handler.getPlayer();
-            if (server.isSameThread()) {
-                JesServer.left(player);
-            } else {
-                //? if >=26.1 {
-                /*server.schedule(new TickTask(server.getTickCount(), () -> JesServer.left(player)));
-                *///?} else {
-                server.tell(new TickTask(server.getTickCount(), () -> JesServer.left(player)));
-                //?}
-            }
-        });
+        // As the game removes a leaving player, before it saves them, like Forge's and NeoForge's logout
+        // event. Not the connection's disconnect event, which can come after the save, on another thread.
+        // Fabric API 1.20.1 has no such event, so there a mixin calls the hook (mixin.fabric.PlayerListMixin).
+        //? if >=1.21 {
+        /*ServerPlayerEvents.LEAVE.register(JesServer::left);
+        *///?}
     }
 }
