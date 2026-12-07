@@ -25,7 +25,7 @@ import net.minecraft.resources.ResourceLocation;
 /**
  * Browser settings that carry over to the next time it's opened, even after a restart: spin,
  * markers, ground, maximise, the Info tab's details, the loot sort order and the player's favourite
- * structures, and which chest loot tabs the recipe viewers show. Saved as the player uses the
+ * structures, which chest loot tabs the recipe viewers show, and the button beside them. Saved as the player uses the
  * browser, as JEI saves its state. The player's notes on structures are saved the same way, in a
  * separate file.
  */
@@ -46,6 +46,10 @@ public final class ClientState {
      * apply. Set through {@code ChestLootTabs.setCommandOnly}, so the viewers update at once.
      */
     public static volatile boolean commandOnly;
+    /** Whether the chest button at the bottom of the recipe viewer is shown. */
+    public static boolean viewerButton = true;
+    /** Whether the player has clicked that button, which then loses its "!" for good. */
+    public static boolean viewerButtonClicked;
     /** Which chest loot tabs the recipe viewers show when another mod has one too. Set through {@code ChestLootTabs.choose}. */
     public static volatile ChestLoot chestLoot = ChestLoot.BOTH;
     /** Structure ids the player starred, shown at the top of the list in every world that has them. */
@@ -138,6 +142,8 @@ public final class ClientState {
             rarestFirst = flag(json, "rarest_first", rarestFirst);
             hidePackTools = flag(json, "hide_pack_tools", hidePackTools);
             commandOnly = flag(json, "command_only", commandOnly);
+            viewerButton = flag(json, "viewer_button", viewerButton);
+            viewerButtonClicked = flag(json, "viewer_button_clicked", viewerButtonClicked);
             if (json != null && json.has("chest_loot_in_viewers") && json.get("chest_loot_in_viewers").isJsonPrimitive()) {
                 ChestLoot saved = ChestLoot.of(json.get("chest_loot_in_viewers").getAsString());
                 chestLoot = saved != null ? saved : chestLoot;
@@ -170,6 +176,8 @@ public final class ClientState {
         json.addProperty("rarest_first", rarestFirst);
         json.addProperty("hide_pack_tools", hidePackTools);
         json.addProperty("command_only", commandOnly);
+        json.addProperty("viewer_button", viewerButton);
+        json.addProperty("viewer_button_clicked", viewerButtonClicked);
         json.addProperty("chest_loot_in_viewers", chestLoot.key());
         JsonArray starred = new JsonArray();
         favourites.forEach(starred::add);

@@ -56,6 +56,9 @@ public final class JesConfigScreen {
         browser.addEntry(entries.startBooleanToggle(text("hide_pack_tools"), ClientState.hidePackTools).setDefaultValue(false)
                 .setTooltip(text("hide_pack_tools.tooltip"))
                 .setSaveConsumer(value -> ClientState.hidePackTools = value).build());
+        browser.addEntry(entries.startBooleanToggle(text("viewer_button"), ClientState.viewerButton).setDefaultValue(true)
+                .setTooltip(text("viewer_button.tooltip"))
+                .setSaveConsumer(value -> ClientState.viewerButton = value).build());
         browser.addEntry(entries.startEnumSelector(Component.translatable("config.justenoughstructures.chest_loot"), ChestLoot.class, ClientState.chestLoot)
                 .setDefaultValue(ChestLoot.BOTH)
                 .setEnumNameProvider(value -> chestLootName((ChestLoot) value))

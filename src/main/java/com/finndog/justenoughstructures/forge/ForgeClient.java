@@ -6,6 +6,7 @@ import com.finndog.justenoughstructures.client.ClientRequests;
 import com.finndog.justenoughstructures.client.ConfigScreens;
 import com.finndog.justenoughstructures.client.JesClient;
 import com.finndog.justenoughstructures.client.JesClientCommands;
+import com.finndog.justenoughstructures.client.screen.ViewerButton;
 //? if cloth_config {
 import com.finndog.justenoughstructures.compat.cloth.JesConfigScreen;
 //?}
@@ -26,6 +27,7 @@ import net.minecraftforge.client.ConfigScreenHandler;
 import net.minecraftforge.client.event.ClientPlayerNetworkEvent;
 import net.minecraftforge.client.event.RegisterClientCommandsEvent;
 import net.minecraftforge.client.event.RegisterKeyMappingsEvent;
+import net.minecraftforge.client.event.ScreenEvent;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.TickEvent;
 //? if <26.1 {
@@ -98,6 +100,7 @@ final class ForgeClient {
                 source.sendFailure(reply.message());
             }
         })));
+        ScreenEvent.Init.Post.BUS.addListener(event -> ViewerButton.afterInit(event.getScreen(), event::addListener));
         *///?} else {
         modBus.addListener((RegisterKeyMappingsEvent event) -> event.register(JesClient.OPEN));
         MinecraftForge.EVENT_BUS.addListener((TickEvent.ClientTickEvent event) -> {
@@ -115,6 +118,7 @@ final class ForgeClient {
                 source.sendFailure(reply.message());
             }
         })));
+        MinecraftForge.EVENT_BUS.addListener((ScreenEvent.Init.Post event) -> ViewerButton.afterInit(event.getScreen(), event::addListener));
         //?}
 
         //? if explorers_compass {

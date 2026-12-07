@@ -7,25 +7,31 @@ import com.finndog.justenoughstructures.JustEnoughStructures;
 import com.finndog.justenoughstructures.client.ClientRequests;
 import com.finndog.justenoughstructures.client.ShownIndex;
 import com.finndog.justenoughstructures.client.screen.StructureNames;
+import com.finndog.justenoughstructures.client.screen.ViewerButton;
 import com.finndog.justenoughstructures.compat.foundin.ChestLootTabs;
 import com.finndog.justenoughstructures.compat.foundin.FoundInRecipe;
 import com.finndog.justenoughstructures.loot.LootIndex;
 import dev.architectury.event.EventResult;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import me.shedaniel.math.Rectangle;
+import me.shedaniel.rei.api.client.REIRuntime;
 import me.shedaniel.rei.api.client.plugins.REIClientPlugin;
 import me.shedaniel.rei.api.client.registry.category.CategoryRegistry;
 import me.shedaniel.rei.api.client.registry.display.DisplayCategory;
 import me.shedaniel.rei.api.client.registry.display.DisplayRegistry;
 import me.shedaniel.rei.api.client.registry.display.DynamicDisplayGenerator;
+import me.shedaniel.rei.api.client.registry.screen.ExclusionZones;
 import me.shedaniel.rei.api.client.view.ViewSearchBuilder;
 import me.shedaniel.rei.api.common.category.CategoryIdentifier;
 import me.shedaniel.rei.api.common.entry.EntryStack;
 import me.shedaniel.rei.api.common.util.EntryStacks;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -62,6 +68,23 @@ public class JesReiPlugin implements REIClientPlugin {
     private static boolean hidden(DisplayCategory<?> category) {
         CategoryIdentifier<?> id = category.getCategoryIdentifier();
         return id.equals(FOUND_IN) ? !ChestLootTabs.showsOwn() : ChestLootTabs.hides(id.getNamespace() + ":" + id.getPath());
+    }
+
+    /** Keeps REI's lists off the button beside them on every container screen. */
+    @Override
+    public void registerExclusionZones(ExclusionZones zones) {
+        zones.register(AbstractContainerScreen.class, (AbstractContainerScreen<?> screen) -> {
+            Collection<Rectangle> areas = new ArrayList<>();
+            for (int[] a : ViewerButton.area(screen)) {
+                areas.add(new Rectangle(a[0], a[1], a[2], a[3]));
+            }
+            return areas;
+        });
+    }
+
+    /** Whether REI shows its overlay, which the player can hide with its key. */
+    public static boolean overlayShown() {
+        return REIRuntime.getInstance().isOverlayVisible();
     }
 
     @Override

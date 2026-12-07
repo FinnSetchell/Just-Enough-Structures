@@ -30,6 +30,7 @@
     "WorldDimensionsMixin"
   ],
   "client": [
+    "AbstractContainerScreenAccessor",
     "ClientLanguageMixin",
     "ClientPackRepositoryMixin",
     "MultiLineEditBoxAccessor"

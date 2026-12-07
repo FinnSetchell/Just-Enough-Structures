@@ -5,6 +5,7 @@ import com.finndog.justenoughstructures.JustEnoughStructures;
 import com.finndog.justenoughstructures.client.ClientRequests;
 import com.finndog.justenoughstructures.client.ClientState;
 import com.finndog.justenoughstructures.client.ShownIndex;
+import com.finndog.justenoughstructures.client.screen.ViewerButton;
 import com.finndog.justenoughstructures.client.screen.StructureNames;
 import com.finndog.justenoughstructures.compat.foundin.ChestLootTabs;
 import com.finndog.justenoughstructures.compat.foundin.FoundInRecipe;
@@ -15,10 +16,14 @@ import java.util.Set;
 import mezz.jei.api.IModPlugin;
 import mezz.jei.api.JeiPlugin;
 import mezz.jei.api.constants.VanillaTypes;
+import mezz.jei.api.gui.handlers.IGuiContainerHandler;
 import mezz.jei.api.recipe.IRecipeManager;
 import mezz.jei.api.recipe.RecipeIngredientRole;
+import mezz.jei.api.registration.IGuiHandlerRegistration;
 import mezz.jei.api.registration.IRecipeCategoryRegistration;
 import mezz.jei.api.runtime.IJeiRuntime;
+import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+import net.minecraft.client.renderer.Rect2i;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
 //? if >=26.1 {
@@ -65,6 +70,22 @@ public final class JesJeiPlugin implements IModPlugin {
     @Override
     public void registerCategories(IRecipeCategoryRegistration registration) {
         registration.addRecipeCategories(new FoundInCategory(registration.getJeiHelpers().getGuiHelper()));
+    }
+
+    /** Keeps JEI's lists off the button beside them on every container screen. */
+    @Override
+    public void registerGuiHandlers(IGuiHandlerRegistration registration) {
+        registration.addGenericGuiContainerHandler(AbstractContainerScreen.class, new IGuiContainerHandler<AbstractContainerScreen<?>>() {
+            @Override
+            public List<Rect2i> getGuiExtraAreas(AbstractContainerScreen<?> screen) {
+                return ViewerButton.area(screen).stream().map(a -> new Rect2i(a[0], a[1], a[2], a[3])).toList();
+            }
+        });
+    }
+
+    /** Whether JEI shows its ingredient list, which the player can hide with its key. */
+    public static boolean listShown() {
+        return runtime != null && runtime.getIngredientListOverlay().isListDisplayed();
     }
 
     @Override

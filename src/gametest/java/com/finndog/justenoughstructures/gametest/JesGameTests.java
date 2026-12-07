@@ -864,6 +864,16 @@ public final class JesGameTests {
     }
 
     @GameTest(template = EMPTY_STRUCTURE)
+    public void viewerButtonSitsBesideTheSearchBar(GameTestHelper helper) {
+        ViewerButtonTests.viewerButtonSitsBesideTheSearchBar(helper);
+    }
+
+    @GameTest(template = EMPTY_STRUCTURE)
+    public void viewerButtonFlagsSurviveARestart(GameTestHelper helper) {
+        ViewerButtonTests.viewerButtonFlagsSurviveARestart(helper);
+    }
+
+    @GameTest(template = EMPTY_STRUCTURE)
     public void chestLootPagesListEachTablesStructures(GameTestHelper helper) {
         ChestLootPagesTests.chestLootPagesListEachTablesStructures(helper);
     }
