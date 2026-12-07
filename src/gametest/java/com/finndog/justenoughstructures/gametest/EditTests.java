@@ -5,7 +5,6 @@ import static com.finndog.justenoughstructures.gametest.TestSupport.packToolsFor
 import com.finndog.justenoughstructures.Ids;
 import com.finndog.justenoughstructures.JustEnoughStructures;
 import com.finndog.justenoughstructures.Levels;
-import com.finndog.justenoughstructures.Nbt;
 import com.finndog.justenoughstructures.Players;
 import com.finndog.justenoughstructures.server.EditPlots;
 import com.finndog.justenoughstructures.server.EditSessions;
@@ -16,7 +15,6 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
-import java.io.InputStream;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -30,7 +28,6 @@ import net.minecraft.core.Registry;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.Tag;
 import net.minecraft.nbt.NbtIo;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
@@ -50,23 +47,18 @@ import net.minecraft.world.level.levelgen.WorldDimensions;
 import net.minecraft.world.level.levelgen.presets.WorldPreset;
 import net.minecraft.world.level.levelgen.presets.WorldPresets;
 import net.minecraft.world.level.levelgen.FlatLevelSource;
-import net.minecraft.world.level.storage.LevelResource;
-//? if >=1.21 {
-/*import net.minecraft.nbt.NbtAccounter;
-*///?}
 
 /**
  * The structure edit dimension: it loads from JES's data pack as a flat void with its own dimension
- * type, lit as at midday with no weather whatever the overworld's; editing puts a player in their structure's plot in creative with nothing in their
- * inventory or ender chest, and leaving puts them back where they were, facing the same way, in their
- * game mode, with exactly what they had and nothing they picked up inside, their experience, effects,
- * health, absorption, hunger and their own respawn point, with no effects carried inside. A copy of the
- * player's whole save is kept as a player file to give back by hand. Falling out of a plot brings them back up, and a file of what players had that
- * can't be read is kept aside, not written over. Players editing the same
+ * type, lit as at midday with no weather whatever the overworld's; editing puts a player in their
+ * structure's plot in creative, and leaving puts them back where they were, facing the same way, in
+ * their game mode. Their things (inventory, ender chest, experience, effects, health, hunger, respawn
+ * point) are left alone, going in and coming out. Falling out of a plot brings them back up, and a file
+ * of where players were that can't be read is kept aside, not written over. Players editing the same
  * structure share a plot and other structures get their own; a plot is emptied when the last player
  * leaves. Players are sent back when the server stops, when they join with something still saved
  * (after a crash or a restart), when they lose Pack tools access, and when they leave the dimension
- * another way; a move another mod refuses is told to the player and loses nothing.
+ * another way; a move another mod refuses is told to the player, who stays where they are.
  */
 public final class EditTests {
     private static final ResourceLocation IGLOO = Ids.parse("igloo");
@@ -147,13 +139,16 @@ public final class EditTests {
         return dimensions.bake(none).lifecycle();
     }
 
-    /** What a player had, slot by slot, to compare with later. */
-    private record Had(BlockPos pos, double x, double y, double z, float yRot, float xRot, List<ItemStack> inventory, List<ItemStack> ender,
-                       int xpLevel, float xpProgress, int xpTotal, String respawn, Map<String, int[]> effects,
-                       float health, float absorption, int food, float saturation) {
+    /** Where a player was and what they had, to compare with later. */
+    private record Had(BlockPos pos, double x, double y, double z, float yRot, float xRot, Things things) {
     }
 
-    /** A survival player in the test's level with things in their inventory, armour, off hand and ender chest. */
+    /** Everything editing leaves alone on the player: the same going in and coming out. */
+    private record Things(List<ItemStack> inventory, List<ItemStack> ender, int selected, int xpLevel, float xpProgress, int xpTotal,
+                          String respawn, Map<String, int[]> effects, float health, float absorption, int food, float saturation) {
+    }
+
+    /** A survival player in the test's level with things in their inventory, armour, off hand and ender chest, experience, effects and some hunger. */
     private static ServerPlayer survivor(GameTestHelper helper, int at) {
         ServerPlayer player = TestPlayers.mock(helper);
         player.setGameMode(GameType.SURVIVAL);
@@ -172,7 +167,6 @@ public final class EditTests {
         player.totalExperience = 150;
         setRespawn(player, Level.OVERWORLD, pos.above(3), 33.0F);
         player.addEffect(new MobEffectInstance(MobEffects.FIRE_RESISTANCE, 2400, 1));
-        // Absorption the player has partly used up, so adding the effect again alone would give more than they had.
         player.addEffect(new MobEffectInstance(MobEffects.ABSORPTION, 2400, 0));
         player.setAbsorptionAmount(2.0F);
         player.setHealth(13.0F);
@@ -200,8 +194,11 @@ public final class EditTests {
     }
 
     private static Had had(ServerPlayer player) {
-        return new Had(player.blockPosition(), player.getX(), player.getY(), player.getZ(), player.getYRot(), player.getXRot(),
-                copy(player.getInventory()), copy(player.getEnderChestInventory()),
+        return new Had(player.blockPosition(), player.getX(), player.getY(), player.getZ(), player.getYRot(), player.getXRot(), things(player));
+    }
+
+    private static Things things(ServerPlayer player) {
+        return new Things(copy(player.getInventory()), copy(player.getEnderChestInventory()), selected(player),
                 player.experienceLevel, player.experienceProgress, player.totalExperience, respawn(player), effects(player),
                 player.getHealth(), player.getAbsorptionAmount(), player.getFoodData().getFoodLevel(), player.getFoodData().getSaturationLevel());
     }
@@ -215,65 +212,12 @@ public final class EditTests {
         return effects;
     }
 
-    /** What's wrong with the player's effects against what they had, or null. Effects may have ticked a little since. */
-    private static String effectsDifference(Map<String, int[]> had, Map<String, int[]> now) {
-        if (!had.keySet().equals(now.keySet())) {
-            return "the player has the effects " + now.keySet() + ", not " + had.keySet();
-        }
-        for (Map.Entry<String, int[]> effect : had.entrySet()) {
-            int[] is = now.get(effect.getKey());
-            int[] was = effect.getValue();
-            if (is[0] != was[0] || is[1] > was[1] || is[1] < was[1] - 40) {
-                return "the player's " + effect.getKey() + " is level " + is[0] + " for " + is[1] + " ticks, not level " + was[0] + " for " + was[1];
-            }
-        }
-        return null;
-    }
-
-    /** Where the copy of the player's whole save is kept, as a player file. */
-    private static Path backup(MinecraftServer server, ServerPlayer player) {
-        return server.getWorldPath(LevelResource.ROOT).resolve("data").resolve(JustEnoughStructures.MOD_ID).resolve("edit_backups")
-                .resolve(player.getStringUUID() + ".dat");
-    }
-
-    /** What's wrong with the copy of the player's save, or null: it should be there as a player file, with their things in it. */
-    private static String backupProblem(MinecraftServer server, ServerPlayer player) {
-        Path path = backup(server, player);
-        if (!Files.exists(path)) {
-            return "no copy of the player's save was kept in " + path;
-        }
-        CompoundTag tag;
-        try (InputStream in = Files.newInputStream(path)) {
-            //? if >=1.21 {
-            /*tag = NbtIo.readCompressed(in, NbtAccounter.unlimitedHeap());
-            *///?} else {
-            tag = NbtIo.readCompressed(in);
-            //?}
-        } catch (IOException e) {
-            return "the copy of the player's save can't be read: " + e;
-        }
-        if (!Nbt.hasNumber(tag, "DataVersion") || Nbt.list(tag, "Inventory", Tag.TAG_COMPOUND).isEmpty()
-                || Nbt.list(tag, "EnderItems", Tag.TAG_COMPOUND).size() != 1) {
-            return "the copy of the player's save isn't their player file from before editing: " + Nbt.keys(tag);
-        }
-        return null;
-    }
-
     private static List<ItemStack> copy(Container container) {
         List<ItemStack> stacks = new ArrayList<>();
         for (int slot = 0; slot < container.getContainerSize(); slot++) {
             stacks.add(container.getItem(slot).copy());
         }
         return stacks;
-    }
-
-    private static boolean isEmpty(Container container) {
-        for (int slot = 0; slot < container.getContainerSize(); slot++) {
-            if (!container.getItem(slot).isEmpty()) {
-                return false;
-            }
-        }
-        return true;
     }
 
     /** What's wrong with the player's things against what they had, or null. */
@@ -289,39 +233,38 @@ public final class EditTests {
         return null;
     }
 
-    /** Checks the player is back where they were with exactly what they had, in survival. */
-    private static void assertBack(GameTestHelper helper, ServerPlayer player, Had had, boolean samePlace) {
-        assertBack(helper, player, had, samePlace, List.of());
-    }
-
-    /** As above, telling also the problems already found, so none hides another. */
-    private static void assertBack(GameTestHelper helper, ServerPlayer player, Had had, boolean samePlace, List<String> found) {
-        helper.assertTrue(Players.level(player) == helper.getLevel(), "the player isn't back in the level they left");
-        if (samePlace) {
-            helper.assertTrue(Math.abs(player.getX() - had.x()) < 0.01 && Math.abs(player.getY() - had.y()) < 0.01
-                    && Math.abs(player.getZ() - had.z()) < 0.01, "the player is at " + player.position() + ", not where they were");
-            helper.assertTrue(Math.abs(player.getYRot() - had.yRot()) < 0.01 && Math.abs(player.getXRot() - had.xRot()) < 0.01,
-                    "the player doesn't face the way they did");
-        }
-        helper.assertTrue(player.gameMode.getGameModeForPlayer() == GameType.SURVIVAL,
-                "the player is in " + player.gameMode.getGameModeForPlayer() + ", not survival again");
+    /** Everything about the player's things that changed, empty when nothing did. Effects may have ticked a little since. */
+    private static List<String> changed(Things had, ServerPlayer player) {
+        List<String> wrongs = new ArrayList<>();
         String wrong = difference(had.inventory(), player.getInventory(), "the inventory");
-        helper.assertTrue(wrong == null, String.valueOf(wrong));
+        if (wrong != null) {
+            wrongs.add(wrong);
+        }
         wrong = difference(had.ender(), player.getEnderChestInventory(), "the ender chest");
-        helper.assertTrue(wrong == null, String.valueOf(wrong));
-        helper.assertTrue(selected(player) == 8, "the selected hotbar slot is " + selected(player) + ", not 8 again");
-        // All told at once, so one doesn't hide another.
-        List<String> wrongs = new ArrayList<>(found);
+        if (wrong != null) {
+            wrongs.add(wrong);
+        }
+        if (selected(player) != had.selected()) {
+            wrongs.add("the selected hotbar slot is " + selected(player) + ", not " + had.selected());
+        }
         if (player.experienceLevel != had.xpLevel() || player.experienceProgress != had.xpProgress() || player.totalExperience != had.xpTotal()) {
             wrongs.add("the player has experience level " + player.experienceLevel + " and " + player.experienceProgress + " of the next, not "
                     + had.xpLevel() + " and " + had.xpProgress());
         }
         if (!respawn(player).equals(had.respawn())) {
-            wrongs.add("the player's respawn point is " + respawn(player) + ", not " + had.respawn() + " again");
+            wrongs.add("the player's respawn point is " + respawn(player) + ", not " + had.respawn());
         }
-        String effects = effectsDifference(had.effects(), effects(player));
-        if (effects != null) {
-            wrongs.add(effects);
+        Map<String, int[]> effects = effects(player);
+        if (!had.effects().keySet().equals(effects.keySet())) {
+            wrongs.add("the player has the effects " + effects.keySet() + ", not " + had.effects().keySet());
+        } else {
+            for (Map.Entry<String, int[]> effect : had.effects().entrySet()) {
+                int[] is = effects.get(effect.getKey());
+                int[] was = effect.getValue();
+                if (is[0] != was[0] || is[1] > was[1] || is[1] < was[1] - 40) {
+                    wrongs.add("the player's " + effect.getKey() + " is level " + is[0] + " for " + is[1] + " ticks, not level " + was[0] + " for " + was[1]);
+                }
+            }
         }
         if (player.getHealth() != had.health() || Math.abs(player.getAbsorptionAmount() - had.absorption()) > 0.01F) {
             wrongs.add("the player has " + player.getHealth() + " health and " + player.getAbsorptionAmount() + " absorption, not "
@@ -331,12 +274,27 @@ public final class EditTests {
             wrongs.add("the player has " + player.getFoodData().getFoodLevel() + " food and " + player.getFoodData().getSaturationLevel()
                     + " saturation, not " + had.food() + " and " + had.saturation());
         }
-        helper.assertTrue(wrongs.isEmpty(), String.join("; ", wrongs));
+        return wrongs;
+    }
+
+    /** Checks the player is back where they were, in survival, with their things as they had them. */
+    private static void assertBack(GameTestHelper helper, ServerPlayer player, Had had, boolean samePlace) {
+        helper.assertTrue(Players.level(player) == helper.getLevel(), "the player isn't back in the level they left");
+        if (samePlace) {
+            helper.assertTrue(Math.abs(player.getX() - had.x()) < 0.01 && Math.abs(player.getY() - had.y()) < 0.01
+                    && Math.abs(player.getZ() - had.z()) < 0.01, "the player is at " + player.position() + ", not where they were");
+            helper.assertTrue(Math.abs(player.getYRot() - had.yRot()) < 0.01 && Math.abs(player.getXRot() - had.xRot()) < 0.01,
+                    "the player doesn't face the way they did");
+        }
+        helper.assertTrue(player.gameMode.getGameModeForPlayer() == GameType.SURVIVAL,
+                "the player is in " + player.gameMode.getGameModeForPlayer() + ", not survival again");
+        List<String> changed = changed(had.things(), player);
+        helper.assertTrue(changed.isEmpty(), "coming out: " + String.join("; ", changed));
         helper.assertTrue(!EditSessions.editing(player), "the player still counts as editing");
     }
 
-    /** Checks the player is in their structure's plot in creative with nothing on them. */
-    private static void assertInside(GameTestHelper helper, ServerPlayer player, ResourceLocation structure, EditSessions.Result entered) {
+    /** Checks the player is in their structure's plot in creative, with their things as they had them. */
+    private static void assertInside(GameTestHelper helper, ServerPlayer player, ResourceLocation structure, EditSessions.Result entered, Had had) {
         helper.assertTrue(entered.done(), "editing was refused: " + entered.message().getString());
         ServerLevel edit = EditPlots.level(Players.server(player));
         helper.assertTrue(Players.level(player) == edit, "the player isn't in the edit dimension");
@@ -344,8 +302,8 @@ public final class EditTests {
                 "the player is in plot " + EditPlots.plotAt(player.getX()) + ", not their structure's plot " + EditSessions.plot(structure));
         helper.assertTrue(player.gameMode.getGameModeForPlayer() == GameType.CREATIVE, "the player isn't in creative inside");
         helper.assertTrue(player.getAbilities().flying, "the player isn't flying inside, with nothing yet to stand on");
-        helper.assertTrue(isEmpty(player.getInventory()), "the player's inventory isn't empty inside");
-        helper.assertTrue(isEmpty(player.getEnderChestInventory()), "the player's ender chest isn't empty inside");
+        List<String> changed = changed(had.things(), player);
+        helper.assertTrue(changed.isEmpty(), "going in: " + String.join("; ", changed));
         helper.assertTrue(EditSessions.editing(player), "the player doesn't count as editing");
     }
 
@@ -365,48 +323,31 @@ public final class EditTests {
         //?}
     }
 
-    public static void editingSavesAndRestoresThePlayer(GameTestHelper helper) {
+    /** Editing leaves the player's things alone: what they had goes in with them, and what they pick up inside comes out. */
+    public static void editingLeavesThePlayersThingsAlone(GameTestHelper helper) {
         MinecraftServer server = helper.getLevel().getServer();
         ServerConfig.Settings before = ServerConfig.get();
         ServerConfig.set(packToolsFor(0));
         try {
             ServerPlayer player = survivor(helper, 0);
             Had had = had(player);
-            assertInside(helper, player, IGLOO, EditSessions.enter(player, IGLOO));
-            helper.assertTrue(Files.exists(EditSessions.file(server)), "what the player had wasn't written to the world's folder");
+            assertInside(helper, player, IGLOO, EditSessions.enter(player, IGLOO), had);
+            helper.assertTrue(Files.exists(EditSessions.file(server)), "where the player was wasn't written to the world's folder");
             int plot = EditSessions.plot(IGLOO);
             ServerLevel edit = EditPlots.level(server);
-            List<String> found = new ArrayList<>();
-            if (!player.getActiveEffects().isEmpty()) {
-                found.add("the player's effects " + effects(player).keySet() + " came inside with them");
-            }
-            String backup = backupProblem(server, player);
-            if (backup != null) {
-                found.add(backup);
-            }
 
-            // Things picked up and built inside stay inside.
-            player.getInventory().setItem(0, new ItemStack(Items.BEDROCK, 64));
-            // Experience lost inside, as dying does, comes back, and a bed slept in inside doesn't replace their own respawn point.
-            player.setExperienceLevels(0);
-            player.experienceProgress = 0.0F;
-            player.totalExperience = 0;
-            setRespawn(player, EditPlots.LEVEL, EditPlots.middle(plot), 0.0F);
-            // Hurt, hungry and with a new effect inside: none of it comes out.
-            player.setHealth(3.0F);
-            player.getFoodData().setFoodLevel(2);
-            player.getFoodData().setSaturation(0.0F);
+            // Things picked up, used up and built inside: the player keeps what they have as they leave.
+            player.getInventory().setItem(1, new ItemStack(Items.BEDROCK, 64));
+            player.setExperienceLevels(3);
             player.addEffect(new MobEffectInstance(MobEffects.NIGHT_VISION, 600, 0));
             BlockPos built = EditPlots.middle(plot).below(2);
             edit.setBlock(built, Blocks.CHEST.defaultBlockState(), 3);
             helper.assertTrue(EditSessions.enter(player, IGLOO).done() == false, "editing again while editing wasn't refused");
+            Had leaving = new Had(had.pos(), had.x(), had.y(), had.z(), had.yRot(), had.xRot(), things(player));
 
             EditSessions.Result left = EditSessions.leave(player);
             helper.assertTrue(left.done(), "leaving was refused: " + left.message().getString());
-            if (!Files.exists(backup(server, player))) {
-                found.add("the copy of the player's save was deleted as they left, so a loss found later can't be given back");
-            }
-            assertBack(helper, player, had, true, found);
+            assertBack(helper, player, leaving, true);
             helper.assertTrue(EditSessions.plot(IGLOO) == -1, "the plot is still in use with nobody in it");
             helper.assertTrue(edit.getBlockState(built).isAir(), "what was built in the plot is still there after the last player left");
             helper.assertTrue(!EditSessions.leave(player).done(), "leaving when not editing wasn't refused");
@@ -423,9 +364,9 @@ public final class EditTests {
             ServerPlayer a = survivor(helper, 0);
             ServerPlayer b = survivor(helper, 1);
             ServerPlayer c = survivor(helper, 2);
-            assertInside(helper, a, IGLOO, EditSessions.enter(a, IGLOO));
-            assertInside(helper, b, IGLOO, EditSessions.enter(b, IGLOO));
-            assertInside(helper, c, PYRAMID, EditSessions.enter(c, PYRAMID));
+            assertInside(helper, a, IGLOO, EditSessions.enter(a, IGLOO), had(a));
+            assertInside(helper, b, IGLOO, EditSessions.enter(b, IGLOO), had(b));
+            assertInside(helper, c, PYRAMID, EditSessions.enter(c, PYRAMID), had(c));
             int igloo = EditSessions.plot(IGLOO);
             helper.assertTrue(EditPlots.plotAt(a.getX()) == EditPlots.plotAt(b.getX()), "two players editing the igloo are in different plots");
             helper.assertTrue(EditSessions.plot(PYRAMID) != igloo, "the igloo and the desert pyramid share a plot");
@@ -455,14 +396,14 @@ public final class EditTests {
             // Stopping.
             ServerPlayer stopped = survivor(helper, 0);
             Had stoppedHad = had(stopped);
-            assertInside(helper, stopped, IGLOO, EditSessions.enter(stopped, IGLOO));
+            assertInside(helper, stopped, IGLOO, EditSessions.enter(stopped, IGLOO), stoppedHad);
             EditSessions.stopping(server);
             assertBack(helper, stopped, stoppedHad, true);
 
             // A crash: everything but the file forgotten, then the server starting and the player joining.
             ServerPlayer crashed = survivor(helper, 1);
             Had crashedHad = had(crashed);
-            assertInside(helper, crashed, PYRAMID, EditSessions.enter(crashed, PYRAMID));
+            assertInside(helper, crashed, PYRAMID, EditSessions.enter(crashed, PYRAMID), crashedHad);
             int plot = EditSessions.plot(PYRAMID);
             ServerLevel edit = EditPlots.level(server);
             BlockPos built = EditPlots.middle(plot).below(2);
@@ -495,7 +436,7 @@ public final class EditTests {
         ServerPlayer player = survivor(helper, 0);
         Had had = had(player);
         try {
-            assertInside(helper, player, IGLOO, EditSessions.enter(player, IGLOO));
+            assertInside(helper, player, IGLOO, EditSessions.enter(player, IGLOO), had);
         } catch (RuntimeException e) {
             // Put the setting back for the tests after, which the delayed check below would otherwise do.
             ServerConfig.set(before);
@@ -510,14 +451,14 @@ public final class EditTests {
         });
     }
 
-    /** Leaving the dimension another way, as /tp does, puts the player's things back where they land, through the dimension change hook. */
-    public static void leavingAnotherWayGivesThingsBack(GameTestHelper helper) {
+    /** Leaving the dimension another way, as /tp does, puts the player's game mode back where they land, through the dimension change hook. */
+    public static void leavingAnotherWayPutsTheGameModeBack(GameTestHelper helper) {
         ServerConfig.Settings before = ServerConfig.get();
         ServerConfig.set(packToolsFor(0));
         try {
             ServerPlayer player = survivor(helper, 0);
             Had had = had(player);
-            assertInside(helper, player, IGLOO, EditSessions.enter(player, IGLOO));
+            assertInside(helper, player, IGLOO, EditSessions.enter(player, IGLOO), had);
             BlockPos away = helper.absolutePos(new BlockPos(4, 2, 4));
             Players.teleport(player, helper.getLevel(), away.getX() + 0.5, away.getY(), away.getZ() + 0.5);
             assertBack(helper, player, had, false);
@@ -543,12 +484,12 @@ public final class EditTests {
             helper.assertTrue(EditSessions.plot(IGLOO) == -1, "a plot was kept for a move that was refused");
 
             RefusedTeleports.refuse(player, false);
-            assertInside(helper, player, IGLOO, EditSessions.enter(player, IGLOO));
+            assertInside(helper, player, IGLOO, EditSessions.enter(player, IGLOO), had);
             RefusedTeleports.refuse(player, true);
             refused = EditSessions.leave(player);
             helper.assertTrue(!refused.done() && TestSupport.key(refused.message()).endsWith("edit.refused_leave"),
                     "a refused move out said " + refused.message().getString());
-            assertInside(helper, player, IGLOO, new EditSessions.Result(true, refused.message()));
+            assertInside(helper, player, IGLOO, new EditSessions.Result(true, refused.message()), had);
 
             RefusedTeleports.refuse(player, false);
             helper.assertTrue(EditSessions.leave(player).done(), "leaving failed once the other mod allowed it");
@@ -562,7 +503,7 @@ public final class EditTests {
 
     /**
      * Falling out of the bottom of a plot brings the player back up to where they arrived, before the
-     * void can kill them: it would, even in creative, and take what other mods' slots hold with it.
+     * void can kill them: it would, even in creative, and they'd drop what they carry into the plot.
      */
     public static void fallingOutOfAPlotGoesBackUp(GameTestHelper helper) {
         MinecraftServer server = helper.getLevel().getServer();
@@ -573,7 +514,7 @@ public final class EditTests {
         ServerLevel edit = EditPlots.level(server);
         int plot;
         try {
-            assertInside(helper, player, IGLOO, EditSessions.enter(player, IGLOO));
+            assertInside(helper, player, IGLOO, EditSessions.enter(player, IGLOO), had);
             plot = EditSessions.plot(IGLOO);
             BlockPos middle = EditPlots.middle(plot);
             Players.teleport(player, edit, middle.getX() + 0.5, Levels.minY(edit) - 20, middle.getZ() + 0.5, 0.0F, 0.0F);
@@ -599,8 +540,8 @@ public final class EditTests {
     }
 
     /**
-     * A file of what players had that can't be read, or that a newer JES wrote, is moved aside rather
-     * than written over, so whatever it holds can still be got back.
+     * A file of where players were that can't be read, or that a newer JES or the test builds that held
+     * players' things wrote, is moved aside rather than written over, so whatever it holds can still be got back.
      */
     public static void unreadableSessionFilesAreKeptAside(GameTestHelper helper) {
         MinecraftServer server = helper.getLevel().getServer();
@@ -624,6 +565,23 @@ public final class EditTests {
             restartAndEdit(helper, server);
             helper.assertTrue(keptAside(file).stream().anyMatch(kept -> Arrays.equals(bytes(kept), written.toByteArray())),
                     "an edit_sessions.dat in a newer format was written over, not kept aside");
+
+            // Format 1, from the test builds that held players' things while they edited.
+            CompoundTag older = new CompoundTag();
+            older.putInt("format", 1);
+            CompoundTag players = new CompoundTag();
+            CompoundTag held = new CompoundTag();
+            held.putString("structure", IGLOO.toString());
+            held.putString("home", "minecraft:overworld");
+            held.put("inventory", new net.minecraft.nbt.ListTag());
+            players.put("00000000-0000-0000-0000-000000000487", held);
+            older.put("players", players);
+            ByteArrayOutputStream olderWritten = new ByteArrayOutputStream();
+            NbtIo.writeCompressed(older, olderWritten);
+            Files.write(file, olderWritten.toByteArray());
+            restartAndEdit(helper, server);
+            helper.assertTrue(keptAside(file).stream().anyMatch(kept -> Arrays.equals(bytes(kept), olderWritten.toByteArray())),
+                    "an edit_sessions.dat from the builds that held players' things was written over, not kept aside");
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         } finally {
@@ -645,7 +603,7 @@ public final class EditTests {
         EditSessions.started(server);
         ServerPlayer player = survivor(helper, 0);
         Had had = had(player);
-        assertInside(helper, player, IGLOO, EditSessions.enter(player, IGLOO));
+        assertInside(helper, player, IGLOO, EditSessions.enter(player, IGLOO), had);
         helper.assertTrue(EditSessions.leave(player).done(), "leaving was refused");
         assertBack(helper, player, had, true);
     }

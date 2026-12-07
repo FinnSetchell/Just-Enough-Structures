@@ -1359,8 +1359,8 @@ public final class JesGameTests {
     }
 
     @GameTest(template = EMPTY_STRUCTURE, batch = "edit_restore")
-    public void editingSavesAndRestoresThePlayer(GameTestHelper helper) {
-        EditTests.editingSavesAndRestoresThePlayer(helper);
+    public void editingLeavesThePlayersThingsAlone(GameTestHelper helper) {
+        EditTests.editingLeavesThePlayersThingsAlone(helper);
     }
 
     @GameTest(template = EMPTY_STRUCTURE, batch = "edit_plots")
@@ -1380,8 +1380,8 @@ public final class JesGameTests {
     }
 
     @GameTest(template = EMPTY_STRUCTURE, batch = "edit_other_way")
-    public void leavingAnotherWayGivesThingsBack(GameTestHelper helper) {
-        EditTests.leavingAnotherWayGivesThingsBack(helper);
+    public void leavingAnotherWayPutsTheGameModeBack(GameTestHelper helper) {
+        EditTests.leavingAnotherWayPutsTheGameModeBack(helper);
     }
 
     @GameTest(template = EMPTY_STRUCTURE, batch = "edit_refused")

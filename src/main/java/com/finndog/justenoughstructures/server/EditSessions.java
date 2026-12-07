@@ -38,24 +38,24 @@ import net.minecraft.world.level.storage.LevelResource;
 
 /**
  * Editing a structure in the edit dimension ({@link EditPlots}). {@code /jes edit <structure>} saves
- * what {@link EditRecord} keeps (where the player is, their game mode, inventory, ender chest,
- * experience, effects, health, hunger and respawn point) and a copy of their whole save
- * ({@link EditBackups}), and moves them to that structure's plot in creative with nothing in
- * their inventory; a second player editing the same structure joins the same plot. {@code /jes edit
- * leave} moves them back and puts all of it back. Leaving the dimension any other way (dying, another
- * mod's teleport) puts their things and game mode back where they are. Anyone falling out of the
- * bottom of a plot is brought back up, as the void would kill them even in creative.
+ * where the player is and their game mode ({@link EditRecord}) and moves them to that structure's plot
+ * in creative; a second player editing the same structure joins the same plot. Nothing else of the
+ * player's is touched: they keep what they have, in and out. {@code /jes edit leave} moves them back
+ * and puts their game mode back. Leaving the dimension any other way (dying, another mod's teleport)
+ * puts their game mode back where they are. Anyone falling out of the bottom of a plot is brought back
+ * up, as the void would kill them even in creative.
  *
- * <p>What each player had is written to the world's {@code data/justenoughstructures/edit_sessions.dat}
+ * <p>Where each player was is written to the world's {@code data/justenoughstructures/edit_sessions.dat}
  * before they are moved, so a crash never loses it; a file that can't be read is moved aside, not
  * written over. Players are sent back when they leave the game, when the server stops, and when they
  * lose Pack tools access; anyone who joins with something still saved is sent back then, and anyone
  * found in the dimension with nothing saved is sent to the world spawn. A move another mod refuses is
- * told to the player, who then stays where they are with nothing lost. Server thread only.
+ * told to the player, who then stays where they are. Server thread only.
  */
 public final class EditSessions {
     private static final String KEYS = "commands.justenoughstructures.edit.";
-    private static final int FORMAT = 1;
+    /** 2 from when editing stopped holding players' things; 1 held them, and is moved aside unread. */
+    private static final int FORMAT = 2;
     /** Ticks between checks that everyone editing may still use Pack tools. */
     private static final int CHECK_TICKS = 20;
     /** The time in the name of a file moved aside. */
@@ -63,7 +63,7 @@ public final class EditSessions {
 
     /** The server whose file is read, so a new world starts from its own. */
     private static MinecraftServer server;
-    /** What each player editing had before, by player. Kept on disk. */
+    /** Where each player editing was before, by player. Kept on disk. */
     private static final Map<UUID, EditRecord> RECORDS = new HashMap<>();
     /** The plot each structure being edited has, and who's in it. Plots in use are kept on disk too. */
     private static final Map<ResourceLocation, Plot> PLOTS = new HashMap<>();
@@ -106,9 +106,6 @@ public final class EditSessions {
         if (Players.level(player) == level) {
             return failed("inside", "You're already in the structure edit dimension");
         }
-        if (!EditBackups.write(player)) {
-            return failed("not_saved", "Couldn't save where you were, so you weren't moved. The log says why");
-        }
         Plot plot = PLOTS.get(structure);
         boolean newPlot = plot == null;
         if (newPlot) {
@@ -130,18 +127,12 @@ public final class EditSessions {
             return failed("refused_enter", "Another mod stopped you going into the structure edit dimension");
         }
         plot.players.add(player.getUUID());
-        EditRecord.empty(player);
         player.setGameMode(GameType.CREATIVE);
         player.getAbilities().flying = true;
         player.onUpdateAbilities();
-        JustEnoughStructures.LOGGER.info("{} is editing {} in plot {}. Put back when they leave: their place, game mode, inventory, ender chest, "
-                + "experience, effects, health, hunger and respawn point. Other mods' slots and backpacks stay with them as they are. "
-                + "A copy of their whole save is in {}: to give them back everything from before editing, copy it over their file in playerdata while they're offline",
-                player.getScoreboardName(), structure, plot.index, EditBackups.file(server, player.getUUID()));
-        player.sendSystemMessage(Component.translatableWithFallback(KEYS + "other_slots",
-                "Accessory slots and backpacks from other mods stay as they are while you edit, so don't move anything in or out of them until you've left"));
+        JustEnoughStructures.LOGGER.info("{} is editing {} in plot {}", player.getScoreboardName(), structure, plot.index);
         return new Result(true, Component.translatableWithFallback(KEYS + "entered",
-                "Editing %s. Type /jes edit leave to go back", structure.toString()));
+                "Editing %s in creative, in a separate dimension. Type /jes edit leave to go back as you were", structure.toString()));
     }
 
     /** {@code /jes edit leave}. */
@@ -186,7 +177,7 @@ public final class EditSessions {
             JustEnoughStructures.LOGGER.info("{} joined while still editing {}, so they're sent back", player.getScoreboardName(), record.structure());
             if (sendBack(player, record)) {
                 player.sendSystemMessage(Component.translatableWithFallback(KEYS + "sent_back",
-                        "You were still editing a structure, so you've been sent back with your things"));
+                        "You were still editing a structure, so you've been sent back to where you were"));
             } else {
                 stuck(player);
             }
@@ -270,13 +261,13 @@ public final class EditSessions {
                 // Still saved from before the server last stopped: send them back.
                 if (sendBack(player, entry.getValue())) {
                     player.sendSystemMessage(Component.translatableWithFallback(KEYS + "sent_back",
-                            "You were still editing a structure, so you've been sent back with your things"));
+                            "You were still editing a structure, so you've been sent back to where you were"));
                 }
             }
         }
     }
 
-    /** After a player respawns, as a new player: puts their things back if they died while editing. */
+    /** After a player respawns, as a new player: puts their game mode back if they died while editing. */
     public static void respawned(ServerPlayer player) {
         ServerLevel level = EditPlots.level(Players.server(player));
         if (RECORDS.containsKey(player.getUUID()) && Players.level(player) != level) {
@@ -284,7 +275,7 @@ public final class EditSessions {
         }
     }
 
-    /** After a player moves between dimensions: puts their things back if they left the edit dimension. */
+    /** After a player moves between dimensions: puts their game mode back if they left the edit dimension. */
     public static void changedLevel(ServerPlayer player, ResourceKey<Level> from) {
         if (from.equals(EditPlots.LEVEL) && !Players.level(player).dimension().equals(EditPlots.LEVEL)
                 && RECORDS.containsKey(player.getUUID())) {
@@ -321,8 +312,8 @@ public final class EditSessions {
     // ------------------------------------------------------------------ inside
 
     /**
-     * Moves the player back to where they were and puts their things back. Says whether that worked;
-     * if another mod refused the move, nothing is put back and they're still editing.
+     * Moves the player back to where they were and puts their game mode back. Says whether that
+     * worked; if another mod refused the move, they're still editing.
      */
     private static boolean sendBack(ServerPlayer player, EditRecord record) {
         MinecraftServer server = Players.server(player);
@@ -348,9 +339,9 @@ public final class EditSessions {
     }
 
     /**
-     * Falling out of the bottom of the world kills a player even in creative, and with them goes what
-     * other mods keep in slots JES doesn't swap, so anyone editing who drops below the bottom of the
-     * edit dimension goes back to where they arrived in their plot, well before the void can hurt them.
+     * Falling out of the bottom of the world kills a player even in creative, and they'd drop what they
+     * carry into a plot that is emptied, so anyone editing who drops below the bottom of the edit
+     * dimension goes back to where they arrived in their plot, well before the void can hurt them.
      */
     private static void catchFalling(MinecraftServer ticking, ServerLevel level) {
         int bottom = Levels.minY(level);
@@ -370,15 +361,15 @@ public final class EditSessions {
         }
     }
 
-    /** Puts the player's things and game mode back where they are, and forgets them. */
+    /** Puts the player's game mode back where they are, and forgets them. */
     private static void restore(ServerPlayer player) {
         EditRecord record = RECORDS.get(player.getUUID());
         if (record == null) {
             return;
         }
         record.restore(player);
-        // Their things are on them again: written to their own file before they leave ours, so a crash
-        // between the two can't lose them.
+        // Back in their own game mode: written to their own file before they leave ours, so a crash
+        // between the two can't leave them saved in creative with nothing to send them back.
         ((PlayerListAccessor) Players.server(player).getPlayerList()).justenoughstructures$save(player);
         RECORDS.remove(player.getUUID());
         TOLD_STUCK.remove(player.getUUID());
@@ -413,7 +404,7 @@ public final class EditSessions {
     private static void stuck(ServerPlayer player) {
         if (TOLD_STUCK.add(player.getUUID())) {
             player.sendSystemMessage(Component.translatableWithFallback(KEYS + "stuck",
-                    "Another mod stopped you leaving the structure edit dimension. Your things are kept until you can leave"));
+                    "Another mod stopped you leaving the structure edit dimension. Where you were is kept until you can leave"));
         }
     }
 
@@ -469,7 +460,7 @@ public final class EditSessions {
                     RECORDS.put(UUID.fromString(key), EditRecord.load(Nbt.compound(players, key)));
                 } catch (RuntimeException e) {
                     // Kept in the log, as the next write leaves it out.
-                    JustEnoughStructures.LOGGER.error("Couldn't read what player {} had before editing a structure, in {}: {}",
+                    JustEnoughStructures.LOGGER.error("Couldn't read where player {} was before editing a structure, in {}: {}",
                             key, file(current), Nbt.compound(players, key), e);
                 }
             }
@@ -491,13 +482,20 @@ public final class EditSessions {
             file = NbtIo.readCompressed(in);
             //?}
         } catch (IOException | RuntimeException e) {
-            JustEnoughStructures.LOGGER.error("Couldn't read {}, what players had before editing structures", path, e);
+            JustEnoughStructures.LOGGER.error("Couldn't read {}, where players were before editing structures", path, e);
             setAside(path);
             return null;
         }
         int format = Nbt.getInt(file, "format");
+        if (format < FORMAT) {
+            // Only test builds wrote it. Anyone it still has inside goes to the world spawn when they join.
+            JustEnoughStructures.LOGGER.error("{} is from a test build of Just Enough Structures that held players' things while they edited, which it no longer does",
+                    path);
+            setAside(path);
+            return null;
+        }
         if (format > FORMAT) {
-            JustEnoughStructures.LOGGER.error("{}, what players had before editing structures, is in format {}, from a newer Just Enough Structures; this one reads up to {}",
+            JustEnoughStructures.LOGGER.error("{}, where players were before editing structures, is in format {}, from a newer Just Enough Structures; this one reads up to {}",
                     path, format, FORMAT);
             setAside(path);
             return null;
@@ -510,8 +508,7 @@ public final class EditSessions {
         Path aside = path.resolveSibling(path.getFileName() + ".unreadable-" + LocalDateTime.now().format(ASIDE_TIME));
         try {
             Files.move(path, aside);
-            JustEnoughStructures.LOGGER.error("Moved it to {}, so what's in it is kept. Players who were editing when it was written can be given their things back "
-                    + "by hand from the copies of their saves in {}", aside.getFileName(), path.resolveSibling("edit_backups"));
+            JustEnoughStructures.LOGGER.error("Moved it to {}, so what's in it is kept", aside.getFileName());
         } catch (IOException | RuntimeException e) {
             keepFile = true;
             JustEnoughStructures.LOGGER.error("Couldn't move {} aside either, so it's left as it is, and no one can edit structures until it's moved or deleted",
@@ -538,7 +535,7 @@ public final class EditSessions {
             SafeFiles.write(path, bytes.toByteArray());
             return true;
         } catch (IOException | RuntimeException e) {
-            JustEnoughStructures.LOGGER.error("Couldn't save {}, what players had before editing structures", path, e);
+            JustEnoughStructures.LOGGER.error("Couldn't save {}, where players were before editing structures", path, e);
             return false;
         }
     }
