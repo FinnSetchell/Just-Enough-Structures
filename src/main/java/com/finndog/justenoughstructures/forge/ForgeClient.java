@@ -5,7 +5,6 @@ import com.finndog.justenoughstructures.client.ClientPackets;
 import com.finndog.justenoughstructures.client.ClientRequests;
 import com.finndog.justenoughstructures.client.ConfigScreens;
 import com.finndog.justenoughstructures.client.JesClient;
-import com.finndog.justenoughstructures.client.JesClientCommands;
 import com.finndog.justenoughstructures.client.screen.ViewerButton;
 //? if cloth_config {
 import com.finndog.justenoughstructures.compat.cloth.JesConfigScreen;
@@ -25,7 +24,6 @@ import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraftforge.client.ConfigScreenHandler;
 import net.minecraftforge.client.event.ClientPlayerNetworkEvent;
-import net.minecraftforge.client.event.RegisterClientCommandsEvent;
 import net.minecraftforge.client.event.RegisterKeyMappingsEvent;
 import net.minecraftforge.client.event.ScreenEvent;
 import net.minecraftforge.common.MinecraftForge;
@@ -93,13 +91,6 @@ final class ForgeClient {
         ClientPlayerNetworkEvent.LoggingOut.BUS.addListener(event -> ClientRequests.disconnected());
         // The loot index is asked for as the server is joined, before the recipes and tags that start EMI's load are handled.
         ClientPlayerNetworkEvent.LoggingIn.BUS.addListener(event -> ClientRequests.askIfWanted());
-        RegisterClientCommandsEvent.BUS.addListener(event -> event.getDispatcher().register(JesClientCommands.<net.minecraft.commands.CommandSourceStack>jes((source, reply) -> {
-            if (reply.done()) {
-                source.sendSuccess(reply::message, false);
-            } else {
-                source.sendFailure(reply.message());
-            }
-        })));
         ScreenEvent.Init.Post.BUS.addListener(event -> ViewerButton.afterInit(event.getScreen(), event::addListener));
         *///?} else {
         modBus.addListener((RegisterKeyMappingsEvent event) -> event.register(JesClient.OPEN));
@@ -111,13 +102,6 @@ final class ForgeClient {
         MinecraftForge.EVENT_BUS.addListener((ClientPlayerNetworkEvent.LoggingOut event) -> ClientRequests.disconnected());
         // The loot index is asked for as the server is joined, before the recipes and tags that start EMI's load are handled.
         MinecraftForge.EVENT_BUS.addListener((ClientPlayerNetworkEvent.LoggingIn event) -> ClientRequests.askIfWanted());
-        MinecraftForge.EVENT_BUS.addListener((RegisterClientCommandsEvent event) -> event.getDispatcher().register(JesClientCommands.<net.minecraft.commands.CommandSourceStack>jes((source, reply) -> {
-            if (reply.done()) {
-                source.sendSuccess(reply::message, false);
-            } else {
-                source.sendFailure(reply.message());
-            }
-        })));
         MinecraftForge.EVENT_BUS.addListener((ScreenEvent.Init.Post event) -> ViewerButton.afterInit(event.getScreen(), event::addListener));
         //?}
 

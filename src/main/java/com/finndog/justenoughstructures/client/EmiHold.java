@@ -14,7 +14,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
-import net.minecraft.network.chat.Component;
 
 /**
  * Hold EMI reloads, for those making a pack: while it's on, JES never makes EMI reload, as a new loot
@@ -23,8 +22,8 @@ import net.minecraft.network.chat.Component;
  * something was held. JEI and REI take a new index without reloading, so it's EMI's alone.
  *
  * <p>Kept across restarts in emi_hold.json, not state.json, as older versions rewrite state.json
- * without what they don't know. Set from Pack tools or {@code /jes hold}, by those who can use Pack
- * tools; anyone can turn it off. Uses no client classes, so game tests can run it on a server.
+ * without what they don't know. Set from the switch in Pack tools. Uses no client classes, so game
+ * tests can run it on a server.
  */
 public final class EmiHold {
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
@@ -92,31 +91,6 @@ public final class EmiHold {
             behind = false;
             RELEASED.forEach(Runnable::run);
         }
-    }
-
-    /**
-     * {@code /jes hold}, with {@code wanted} true or false for on or off, or null to switch it. Turning it
-     * on needs Pack tools, as the switch is there; turning it off doesn't, so nobody's left holding.
-     */
-    public static Reply command(Boolean wanted, boolean packTools) {
-        if (!available()) {
-            return new Reply(false, Component.translatable("commands.justenoughstructures.hold.no_emi"));
-        }
-        boolean hold = wanted != null ? wanted : !on();
-        if (hold && !packTools) {
-            return new Reply(false, Component.translatable("commands.justenoughstructures.hold.denied"));
-        }
-        if (hold == on()) {
-            return new Reply(true, Component.translatable(hold ? "commands.justenoughstructures.hold.already_on" : "commands.justenoughstructures.hold.already_off"));
-        }
-        boolean wasBehind = behind;
-        set(hold);
-        return new Reply(true, Component.translatable(hold ? "commands.justenoughstructures.hold.on"
-                : wasBehind ? "commands.justenoughstructures.hold.off_reloading" : "commands.justenoughstructures.hold.off"));
-    }
-
-    /** What {@code /jes hold} says, and whether it did what was asked. */
-    public record Reply(boolean done, Component message) {
     }
 
     private static Path file() {

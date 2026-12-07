@@ -6,10 +6,8 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.concurrent.atomic.AtomicInteger;
 import net.minecraft.gametest.framework.GameTestHelper;
-import net.minecraft.network.chat.Component;
-import net.minecraft.network.chat.contents.TranslatableContents;
 
-/** Hold EMI reloads: what the switch and /jes hold do, what's kept, and when the held reload is let through. EMI itself isn't needed. */
+/** Hold EMI reloads: what the switch does, what's kept, and when the held reload is let through. EMI itself isn't needed. */
 public final class EmiHoldTests {
     private EmiHoldTests() {
     }
@@ -75,38 +73,5 @@ public final class EmiHoldTests {
             EmiHold.forTests(null);
         }
         helper.succeed();
-    }
-
-    public static void holdCommandSaysWhatItDid(GameTestHelper helper) {
-        try {
-            EmiHold.forTests(false);
-            expect(helper, EmiHold.command(true, true), false, "commands.justenoughstructures.hold.no_emi");
-            expect(helper, EmiHold.command(null, true), false, "commands.justenoughstructures.hold.no_emi");
-
-            EmiHold.forTests(true);
-            EmiHold.set(false);
-            expect(helper, EmiHold.command(true, false), false, "commands.justenoughstructures.hold.denied");
-            helper.assertTrue(!EmiHold.on(), "someone without Pack tools held EMI reloads");
-            expect(helper, EmiHold.command(null, true), true, "commands.justenoughstructures.hold.on");
-            expect(helper, EmiHold.command(true, true), true, "commands.justenoughstructures.hold.already_on");
-            // Anyone can turn it off, so nobody who lost Pack tools is left holding.
-            EmiHold.heldOne();
-            expect(helper, EmiHold.command(false, false), true, "commands.justenoughstructures.hold.off_reloading");
-            expect(helper, EmiHold.command(false, false), true, "commands.justenoughstructures.hold.already_off");
-            expect(helper, EmiHold.command(true, true), true, "commands.justenoughstructures.hold.on");
-            expect(helper, EmiHold.command(null, false), true, "commands.justenoughstructures.hold.off");
-            helper.assertTrue(!EmiHold.on(), "/jes hold didn't switch the hold off");
-        } finally {
-            EmiHold.forTests(true);
-            EmiHold.set(false);
-            EmiHold.forTests(null);
-        }
-        helper.succeed();
-    }
-
-    private static void expect(GameTestHelper helper, EmiHold.Reply reply, boolean done, String key) {
-        Component message = reply.message();
-        String got = message.getContents() instanceof TranslatableContents text ? text.getKey() : message.getString();
-        helper.assertTrue(reply.done() == done && got.equals(key), "/jes hold said " + got + (reply.done() ? " (done)" : " (refused)") + ", not " + key);
     }
 }

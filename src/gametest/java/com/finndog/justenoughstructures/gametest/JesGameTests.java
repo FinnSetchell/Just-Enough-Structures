@@ -1171,11 +1171,6 @@ public final class JesGameTests {
     }
 
     @GameTest(template = EMPTY_STRUCTURE)
-    public void holdCommandSaysWhatItDid(GameTestHelper helper) {
-        EmiHoldTests.holdCommandSaysWhatItDid(helper);
-    }
-
-    @GameTest(template = EMPTY_STRUCTURE)
     public void earlyMarkComesAfterTheIndex(GameTestHelper helper) {
         IndexStoreTests.earlyMarkComesAfterTheIndex(helper);
     }
