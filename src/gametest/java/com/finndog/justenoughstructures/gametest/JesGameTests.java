@@ -427,6 +427,12 @@ public final class JesGameTests {
         KindTests.workedOutKindsKeepTheirShare(helper);
     }
 
+    // Reloads the server's datapacks and brings the loot index up to date, so it runs on its own.
+    @GameTest(template = EMPTY_STRUCTURE, batch = "chest_kinds", timeoutTicks = 6000)
+    public void chestKindsComeFromEnoughRolls(GameTestHelper helper) {
+        ChestKindsTests.chestKindsComeFromEnoughRolls(helper);
+    }
+
     @GameTest(template = EMPTY_STRUCTURE)
     public void indexKnowsPotionsAndNamedBooks(GameTestHelper helper) {
         KindTests.indexKnowsPotionsAndNamedBooks(helper);
