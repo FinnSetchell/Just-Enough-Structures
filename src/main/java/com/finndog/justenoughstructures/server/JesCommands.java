@@ -29,7 +29,9 @@ import net.minecraft.server.level.ServerPlayer;
  * changes the structures don't have yet.
  *
  * <p>{@code /jes edit <structure>} and {@code /jes edit leave}: edit a structure in the edit
- * dimension, and go back. For those who can use Pack tools. See {@link EditSessions}.
+ * dimension, and go back. {@code /jes edit save}, {@code discard}, {@code status} and
+ * {@code jigsaws unlock|lock} work on the structure being edited. For those who can use Pack tools.
+ * See {@link EditSessions}.
  */
 public final class JesCommands {
     private JesCommands() {
@@ -53,6 +55,20 @@ public final class JesCommands {
                         // Open to anyone editing, so someone who's lost Pack tools can still leave.
                         .then(Commands.literal("leave")
                                 .executes(context -> reply(context.getSource(), EditSessions.leave(context.getSource().getPlayerOrException()))))
+                        .then(Commands.literal("status")
+                                .executes(context -> reply(context.getSource(), EditSessions.status(context.getSource().getPlayerOrException()))))
+                        .then(Commands.literal("save")
+                                .requires(JesCommands::mayEdit)
+                                .executes(context -> save(context.getSource())))
+                        .then(Commands.literal("discard")
+                                .requires(JesCommands::mayEdit)
+                                .executes(context -> reply(context.getSource(), EditSessions.discard(context.getSource().getPlayerOrException()))))
+                        .then(Commands.literal("jigsaws")
+                                .requires(JesCommands::mayEdit)
+                                .then(Commands.literal("unlock")
+                                        .executes(context -> reply(context.getSource(), EditSessions.jigsaws(context.getSource().getPlayerOrException(), true))))
+                                .then(Commands.literal("lock")
+                                        .executes(context -> reply(context.getSource(), EditSessions.jigsaws(context.getSource().getPlayerOrException(), false)))))
                         .then(Commands.argument("structure", ResourceLocationArgument.id())
                                 .requires(JesCommands::mayEdit)
                                 .suggests((context, builder) -> SharedSuggestionProvider.suggestResource(
@@ -78,6 +94,16 @@ public final class JesCommands {
             return 0;
         }
         return reply(source, EditSessions.enter(player, structure));
+    }
+
+    /** Says how the save went, then warns about each kind of change it left out. */
+    private static int save(CommandSourceStack source) throws CommandSyntaxException {
+        EditSessions.Saved saved = EditSessions.save(source.getPlayerOrException());
+        int result = reply(source, new EditSessions.Result(saved.done(), saved.message()));
+        for (Component warning : saved.warnings()) {
+            source.sendSuccess(() -> warning, false);
+        }
+        return result;
     }
 
     private static int reply(CommandSourceStack source, EditSessions.Result result) {

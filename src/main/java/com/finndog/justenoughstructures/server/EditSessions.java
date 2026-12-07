@@ -245,6 +245,61 @@ public final class EditSessions {
         return new Saved(true, Component.translatableWithFallback(KEYS + "saved", "Saved %s changed blocks. They're used from the next /reload", count), warnings);
     }
 
+    /** {@code /jes edit discard}: throws away the changes not saved, placing the structure again as it was laid out. */
+    public static Result discard(ServerPlayer player) {
+        use(Players.server(player));
+        EditRecord record = RECORDS.get(player.getUUID());
+        Plot plot = record == null ? null : PLOTS.get(record.structure());
+        if (plot == null) {
+            return failed("not_editing", "You're not editing a structure");
+        }
+        if (plot.placed == null) {
+            return failed("not_placed_yet", "The structure isn't placed yet. Try again in a moment");
+        }
+        ServerLevel level = EditPlots.level(Players.server(player));
+        PlacedStructure again = PlacedStructure.in(plot.index, plot.placed.layout());
+        plot.placed = null;
+        EditPlots.clear(level, plot.index);
+        lay(level, plot, again);
+        return new Result(true, Component.translatableWithFallback(KEYS + "discarded",
+                "The changes you haven't saved are thrown away, and the structure is being placed again"));
+    }
+
+    /** {@code /jes edit status}: what the player is editing, how many changes a save would keep and leave out, and whether jigsaw blocks are locked. */
+    public static Result status(ServerPlayer player) {
+        use(Players.server(player));
+        EditRecord record = RECORDS.get(player.getUUID());
+        Plot plot = record == null ? null : PLOTS.get(record.structure());
+        if (plot == null) {
+            return failed("not_editing", "You're not editing a structure");
+        }
+        String structure = record.structure().toString();
+        if (plot.placed == null) {
+            return new Result(true, Component.translatableWithFallback(KEYS + "status_placing", "You're editing %s. It's still being placed", structure));
+        }
+        PlacedStructure.Changes changes = plot.placed.changes(EditPlots.level(Players.server(player)), plot.jigsawsUnlocked);
+        Component jigsaws = plot.jigsawsUnlocked
+                ? Component.translatableWithFallback(KEYS + "jigsaws_state_unlocked", "unlocked")
+                : Component.translatableWithFallback(KEYS + "jigsaws_state_locked", "locked");
+        return new Result(true, Component.translatableWithFallback(KEYS + "status",
+                "You're editing %s. A save would keep %s changed blocks and leave out %s. Jigsaw blocks are %s",
+                structure, changes.inPieces().size(), changes.outside() + changes.codeBuilt() + changes.jigsaws(), jigsaws));
+    }
+
+    /** {@code /jes edit jigsaws unlock|lock}: whether saves keep changes to jigsaw blocks, for everyone editing the structure. */
+    public static Result jigsaws(ServerPlayer player, boolean unlocked) {
+        use(Players.server(player));
+        EditRecord record = RECORDS.get(player.getUUID());
+        Plot plot = record == null ? null : PLOTS.get(record.structure());
+        if (plot == null) {
+            return failed("not_editing", "You're not editing a structure");
+        }
+        plot.jigsawsUnlocked = unlocked;
+        return new Result(true, unlocked
+                ? Component.translatableWithFallback(KEYS + "jigsaws_unlocked", "Saves now keep changes to jigsaw blocks. They decide how the pieces join, so take care")
+                : Component.translatableWithFallback(KEYS + "jigsaws_locked", "Saves leave out changes to jigsaw blocks again"));
+    }
+
     private static void warn(List<Component> warnings, int count, String key, String fallback) {
         if (count > 0) {
             warnings.add(Component.translatableWithFallback(KEYS + key, fallback, count).withStyle(ChatFormatting.YELLOW));
@@ -534,7 +589,11 @@ public final class EditSessions {
                     "%s couldn't be placed here: %s", structure.toString(), why));
             return;
         }
-        PlacedStructure placed = PlacedStructure.in(plot.index, capture.layout());
+        lay(level, plot, PlacedStructure.in(plot.index, capture.layout()));
+    }
+
+    /** Holds the chunks under {@code placed} and has it placed once they tick. */
+    private static void lay(ServerLevel level, Plot plot, PlacedStructure placed) {
         EditPlots.hold(level, placed.area());
         plot.waiting = placed;
         plot.waited = 0;

@@ -100,6 +100,11 @@ public final class PlacedStructure {
     }
 
     /** Everything placed, ground included. */
+    /** The layout it was placed from, to place it again. */
+    public EditLayout layout() {
+        return layout;
+    }
+
     public BoundingBox area() {
         return area;
     }

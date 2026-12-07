@@ -155,85 +155,6 @@ public final class EditPlaceTests {
         });
     }
 
-    private record Spot(PlacedStructure.Piece piece, BlockPos local, BlockState expected) {
-    }
-
-    private static void saves(GameTestHelper helper, ServerLevel level, ServerPlayer player, PlacedStructure placed) {
-        // The template that fills each spot last owns it, as in real generation.
-        Map<Long, Spot> owned = new HashMap<>();
-        for (PlacedStructure.Piece piece : placed.pieces()) {
-            StructurePlaceSettings settings = piece.settings();
-            for (StructureTemplate.StructureBlockInfo info : PlacedStructure.blocks(piece)) {
-                BlockPos world = StructureTemplate.calculateRelativePosition(settings, info.pos()).offset(piece.offset());
-                owned.put(world.asLong(), new Spot(piece, info.pos(), info.state().mirror(settings.getMirror()).rotate(settings.getRotation())));
-            }
-        }
-        BlockPos solid = null;
-        BlockPos empty = null;
-        BlockPos jigsaw = null;
-        for (Map.Entry<Long, Spot> entry : owned.entrySet()) {
-            BlockState expected = entry.getValue().expected();
-            BlockPos pos = BlockPos.of(entry.getKey());
-            if (expected.is(Blocks.JIGSAW)) {
-                jigsaw = jigsaw == null ? pos : jigsaw;
-            } else if (expected.isAir()) {
-                empty = empty == null && !pos.equals(solid) ? pos : empty;
-            } else if (!expected.hasBlockEntity() && expected.isCollisionShapeFullBlock(level, pos)) {
-                solid = solid == null ? pos : solid;
-            }
-        }
-        helper.assertTrue(solid != null && empty != null && jigsaw != null, "the outpost has no solid block, empty spot and jigsaw block to change");
-        BoundingBox area = placed.area();
-        BlockPos outside = new BlockPos(area.minX(), area.maxY() - 1, area.minZ());
-        helper.assertTrue(!owned.containsKey(outside.asLong()) && !placed.inCodeBuilt(outside), "the plot's corner is in a piece");
-        int flags = Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE;
-        level.setBlock(solid, Blocks.GOLD_BLOCK.defaultBlockState(), flags);
-        level.setBlock(empty, Blocks.STRUCTURE_VOID.defaultBlockState(), flags);
-        level.setBlock(jigsaw, Blocks.STONE.defaultBlockState(), flags);
-        level.setBlock(outside, Blocks.GLASS.defaultBlockState(), flags);
-
-        EditSessions.Saved saved = EditSessions.save(player);
-        helper.assertTrue(saved.done(), "the save failed: " + saved.message().getString());
-        assertKey(helper, saved.message(), "commands.justenoughstructures.edit.saved", 2);
-        helper.assertTrue(saved.warnings().size() == 2, "expected two warnings, got " + saved.warnings().stream().map(Component::getString).toList());
-        assertKey(helper, saved.warnings().get(0), "commands.justenoughstructures.edit.ignored_outside", 1);
-        assertKey(helper, saved.warnings().get(1), "commands.justenoughstructures.edit.ignored_jigsaw", 1);
-        helper.assertTrue(saved.warnings().get(0).getStyle().getColor() != null
-                && saved.warnings().get(0).getStyle().getColor().equals(TextColor.fromLegacyFormat(ChatFormatting.YELLOW)), "the warning isn't yellow");
-
-        Spot gold = owned.get(solid.asLong());
-        BlockPatches.Patch goldPatch = BlockPatches.find(gold.piece().template().id(), gold.piece().palette(), gold.local());
-        helper.assertTrue(goldPatch != null && goldPatch.block() != null && goldPatch.block().is(Blocks.GOLD_BLOCK),
-                "the gold block wasn't saved to " + gold.piece().template().id() + " at " + gold.local().toShortString() + ": " + goldPatch);
-        Spot voided = owned.get(empty.asLong());
-        BlockPatches.Patch voidPatch = BlockPatches.find(voided.piece().template().id(), voided.piece().palette(), voided.local());
-        helper.assertTrue(voidPatch != null && voidPatch.block() == null,
-                "the structure void wasn't saved as an empty spot of " + voided.piece().template().id() + " at " + voided.local().toShortString() + ": " + voidPatch);
-        Spot locked = owned.get(jigsaw.asLong());
-        helper.assertTrue(BlockPatches.find(locked.piece().template().id(), locked.piece().palette(), locked.local()) == null, "the locked jigsaw's change was saved");
-
-        EditSessions.Saved again = EditSessions.save(player);
-        helper.assertTrue(!again.done(), "a save with nothing new saved something");
-        assertKey(helper, again.message(), "commands.justenoughstructures.edit.nothing_changed", -1);
-
-        level.setBlock(solid, gold.expected(), flags);
-        EditSessions.Saved putBack = EditSessions.save(player);
-        helper.assertTrue(putBack.done(), "putting the block back wasn't saved: " + putBack.message().getString());
-        helper.assertTrue(BlockPatches.find(gold.piece().template().id(), gold.piece().palette(), gold.local()) == null,
-                "putting the block back didn't take its saved change back");
-        helper.assertTrue(BlockPatches.find(voided.piece().template().id(), voided.piece().palette(), voided.local()) != null,
-                "putting one block back took another's saved change back");
-    }
-
-    /** That {@code component} is the lang key {@code key}, with {@code count} as its first value unless it's -1. */
-    private static void assertKey(GameTestHelper helper, Component component, String key, int count) {
-        helper.assertTrue(component.getContents() instanceof TranslatableContents translatable && translatable.getKey().equals(key),
-                "expected " + key + ", got " + component.getString());
-        Object[] args = ((TranslatableContents) component.getContents()).getArgs();
-        helper.assertTrue(count == -1 || args.length > 0 && String.valueOf(count).equals(String.valueOf(args[0])),
-                "expected " + count + " in " + component.getString());
-    }
-
     /**
      * A placed structure stays as it was placed: after 400 ticks with the editor beside it, nothing in
      * the plot counts as changed, as random ticks don't run in the edit dimension.
@@ -318,10 +239,186 @@ public final class EditPlaceTests {
         return was;
     }
 
+    /**
+     * The edit commands: status counts what a save would keep and leave out; {@code /jes edit jigsaws
+     * unlock} lets a jigsaw change count; discard places the structure again as it was, changes gone.
+     */
+    public static void editCommandsCountUnlockAndDiscard(GameTestHelper helper) {
+        ServerConfig.Settings before = ServerConfig.get();
+        ServerConfig.set(packToolsFor(0));
+        ServerPlayer player = TestPlayers.mock(helper);
+        player.setGameMode(GameType.CREATIVE);
+        EditSessions.Result entered = EditSessions.enter(player, OUTPOST);
+        Runnable after = () -> {
+            EditSessions.leave(player);
+            ServerConfig.set(before);
+        };
+        if (!entered.done()) {
+            after.run();
+            helper.fail("editing " + OUTPOST + " was refused: " + entered.message().getString());
+            return;
+        }
+        ServerLevel level = EditPlots.level(helper.getLevel().getServer());
+        String[] failed = {null};
+        // The gold and jigsaw spots changed before the discard, then the discard is waited out.
+        BlockPos[] spots = {null, null};
+        helper.succeedWhen(() -> {
+            helper.assertTrue(failed[0] == null, String.valueOf(failed[0]));
+            PlacedStructure placed = EditSessions.placed(OUTPOST);
+            helper.assertTrue(placed != null, OUTPOST + " isn't placed yet");
+            if (spots[0] == null) {
+                try {
+                    BlockPos[] changed = changeAndCount(helper, level, player, placed);
+                    EditSessions.Result discarded = EditSessions.discard(player);
+                    helper.assertTrue(discarded.done() && EditSessions.placed(OUTPOST) == null,
+                            "discarding didn't take the structure away to place it again: " + discarded.message().getString());
+                    spots[0] = changed[0];
+                    spots[1] = changed[1];
+                } catch (RuntimeException e) {
+                    failed[0] = String.valueOf(e.getMessage());
+                    after.run();
+                    throw e;
+                }
+                helper.assertTrue(false, "waiting for " + OUTPOST + " to be placed again");
+            }
+            try {
+                helper.assertTrue(!level.getBlockState(spots[0]).is(Blocks.GOLD_BLOCK), "the discarded gold block is still there");
+                helper.assertTrue(level.getBlockState(spots[1]).is(Blocks.JIGSAW), "the discarded jigsaw change is still there");
+                assertKey(helper, EditSessions.status(player).message(), "commands.justenoughstructures.edit.status", -1);
+                helper.assertTrue(arg(EditSessions.status(player).message(), 1).equals("0"), "status counts changes after the discard");
+            } catch (RuntimeException e) {
+                failed[0] = String.valueOf(e.getMessage());
+                throw e;
+            } finally {
+                after.run();
+            }
+        });
+    }
+
     private static String breakdown(ServerLevel level, PlacedStructure placed) {
         PlacedStructure.Changes changes = placed.changes(level, false);
         return "(in pieces " + changes.inPieces().stream().map(change -> change.world().toShortString()).toList() + ", outside " + changes.outside()
                 + ", code-built " + changes.codeBuilt() + ", jigsaws " + changes.jigsaws() + ")";
+    }
+
+    private static String arg(Component component, int index) {
+        return String.valueOf(((TranslatableContents) component.getContents()).getArgs()[index]);
+    }
+
+    /** Changes a solid block and a jigsaw block, checks the counts before and after unlocking jigsaws, and gives back the two spots. */
+    private static BlockPos[] changeAndCount(GameTestHelper helper, ServerLevel level, ServerPlayer player, PlacedStructure placed) {
+        Map<Long, Spot> owned = owned(placed);
+        BlockPos solid = null;
+        BlockPos jigsaw = null;
+        for (Map.Entry<Long, Spot> entry : owned.entrySet()) {
+            BlockState expected = entry.getValue().expected();
+            BlockPos pos = BlockPos.of(entry.getKey());
+            if (expected.is(Blocks.JIGSAW)) {
+                jigsaw = jigsaw == null ? pos : jigsaw;
+            } else if (!expected.isAir() && !expected.hasBlockEntity() && expected.isCollisionShapeFullBlock(level, pos)) {
+                solid = solid == null ? pos : solid;
+            }
+        }
+        helper.assertTrue(solid != null && jigsaw != null, "the outpost has no solid block and jigsaw block to change");
+        assertKey(helper, EditSessions.status(player).message(), "commands.justenoughstructures.edit.status", -1);
+        helper.assertTrue(arg(EditSessions.status(player).message(), 1).equals("0") && arg(EditSessions.status(player).message(), 2).equals("0"),
+                "status counts changes before any were made: " + breakdown(level, placed));
+        int flags = Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE;
+        level.setBlock(solid, Blocks.GOLD_BLOCK.defaultBlockState(), flags);
+        level.setBlock(jigsaw, Blocks.STONE.defaultBlockState(), flags);
+        Component locked = EditSessions.status(player).message();
+        helper.assertTrue(arg(locked, 1).equals("1") && arg(locked, 2).equals("1"),
+                "with jigsaws locked, status should keep 1 and leave out 1: " + locked.getString() + " " + breakdown(level, placed));
+        // Through the command, so its words are checked as well.
+        helper.getLevel().getServer().getCommands().performPrefixedCommand(player.createCommandSourceStack(), "jes edit jigsaws unlock");
+        Component unlocked = EditSessions.status(player).message();
+        helper.assertTrue(arg(unlocked, 1).equals("2") && arg(unlocked, 2).equals("0"),
+                "with jigsaws unlocked, status should keep 2 and leave out 0: " + unlocked.getString());
+        return new BlockPos[] {solid, jigsaw};
+    }
+
+    private static Map<Long, Spot> owned(PlacedStructure placed) {
+        // The template that fills each spot last owns it, as in real generation.
+        Map<Long, Spot> owned = new HashMap<>();
+        for (PlacedStructure.Piece piece : placed.pieces()) {
+            StructurePlaceSettings settings = piece.settings();
+            for (StructureTemplate.StructureBlockInfo info : PlacedStructure.blocks(piece)) {
+                BlockPos world = StructureTemplate.calculateRelativePosition(settings, info.pos()).offset(piece.offset());
+                owned.put(world.asLong(), new Spot(piece, info.pos(), info.state().mirror(settings.getMirror()).rotate(settings.getRotation())));
+            }
+        }
+        return owned;
+    }
+
+    private record Spot(PlacedStructure.Piece piece, BlockPos local, BlockState expected) {
+    }
+
+    private static void saves(GameTestHelper helper, ServerLevel level, ServerPlayer player, PlacedStructure placed) {
+        Map<Long, Spot> owned = owned(placed);
+        BlockPos solid = null;
+        BlockPos empty = null;
+        BlockPos jigsaw = null;
+        for (Map.Entry<Long, Spot> entry : owned.entrySet()) {
+            BlockState expected = entry.getValue().expected();
+            BlockPos pos = BlockPos.of(entry.getKey());
+            if (expected.is(Blocks.JIGSAW)) {
+                jigsaw = jigsaw == null ? pos : jigsaw;
+            } else if (expected.isAir()) {
+                empty = empty == null && !pos.equals(solid) ? pos : empty;
+            } else if (!expected.hasBlockEntity() && expected.isCollisionShapeFullBlock(level, pos)) {
+                solid = solid == null ? pos : solid;
+            }
+        }
+        helper.assertTrue(solid != null && empty != null && jigsaw != null, "the outpost has no solid block, empty spot and jigsaw block to change");
+        BoundingBox area = placed.area();
+        BlockPos outside = new BlockPos(area.minX(), area.maxY() - 1, area.minZ());
+        helper.assertTrue(!owned.containsKey(outside.asLong()) && !placed.inCodeBuilt(outside), "the plot's corner is in a piece");
+        int flags = Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE;
+        level.setBlock(solid, Blocks.GOLD_BLOCK.defaultBlockState(), flags);
+        level.setBlock(empty, Blocks.STRUCTURE_VOID.defaultBlockState(), flags);
+        level.setBlock(jigsaw, Blocks.STONE.defaultBlockState(), flags);
+        level.setBlock(outside, Blocks.GLASS.defaultBlockState(), flags);
+
+        EditSessions.Saved saved = EditSessions.save(player);
+        helper.assertTrue(saved.done(), "the save failed: " + saved.message().getString());
+        assertKey(helper, saved.message(), "commands.justenoughstructures.edit.saved", 2);
+        helper.assertTrue(saved.warnings().size() == 2, "expected two warnings, got " + saved.warnings().stream().map(Component::getString).toList());
+        assertKey(helper, saved.warnings().get(0), "commands.justenoughstructures.edit.ignored_outside", 1);
+        assertKey(helper, saved.warnings().get(1), "commands.justenoughstructures.edit.ignored_jigsaw", 1);
+        helper.assertTrue(saved.warnings().get(0).getStyle().getColor() != null
+                && saved.warnings().get(0).getStyle().getColor().equals(TextColor.fromLegacyFormat(ChatFormatting.YELLOW)), "the warning isn't yellow");
+
+        Spot gold = owned.get(solid.asLong());
+        BlockPatches.Patch goldPatch = BlockPatches.find(gold.piece().template().id(), gold.piece().palette(), gold.local());
+        helper.assertTrue(goldPatch != null && goldPatch.block() != null && goldPatch.block().is(Blocks.GOLD_BLOCK),
+                "the gold block wasn't saved to " + gold.piece().template().id() + " at " + gold.local().toShortString() + ": " + goldPatch);
+        Spot voided = owned.get(empty.asLong());
+        BlockPatches.Patch voidPatch = BlockPatches.find(voided.piece().template().id(), voided.piece().palette(), voided.local());
+        helper.assertTrue(voidPatch != null && voidPatch.block() == null,
+                "the structure void wasn't saved as an empty spot of " + voided.piece().template().id() + " at " + voided.local().toShortString() + ": " + voidPatch);
+        Spot locked = owned.get(jigsaw.asLong());
+        helper.assertTrue(BlockPatches.find(locked.piece().template().id(), locked.piece().palette(), locked.local()) == null, "the locked jigsaw's change was saved");
+
+        EditSessions.Saved again = EditSessions.save(player);
+        helper.assertTrue(!again.done(), "a save with nothing new saved something");
+        assertKey(helper, again.message(), "commands.justenoughstructures.edit.nothing_changed", -1);
+
+        level.setBlock(solid, gold.expected(), flags);
+        EditSessions.Saved putBack = EditSessions.save(player);
+        helper.assertTrue(putBack.done(), "putting the block back wasn't saved: " + putBack.message().getString());
+        helper.assertTrue(BlockPatches.find(gold.piece().template().id(), gold.piece().palette(), gold.local()) == null,
+                "putting the block back didn't take its saved change back");
+        helper.assertTrue(BlockPatches.find(voided.piece().template().id(), voided.piece().palette(), voided.local()) != null,
+                "putting one block back took another's saved change back");
+    }
+
+    /** That {@code component} is the lang key {@code key}, with {@code count} as its first value unless it's -1. */
+    private static void assertKey(GameTestHelper helper, Component component, String key, int count) {
+        helper.assertTrue(component.getContents() instanceof TranslatableContents translatable && translatable.getKey().equals(key),
+                "expected " + key + ", got " + component.getString());
+        Object[] args = ((TranslatableContents) component.getContents()).getArgs();
+        helper.assertTrue(count == -1 || args.length > 0 && String.valueOf(count).equals(String.valueOf(args[0])),
+                "expected " + count + " in " + component.getString());
     }
 
     /**

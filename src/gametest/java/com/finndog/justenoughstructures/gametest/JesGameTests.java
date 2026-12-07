@@ -1394,6 +1394,11 @@ public final class JesGameTests {
         EditPlaceTests.editSavesOnlyChangesInsideThePieces(helper);
     }
 
+    @GameTest(template = EMPTY_STRUCTURE, batch = "edit_commands", timeoutTicks = 1200)
+    public void editCommandsCountUnlockAndDiscard(GameTestHelper helper) {
+        EditPlaceTests.editCommandsCountUnlockAndDiscard(helper);
+    }
+
     @GameTest(template = EMPTY_STRUCTURE, batch = "edit_still", timeoutTicks = 1800)
     public void editPlotsStayStillOverTime(GameTestHelper helper) {
         EditPlaceTests.editPlotsStayStillOverTime(helper);
