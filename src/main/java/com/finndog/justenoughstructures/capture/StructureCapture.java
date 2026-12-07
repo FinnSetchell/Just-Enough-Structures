@@ -136,6 +136,8 @@ public final class StructureCapture {
     private static final ThreadLocal<StructureManager> SANDBOX_STRUCTURES = new ThreadLocal<>();
     /** Stands in for the real world's random while this thread is placing a capture. */
     private static final ThreadLocal<RandomSource> SANDBOX_RANDOM = new ThreadLocal<>();
+    /** Set while capturing for the edit dimension: where the layout of the attempt that worked goes. */
+    private static final ThreadLocal<EditLayout[]> FOR_EDIT = new ThreadLocal<>();
 
     private StructureCapture() {
     }
@@ -169,6 +171,26 @@ public final class StructureCapture {
 
     public static CaptureResult capture(MinecraftServer server, ResourceLocation structureId, long seed) {
         return capture(server, structureId, seed, () -> false);
+    }
+
+    /** A capture for the edit dimension: the preview's own result, and on success the layout it came from. */
+    public record ForEdit(CaptureResult result, EditLayout layout) {
+    }
+
+    /**
+     * Captures a structure as {@link #capture(MinecraftServer, ResourceLocation, long, BooleanSupplier)}
+     * does, the same layout the preview shows for the seed, and keeps where each template went, for
+     * placing it in the edit dimension.
+     */
+    public static ForEdit captureForEdit(MinecraftServer server, ResourceLocation structureId, long seed, BooleanSupplier unwanted) {
+        EditLayout[] layout = new EditLayout[1];
+        FOR_EDIT.set(layout);
+        try {
+            CaptureResult result = capture(server, structureId, seed, unwanted);
+            return new ForEdit(result, result != null && result.succeeded() ? layout[0] : null);
+        } finally {
+            FOR_EDIT.remove();
+        }
     }
 
     /**
@@ -850,6 +872,9 @@ public final class StructureCapture {
         SANDBOX_STRUCTURES.set(structureManager);
         SANDBOX_RANDOM.set(new XoroshiroRandomSource(seed));
         TemplatePlacements.begin();
+        if (FOR_EDIT.get() != null) {
+            TemplatePlacements.record();
+        }
         SpawnerPools.begin();
         SpawnerPools.Recorded recorded = SpawnerPools.Recorded.NONE;
         try {
@@ -877,6 +902,7 @@ public final class StructureCapture {
             TemplatePlacements.end();
             recorded = SpawnerPools.end();
         }
+        List<TemplatePlacements.Placed> placed = TemplatePlacements.recorded();
 
         ContainerSources.Found sources = ContainerSources.find(start, level.getStructureManager(), region.filledBy(), level.getServer().getResourceManager());
         Map<Long, ListTag> spawnerPools = SpawnerPools.resolve(recorded.pools(), level.getServer().getResourceManager());
@@ -887,6 +913,10 @@ public final class StructureCapture {
             return null;
         }
         attempts.add(Component.translatable("screen.justenoughstructures.attempt.blocks", terrain.name(), snapshot.blockCount()));
+        EditLayout[] forEdit = FOR_EDIT.get();
+        if (forEdit != null) {
+            forEdit[0] = EditLayout.of(snapshot, start, level.getStructureManager(), placed);
+        }
         return snapshot;
     }
 

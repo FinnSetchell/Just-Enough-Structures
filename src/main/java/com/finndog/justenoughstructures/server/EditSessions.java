@@ -1,6 +1,9 @@
 package com.finndog.justenoughstructures.server;
 
 import com.finndog.justenoughstructures.Ids;
+import com.finndog.justenoughstructures.JesLog;
+import com.finndog.justenoughstructures.Threads;
+import com.finndog.justenoughstructures.capture.StructureCapture;
 import com.finndog.justenoughstructures.JustEnoughStructures;
 import com.finndog.justenoughstructures.Levels;
 import com.finndog.justenoughstructures.Nbt;
@@ -20,6 +23,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ExecutorService;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.NbtIo;
@@ -27,6 +31,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.TickTask;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.GameType;
@@ -60,6 +65,8 @@ public final class EditSessions {
     private static final int CHECK_TICKS = 20;
     /** The time in the name of a file moved aside. */
     private static final DateTimeFormatter ASIDE_TIME = DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss-SSS");
+    /** Works out a structure's layout for a new plot, as a preview does, off the server thread. */
+    private static final ExecutorService LAYOUTS = Threads.single("Just Enough Structures edit plots");
 
     /** The server whose file is read, so a new world starts from its own. */
     private static MinecraftServer server;
@@ -79,6 +86,10 @@ public final class EditSessions {
     private static final class Plot {
         final int index;
         final Set<UUID> players = new HashSet<>();
+        /** The structure placed there, once it is. Server thread only. */
+        PlacedStructure placed;
+        /** Set when the plot is let go, so a placement still being worked out for it is dropped. Read off the server thread. */
+        volatile boolean closed;
 
         Plot(int index) {
             this.index = index;
@@ -131,6 +142,11 @@ public final class EditSessions {
         player.getAbilities().flying = true;
         player.onUpdateAbilities();
         JustEnoughStructures.LOGGER.info("{} is editing {} in plot {}", player.getScoreboardName(), structure, plot.index);
+        if (plot.placed != null) {
+            toArrival(player, level, plot.placed);
+        } else if (newPlot) {
+            startPlacing(server, structure, plot);
+        }
         return new Result(true, Component.translatableWithFallback(KEYS + "entered",
                 "Editing %s in creative, in a separate dimension. Type /jes edit leave to go back as you were", structure.toString()));
     }
@@ -219,6 +235,7 @@ public final class EditSessions {
                 EditPlots.release(level, plot.index);
             }
         }
+        PLOTS.values().forEach(plot -> plot.closed = true);
         PLOTS.clear();
         write();
         server = null;
@@ -299,6 +316,7 @@ public final class EditSessions {
     public static void forget() {
         server = null;
         RECORDS.clear();
+        PLOTS.values().forEach(plot -> plot.closed = true);
         PLOTS.clear();
         TOLD_STUCK.clear();
         keepFile = false;
@@ -351,7 +369,7 @@ public final class EditSessions {
             if (player == null || plot == null || Players.level(player) != level || player.getY() >= bottom) {
                 continue;
             }
-            BlockPos middle = EditPlots.middle(plot.index);
+            BlockPos middle = plot.placed != null ? plot.placed.arrival() : EditPlots.middle(plot.index);
             player.resetFallDistance();
             Players.teleport(player, level, middle.getX() + 0.5, middle.getY(), middle.getZ() + 0.5, player.getYRot(), player.getXRot());
             if (player.getAbilities().mayfly) {
@@ -389,8 +407,80 @@ public final class EditSessions {
         }
     }
 
+    /**
+     * Lays the structure out on another thread, the same way and with the same seed as its first
+     * preview, then places it in the plot on the server thread and brings everyone there beside it.
+     */
+    private static void startPlacing(MinecraftServer server, ResourceLocation structure, Plot plot) {
+        long seed = StructureCapture.defaultSeed(structure);
+        LAYOUTS.execute(() -> {
+            StructureCapture.ForEdit capture;
+            try {
+                capture = StructureCapture.captureForEdit(server, structure, seed, () -> plot.closed);
+            } catch (Throwable e) {
+                // Including other mods' errors, so the players inside are always told.
+                JesLog.errorOnce("edit-layout:" + structure, "Laying out {} for the structure edit dimension failed", structure, e);
+                capture = null;
+            }
+            StructureCapture.ForEdit done = capture;
+            server.tell(new TickTask(server.getTickCount(), () -> placeLaidOut(server, structure, plot, done)));
+        });
+    }
+
+    private static void placeLaidOut(MinecraftServer server, ResourceLocation structure, Plot plot, StructureCapture.ForEdit capture) {
+        ServerLevel level = EditPlots.level(server);
+        if (plot.closed || server != EditSessions.server || PLOTS.get(structure) != plot || level == null) {
+            return;
+        }
+        if (capture == null || capture.layout() == null) {
+            String why = capture == null || capture.result() == null ? "" : capture.result().error();
+            tellPlot(server, plot, Component.translatableWithFallback(KEYS + "not_placed",
+                    "%s couldn't be placed here: %s", structure.toString(), why));
+            return;
+        }
+        PlacedStructure placed = PlacedStructure.in(plot.index, capture.layout());
+        EditPlots.hold(level, placed.area());
+        placed.place(level);
+        plot.placed = placed;
+        JustEnoughStructures.LOGGER.info("Placed {} in structure edit plot {}: {} template piece(s), {} built by code",
+                structure, plot.index, placed.pieces().size(), placed.codeBuilt().size());
+        for (UUID id : plot.players) {
+            ServerPlayer player = server.getPlayerList().getPlayer(id);
+            if (player != null && Players.level(player) == level) {
+                toArrival(player, level, placed);
+            }
+        }
+        tellPlot(server, plot, Component.translatableWithFallback(KEYS + "placed",
+                "%s is placed. Its pieces are as their templates are, with structure voids where a piece leaves the ground as it is", structure.toString()));
+    }
+
+    private static void toArrival(ServerPlayer player, ServerLevel level, PlacedStructure placed) {
+        BlockPos arrival = placed.arrival();
+        Players.teleport(player, level, arrival.getX() + 0.5, arrival.getY(), arrival.getZ() + 0.5, 0.0F, 20.0F);
+        if (player.getAbilities().mayfly) {
+            player.getAbilities().flying = true;
+            player.onUpdateAbilities();
+        }
+    }
+
+    private static void tellPlot(MinecraftServer server, Plot plot, Component message) {
+        for (UUID id : plot.players) {
+            ServerPlayer player = server.getPlayerList().getPlayer(id);
+            if (player != null) {
+                player.sendSystemMessage(message);
+            }
+        }
+    }
+
+    /** The structure placed in the plot of a structure being edited, or null if none is yet. For tests and the commands. */
+    public static PlacedStructure placed(ResourceLocation structure) {
+        Plot plot = PLOTS.get(structure);
+        return plot == null ? null : plot.placed;
+    }
+
     private static void closeIfEmpty(ServerLevel level, ResourceLocation structure, Plot plot) {
         if (plot.players.isEmpty() && PLOTS.get(structure) == plot) {
+            plot.closed = true;
             PLOTS.remove(structure);
             EditPlots.release(level, plot.index);
         }
@@ -449,6 +539,7 @@ public final class EditSessions {
     private static CompoundTag load(MinecraftServer current) {
         server = current;
         RECORDS.clear();
+        PLOTS.values().forEach(plot -> plot.closed = true);
         PLOTS.clear();
         TOLD_STUCK.clear();
         keepFile = false;

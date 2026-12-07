@@ -59,10 +59,36 @@ public final class EditPlots {
         return Math.floorDiv((int) Math.floor(x) + HALF, SPACING);
     }
 
-    /** Empties the plot and lets its chunks go, when no one is editing in it any more. */
+    /** Empties the plot and lets all its chunks go, when no one is editing in it any more. */
     static void release(ServerLevel level, int index) {
         clear(level, index);
         hold(level, index, false);
+        // And any held for a structure placed there, as a crash leaves them held.
+        int middleX = middle(index).getX();
+        int fromChunk = (middleX - HALF) >> 4;
+        int toChunk = (middleX + HALF - 1) >> 4;
+        //? if >=26.1 {
+        /*long[] forced = level.getForceLoadedChunks().toLongArray();
+        *///?} else {
+        long[] forced = level.getForcedChunks().toLongArray();
+        //?}
+        for (long chunk : forced) {
+            // Packed as the game packs a chunk's place: x in the low half, z in the high.
+            int x = (int) chunk;
+            int z = (int) (chunk >>> 32);
+            if (x >= fromChunk && x <= toChunk && z >= -HALF >> 4 && z <= (HALF - 1) >> 4) {
+                level.setChunkForced(x, z, false);
+            }
+        }
+    }
+
+    /** Keeps every chunk a placed structure covers loaded, so it's all there while the plot is in use and all emptied after. */
+    static void hold(ServerLevel level, net.minecraft.world.level.levelgen.structure.BoundingBox area) {
+        for (int x = area.minX() >> 4; x <= area.maxX() >> 4; x++) {
+            for (int z = area.minZ() >> 4; z <= area.maxZ() >> 4; z++) {
+                level.setChunkForced(x, z, true);
+            }
+        }
     }
 
     /** Keeps the plot's middle chunks loaded, or lets them go. */

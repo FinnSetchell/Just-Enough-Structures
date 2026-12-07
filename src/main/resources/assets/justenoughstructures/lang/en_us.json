@@ -927,6 +927,8 @@
   "screen.justenoughstructures.tools.emi_hold.behind": "New loot waits for EMI",
   "viewer.justenoughstructures.found_in.held": "%s (held)",
   "commands.justenoughstructures.edit.entered": "Editing %s in creative, in a separate dimension. Type /jes edit leave to go back as you were",
+  "commands.justenoughstructures.edit.placed": "%s is placed. Its pieces are as their templates are, with structure voids where a piece leaves the ground as it is",
+  "commands.justenoughstructures.edit.not_placed": "%s couldn't be placed here: %s",
   "commands.justenoughstructures.edit.left": "You're back where you were before editing",
   "commands.justenoughstructures.edit.unknown": "There's no structure %s to edit",
   "commands.justenoughstructures.edit.denied": "Only those who can use Pack tools can edit structures",

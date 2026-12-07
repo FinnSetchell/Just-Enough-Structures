@@ -20,7 +20,7 @@ public abstract class StructureTemplateMixin {
     @Inject(method = "placeInWorld", at = @At("HEAD"))
     private void justenoughstructures$startPlacing(ServerLevelAccessor level, BlockPos offset, BlockPos pos, StructurePlaceSettings settings,
                                                    RandomSource random, int flags, CallbackInfoReturnable<Boolean> cir) {
-        TemplatePlacements.push((StructureTemplate) (Object) this);
+        TemplatePlacements.push((StructureTemplate) (Object) this, offset, settings);
     }
 
     @Inject(method = "placeInWorld", at = @At("RETURN"))

@@ -1383,6 +1383,17 @@ public final class JesGameTests {
         EditTests.editingLeavesThePlayersThingsAlone(helper);
     }
 
+    // Lays a structure out as its preview does, which can take a while on a cold server.
+    @GameTest(template = EMPTY_STRUCTURE, batch = "edit_place", timeoutTicks = 1200)
+    public void editPlotsHoldTheOutpostsTemplates(GameTestHelper helper) {
+        EditPlaceTests.editPlotsHoldTheOutpostsTemplates(helper);
+    }
+
+    @GameTest(template = EMPTY_STRUCTURE, batch = "edit_place_igloo", timeoutTicks = 1200)
+    public void editPlotsHoldTheIglooOnItsGround(GameTestHelper helper) {
+        EditPlaceTests.editPlotsHoldTheIglooOnItsGround(helper);
+    }
+
     @GameTest(template = EMPTY_STRUCTURE, batch = "edit_plots")
     public void sameStructureSharesAPlot(GameTestHelper helper) {
         EditTests.sameStructureSharesAPlot(helper);
