@@ -1342,7 +1342,8 @@ public final class JesGameTests {
         EditTests.restartsSendPlayersBack(helper);
     }
 
-    @GameTest(template = EMPTY_STRUCTURE, batch = "edit_access")
+    // Waits 30 ticks for the server tick check, past the default timeout on 26.x.
+    @GameTest(template = EMPTY_STRUCTURE, batch = "edit_access", timeoutTicks = 100)
     public void losingAccessSendsPlayersBack(GameTestHelper helper) {
         EditTests.losingAccessSendsPlayersBack(helper);
     }
