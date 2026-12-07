@@ -118,7 +118,13 @@ public final class PlacedStructure {
         built(level);
         LongOpenHashSet covered = new LongOpenHashSet();
         for (Piece piece : pieces) {
+            //? if >=1.21 {
+            /*StructurePlaceSettings settings = piece.settings()
+                    .setLiquidSettings(net.minecraft.world.level.levelgen.structure.templatesystem.LiquidSettings.IGNORE_WATERLOGGING)
+                    .setKnownShape(true).setRandom(paletteRandom(piece.template()));
+            *///?} else {
             StructurePlaceSettings settings = piece.settings().setKeepLiquids(false).setKnownShape(true).setRandom(paletteRandom(piece.template()));
+            //?}
             piece.template().template().placeInWorld(level, piece.offset(), piece.offset(), settings, paletteRandom(piece.template()), FLAGS);
             for (StructureTemplate.StructureBlockInfo info : blocks(piece)) {
                 covered.add(StructureTemplate.calculateRelativePosition(piece.settings(), info.pos()).offset(piece.offset()).asLong());

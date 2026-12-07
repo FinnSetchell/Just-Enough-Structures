@@ -515,7 +515,11 @@ public final class EditSessions {
                 capture = null;
             }
             StructureCapture.ForEdit done = capture;
+            //? if >=26.1 {
+            /*server.schedule(new TickTask(server.getTickCount(), () -> placeLaidOut(server, structure, plot, done)));
+            *///?} else {
             server.tell(new TickTask(server.getTickCount(), () -> placeLaidOut(server, structure, plot, done)));
+            //?}
         });
     }
 

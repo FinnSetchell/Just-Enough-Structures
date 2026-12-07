@@ -46,7 +46,11 @@ public final class EditMobs {
 
     public static void freeze(Mob mob) {
         mob.setNoAi(true);
+        //? if >=26.3 {
+        /*mob.setPermanentlyInvulnerable(true);
+        *///?} else {
         mob.setInvulnerable(true);
+        //?}
         mob.setSilent(true);
         mob.setPersistenceRequired();
     }

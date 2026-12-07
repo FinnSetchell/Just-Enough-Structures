@@ -48,7 +48,11 @@ public final class JustEnoughStructuresFabric implements ModInitializer {
                 if (entity instanceof net.minecraft.world.entity.Mob mob) {
                     mob.setNoAi(true);
                 }
+                //? if >=26.1 {
+                /*level.getServer().schedule(new net.minecraft.server.TickTask(level.getServer().getTickCount(), entity::discard));
+                *///?} else {
                 level.getServer().tell(new net.minecraft.server.TickTask(level.getServer().getTickCount(), entity::discard));
+                //?}
             }
         });
         ServerPlayerEvents.AFTER_RESPAWN.register((oldPlayer, newPlayer, alive) -> EditSessions.respawned(newPlayer));

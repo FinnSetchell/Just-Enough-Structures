@@ -27,7 +27,11 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Mob;
+//? if >=26.1 {
+/*import net.minecraft.world.entity.monster.zombie.Zombie;
+*///?} else {
 import net.minecraft.world.entity.monster.Zombie;
+//?}
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
@@ -77,7 +81,7 @@ public final class EditPlaceTests {
         // A failed check is kept, so the test ends with it rather than waiting for a placement that has gone.
         String[] failed = {null};
         helper.succeedWhen(() -> {
-            helper.assertTrue(failed[0] == null, failed[0]);
+            helper.assertTrue(failed[0] == null, String.valueOf(failed[0]));
             PlacedStructure placed = EditSessions.placed(structure);
             helper.assertTrue(placed != null, structure + " isn't placed yet");
             try {
@@ -127,7 +131,7 @@ public final class EditPlaceTests {
         String[] failed = {null};
         boolean[] checked = {false};
         helper.succeedWhen(() -> {
-            helper.assertTrue(failed[0] == null, failed[0]);
+            helper.assertTrue(failed[0] == null, String.valueOf(failed[0]));
             PlacedStructure placed = EditSessions.placed(OUTPOST);
             helper.assertTrue(placed != null, OUTPOST + " isn't placed yet");
             if (checked[0]) {
