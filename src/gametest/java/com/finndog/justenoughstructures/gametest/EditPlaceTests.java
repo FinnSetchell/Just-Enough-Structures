@@ -4,6 +4,7 @@ import static com.finndog.justenoughstructures.gametest.TestSupport.packToolsFor
 
 import com.finndog.justenoughstructures.Ids;
 import com.finndog.justenoughstructures.Players;
+import com.finndog.justenoughstructures.server.EditMobs;
 import com.finndog.justenoughstructures.server.EditPlots;
 import com.finndog.justenoughstructures.server.EditSessions;
 import com.finndog.justenoughstructures.server.PlacedStructure;
@@ -15,12 +16,15 @@ import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.monster.Zombie;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructurePlaceSettings;
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate;
+import net.minecraft.world.phys.AABB;
 
 /**
  * Editing a structure places it in the plot as its templates are: every spot a template fills holds
@@ -77,6 +81,33 @@ public final class EditPlaceTests {
         });
     }
 
+    /**
+     * A mob the structure brings as it's placed stays, frozen: no AI, can't be hurt, silent. One added
+     * any other way, as a spawner adds its mobs, is turned away (on Fabric, removed on the next tick).
+     */
+    public static void editMobsAreFrozenAndOthersTurnedAway(GameTestHelper helper) {
+        ServerLevel level = EditPlots.level(helper.getLevel().getServer());
+        BlockPos at = EditPlots.middle(60);
+        level.getChunk(at);
+        Zombie placed = new Zombie(level);
+        placed.setPos(at.getX() + 0.5, at.getY(), at.getZ() + 0.5);
+        Zombie spawned = new Zombie(level);
+        spawned.setPos(at.getX() + 2.5, at.getY(), at.getZ() + 0.5);
+        EditMobs.placing(() -> level.addFreshEntity(placed));
+        level.addFreshEntity(spawned);
+        helper.runAfterDelay(3, () -> {
+            try {
+                helper.assertTrue(!placed.isRemoved() && level.getEntity(placed.getUUID()) == placed, "a mob placed with the structure was turned away");
+                helper.assertTrue(placed.isNoAi() && placed.isInvulnerable() && placed.isSilent(), "a mob placed with the structure isn't frozen");
+                helper.assertTrue(level.getEntity(spawned.getUUID()) == null, "a mob added to the edit dimension outside a placement is still there");
+            } finally {
+                placed.discard();
+                spawned.discard();
+            }
+            helper.succeed();
+        });
+    }
+
     private static void check(GameTestHelper helper, ServerLevel level, ServerPlayer player, ResourceLocation structure, PlacedStructure placed,
                               boolean jigsaws) {
         helper.assertTrue(!placed.pieces().isEmpty(), structure + " was placed with no template pieces");
@@ -115,6 +146,9 @@ public final class EditPlaceTests {
         BoundingBox area = placed.area();
         BlockState ground = level.getBlockState(new BlockPos(area.minX(), 62, area.minZ()));
         helper.assertTrue(!ground.isAir(), structure + " has no ground under it at its edge, at y 62");
+        for (Mob mob : level.getEntitiesOfClass(Mob.class, AABB.of(area))) {
+            helper.assertTrue(mob.isNoAi() && mob.isInvulnerable() && mob.isSilent(), structure + "'s " + mob + " isn't frozen");
+        }
         BlockPos arrival = placed.arrival();
         helper.assertTrue(Players.level(player) == level && player.blockPosition().distManhattan(arrival) <= 2,
                 "the player wasn't brought beside " + structure + ": they're at " + player.blockPosition().toShortString() + ", not " + arrival.toShortString());

@@ -5,7 +5,9 @@ import com.finndog.justenoughstructures.catalog.StructureInfo;
 //? if explorers_compass {
 import com.finndog.justenoughstructures.compat.explorerscompass.ExplorersCompassSearch;
 //?}
+import com.finndog.justenoughstructures.server.EditMobs;
 import com.finndog.justenoughstructures.server.EditSessions;
+import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
 import com.finndog.justenoughstructures.server.JesCommands;
 import com.finndog.justenoughstructures.server.JesServer;
 import com.finndog.justenoughstructures.server.SpareTime;
@@ -58,6 +60,11 @@ public final class JustEnoughStructuresNeoForge {
         NeoForge.EVENT_BUS.addListener((PlayerEvent.PlayerLoggedInEvent event) -> {
             if (event.getEntity() instanceof ServerPlayer player) {
                 JesServer.joined(player);
+            }
+        });
+        NeoForge.EVENT_BUS.addListener((EntityJoinLevelEvent event) -> {
+            if (!EditMobs.joining(event.getEntity(), event.getLevel(), event.loadedFromDisk())) {
+                event.setCanceled(true);
             }
         });
         NeoForge.EVENT_BUS.addListener((PlayerEvent.PlayerRespawnEvent event) -> {

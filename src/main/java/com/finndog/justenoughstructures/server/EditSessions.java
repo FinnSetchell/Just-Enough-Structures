@@ -440,7 +440,7 @@ public final class EditSessions {
         }
         PlacedStructure placed = PlacedStructure.in(plot.index, capture.layout());
         EditPlots.hold(level, placed.area());
-        placed.place(level);
+        EditMobs.placing(() -> placed.place(level));
         plot.placed = placed;
         JustEnoughStructures.LOGGER.info("Placed {} in structure edit plot {}: {} template piece(s), {} built by code",
                 structure, plot.index, placed.pieces().size(), placed.codeBuilt().size());

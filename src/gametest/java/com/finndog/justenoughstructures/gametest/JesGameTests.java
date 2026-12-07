@@ -1389,6 +1389,11 @@ public final class JesGameTests {
         EditPlaceTests.editPlotsHoldTheOutpostsTemplates(helper);
     }
 
+    @GameTest(template = EMPTY_STRUCTURE, batch = "edit_mobs")
+    public void editMobsAreFrozenAndOthersTurnedAway(GameTestHelper helper) {
+        EditPlaceTests.editMobsAreFrozenAndOthersTurnedAway(helper);
+    }
+
     @GameTest(template = EMPTY_STRUCTURE, batch = "edit_place_igloo", timeoutTicks = 1200)
     public void editPlotsHoldTheIglooOnItsGround(GameTestHelper helper) {
         EditPlaceTests.editPlotsHoldTheIglooOnItsGround(helper);

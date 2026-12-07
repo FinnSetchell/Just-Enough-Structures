@@ -5,7 +5,9 @@ import com.finndog.justenoughstructures.catalog.StructureInfo;
 //? if explorers_compass {
 import com.finndog.justenoughstructures.compat.explorerscompass.ExplorersCompassSearch;
 //?}
+import com.finndog.justenoughstructures.server.EditMobs;
 import com.finndog.justenoughstructures.server.EditSessions;
+import net.minecraftforge.event.entity.EntityJoinLevelEvent;
 import com.finndog.justenoughstructures.server.JesCommands;
 import com.finndog.justenoughstructures.server.JesServer;
 import com.finndog.justenoughstructures.server.SpareTime;
@@ -57,6 +59,8 @@ public final class JustEnoughStructuresForge {
                 JesServer.joined(player);
             }
         });
+        // Returning true turns the entity away.
+        EntityJoinLevelEvent.BUS.addListener(event -> !EditMobs.joining(event.getEntity(), event.getLevel(), event.loadedFromDisk()));
         PlayerEvent.PlayerRespawnEvent.BUS.addListener(event -> {
             if (event.getEntity() instanceof ServerPlayer player) {
                 EditSessions.respawned(player);
@@ -95,6 +99,11 @@ public final class JustEnoughStructuresForge {
         MinecraftForge.EVENT_BUS.addListener((PlayerEvent.PlayerLoggedInEvent event) -> {
             if (event.getEntity() instanceof ServerPlayer player) {
                 JesServer.joined(player);
+            }
+        });
+        MinecraftForge.EVENT_BUS.addListener((EntityJoinLevelEvent event) -> {
+            if (!EditMobs.joining(event.getEntity(), event.getLevel(), event.loadedFromDisk())) {
+                event.setCanceled(true);
             }
         });
         MinecraftForge.EVENT_BUS.addListener((PlayerEvent.PlayerRespawnEvent event) -> {

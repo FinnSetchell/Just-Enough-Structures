@@ -4,7 +4,9 @@ import com.finndog.justenoughstructures.JustEnoughStructures;
 //? if explorers_compass {
 import com.finndog.justenoughstructures.compat.explorerscompass.ExplorersCompassSearch;
 //?}
+import com.finndog.justenoughstructures.server.EditMobs;
 import com.finndog.justenoughstructures.server.EditSessions;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerEntityEvents;
 import com.finndog.justenoughstructures.server.JesCommands;
 import com.finndog.justenoughstructures.server.JesServer;
 import net.fabricmc.api.ModInitializer;
@@ -39,6 +41,16 @@ public final class JustEnoughStructuresFabric implements ModInitializer {
         FabricPermissions.install();
         CommandRegistrationCallback.EVENT.register((dispatcher, registries, environment) -> JesCommands.register(dispatcher));
         ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> JesServer.joined(handler.getPlayer()));
+        // Fabric's load event can't turn an entity away, so a mob that may not be in the edit dimension
+        // is removed on the next tick, frozen meanwhile by having no AI to run.
+        ServerEntityEvents.ENTITY_LOAD.register((entity, level) -> {
+            if (!EditMobs.joining(entity, level, false)) {
+                if (entity instanceof net.minecraft.world.entity.Mob mob) {
+                    mob.setNoAi(true);
+                }
+                level.getServer().tell(new net.minecraft.server.TickTask(level.getServer().getTickCount(), entity::discard));
+            }
+        });
         ServerPlayerEvents.AFTER_RESPAWN.register((oldPlayer, newPlayer, alive) -> EditSessions.respawned(newPlayer));
         //? if >=26.1 {
         /*ServerEntityLevelChangeEvents.AFTER_PLAYER_CHANGE_LEVEL.register((player, origin, destination) ->
