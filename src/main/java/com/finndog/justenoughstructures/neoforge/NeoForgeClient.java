@@ -103,7 +103,7 @@ final class NeoForgeClient {
             } else {
                 source.sendFailure(reply.message());
             }
-        }))));
+        })));
 
         //? if explorers_compass {
         if (ModList.get().isLoaded("explorerscompass")) {

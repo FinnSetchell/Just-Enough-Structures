@@ -97,7 +97,7 @@ final class ForgeClient {
             } else {
                 source.sendFailure(reply.message());
             }
-        }))));
+        })));
         *///?} else {
         modBus.addListener((RegisterKeyMappingsEvent event) -> event.register(JesClient.OPEN));
         MinecraftForge.EVENT_BUS.addListener((TickEvent.ClientTickEvent event) -> {
@@ -114,7 +114,7 @@ final class ForgeClient {
             } else {
                 source.sendFailure(reply.message());
             }
-        }))));
+        })));
         //?}
 
         //? if explorers_compass {
