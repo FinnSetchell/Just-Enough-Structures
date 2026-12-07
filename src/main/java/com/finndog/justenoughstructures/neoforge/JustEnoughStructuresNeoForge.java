@@ -63,7 +63,7 @@ public final class JustEnoughStructuresNeoForge {
             }
         });
         NeoForge.EVENT_BUS.addListener((EntityJoinLevelEvent event) -> {
-            if (!EditMobs.joining(event.getEntity(), event.getLevel(), event.loadedFromDisk())) {
+            if (!EditMobs.joining(event.getEntity(), event.getLevel())) {
                 event.setCanceled(true);
             }
         });

@@ -44,7 +44,7 @@ public final class JustEnoughStructuresFabric implements ModInitializer {
         // Fabric's load event can't turn an entity away, so a mob that may not be in the edit dimension
         // is removed on the next tick, frozen meanwhile by having no AI to run.
         ServerEntityEvents.ENTITY_LOAD.register((entity, level) -> {
-            if (!EditMobs.joining(entity, level, false)) {
+            if (!EditMobs.joining(entity, level)) {
                 if (entity instanceof net.minecraft.world.entity.Mob mob) {
                     mob.setNoAi(true);
                 }

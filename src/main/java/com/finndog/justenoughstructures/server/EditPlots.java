@@ -91,6 +91,18 @@ public final class EditPlots {
         }
     }
 
+    /** Whether every chunk under {@code area} is loaded and ticking its entities, as a held chunk soon is. */
+    static boolean entitiesTicking(ServerLevel level, net.minecraft.world.level.levelgen.structure.BoundingBox area) {
+        for (int x = area.minX() >> 4; x <= area.maxX() >> 4; x++) {
+            for (int z = area.minZ() >> 4; z <= area.maxZ() >> 4; z++) {
+                if (!level.isPositionEntityTicking(new BlockPos(x << 4, 0, z << 4))) {
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
+
     /** Keeps the plot's middle chunks loaded, or lets them go. */
     static void hold(ServerLevel level, int index, boolean held) {
         BlockPos middle = middle(index);

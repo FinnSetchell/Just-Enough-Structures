@@ -89,26 +89,43 @@ public final class EditPlaceTests {
     public static void editMobsAreFrozenAndOthersTurnedAway(GameTestHelper helper) {
         ServerLevel level = EditPlots.level(helper.getLevel().getServer());
         BlockPos at = EditPlots.middle(60);
-        // Held as a plot's chunks are, so its entities are in the level, not just stored in the chunk.
+        // Held as a plot's chunks are, and filled once they tick, as plots are.
         level.setChunkForced(at.getX() >> 4, at.getZ() >> 4, true);
-        Zombie placed = new Zombie(level);
-        placed.setPos(at.getX() + 0.5, at.getY(), at.getZ() + 0.5);
-        Zombie spawned = new Zombie(level);
-        spawned.setPos(at.getX() + 2.5, at.getY(), at.getZ() + 0.5);
-        EditMobs.placing(() -> level.addFreshEntity(placed));
-        level.addFreshEntity(spawned);
-        helper.runAfterDelay(3, () -> {
-            try {
-                helper.assertTrue(!placed.isRemoved() && level.getEntity(placed.getUUID()) == placed, "a mob placed with the structure was turned away");
-                helper.assertTrue(placed.isNoAi() && placed.isInvulnerable() && placed.isSilent(), "a mob placed with the structure isn't frozen");
-                helper.assertTrue(level.getEntity(spawned.getUUID()) == null, "a mob added to the edit dimension outside a placement is still there");
-            } finally {
-                placed.discard();
-                spawned.discard();
-                level.setChunkForced(at.getX() >> 4, at.getZ() >> 4, false);
-            }
-            helper.succeed();
+        whenTicking(helper, level, at, () -> {
+            Zombie placed = new Zombie(level);
+            placed.setPos(at.getX() + 0.5, at.getY(), at.getZ() + 0.5);
+            Zombie spawned = new Zombie(level);
+            spawned.setPos(at.getX() + 2.5, at.getY(), at.getZ() + 0.5);
+            // Frozen already, as one placed earlier is when its chunk loads again.
+            Zombie reloaded = new Zombie(level);
+            reloaded.setPos(at.getX() + 4.5, at.getY(), at.getZ() + 0.5);
+            EditMobs.freeze(reloaded);
+            EditMobs.placing(() -> level.addFreshEntity(placed));
+            level.addFreshEntity(spawned);
+            level.addFreshEntity(reloaded);
+            helper.runAfterDelay(3, () -> {
+                try {
+                    helper.assertTrue(!placed.isRemoved() && level.getEntity(placed.getUUID()) == placed, "a mob placed with the structure was turned away");
+                    helper.assertTrue(placed.isNoAi() && placed.isInvulnerable() && placed.isSilent(), "a mob placed with the structure isn't frozen");
+                    helper.assertTrue(level.getEntity(spawned.getUUID()) == null, "a mob added to the edit dimension outside a placement is still there");
+                    helper.assertTrue(!reloaded.isRemoved() && level.getEntity(reloaded.getUUID()) == reloaded, "a frozen mob coming back with its chunk was turned away");
+                } finally {
+                    placed.discard();
+                    spawned.discard();
+                    reloaded.discard();
+                    level.setChunkForced(at.getX() >> 4, at.getZ() >> 4, false);
+                }
+                helper.succeed();
+            });
         });
+    }
+
+    private static void whenTicking(GameTestHelper helper, ServerLevel level, BlockPos at, Runnable then) {
+        if (level.isPositionEntityTicking(at)) {
+            then.run();
+        } else {
+            helper.runAfterDelay(1, () -> whenTicking(helper, level, at, then));
+        }
     }
 
     private static void check(GameTestHelper helper, ServerLevel level, ServerPlayer player, ResourceLocation structure, PlacedStructure placed,

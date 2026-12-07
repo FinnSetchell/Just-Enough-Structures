@@ -63,6 +63,8 @@ public final class EditSessions {
     private static final int FORMAT = 2;
     /** Ticks between checks that everyone editing may still use Pack tools. */
     private static final int CHECK_TICKS = 20;
+    /** Ticks a laid-out structure waits for its chunks to tick before it's placed anyway. */
+    private static final int WAIT_TICKS = 100;
     /** The time in the name of a file moved aside. */
     private static final DateTimeFormatter ASIDE_TIME = DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss-SSS");
     /** Works out a structure's layout for a new plot, as a preview does, off the server thread. */
@@ -88,6 +90,9 @@ public final class EditSessions {
         final Set<UUID> players = new HashSet<>();
         /** The structure placed there, once it is. Server thread only. */
         PlacedStructure placed;
+        /** The structure laid out for the plot, waiting for its chunks to tick, and for how many ticks. Server thread only. */
+        PlacedStructure waiting;
+        int waited;
         /** Set when the plot is let go, so a placement still being worked out for it is dropped. Read off the server thread. */
         volatile boolean closed;
 
@@ -254,6 +259,11 @@ public final class EditSessions {
         ServerLevel level = EditPlots.level(ticking);
         if (level != null) {
             catchFalling(ticking, level);
+            for (Map.Entry<ResourceLocation, Plot> plot : List.copyOf(PLOTS.entrySet())) {
+                if (plot.getValue().waiting != null && !plot.getValue().closed) {
+                    placeWhenTicking(ticking, level, plot.getKey(), plot.getValue());
+                }
+            }
         }
         if (++ticks < CHECK_TICKS) {
             return;
@@ -440,6 +450,20 @@ public final class EditSessions {
         }
         PlacedStructure placed = PlacedStructure.in(plot.index, capture.layout());
         EditPlots.hold(level, placed.area());
+        plot.waiting = placed;
+        plot.waited = 0;
+    }
+
+    /**
+     * Places a plot's structure once its chunks tick their entities, so each loader sees the mobs it
+     * brings join while they're being placed (Fabric's event waits for that), or after {@link #WAIT_TICKS}.
+     */
+    private static void placeWhenTicking(MinecraftServer server, ServerLevel level, ResourceLocation structure, Plot plot) {
+        PlacedStructure placed = plot.waiting;
+        if (!EditPlots.entitiesTicking(level, placed.area()) && ++plot.waited < WAIT_TICKS) {
+            return;
+        }
+        plot.waiting = null;
         EditMobs.placing(() -> placed.place(level));
         plot.placed = placed;
         JustEnoughStructures.LOGGER.info("Placed {} in structure edit plot {}: {} template piece(s), {} built by code",

@@ -60,7 +60,7 @@ public final class JustEnoughStructuresForge {
             }
         });
         // Returning true turns the entity away.
-        EntityJoinLevelEvent.BUS.addListener(event -> !EditMobs.joining(event.getEntity(), event.getLevel(), event.loadedFromDisk()));
+        EntityJoinLevelEvent.BUS.addListener(event -> !EditMobs.joining(event.getEntity(), event.getLevel()));
         PlayerEvent.PlayerRespawnEvent.BUS.addListener(event -> {
             if (event.getEntity() instanceof ServerPlayer player) {
                 EditSessions.respawned(player);
@@ -102,7 +102,7 @@ public final class JustEnoughStructuresForge {
             }
         });
         MinecraftForge.EVENT_BUS.addListener((EntityJoinLevelEvent event) -> {
-            if (!EditMobs.joining(event.getEntity(), event.getLevel(), event.loadedFromDisk())) {
+            if (!EditMobs.joining(event.getEntity(), event.getLevel())) {
                 event.setCanceled(true);
             }
         });

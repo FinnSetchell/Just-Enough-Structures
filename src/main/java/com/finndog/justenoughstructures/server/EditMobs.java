@@ -8,8 +8,9 @@ import net.minecraft.world.level.Level;
  * Mobs in the structure edit dimension stand still: each one the structure brings, as JES places it,
  * is given no AI, can't be hurt and makes no sound, so a pack maker can build around it. Nothing else
  * brings mobs in: one that a spawner, a spawn egg or a command adds there is turned away, so spawners
- * in the structure never fill the plot. Mobs loaded with their chunk are frozen as well. Called from
- * each loader's entity join event, on the server thread.
+ * in the structure never fill the plot. A mob already frozen is let in, as one placed earlier is when
+ * its chunk loads again. Called from each loader's entity join event, on the server thread. Fabric's
+ * comes only once the mob's chunk is ticking, so plots are placed only when their chunks are.
  */
 public final class EditMobs {
     /** Set while JES places a structure in a plot, so the mobs it brings are let in. */
@@ -30,13 +31,13 @@ public final class EditMobs {
 
     /**
      * An entity joining a level. Says whether it may: false only for a mob joining the edit dimension
-     * other than as JES places a structure or as its chunk loads. A mob that may is frozen.
+     * that isn't frozen already, other than as JES places a structure. A mob that may is frozen.
      */
-    public static boolean joining(Entity entity, Level level, boolean fromDisk) {
+    public static boolean joining(Entity entity, Level level) {
         if (!(entity instanceof Mob mob) || !level.dimension().equals(EditPlots.LEVEL)) {
             return true;
         }
-        if (!placing && !fromDisk) {
+        if (!placing && !(mob.isNoAi() && mob.isInvulnerable())) {
             return false;
         }
         freeze(mob);
