@@ -265,7 +265,13 @@ public final class EditTests {
         ServerConfig.set(packToolsFor(0));
         ServerPlayer player = survivor(helper, 0);
         Had had = had(player);
-        assertInside(helper, player, IGLOO, EditSessions.enter(player, IGLOO));
+        try {
+            assertInside(helper, player, IGLOO, EditSessions.enter(player, IGLOO));
+        } catch (RuntimeException e) {
+            // Put the setting back for the tests after, which the delayed check below would otherwise do.
+            ServerConfig.set(before);
+            throw e;
+        }
         // Level 5 matches no one.
         ServerConfig.set(packToolsFor(5));
         helper.runAfterDelay(30, () -> {
