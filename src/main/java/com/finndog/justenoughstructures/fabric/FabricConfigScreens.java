@@ -8,6 +8,7 @@ import net.fabricmc.loader.api.ModContainer;
 import net.minecraft.client.gui.screens.Screen;
 //? if <1.21 {
 import com.terraformersmc.modmenu.api.ModMenuApi;
+import com.terraformersmc.modmenu.config.ModMenuConfig;
 import java.util.HashSet;
 import java.util.Set;
 import net.fabricmc.loader.api.entrypoint.EntrypointContainer;
@@ -28,7 +29,7 @@ final class FabricConfigScreens implements ConfigScreens {
         //? if >=1.21 {
         /*return ModMenu.hasConfigScreen(modId);
         *///?} else {
-        return withScreens().contains(modId);
+        return withScreens().contains(modId) && !hidden(modId);
         //?}
     }
 
@@ -75,6 +76,19 @@ final class FabricConfigScreens implements ConfigScreens {
             withScreens = ids;
         }
         return withScreens;
+    }
+
+    /**
+     * Whether the player hid the mod's settings in Mod Menu's own settings, where Mod Menu 7 gives no
+     * screen for it. Read each time, as it can change while the game runs.
+     */
+    private static boolean hidden(String modId) {
+        try {
+            return ModMenuConfig.HIDDEN_CONFIGS.getValue().contains(modId);
+        } catch (LinkageError | RuntimeException e) {
+            JesLog.warnOnce("modmenu_hidden_configs", "Couldn't read which mods' settings Mod Menu hides", e);
+            return false;
+        }
     }
     //?}
 }

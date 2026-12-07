@@ -27,6 +27,7 @@ public final class Autoshot implements ClientModInitializer {
         }
         // The scenarios only Fabric's dev runtime has the mods for.
         Scenarios.add("settings", ConfigScenario::build);
+        Scenarios.add("config_hidden", HiddenConfigScenario::build);
         Scenarios.add("viewer", ViewerScenario::build);
         Scenarios.add("jei", JeiScenario::build);
         Scenarios.add("found_in_waiting", WaitingScenario::build);
