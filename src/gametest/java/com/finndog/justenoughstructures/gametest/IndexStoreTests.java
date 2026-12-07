@@ -307,87 +307,133 @@ public final class IndexStoreTests {
         });
     }
 
+    /** The test mod, which owns no structure, so a new version of it is a pack update that changes none. */
+    private static final String TEST_MOD = "justenoughstructures_gametest";
+
     /**
-     * A pack update only generates again the structures it changes. After a build from nothing, a new
-     * version of a mod that owns no structure (here the test mod) generates none again, and a change
-     * in what one structure was made from generates only that one again.
+     * A mod's new version generates again only the structures that mod owns. Every structure is
+     * vanilla here, so first two of them are made to name the test mod as an owner in the saved scan,
+     * as a mod's structures name it. Its new version then generates those two again and no other.
      */
-    public static void aModUpdateRebuildsOnlyItsStructures(GameTestHelper helper) {
+    public static void aModsNewVersionRescansOnlyItsStructures(GameTestHelper helper) {
         MinecraftServer server = helper.getLevel().getServer();
         Path folder = JustEnoughStructures.cacheDir().resolve("loot-index");
         Map<String, String> real = Map.copyOf(JustEnoughStructures.modVersions());
+        rescanAfter(helper, "the test mod's new version", () -> {
+            helper.assertTrue(real.containsKey(TEST_MOD), "the test mod isn't among the mods: " + real.keySet());
+            LootIndexStore.stop();
+            StructureScan kept = LootIndexStore.read(folder, LootIndexStore.packKeyOf());
+            helper.assertTrue(kept != null && !kept.parts().isEmpty(), "the build from nothing saved no parts");
+            List<ResourceLocation> owned = kept.parts().keySet().stream().filter(id -> kept.parts().get(id).containsKey("mod:" + TEST_MOD)).toList();
+            helper.assertTrue(owned.isEmpty(), "structures name the test mod as an owner, which owns none: " + owned);
+            List<ResourceLocation> vanilla = kept.parts().keySet().stream().filter(id -> !kept.parts().get(id).containsKey("mod:minecraft")).toList();
+            helper.assertTrue(vanilla.isEmpty(), "vanilla structures don't name the game as an owner: " + vanilla);
+            Map<ResourceLocation, Map<String, String>> parts = new TreeMap<>(kept.parts());
+            Set<ResourceLocation> expected = new java.util.TreeSet<>(List.of(IGLOO, Ids.parse("desert_pyramid")));
+            for (ResourceLocation id : expected) {
+                helper.assertTrue(parts.containsKey(id), "the saved scan has no parts for " + id);
+                Map<String, String> owners = new TreeMap<>(parts.get(id));
+                owners.put("mod:" + TEST_MOD, real.get(TEST_MOD));
+                parts.put(id, owners);
+            }
+            LootIndexStore.write(folder, LootIndexStore.packKeyOf(), kept.withParts(parts));
+            Map<String, String> bumped = new TreeMap<>(real);
+            bumped.put(TEST_MOD, real.get(TEST_MOD) + "-bumped");
+            JustEnoughStructures.setModVersions(() -> bumped);
+            return expected;
+        }, () -> JustEnoughStructures.setModVersions(() -> real));
+    }
+
+    /**
+     * A changed input generates again only the structures made from it. The saved scan is changed as
+     * if two files had changed since it was saved: a template only one structure places, and a pool
+     * some structures share but not all. Only the structures made from them are generated again.
+     */
+    public static void aChangedInputRescansOnlyItsStructures(GameTestHelper helper) {
+        Path folder = JustEnoughStructures.cacheDir().resolve("loot-index");
+        rescanAfter(helper, "one template and one pool changed", () -> {
+            LootIndexStore.stop();
+            StructureScan kept = LootIndexStore.read(folder, LootIndexStore.packKeyOf());
+            helper.assertTrue(kept != null && !kept.parts().isEmpty(), "the build from nothing saved no parts");
+            Map<String, Set<ResourceLocation>> named = new TreeMap<>();
+            kept.parts().forEach((id, parts) -> parts.keySet().forEach(part -> named.computeIfAbsent(part, p -> new java.util.TreeSet<>()).add(id)));
+            String template = named.entrySet().stream().filter(e -> e.getKey().startsWith("template:") && e.getValue().size() == 1)
+                    .map(Map.Entry::getKey).findFirst().orElse(null);
+            int all = kept.parts().size();
+            String pool = named.entrySet().stream().filter(e -> e.getKey().startsWith("pool:") && e.getValue().size() > 1 && e.getValue().size() < all)
+                    .max(java.util.Comparator.comparingInt(e -> e.getValue().size())).map(Map.Entry::getKey).orElse(null);
+            helper.assertTrue(template != null, "no template is placed by one structure alone");
+            helper.assertTrue(pool != null, "no pool is shared by some structures but not all");
+            Set<ResourceLocation> expected = new java.util.TreeSet<>(named.get(template));
+            expected.addAll(named.get(pool));
+            Map<ResourceLocation, Map<String, String>> parts = new TreeMap<>();
+            kept.parts().forEach((id, saved) -> {
+                Map<String, String> changed = new TreeMap<>(saved);
+                changed.replaceAll((part, hash) -> part.equals(template) || part.equals(pool) ? "changed since" : hash);
+                parts.put(id, changed);
+            });
+            LootIndexStore.write(folder, LootIndexStore.packKeyOf(), kept.withParts(parts));
+            JustEnoughStructures.LOGGER.info("In the test of a changed input: {} and {} changed, made into {}", template, pool, expected);
+            return expected;
+        }, () -> {
+        });
+    }
+
+    /**
+     * Builds the loot index from nothing and waits for it to be saved, then has {@code change} make
+     * {@code what} happen and say which structures that should generate again, and starts again as the
+     * next start would. Only those are generated again. Then {@code undo}.
+     */
+    private static void rescanAfter(GameTestHelper helper, String what, java.util.function.Supplier<Set<ResourceLocation>> change, Runnable undo) {
+        MinecraftServer server = helper.getLevel().getServer();
         AtomicInteger generated = new AtomicInteger();
         int[] stage = {0};
+        AtomicReference<Set<ResourceLocation>> expected = new AtomicReference<>();
+        CompletableFuture<?>[] savedAll = new CompletableFuture<?>[1];
         LootIndexStore.stop();
-        forgetSaved(folder, LootIndexStore.packKeyOf());
+        forgetSaved(JustEnoughStructures.cacheDir().resolve("loot-index"), LootIndexStore.packKeyOf());
         LootIndexStore.watchProgress(d -> generated.incrementAndGet());
         LootIndexStore.refresh(server);
-        CompletableFuture<?>[] savedAll = new CompletableFuture<?>[1];
         Pace pace = new Pace(server);
         helper.succeedWhen(() -> {
-            if (stage[0] == 0) {
+            if (stage[0] == 0 || stage[0] == 2) {
                 boolean ready = LootIndexStore.ready();
                 if (!ready) {
                     pace.keep();
                 }
-                helper.assertTrue(ready, "the build from nothing isn't finished yet");
+                helper.assertTrue(ready, stage[0] == 0 ? "the build from nothing isn't finished yet" : "the index isn't up to date again after " + what);
+                // What a build saves is written on the index's thread after the index is sent. Edited
+                // before that, the saved scan would be written over again.
                 savedAll[0] = LootIndexStore.workSoFarDone();
-                stage[0] = 1;
+                stage[0]++;
             }
             if (stage[0] == 1) {
                 if (!savedAll[0].isDone()) {
                     pace.keep();
                 }
                 helper.assertTrue(savedAll[0].isDone(), "the build from nothing is still saving what it found");
-                Map<String, String> bumped = new TreeMap<>(real);
-                bumped.put("justenoughstructures_gametest", real.getOrDefault("justenoughstructures_gametest", "0") + "-bumped");
-                JustEnoughStructures.setModVersions(() -> bumped);
+                try {
+                    expected.set(change.get());
+                } catch (RuntimeException | AssertionError e) {
+                    undo.run();
+                    LootIndexStore.watchProgress(null);
+                    throw e;
+                }
                 generated.set(0);
                 stage[0] = 2;
                 LootIndexStore.refresh(server);
+                helper.assertTrue(false, "the start after " + what + " has only just begun");
             }
-            if (stage[0] == 2) {
-                boolean ready = LootIndexStore.ready();
-                if (!ready) {
-                    pace.keep();
-                }
-                helper.assertTrue(ready, "the index isn't up to date again after the test mod's new version");
-                // What the update saves is written on the index's thread after the index is sent. Edited
-                // before that, the saved scan would be written over again.
-                savedAll[0] = LootIndexStore.workSoFarDone();
-                stage[0] = 4;
-            }
-            if (stage[0] == 4) {
-                if (!savedAll[0].isDone()) {
-                    pace.keep();
-                }
-                helper.assertTrue(savedAll[0].isDone(), "the update after the test mod's new version is still saving what it found");
-                stage[0] = 2;
-            }
-            if (stage[0] == 2) {
-                helper.assertTrue(generated.get() == 0, "after a new version of a mod that owns no structure, "
-                        + generated.get() + " structures were generated again");
-                // What one structure was made from, as if it had changed since: only that one is generated again.
-                JustEnoughStructures.setModVersions(() -> real);
-                LootIndexStore.stop();
-                StructureScan kept = LootIndexStore.read(folder, LootIndexStore.packKeyOf());
-                helper.assertTrue(kept != null && kept.parts().containsKey(IGLOO), "the saved index has no parts for the igloo");
-                Map<ResourceLocation, Map<String, String>> parts = new TreeMap<>(kept.parts());
-                Map<String, String> igloo = new TreeMap<>(parts.get(IGLOO));
-                igloo.put("structure", "changed");
-                parts.put(IGLOO, igloo);
-                LootIndexStore.write(folder, LootIndexStore.packKeyOf(), kept.withParts(parts));
-                generated.set(0);
-                stage[0] = 3;
-                LootIndexStore.refresh(server);
-            }
-            boolean again = LootIndexStore.ready();
-            if (!again) {
+            if (!savedAll[0].isDone()) {
                 pace.keep();
             }
-            helper.assertTrue(again, "the index isn't up to date again after one structure's parts changed");
-            helper.assertTrue(generated.get() == 1, "after one structure's parts changed, " + generated.get() + " structures were generated again, not 1");
+            helper.assertTrue(savedAll[0].isDone(), "the start after " + what + " is still saving what it found");
+            undo.run();
             LootIndexStore.watchProgress(null);
+            Set<ResourceLocation> stale = LootIndexStore.lastStale();
+            helper.assertTrue(expected.get().equals(stale), "after " + what + " the structures generated again were " + stale + ", not " + expected.get());
+            helper.assertTrue(generated.get() == expected.get().size(), "after " + what + " " + generated.get() + " structures were generated again, not "
+                    + expected.get().size());
         });
     }
 
