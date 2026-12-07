@@ -270,7 +270,7 @@ public final class SavedPreviews {
 
     /**
      * A name for everything a first view is made from: the loot index's fingerprint, the biomes, the
-     * world, Pack tools' container and spawner changes, and what changes what's sent: the server
+     * world, Pack tools' block, container and spawner changes, and what changes what's sent: the server
      * settings and which structures keep their loot secret. Null if any of it couldn't be read.
      */
     private static String keyFor(MinecraftServer server, String fingerprint, ServerConfig.Settings settings, List<String> secret, String world) {
@@ -278,7 +278,7 @@ public final class SavedPreviews {
             Hasher hasher = Hashing.sha256().newHasher();
             hasher.putString(FORMAT + "|" + JesNetwork.PROTOCOL + "|" + fingerprint + "|" + world + "|"
                     + settings.showLootLocations() + "|" + settings.containerChanges() + "|" + String.join(",", secret) + "|", StandardCharsets.UTF_8);
-            for (String changes : List.of("containers.json", "spawners.json")) {
+            for (String changes : List.of("blocks.json", "containers.json", "spawners.json")) {
                 Path file = LootOverrides.folder().resolve(changes);
                 hasher.putString(changes, StandardCharsets.UTF_8);
                 if (Files.exists(file)) {

@@ -1199,6 +1199,17 @@ public final class JesGameTests {
     }
 
     @GameTest(template = EMPTY_STRUCTURE)
+    public void blockEditsChangeOnlyTheirPalette(GameTestHelper helper) {
+        BlockEditTests.blockEditsChangeOnlyTheirPalette(helper);
+    }
+
+    // Reloads the server's datapacks twice, so it runs on its own rather than alongside other tests.
+    @GameTest(template = EMPTY_STRUCTURE, batch = "block_patch_reload", timeoutTicks = 1200)
+    public void blockEditsApplyOnReload(GameTestHelper helper) {
+        BlockEditTests.blockEditsApplyOnReload(helper);
+    }
+
+    @GameTest(template = EMPTY_STRUCTURE)
     public void spawnerPatchesFollowTheirSpawner(GameTestHelper helper) {
         SpawnerTests.patchesFollowTheirSpawner(helper);
     }

@@ -9,6 +9,7 @@ import com.finndog.justenoughstructures.capture.LoadedPieces;
 import com.finndog.justenoughstructures.capture.StructureCapture;
 import com.finndog.justenoughstructures.capture.StructureSnapshot;
 import com.finndog.justenoughstructures.capture.TrialSpawners;
+import com.finndog.justenoughstructures.overrides.BlockPatches;
 import com.finndog.justenoughstructures.overrides.ContainerPatches;
 import com.finndog.justenoughstructures.overrides.SpawnerPatches;
 import com.google.common.hash.Hashing;
@@ -155,7 +156,7 @@ public record LootIndex(Map<ResourceLocation, Set<ResourceLocation>> tablesByStr
     public static StructureScan scan(MinecraftServer server, List<ResourceLocation> ids, IntConsumer progress, BooleanSupplier cancelled,
                                      AtomicInteger failed, BiConsumer<ResourceLocation, CaptureResult> firstViews, Consumer<StructureScan> early,
                                      Consumer<StructureScan> sofar) {
-        // Current container and spawner patches, which templates load with.
+        // Current block, container and spawner patches, which templates load with.
         Map<ResourceLocation, String> patches = templatePatches();
         // Reading other mods' pieces and loot tables can make vanilla complain on this thread.
         return JesLog.quietly(() -> scanQuietly(server, ids, progress, cancelled, failed, patches, firstViews, early, sofar));
@@ -163,10 +164,12 @@ public record LootIndex(Map<ResourceLocation, Set<ResourceLocation>> tablesByStr
 
     /**
      * Each patched template's changes that affect loot, as a string that changes whenever they do:
-     * container tables, and spawners switched to or from trial spawners (which drop loot when beaten).
+     * changed blocks (which can add or take away containers), container tables, and spawners switched
+     * to or from trial spawners (which drop loot when beaten).
      */
     private static Map<ResourceLocation, String> templatePatches() {
         Map<ResourceLocation, String> out = new TreeMap<>(ContainerPatches.byTemplate());
+        BlockPatches.byTemplate().forEach((template, blocks) -> out.merge(template, blocks, (containers, changed) -> changed + "\n" + containers));
         SpawnerPatches.switchesByTemplate().forEach((template, switches) -> out.merge(template, switches, (containers, spawners) -> containers + "\n" + spawners));
         return out;
     }

@@ -13,13 +13,14 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
+import java.util.List;
 import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceLocation;
 
 /**
  * A file of changes to templates, each for one spot in one template: {"patches": [...], "removed": [...]}.
- * Every entry names its template and spot the same way, so this can find, replace and set aside
- * entries without knowing what else they hold. A file that can't be read is never written over.
+ * Every entry names its template and spot the same way, and its palette if it's only for one, so this
+ * can find, replace and set aside entries without knowing what else they hold. A file that can't be read is never written over.
  */
 final class PatchFile {
     private static final Gson PRETTY = new GsonBuilder().setPrettyPrinting().disableHtmlEscaping().create();
@@ -39,31 +40,35 @@ final class PatchFile {
         return read().getAsJsonArray("patches");
     }
 
-    /** Saves an entry, replacing any for the same spot. */
-    void save(ResourceLocation template, BlockPos pos, JsonObject entry) throws IOException {
+    /** Saves entries, each replacing any for the same spot. Every entry names its own template, palette and spot. */
+    void save(List<JsonObject> entries) throws IOException {
         JsonObject json = read();
         JsonArray kept = new JsonArray();
         for (JsonElement element : json.getAsJsonArray("patches")) {
-            if (!at(element, template, pos)) {
+            if (entries.stream().noneMatch(entry -> sameSpot(element, entry))) {
                 kept.add(element);
             }
         }
-        entry.addProperty("saved", Instant.now().toString());
-        kept.add(entry);
+        String now = Instant.now().toString();
+        for (JsonObject entry : entries) {
+            entry.addProperty("saved", now);
+            kept.add(entry);
+        }
         json.add("patches", kept);
         write(json);
     }
 
-    /** Moves the entry for a spot to the list of removed ones. False if there wasn't one. */
-    boolean remove(ResourceLocation template, BlockPos pos) throws IOException {
+    /** Moves the entries for these spots, made by {@link #key}, to the list of removed ones. False if there were none. */
+    boolean remove(List<JsonObject> spots) throws IOException {
         JsonObject json = read();
         JsonArray kept = new JsonArray();
         JsonArray removed = json.getAsJsonArray("removed");
+        String now = Instant.now().toString();
         boolean found = false;
         for (JsonElement element : json.getAsJsonArray("patches")) {
-            if (at(element, template, pos)) {
+            if (spots.stream().anyMatch(spot -> sameSpot(element, spot))) {
                 JsonObject gone = element.getAsJsonObject().deepCopy();
-                gone.addProperty("removed", Instant.now().toString());
+                gone.addProperty("removed", now);
                 removed.add(gone);
                 found = true;
             } else {
@@ -75,6 +80,22 @@ final class PatchFile {
             write(json);
         }
         return found;
+    }
+
+    /** What names a spot in an entry: its template, its palette if it has one (-1 for none), and its spot. */
+    static JsonObject key(ResourceLocation template, int palette, BlockPos pos) {
+        JsonObject key = new JsonObject();
+        key.addProperty("template", template.toString());
+        if (palette >= 0) {
+            key.addProperty("palette", palette);
+        }
+        key.add("pos", pos(pos));
+        return key;
+    }
+
+    /** The palette an entry is for, or -1 if it's for every palette. */
+    static int palette(JsonObject entry) {
+        return entry.has("palette") ? entry.get("palette").getAsInt() : -1;
     }
 
     static JsonArray pos(BlockPos pos) {
@@ -91,10 +112,11 @@ final class PatchFile {
         return pos.size() == 3 ? new BlockPos(pos.get(0).getAsInt(), pos.get(1).getAsInt(), pos.get(2).getAsInt()) : null;
     }
 
-    private static boolean at(JsonElement element, ResourceLocation template, BlockPos pos) {
+    private static boolean sameSpot(JsonElement element, JsonObject spot) {
         try {
             JsonObject entry = element.getAsJsonObject();
-            return template.equals(ResourceLocation.tryParse(entry.get("template").getAsString())) && pos.equals(pos(entry));
+            return ResourceLocation.tryParse(spot.get("template").getAsString()).equals(ResourceLocation.tryParse(entry.get("template").getAsString()))
+                    && palette(spot) == palette(entry) && pos(spot).equals(pos(entry));
         } catch (RuntimeException e) {
             // Nonsense in the file is kept as it is.
             return false;

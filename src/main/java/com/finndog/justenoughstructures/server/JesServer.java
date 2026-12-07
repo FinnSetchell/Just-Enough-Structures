@@ -21,6 +21,7 @@ import com.finndog.justenoughstructures.network.Blobs;
 import com.finndog.justenoughstructures.network.Codecs;
 import com.finndog.justenoughstructures.network.JesNetwork;
 import com.finndog.justenoughstructures.mixin.StructureTemplateAccessor;
+import com.finndog.justenoughstructures.overrides.BlockPatches;
 import com.finndog.justenoughstructures.overrides.ContainerPatches;
 import com.finndog.justenoughstructures.overrides.LootOverrides;
 import com.finndog.justenoughstructures.overrides.SpawnerPatches;
@@ -320,12 +321,14 @@ public final class JesServer {
     public static void starting(MinecraftServer server) {
         running = server;
         ServerConfig.start();
+        BlockPatches.reloaded();
         ContainerPatches.reloaded();
         SpawnerPatches.reloaded();
     }
 
     /** Drops what's cached from the current structures and loot. Called on start, after /reload and on stop. */
     public static void invalidate() {
+        BlockPatches.reloaded();
         ContainerPatches.reloaded();
         SpawnerPatches.reloaded();
         StructureNameFiles.forget();
