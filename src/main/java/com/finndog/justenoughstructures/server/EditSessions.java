@@ -177,6 +177,8 @@ public final class EditSessions {
         EditRecord record = RECORDS.get(player.getUUID());
         ServerLevel level = EditPlots.level(server);
         if (record != null) {
+            // After a crash, or a leave hook that didn't run.
+            JustEnoughStructures.LOGGER.info("{} joined while still editing {}, so they're sent back", player.getScoreboardName(), record.structure());
             if (sendBack(player, record)) {
                 player.sendSystemMessage(Component.translatableWithFallback(KEYS + "sent_back",
                         "You were still editing a structure, so you've been sent back with your things"));
