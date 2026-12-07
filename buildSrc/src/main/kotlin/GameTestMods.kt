@@ -45,25 +45,71 @@ val c2meForGameTests = mapOf(
 )
 
 /**
- * Integrated Villages and the Integrated API it is built on, per node, as Modrinth version ids, for
- * -Pintegrated. Its pirate village only starts in sight of land, and its airship village is built far
- * above the ground, which the game tests of captures check against the real mod. They have builds for
- * these nodes only.
+ * Integrated Villages and what it needs, per node, for -Pintegrated: its pirate village only starts in
+ * sight of land, which the game tests of captures check against the real mod. It has builds for
+ * 1.20.1 and, on NeoForge, 1.21.1 only. It needs Create, Supplementaries and their libraries; Create
+ * and Moonlight ship theirs as nested jars, which only load from a mods folder, so they go in the
+ * run's mods folder like C2ME. Forge 1.20.1 has them on the dev classpath instead (integratedMods).
  */
 val integratedForGameTests = mapOf(
-    // Integrated Villages 1.4.0, Integrated API 1.10.1
-    "1.20.1-fabric" to listOf("integrated-villages:9W2ZT3W6", "integrated-api:CuWgobzR"),
-    "1.20.1-forge" to listOf("integrated-villages:ontQ5D9D", "integrated-api:JJrPQ92w"),
-    "1.21.1-neoforge" to listOf("integrated-villages:dEgwYC3Z", "integrated-api:wXucvJM3"),
+    "1.20.1-fabric" to listOf(
+        // Integrated Villages 1.4.0
+        ModrinthFile("integrated-villages", "9W2ZT3W6",
+            "4f1aa6180ea0d71a1176930290361411a9fe2a7baad10017b16009f205999c5650e3a12bd79e0067bb1d3584b9e5e703bd197bcdabebf850e9b216cbf810e52a"),
+        // Integrated API 1.10.1
+        ModrinthFile("integrated-api", "CuWgobzR",
+            "ca7c08fd9df00d22ecbff5e57bb2d840c516977facb160d26b55baa5f6093ecf03cedb2792e4929649167e1dd9100bcb8043ba89aff3fca6b2b03f4ab9aa8282"),
+        // Create 6.0.8.1
+        ModrinthFile("create-fabric", "HAqwA6X1",
+            "6edaddb93bc87bf8204376d3ceddd3e3dfec1d716556a5925802f2ade59ce5a660ded50088fa94188842ff83fc29445363dfa5d423e425b1574092833b6fa896"),
+        // Supplementaries 3.1.45
+        ModrinthFile("supplementaries", "EyaXbzzW",
+            "9838316b124d83be437b8b787c829e1e3038fc347bb1fbdbfcb2628801178eecb5488d76f1a9cef096fffea682422c795864df338f1b608bc140faacec8d4451"),
+        // Moonlight 2.16.39
+        ModrinthFile("moonlight", "AHGZEddk",
+            "5739d67ff807c3a766c9a2261964d0c17c2bb36ed97b85f60ebbacca4509655f797aeeb37263c4d99cdce9c6399f26915a4d3aa2fae3681c996bef6b4969d631"),
+        // MidnightLib 1.9.3
+        ModrinthFile("midnightlib", "rXX4FCV8",
+            "a35f2fb5f186622c437afbff5887a67191453926f187455216302647a9b2699c8e3fc1c9152deda1dd02f212a7986f50daf6fe3fe53e5d57baaab3b468e11f05"),
+        // Cloth Config 11.1.136
+        ModrinthFile("cloth-config", "2xQdCMyG",
+            "2da85c071c854223cc30c8e46794391b77e53f28ecdbbde59dc83b3dbbdfc74be9e68da9ed464e7f98b4361033899ba4f681ebff1f35edc2c60e599a59796f1c"),
+    ),
+    "1.21.1-neoforge" to listOf(
+        // Integrated Villages 1.4.0
+        ModrinthFile("integrated-villages", "dEgwYC3Z",
+            "f58e5b86b12503b29aa24e2b75ba24fa00343ecbba116b9e2b19137b16d44969f9602c8ae97c3dc728c1b3fbd612f2db35d127fed7bd462f0c422385ca2fa50a"),
+        // Integrated API 1.10.1
+        ModrinthFile("integrated-api", "wXucvJM3",
+            "12592aa6048ca00dad61fe5869e6c1ca8e73df90cc4682f9dadf73b63bdda12c1d4fb804065f5af952b0457c95b755fdd8963f20c0e489f835b7076f07cc50d4"),
+        // Create 6.0.10
+        ModrinthFile("create", "UjX6dr61",
+            "11cc8fc049d2f67f6548c7abfada6b82a3adb5c7ca410a742de04bbca76e03862c518721b88d806f6e6d768a4d68531fdb903a85859b25d1484d550cc7bafd4b"),
+        // Supplementaries 4.1.4
+        ModrinthFile("supplementaries", "JuYIXjpy",
+            "13bee8c952bdcd3ad646da308b0b919be4bb35e19e33481cb9281d67279e63a638213a7064c0528709e4aceec2dea197ea360f0b4b83702e65b28f597bee7e96"),
+        // Moonlight 3.9.3
+        ModrinthFile("moonlight", "QApXKOnl",
+            "913510c30b29ebde574e87ebfd8a280b60458c108d4d79498cddf96797585c53b664cdf39f70c9d97054c51f5401fed57afba1fde376e8cc5c568303713e8187"),
+    ),
 )
 
 /**
- * Integrated Villages for this node's runs with -Pintegrated, as Modrinth dependencies, or none. The
- * tests are told it was asked for (jes.gametest.integrated) and fail if it didn't load, so a run on a
- * node it has no build for fails rather than passing without it.
+ * The same on Forge 1.20.1, as Modrinth dependencies: its development game runs on other names than
+ * the jars are built for, and ModDevGradle only renames what is on the classpath. Integrated Villages
+ * 1.4.0, Integrated API 1.10.1, Create 6.0.8, Supplementaries 3.1.45, Moonlight 2.16.39.
+ */
+val integratedForForge = mapOf(
+    "1.20.1-forge" to listOf("integrated-villages:ontQ5D9D", "integrated-api:JJrPQ92w", "create:8amzvn9x",
+        "supplementaries:geO7x6Vi", "moonlight:rF6052yd"),
+)
+
+/**
+ * Forge 1.20.1's Integrated Villages for runs with -Pintegrated, as Modrinth dependencies, or none.
+ * The tests are told it was asked for (jes.gametest.integrated) and fail if it didn't load.
  */
 fun integratedMods(project: Project): List<String> =
-    if (project.hasProperty("integrated")) integratedForGameTests[project.name].orEmpty() else listOf()
+    if (project.hasProperty("integrated")) integratedForForge[project.name].orEmpty() else listOf()
 
 /**
  * The other mods a node's game test run was asked for. -Pc2me gives it the real C2ME, loaded in the
@@ -83,13 +129,16 @@ class GameTestMods(project: Project) {
     /** Whether Fabric's development game is left to shuffle the mods it loads. */
     val shuffled = asked == "shuffled"
 
+    private val integrated = project.hasProperty("integrated")
     private val pinned = c2meForGameTests[node]
-    private val jars: FileCollection = if (c2me && pinned != null) {
-        project.configurations.detachedConfiguration(project.dependencies.create("maven.modrinth:${pinned.project}:${pinned.version}"))
-            .apply { isTransitive = false }
-    } else {
-        project.files()
-    }
+
+    /** Each mod for the mods folder with its jar. */
+    private val files: List<Pair<ModrinthFile, FileCollection>> =
+        ((if (c2me && pinned != null) listOf(pinned) else listOf()) + (if (integrated) integratedForGameTests[node].orEmpty() else listOf()))
+            .map { file ->
+                file to project.configurations.detachedConfiguration(project.dependencies.create("maven.modrinth:${file.project}:${file.version}"))
+                    .apply { isTransitive = false }
+            }
 
     /**
      * Puts them in the run's mods folder, which holds nothing else, so a run never finds what the one
@@ -102,12 +151,14 @@ class GameTestMods(project: Project) {
         if (!folder.deleteRecursively() || !folder.mkdirs()) {
             throw GradleException("Couldn't clear $folder")
         }
-        for (jar in jars) {
-            val sha512 = MessageDigest.getInstance("SHA-512").digest(jar.readBytes()).joinToString("") { "%02x".format(it) }
-            if (sha512 != pinned?.sha512) {
-                throw GradleException("$jar isn't the file Modrinth lists for ${pinned?.project} ${pinned?.version}")
+        for ((file, jars) in files) {
+            for (jar in jars) {
+                val sha512 = MessageDigest.getInstance("SHA-512").digest(jar.readBytes()).joinToString("") { "%02x".format(it) }
+                if (sha512 != file.sha512) {
+                    throw GradleException("$jar isn't the file Modrinth lists for ${file.project} ${file.version}")
+                }
+                jar.copyTo(File(folder, jar.name))
             }
-            jar.copyTo(File(folder, jar.name))
         }
     }
 }

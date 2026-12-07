@@ -228,8 +228,6 @@ dependencies {
         localRuntime("me.shedaniel.cloth:basic-math:0.6.1")
     }
     if (hasProperty("luckperms")) luckPerms[mcBuild].orEmpty().forEach { modLocalRuntime("maven.modrinth:$it") }
-    // Integrated Villages, with -Pintegrated (GameTestMods.kt).
-    integratedMods(project).forEach { modLocalRuntime("maven.modrinth:$it") }
 }
 
 loom {

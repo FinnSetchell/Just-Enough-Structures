@@ -233,8 +233,6 @@ dependencies {
         runtimeOnly("dev.ftb.mods:ftb-teams-neoforge:${prop("deps.ftbteams")}") { isTransitive = false }
         if (mcBuild.startsWith("1.")) runtimeOnly("maven.modrinth:architectury-api:${prop("deps.architectury")}")
     }
-    // Integrated Villages, with -Pintegrated (GameTestMods.kt).
-    integratedMods(project).forEach { runtimeOnly("maven.modrinth:$it") }
 
     if (useDevMods) {
         devMods[mcBuild].orEmpty().forEach { runtimeOnly("maven.modrinth:$it") }
