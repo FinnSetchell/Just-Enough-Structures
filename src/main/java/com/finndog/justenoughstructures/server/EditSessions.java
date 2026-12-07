@@ -187,7 +187,11 @@ public final class EditSessions {
     public static void left(ServerPlayer player) {
         EditRecord record = RECORDS.get(player.getUUID());
         if (record != null && Players.server(player) == server) {
-            sendBack(player, record);
+            // On Fabric this can come after the game saved and removed the player. They stay as saved,
+            // inside, with what they had kept here, and are sent back when they join.
+            if (!player.isRemoved()) {
+                sendBack(player, record);
+            }
             // Sent back or not, they no longer hold the plot; if they weren't, they're sent back when they join.
             leavePlot(player.getUUID(), record);
         }

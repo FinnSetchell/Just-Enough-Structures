@@ -18,6 +18,8 @@ import net.fabricmc.fabric.api.entity.event.v1.ServerEntityWorldChangeEvents;
 import net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.fabricmc.loader.api.FabricLoader;
+import net.minecraft.server.TickTask;
+import net.minecraft.server.level.ServerPlayer;
 
 public final class JustEnoughStructuresFabric implements ModInitializer {
     @Override
@@ -47,6 +49,20 @@ public final class JustEnoughStructuresFabric implements ModInitializer {
         ServerEntityWorldChangeEvents.AFTER_PLAYER_CHANGE_WORLD.register((player, origin, destination) ->
                 EditSessions.changedLevel(player, origin.dimension()));
         //?}
-        ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> JesServer.left(handler.getPlayer()));
+        // Fabric fires this on the connection's own thread when the connection closes before the server
+        // thread sees it, so the leaving is handed to the server thread, which handles the player too. A
+        // task the server never runs, as it's stopping, leaves editing players to be sent back on joining.
+        ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> {
+            ServerPlayer player = handler.getPlayer();
+            if (server.isSameThread()) {
+                JesServer.left(player);
+            } else {
+                //? if >=26.1 {
+                /*server.schedule(new TickTask(server.getTickCount(), () -> JesServer.left(player)));
+                *///?} else {
+                server.tell(new TickTask(server.getTickCount(), () -> JesServer.left(player)));
+                //?}
+            }
+        });
     }
 }
