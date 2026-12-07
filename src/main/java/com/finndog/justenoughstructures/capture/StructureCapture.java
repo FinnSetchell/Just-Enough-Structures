@@ -32,6 +32,8 @@ import java.util.function.Function;
 import java.util.function.Supplier;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
+import net.minecraft.core.HolderSet;
+import net.minecraft.core.QuartPos;
 import net.minecraft.core.Registry;
 import net.minecraft.core.SectionPos;
 import net.minecraft.core.Vec3i;
@@ -53,8 +55,13 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.StructureManager;
 import net.minecraft.world.level.WorldGenLevel;
 import net.minecraft.world.level.biome.Biome;
+import net.minecraft.world.level.biome.BiomeSource;
 import net.minecraft.world.level.biome.Biomes;
+import net.minecraft.world.level.biome.Climate;
 import net.minecraft.world.level.biome.FixedBiomeSource;
+import net.minecraft.world.level.biome.MultiNoiseBiomeSource;
+import net.minecraft.world.level.biome.MultiNoiseBiomeSourceParameterList;
+import net.minecraft.world.level.biome.MultiNoiseBiomeSourceParameterLists;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.LiquidBlock;
@@ -119,6 +126,10 @@ public final class StructureCapture {
      */
     private static final int OTHER_SPOTS = 24;
     private static final int MOST_BIOMES = 64;
+    /** How many spots where a structure's biome meets another to try, how many rings out to look for them, and how many chunks apart. */
+    private static final int EDGE_SPOTS = 24;
+    private static final int EDGE_RINGS = 48;
+    private static final int EDGE_STEP = 2;
     private static final int OTHER_PLACES = 192;
     private static final long OTHER_PLACES_NANOS = 30_000_000_000L;
     /**
@@ -143,20 +154,27 @@ public final class StructureCapture {
     }
 
     /**
-     * Where to try starting a structure: terrain, biome, chunk, seed, climate and dimension. A null
-     * biome, climate or dimension means the terrain's usual one.
+     * Where to try starting a structure: terrain, biome, chunk, seed, climate, dimension and the
+     * biomes the structure sees around it. A null biome, climate or dimension means the terrain's
+     * usual one; null biomes around it mean the place's one biome everywhere.
      */
-    private record Place(SandboxTerrain terrain, Holder<Biome> biome, ChunkPos chunk, long seed, RandomState climate, ServerLevel dimension) {
+    private record Place(SandboxTerrain terrain, Holder<Biome> biome, ChunkPos chunk, long seed, RandomState climate, ServerLevel dimension,
+                         BiomeSource around) {
         Place(SandboxTerrain terrain, long seed, ServerLevel dimension) {
-            this(terrain, null, START_CHUNK, seed, null, dimension);
+            this(terrain, null, START_CHUNK, seed, null, dimension, null);
         }
 
         Place(SandboxTerrain terrain, Holder<Biome> biome, ChunkPos chunk, long seed, ServerLevel dimension) {
-            this(terrain, biome, chunk, seed, null, dimension);
+            this(terrain, biome, chunk, seed, null, dimension, null);
         }
 
         Place withClimate(RandomState climate) {
-            return new Place(terrain, biome, chunk, seed, climate, dimension);
+            return new Place(terrain, biome, chunk, seed, climate, dimension, around);
+        }
+
+        /** The biomes the structure sees while it lays itself out, given the place's own one. */
+        BiomeSource biomeSource(Holder<Biome> biome) {
+            return around != null ? around : new FixedBiomeSource(biome);
         }
 
         ServerLevel level(MinecraftServer server) {
@@ -521,10 +539,32 @@ public final class StructureCapture {
         // other biomes, high ground, and other seeds at other spots are tried. This is quick, as a start
         // that fails does so before anything is built.
         Registry<Biome> biomes = server.registryAccess().registryOrThrow(Registries.BIOME);
+        CaptureResult found = tryPlaces(server, structureId, holder.get(), otherPlaces(structure, terrains, seed, biomes, dimension), attempts, started);
+        if (found != null) {
+            return found;
+        }
+        attempts.add(Component.translatable("screen.justenoughstructures.attempt.other_places"));
+        // Some only start where their biome meets another, like Integrated Villages' pirate village,
+        // which wants land in sight of its sea. The sandbox has one biome all over, so spots like that
+        // are looked for in the dimension's own biome layout, and the structure sees that layout.
+        List<Place> edges = edgePlaces(server, structure, terrains.get(0), seed, dimension);
+        if (!edges.isEmpty()) {
+            found = tryPlaces(server, structureId, holder.get(), edges, attempts, started);
+            if (found != null) {
+                return found;
+            }
+            attempts.add(Component.translatable("screen.justenoughstructures.attempt.biome_edges"));
+        }
+        return CaptureResult.failure(Component.translatable("screen.justenoughstructures.error.nowhere_to_generate"), attempts, elapsed(started));
+    }
+
+    /** Tries places in turn, within limits. Returns how the first that started went, or null if none started or built anything. */
+    private static CaptureResult tryPlaces(MinecraftServer server, ResourceLocation structureId, Holder<Structure> structure, List<Place> places,
+                                           List<Component> attempts, long started) {
         long deadline = System.nanoTime() + OTHER_PLACES_NANOS;
         int tried = 0;
         int placedNothing = 0;
-        for (Place other : otherPlaces(structure, terrains, seed, biomes, dimension)) {
+        for (Place other : places) {
             if (tried++ >= OTHER_PLACES || placedNothing >= 3) {
                 break;
             }
@@ -535,11 +575,11 @@ public final class StructureCapture {
             }
             try {
                 Place place = other.withClimate(climate(server, other.level(server)));
-                if (!startsOn(server, structureId, holder.get(), place)) {
+                if (!startsOn(server, structureId, structure, place)) {
                     continue;
                 }
                 attempts.add(Component.translatable("screen.justenoughstructures.attempt.other_place", other.terrain().name()));
-                StructureSnapshot snapshot = attempt(server, structureId, holder.get(), place, attempts);
+                StructureSnapshot snapshot = attempt(server, structureId, structure, place, attempts);
                 if (snapshot != null) {
                     return CaptureResult.success(snapshot, attempts, elapsed(started));
                 }
@@ -559,8 +599,7 @@ public final class StructureCapture {
                         attempts, elapsed(started));
             }
         }
-        attempts.add(Component.translatable("screen.justenoughstructures.attempt.other_places"));
-        return CaptureResult.failure(Component.translatable("screen.justenoughstructures.error.nowhere_to_generate"), attempts, elapsed(started));
+        return null;
     }
 
     /** Logs once per structure that hit the time limit, with where its code was, so a bug report has the cause. */
@@ -651,6 +690,86 @@ public final class StructureCapture {
     }
 
     /**
+     * Spots where the structure's own biome is within 16 blocks of another, in the biome layout of the
+     * dimension it would be in, nearest a spot picked from the seed first. None if that dimension's
+     * layout is unknown, as in a superflat Nether or a mod's flat dimension.
+     */
+    private static List<Place> edgePlaces(MinecraftServer server, Structure structure, SandboxTerrain terrain, long seed, ServerLevel dimension) {
+        ServerLevel level = dimension != null ? dimension : levelFor(server, terrain);
+        BiomeSource layout = usualLayout(server, level);
+        if (layout == null) {
+            return List.of();
+        }
+        RandomState climate = climate(server, level);
+        BiomeAt biomeAt = biomeAt(layout, climate);
+        HolderSet<Biome> own = structure.biomes();
+        int y = QuartPos.fromBlock(terrain.surface() == Integer.MIN_VALUE ? terrain.seaLevel() : Math.max(terrain.surface(), terrain.seaLevel()));
+        Random random = new Random(seed * 31 + terrain.ordinal());
+        int originX = random.nextInt(2001) - 1000;
+        int originZ = random.nextInt(2001) - 1000;
+        List<Place> out = new ArrayList<>();
+        // Square rings outwards, every EDGE_STEP chunks.
+        for (int ring = 0; ring <= EDGE_RINGS && out.size() < EDGE_SPOTS; ring++) {
+            for (int dx = -ring; dx <= ring && out.size() < EDGE_SPOTS; dx++) {
+                int step = Math.abs(dx) == ring ? 1 : 2 * ring;
+                for (int dz = -ring; dz <= ring && out.size() < EDGE_SPOTS; dz += step) {
+                    ChunkPos chunk = new ChunkPos(originX + dx * EDGE_STEP, originZ + dz * EDGE_STEP);
+                    int x = QuartPos.fromBlock(chunk.getMinBlockX());
+                    int z = QuartPos.fromBlock(chunk.getMinBlockZ());
+                    Holder<Biome> here = biomeAt.get(x, y, z);
+                    if (own.contains(here) && anotherNear(biomeAt, own, x, y, z)) {
+                        out.add(new Place(terrain, here, chunk, seed, climate, dimension, layout));
+                    }
+                }
+            }
+        }
+        return out;
+    }
+
+    /** Whether a biome that isn't the structure's is within 16 blocks, looking every 8. */
+    private static boolean anotherNear(BiomeAt biomeAt, HolderSet<Biome> own, int x, int y, int z) {
+        for (int dx = -4; dx <= 4; dx += 2) {
+            for (int dz = -4; dz <= 4; dz += 2) {
+                if (!own.contains(biomeAt.get(x + dx, y, z + dz))) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    /**
+     * The biome layout a dimension usually has: its own where it's generated from noise, and the
+     * usual Overworld or Nether one where it's superflat, as game test worlds are. Null otherwise.
+     */
+    private static BiomeSource usualLayout(MinecraftServer server, ServerLevel level) {
+        if (level.getChunkSource().getGenerator() instanceof NoiseBasedChunkGenerator generator) {
+            return generator.getBiomeSource();
+        }
+        ResourceKey<MultiNoiseBiomeSourceParameterList> preset = level.dimension() == Level.OVERWORLD ? MultiNoiseBiomeSourceParameterLists.OVERWORLD
+                : level.dimension() == Level.NETHER ? MultiNoiseBiomeSourceParameterLists.NETHER : null;
+        if (preset == null) {
+            return null;
+        }
+        return MultiNoiseBiomeSource.createFromPreset(Regs.holderOrThrow(
+                server.registryAccess().registryOrThrow(Registries.MULTI_NOISE_BIOME_SOURCE_PARAMETER_LIST), preset));
+    }
+
+    /** The biome at a spot in quarter-chunk units. */
+    private interface BiomeAt {
+        Holder<Biome> get(int x, int y, int z);
+    }
+
+    private static BiomeAt biomeAt(BiomeSource layout, RandomState climate) {
+        //? if >=26.3 {
+        /*return layout.createUncachedResolver(climate)::getNoiseBiome;
+        *///?} else {
+        Climate.Sampler sampler = climate.sampler();
+        return (x, y, z) -> layout.getNoiseBiome(x, y, z, sampler);
+        //?}
+    }
+
+    /**
      * Returns the dimension most of a structure's biomes are in, if a mod adds it. Null for the
      * Overworld, the Nether and the End, where structures are tried anyway.
      */
@@ -737,7 +856,7 @@ public final class StructureCapture {
         try {
             Holder<Biome> biome = place.biome() != null ? place.biome()
                     : biomeFor(structure.value(), place.terrain(), level.registryAccess().registryOrThrow(Registries.BIOME));
-            FixedBiomeSource biomeSource = new FixedBiomeSource(biome);
+            BiomeSource biomeSource = place.biomeSource(biome);
             SandboxChunkGenerator generator = new SandboxChunkGenerator(biomeSource, place.terrain(), level);
             guard.generating(generator);
             return start(server, structure, level, generator, biomeSource, place).isValid();
@@ -802,7 +921,7 @@ public final class StructureCapture {
 
     /** Lays the structure out at the place's chunk, as the place command does, building nothing yet. */
     private static StructureStart start(MinecraftServer server, Holder<Structure> holder, ServerLevel level, SandboxChunkGenerator generator,
-                                        FixedBiomeSource biomeSource, Place place) {
+                                        BiomeSource biomeSource, Place place) {
         Structure structure = holder.value();
         RandomState randomState = place.climate() != null ? place.climate() : level.getChunkSource().randomState();
         long seed = place.seed();
@@ -828,7 +947,7 @@ public final class StructureCapture {
         long seed = place.seed();
         Registry<Biome> biomes = level.registryAccess().registryOrThrow(Registries.BIOME);
         Holder<Biome> biome = place.biome() != null ? place.biome() : biomeFor(structure, terrain, biomes);
-        FixedBiomeSource biomeSource = new FixedBiomeSource(biome);
+        BiomeSource biomeSource = place.biomeSource(biome);
         SandboxChunkGenerator generator = new SandboxChunkGenerator(biomeSource, terrain, level);
         guard.generating(generator);
 
