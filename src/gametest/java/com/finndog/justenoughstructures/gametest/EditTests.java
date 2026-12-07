@@ -10,8 +10,14 @@ import com.finndog.justenoughstructures.server.EditPlots;
 import com.finndog.justenoughstructures.server.EditSessions;
 import com.finndog.justenoughstructures.server.ServerConfig;
 import com.mojang.serialization.Lifecycle;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -20,6 +26,8 @@ import net.minecraft.core.MappedRegistry;
 import net.minecraft.core.Registry;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.NbtIo;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
@@ -29,6 +37,7 @@ import net.minecraft.world.Container;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.dimension.LevelStem;
 import net.minecraft.world.level.levelgen.WorldDimensions;
@@ -40,7 +49,9 @@ import net.minecraft.world.level.levelgen.FlatLevelSource;
  * The structure edit dimension: it loads from JES's data pack as a flat void with the overworld's
  * dimension type; editing puts a player in their structure's plot in creative with nothing in their
  * inventory or ender chest, and leaving puts them back where they were, facing the same way, in their
- * game mode, with exactly what they had and nothing they picked up inside. Players editing the same
+ * game mode, with exactly what they had and nothing they picked up inside, their experience and their
+ * own respawn point. Falling out of a plot brings them back up, and a file of what players had that
+ * can't be read is kept aside, not written over. Players editing the same
  * structure share a plot and other structures get their own; a plot is emptied when the last player
  * leaves. Players are sent back when the server stops, when they join with something still saved
  * (after a crash or a restart), when they lose Pack tools access, and when they leave the dimension
@@ -120,7 +131,8 @@ public final class EditTests {
     }
 
     /** What a player had, slot by slot, to compare with later. */
-    private record Had(BlockPos pos, double x, double y, double z, float yRot, float xRot, List<ItemStack> inventory, List<ItemStack> ender) {
+    private record Had(BlockPos pos, double x, double y, double z, float yRot, float xRot, List<ItemStack> inventory, List<ItemStack> ender,
+                       int xpLevel, float xpProgress, int xpTotal, String respawn) {
     }
 
     /** A survival player in the test's level with things in their inventory, armour, off hand and ender chest. */
@@ -137,12 +149,35 @@ public final class EditTests {
         player.getInventory().setItem(40, new ItemStack(Items.SHIELD));
         player.getEnderChestInventory().setItem(3, new ItemStack(Items.EMERALD, 7));
         setSelected(player, 8);
+        player.setExperienceLevels(7);
+        player.experienceProgress = 0.25F;
+        player.totalExperience = 150;
+        setRespawn(player, Level.OVERWORLD, pos.above(3), 33.0F);
         return player;
+    }
+
+    /** The player's respawn point, as text to compare. */
+    private static String respawn(ServerPlayer player) {
+        //? if >=26.1 {
+        /*return String.valueOf(player.getRespawnConfig());
+        *///?} else {
+        return player.getRespawnDimension() + " " + player.getRespawnPosition() + " " + player.getRespawnAngle() + " " + player.isRespawnForced();
+        //?}
+    }
+
+    /** Sets the player's respawn point, forced, as a respawn anchor or a bed does without the message. */
+    private static void setRespawn(ServerPlayer player, ResourceKey<Level> dimension, BlockPos pos, float angle) {
+        //? if >=26.1 {
+        /*player.setRespawnPosition(new ServerPlayer.RespawnConfig(net.minecraft.world.level.storage.LevelData.RespawnData.of(dimension, pos, angle, 0.0F), true), false);
+        *///?} else {
+        player.setRespawnPosition(dimension, pos, angle, true, false);
+        //?}
     }
 
     private static Had had(ServerPlayer player) {
         return new Had(player.blockPosition(), player.getX(), player.getY(), player.getZ(), player.getYRot(), player.getXRot(),
-                copy(player.getInventory()), copy(player.getEnderChestInventory()));
+                copy(player.getInventory()), copy(player.getEnderChestInventory()),
+                player.experienceLevel, player.experienceProgress, player.totalExperience, respawn(player));
     }
 
     private static List<ItemStack> copy(Container container) {
@@ -191,6 +226,10 @@ public final class EditTests {
         wrong = difference(had.ender(), player.getEnderChestInventory(), "the ender chest");
         helper.assertTrue(wrong == null, String.valueOf(wrong));
         helper.assertTrue(selected(player) == 8, "the selected hotbar slot is " + selected(player) + ", not 8 again");
+        helper.assertTrue(player.experienceLevel == had.xpLevel() && player.experienceProgress == had.xpProgress() && player.totalExperience == had.xpTotal(),
+                "the player has experience level " + player.experienceLevel + " and " + player.experienceProgress + " of the next, not "
+                        + had.xpLevel() + " and " + had.xpProgress());
+        helper.assertTrue(respawn(player).equals(had.respawn()), "the player's respawn point is " + respawn(player) + ", not " + had.respawn() + " again");
         helper.assertTrue(!EditSessions.editing(player), "the player still counts as editing");
     }
 
@@ -238,6 +277,11 @@ public final class EditTests {
 
             // Things picked up and built inside stay inside.
             player.getInventory().setItem(0, new ItemStack(Items.BEDROCK, 64));
+            // Experience lost inside, as dying does, comes back, and a bed slept in inside doesn't replace their own respawn point.
+            player.setExperienceLevels(0);
+            player.experienceProgress = 0.0F;
+            player.totalExperience = 0;
+            setRespawn(player, EditPlots.LEVEL, EditPlots.middle(plot), 0.0F);
             BlockPos built = EditPlots.middle(plot).below(2);
             edit.setBlock(built, Blocks.CHEST.defaultBlockState(), 3);
             helper.assertTrue(EditSessions.enter(player, IGLOO).done() == false, "editing again while editing wasn't refused");
@@ -396,5 +440,113 @@ public final class EditTests {
             ServerConfig.set(before);
         }
         helper.succeed();
+    }
+
+    /**
+     * Falling out of the bottom of a plot brings the player back up to where they arrived, before the
+     * void can kill them: it would, even in creative, and take what other mods' slots hold with it.
+     */
+    public static void fallingOutOfAPlotGoesBackUp(GameTestHelper helper) {
+        MinecraftServer server = helper.getLevel().getServer();
+        ServerConfig.Settings before = ServerConfig.get();
+        ServerConfig.set(packToolsFor(0));
+        ServerPlayer player = survivor(helper, 0);
+        Had had = had(player);
+        ServerLevel edit = EditPlots.level(server);
+        int plot;
+        try {
+            assertInside(helper, player, IGLOO, EditSessions.enter(player, IGLOO));
+            plot = EditSessions.plot(IGLOO);
+            BlockPos middle = EditPlots.middle(plot);
+            Players.teleport(player, edit, middle.getX() + 0.5, Levels.minY(edit) - 20, middle.getZ() + 0.5, 0.0F, 0.0F);
+        } catch (RuntimeException e) {
+            ServerConfig.set(before);
+            throw e;
+        }
+        helper.runAfterDelay(5, () -> {
+            try {
+                helper.assertTrue(Players.level(player) == edit, "the player fell out of the edit dimension");
+                helper.assertTrue(player.getY() >= Levels.minY(edit), "the player is still below the edit dimension's bottom, at y " + player.getY());
+                helper.assertTrue(EditPlots.plotAt(player.getX()) == plot, "the player came back up in plot " + EditPlots.plotAt(player.getX()) + ", not their own " + plot);
+                helper.assertTrue(EditSessions.leave(player).done(), "leaving after falling was refused");
+                assertBack(helper, player, had, true);
+            } finally {
+                if (EditSessions.editing(player)) {
+                    EditSessions.leave(player);
+                }
+                ServerConfig.set(before);
+            }
+            helper.succeed();
+        });
+    }
+
+    /**
+     * A file of what players had that can't be read, or that a newer JES wrote, is moved aside rather
+     * than written over, so whatever it holds can still be got back.
+     */
+    public static void unreadableSessionFilesAreKeptAside(GameTestHelper helper) {
+        MinecraftServer server = helper.getLevel().getServer();
+        Path file = EditSessions.file(server);
+        ServerConfig.Settings before = ServerConfig.get();
+        ServerConfig.set(packToolsFor(0));
+        try {
+            Files.createDirectories(file.getParent());
+            byte[] junk = "not what Just Enough Structures writes".getBytes(StandardCharsets.UTF_8);
+            Files.write(file, junk);
+            restartAndEdit(helper, server);
+            helper.assertTrue(keptAside(file).stream().anyMatch(kept -> Arrays.equals(bytes(kept), junk)),
+                    "an unreadable edit_sessions.dat was written over, not kept aside");
+
+            CompoundTag newer = new CompoundTag();
+            newer.putInt("format", 99);
+            newer.putString("from", "a newer Just Enough Structures");
+            ByteArrayOutputStream written = new ByteArrayOutputStream();
+            NbtIo.writeCompressed(newer, written);
+            Files.write(file, written.toByteArray());
+            restartAndEdit(helper, server);
+            helper.assertTrue(keptAside(file).stream().anyMatch(kept -> Arrays.equals(bytes(kept), written.toByteArray())),
+                    "an edit_sessions.dat in a newer format was written over, not kept aside");
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        } finally {
+            ServerConfig.set(before);
+            for (Path kept : keptAside(file)) {
+                try {
+                    Files.deleteIfExists(kept);
+                } catch (IOException e) {
+                    JustEnoughStructures.LOGGER.warn("Couldn't delete {} after the test", kept, e);
+                }
+            }
+        }
+        helper.succeed();
+    }
+
+    /** Starts the edit sessions afresh, as a restart does, then edits and leaves, which writes the file. */
+    private static void restartAndEdit(GameTestHelper helper, MinecraftServer server) {
+        EditSessions.forget();
+        EditSessions.started(server);
+        ServerPlayer player = survivor(helper, 0);
+        Had had = had(player);
+        assertInside(helper, player, IGLOO, EditSessions.enter(player, IGLOO));
+        helper.assertTrue(EditSessions.leave(player).done(), "leaving was refused");
+        assertBack(helper, player, had, true);
+    }
+
+    /** The files kept aside next to the file of what players had. */
+    private static List<Path> keptAside(Path file) {
+        String prefix = file.getFileName() + ".unreadable-";
+        try (var files = Files.list(file.getParent())) {
+            return files.filter(path -> path.getFileName().toString().startsWith(prefix)).toList();
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    private static byte[] bytes(Path path) {
+        try {
+            return Files.readAllBytes(path);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
     }
 }

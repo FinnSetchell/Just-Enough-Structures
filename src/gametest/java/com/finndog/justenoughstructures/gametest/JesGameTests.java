@@ -1388,4 +1388,14 @@ public final class JesGameTests {
     public void refusedMovesLoseNothing(GameTestHelper helper) {
         EditTests.refusedMovesLoseNothing(helper);
     }
+
+    @GameTest(template = EMPTY_STRUCTURE, batch = "edit_void")
+    public void fallingOutOfAPlotGoesBackUp(GameTestHelper helper) {
+        EditTests.fallingOutOfAPlotGoesBackUp(helper);
+    }
+
+    @GameTest(template = EMPTY_STRUCTURE, batch = "edit_unreadable")
+    public void unreadableSessionFilesAreKeptAside(GameTestHelper helper) {
+        EditTests.unreadableSessionFilesAreKeptAside(helper);
+    }
 }
