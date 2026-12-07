@@ -695,7 +695,9 @@ public final class EditTests {
                 helper.assertTrue(edit.getRainLevel(1.0F) == 0.0F && edit.getThunderLevel(1.0F) == 0.0F,
                         "it rains (" + edit.getRainLevel(1.0F) + ") or storms (" + edit.getThunderLevel(1.0F) + ") in the edit dimension");
                 //? if >=26.1 {
-                /*float sun = edit.environmentAttributes().getDimensionValue(net.minecraft.world.attribute.EnvironmentAttributes.SUN_ANGLE);
+                /*// Read where a player in the plot would see it, as the sun's angle may differ by place.
+                float sun = edit.environmentAttributes().getValue(net.minecraft.world.attribute.EnvironmentAttributes.SUN_ANGLE,
+                        net.minecraft.world.phys.Vec3.atCenterOf(EditPlots.middle(0)), null);
                 helper.assertTrue(sun == 0.0F, "the sun is at " + sun + " degrees in the edit dimension, not overhead");
                 *///?} else {
                 helper.assertTrue(edit.getTimeOfDay(1.0F) == 0.0F, "the edit dimension's time of day is " + edit.getTimeOfDay(1.0F) + ", not midday (0)");
