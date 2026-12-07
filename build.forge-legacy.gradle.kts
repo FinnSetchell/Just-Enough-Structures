@@ -25,6 +25,8 @@ sourceSets.main {
     // Loader code sits in fabric/forge/neoforge packages; each loader compiles only its own.
     java.exclude("**/fabric/**", "**/neoforge/**")
     resources.srcDir(rootProject.file("src/forge/resources"))
+    // Data whose format changes between Minecraft versions, one folder per format (mod.resources).
+    resources.srcDir(rootProject.file("src/versioned/${prop("mod.resources")}/resources"))
 }
 
 // Game tests build as a second mod that never ships, as on Fabric. Its Fabric wiring stays out:

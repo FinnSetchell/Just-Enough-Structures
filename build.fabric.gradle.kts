@@ -25,6 +25,8 @@ sourceSets.main {
     java.exclude("**/forge/**", "**/neoforge/**")
     java.exclude(withoutIntegrations)
     resources.srcDir(rootProject.file("src/fabric/resources"))
+    // Data whose format changes between Minecraft versions, one folder per format (mod.resources).
+    resources.srcDir(rootProject.file("src/versioned/${prop("mod.resources")}/resources"))
 }
 
 // Game tests build as a second mod that never ships. It sees the main classes through main's output.

@@ -46,8 +46,8 @@ import net.minecraft.world.level.levelgen.presets.WorldPresets;
 import net.minecraft.world.level.levelgen.FlatLevelSource;
 
 /**
- * The structure edit dimension: it loads from JES's data pack as a flat void with the overworld's
- * dimension type; editing puts a player in their structure's plot in creative with nothing in their
+ * The structure edit dimension: it loads from JES's data pack as a flat void with its own dimension
+ * type, lit as at midday with no weather whatever the overworld's; editing puts a player in their structure's plot in creative with nothing in their
  * inventory or ender chest, and leaving puts them back where they were, facing the same way, in their
  * game mode, with exactly what they had and nothing they picked up inside, their experience and their
  * own respawn point. Falling out of a plot brings them back up, and a file of what players had that
@@ -68,7 +68,8 @@ public final class EditTests {
         MinecraftServer server = helper.getLevel().getServer();
         ServerLevel level = EditPlots.level(server);
         helper.assertTrue(level != null, "the structure edit dimension didn't load from JES's data pack");
-        helper.assertTrue(level.dimensionType() == server.overworld().dimensionType(), "the edit dimension doesn't use the overworld's dimension type");
+        helper.assertTrue(level.dimensionTypeRegistration().is(ResourceKey.create(Registries.DIMENSION_TYPE, JustEnoughStructures.id("structure_edit"))),
+                "the edit dimension doesn't use JES's own dimension type");
         helper.assertTrue(level.getChunkSource().getGenerator() instanceof FlatLevelSource, "the edit dimension isn't flat");
         BlockPos below = EditPlots.middle(0).atY(Levels.minY(level) + 1);
         helper.assertTrue(level.getBlockState(below).isAir(), "the edit dimension isn't empty at the bottom");

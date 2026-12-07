@@ -10,6 +10,8 @@ loomx.loom_version = "1.17-SNAPSHOT"
 
 # ------------------------------------------------------------------ 1.20.1 (Java 17)
 ["1.20.1"]
+# The folder under src/versioned with the data in this version's format (the edit dimension's type).
+mod.resources = "1.20.1"
 mod.java = "17"
 
 [fabric."1.20.1"]
@@ -68,6 +70,7 @@ deps.ftbteams = "2001.3.2"
 
 # ------------------------------------------------------------------ 1.21.1 (Java 21)
 ["1.21.1"]
+mod.resources = "1.21.1"
 mod.java = "21"
 
 [fabric."1.21.1"]
@@ -138,6 +141,7 @@ deps.ftbteams = "2101.1.11"
 
 # ------------------------------------------------------------------ 26.1.2 (Java 25, unobfuscated)
 ["26.1.2"]
+mod.resources = "26.1"
 mod.java = "25"
 
 [fabric."26.1.2"]
@@ -212,6 +216,7 @@ deps.ftbquests = ""
 
 # ------------------------------------------------------------------ 26.2 (Java 25, unobfuscated)
 ["26.2"]
+mod.resources = "26.1"
 mod.java = "25"
 
 [fabric."26.2"]
@@ -268,6 +273,7 @@ deps.ftbquests = ""
 
 # ------------------------------------------------------------------ 26.3 (Java 25, unobfuscated)
 ["26.3"]
+mod.resources = "26.3"
 mod.java = "25"
 
 [fabric."26.3"]

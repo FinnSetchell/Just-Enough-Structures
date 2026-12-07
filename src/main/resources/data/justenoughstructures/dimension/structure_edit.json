@@ -1,5 +1,5 @@
 {
-  "type": "minecraft:overworld",
+  "type": "justenoughstructures:structure_edit",
   "generator": {
     "type": "minecraft:flat",
     "settings": {

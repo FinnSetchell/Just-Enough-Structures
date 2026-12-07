@@ -48,6 +48,10 @@ public final class JesMixinPlugin implements IMixinConfigPlugin {
         //? if fabric && <1.21 {
         mixins.add("fabric.PlayerListMixin");
         //?}
+        // Weather in the edit dimension; from 26.1 its dimension type turns weather off itself.
+        //? if <26.1 {
+        mixins.add("EditWeatherMixin");
+        //?}
         return mixins.isEmpty() ? null : mixins;
     }
 

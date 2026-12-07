@@ -20,7 +20,10 @@ import net.minecraft.world.level.dimension.LevelStem;
 import net.minecraft.world.phys.AABB;
 
 /**
- * The structure edit dimension, declared in JES's own data pack, and the plots in it: one per
+ * The structure edit dimension, declared in JES's own data pack, and the plots in it. Its dimension
+ * type (one file per format, under src/versioned) is the overworld's, always at midday, with respawn
+ * anchors that work and no weather (on 26.1 and later through having a ceiling, before that through
+ * EditWeatherMixin), so the sky never darkens while editing. One plot per
  * structure being edited, {@link #SPACING} blocks apart along x, so the biggest structure JES shows
  * ({@link StructureSnapshot#MAX_SIZE} blocks across) never reaches the next. While a plot is in use its
  * middle chunks are kept loaded the way /forceload does it, and it is emptied when the last player leaves.
