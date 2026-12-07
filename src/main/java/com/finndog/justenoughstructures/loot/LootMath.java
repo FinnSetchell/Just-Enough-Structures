@@ -40,6 +40,16 @@ import net.minecraft.world.item.Items;
 public final class LootMath {
     /** More ways a pool's candidates can come out than this, and it's left to rolls. */
     private static final int MOST_WAYS = 4096;
+    /**
+     * Whether every entry's own functions run on what it gives, as from 26.3, where each entry has a
+     * modifier. Before it an alternatives, group or sequence entry has no functions, and an expanded tag
+     * entry gives each item of its tag without its functions.
+     */
+    //? if >=26.3 {
+    /*private static final boolean ENTRIES_RUN_MODIFIERS = true;
+    *///?} else {
+    private static final boolean ENTRIES_RUN_MODIFIERS = false;
+    //?}
     /** The largest count it follows. A stack is never bigger than its item's stack size anyway. */
     private static final int MOST_COUNT = 4096;
     /**
@@ -545,8 +555,10 @@ public final class LootMath {
                     }
                 }
                 ended.addAll(going);
+                // From 26.3 its own functions run on every item its children give, after theirs.
+                List<JsonObject> functions = ENTRIES_RUN_MODIFIERS ? functionsOf(entry) : List.of();
                 for (Way w : merge(ended)) {
-                    out.add(new Way(w.chance() * runs, w.candidates(), w.expanded()));
+                    out.add(new Way(w.chance() * runs, withFunctionsAfter(w.candidates(), functions), w.expanded()));
                 }
             }
             case "tag" -> {
@@ -570,6 +582,24 @@ public final class LootMath {
                 unknown.add("entry " + type);
                 out.add(new Way(runs, List.of(withoutConditions(entry)), true));
             }
+        }
+        return out;
+    }
+
+    /** The candidates, each with {@code functions} run after its own. */
+    private static List<JsonObject> withFunctionsAfter(List<JsonObject> candidates, List<JsonObject> functions) {
+        if (functions.isEmpty()) {
+            return candidates;
+        }
+        List<JsonObject> out = new ArrayList<>(candidates.size());
+        for (JsonObject candidate : candidates) {
+            JsonArray all = new JsonArray();
+            functionsOf(candidate).forEach(all::add);
+            functions.forEach(all::add);
+            JsonObject copy = candidate.deepCopy();
+            copy.remove("modifier");
+            copy.add("functions", all);
+            out.add(copy);
         }
         return out;
     }

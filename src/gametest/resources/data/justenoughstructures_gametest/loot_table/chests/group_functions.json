@@ -1,0 +1,25 @@
+{
+  "type": "minecraft:chest",
+  "pools": [
+    {
+      "rolls": 1,
+      "entries": [
+        {
+          "type": "minecraft:group",
+          "functions": [{"function": "minecraft:set_count", "count": 3}],
+          "children": [{"type": "minecraft:item", "name": "minecraft:iron_ingot"}]
+        }
+      ]
+    },
+    {
+      "rolls": 1,
+      "entries": [
+        {
+          "type": "minecraft:group",
+          "functions": [{"function": "minecraft:set_potion", "id": "minecraft:swiftness"}],
+          "children": [{"type": "minecraft:item", "name": "minecraft:potion"}]
+        }
+      ]
+    }
+  ]
+}
