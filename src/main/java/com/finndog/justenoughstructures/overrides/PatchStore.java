@@ -57,7 +57,7 @@ final class PatchStore<P extends PatchStore.Spot> {
         this.toJson = toJson;
     }
 
-    /** The patches in use by template, or none while changes to containers and spawners are turned off. */
+    /** The patches in use by template, or none while structure changes are turned off in the server's settings. */
     Map<ResourceLocation, List<P>> patches() {
         if (!ServerConfig.get().containerChanges()) {
             return Map.of();

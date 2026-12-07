@@ -10,6 +10,7 @@ import com.finndog.justenoughstructures.Nbt;
 import com.finndog.justenoughstructures.mixin.StructureTemplateAccessor;
 import com.finndog.justenoughstructures.overrides.BlockPatches;
 import com.finndog.justenoughstructures.overrides.LootOverrides;
+import com.finndog.justenoughstructures.server.ServerConfig;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
@@ -369,8 +370,9 @@ public final class BlockEditTests {
 
     /**
      * After /reload the game's own copy of the piece has the edits, so placing it puts them in the
-     * world, and its other palettes are as they were. After taking them back and another /reload, the
-     * piece is its own again.
+     * world, and its other palettes are as they were. With "Use changed containers and spawners"
+     * turned off, saving is refused and after /reload the piece is its own, though the edits are
+     * kept. After taking them back and another /reload, the piece is its own again.
      */
     public static void blockEditsApplyOnReload(GameTestHelper helper) {
         ServerLevel level = helper.getLevel();
@@ -379,6 +381,9 @@ public final class BlockEditTests {
         helper.assertTrue(wreck != null && palettes(wreck).size() > PALETTE, "the shipwreck piece didn't load with its palettes");
         Spots spots = spots(wreck);
         StructureTemplate own = copy(wreck);
+        ServerConfig.Settings before = ServerConfig.get();
+        ServerConfig.Settings off = new ServerConfig.Settings(before.hiddenStructures(), before.hiddenMods(), before.locatePermission(),
+                before.teleportPermission(), before.showLootLocations(), before.packTools(), false);
         freshFolder();
         Component saved = BlockPatches.save(server.getStructureManager(), WRECK, PALETTE, spots.edits());
         if (!key(saved).endsWith("block.saved")) {
@@ -386,13 +391,11 @@ public final class BlockEditTests {
             helper.fail("saving the edits got " + saved.getString());
             return;
         }
-        CompletableFuture<Void> first = reload(server);
-        AtomicReference<CompletableFuture<Void>> second = new AtomicReference<>();
-        String[] problems = new String[2];
-        boolean[] checked = new boolean[2];
+        List<CompletableFuture<Void>> reloads = new ArrayList<>(List.of(reload(server)));
+        String[] problems = new String[3];
         helper.succeedWhen(() -> {
-            helper.assertTrue(first.isDone(), "still reloading");
-            if (second.get() == null) {
+            helper.assertTrue(reloads.get(reloads.size() - 1).isDone(), "still reloading");
+            if (reloads.size() == 1) {
                 StructureTemplate reloaded = server.getStructureManager().get(WRECK).orElse(null);
                 problems[0] = reloaded == null ? "the piece didn't load after /reload" : checkEdited(own, reloaded, spots);
                 if (problems[0] == null) {
@@ -408,19 +411,39 @@ public final class BlockEditTests {
                         problems[0] = "edits saved again before /reload were made against " + (again == null ? "nothing" : again.original()) + ", not " + ownState;
                     }
                 }
-                checked[0] = true;
-                BlockPatches.remove(WRECK, PALETTE, List.of(spots.replaced(), spots.removed(), spots.added()));
-                second.set(reload(server));
+                ServerConfig.set(off);
+                Component refused = BlockPatches.save(server.getStructureManager(), WRECK, PALETTE, spots.edits());
+                if (!key(refused).endsWith("block.turned_off")) {
+                    problems[1] = "saving with changes turned off got " + refused.getString();
+                }
+                reloads.add(reload(server));
+                helper.assertTrue(false, "still reloading");
             }
-            helper.assertTrue(second.get().isDone(), "still reloading");
-            if (!checked[1]) {
+            if (reloads.size() == 2) {
+                // Back on at once, so other tests never run with it off.
+                ServerConfig.set(before);
                 StructureTemplate reloaded = server.getStructureManager().get(WRECK).orElse(null);
-                problems[1] = reloaded == null ? "the piece didn't load after the second /reload" : allAsTheyWere(own, reloaded);
-                checked[1] = true;
+                if (problems[1] == null) {
+                    problems[1] = reloaded == null ? "the piece didn't load after the second /reload" : allAsTheyWere(own, reloaded);
+                }
+                if (problems[1] == null && BlockPatches.all().size() != 3) {
+                    problems[1] = "the edits weren't kept while turned off: " + BlockPatches.all();
+                }
+                BlockPatches.remove(WRECK, PALETTE, List.of(spots.replaced(), spots.removed(), spots.added()));
+                reloads.add(reload(server));
+                helper.assertTrue(false, "still reloading");
+            }
+            if (problems[2] == null && reloads.size() == 3) {
+                StructureTemplate reloaded = server.getStructureManager().get(WRECK).orElse(null);
+                problems[2] = reloaded == null ? "the piece didn't load after the third /reload" : allAsTheyWere(own, reloaded);
+                if (problems[2] == null) {
+                    problems[2] = "";
+                }
                 leaveFolder();
             }
             helper.assertTrue(problems[0] == null, "after /reload: " + problems[0]);
-            helper.assertTrue(problems[1] == null, "after taking the edits back and /reload: " + problems[1]);
+            helper.assertTrue(problems[1] == null, "with changes turned off: " + problems[1]);
+            helper.assertTrue(problems[2].isEmpty(), "after taking the edits back and /reload: " + problems[2]);
         });
     }
 

@@ -5,6 +5,7 @@ import com.finndog.justenoughstructures.Nbt;
 import com.finndog.justenoughstructures.Regs;
 import com.finndog.justenoughstructures.mixin.StructureTemplateAccessor;
 import com.finndog.justenoughstructures.mixin.StructureTemplatePaletteAccessor;
+import com.finndog.justenoughstructures.server.ServerConfig;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
@@ -105,9 +106,13 @@ public final class BlockPatches {
      * Saves changes to one palette of a template, each replacing any saved for the same spot; of two
      * for one spot, the last is kept. Each remembers the template's own block at its spot: the block
      * in the template as loaded now, or, when that block is a patch's, the one that patch was made
-     * against. They apply from the next /reload.
+     * against. They apply from the next /reload. Refused while changes are turned off in the server's
+     * settings, as container and spawner changes are.
      */
     public static Component save(StructureTemplateManager templates, ResourceLocation id, int palette, List<Edit> edits) {
+        if (!ServerConfig.get().containerChanges()) {
+            return Component.translatable("screen.justenoughstructures.block.turned_off");
+        }
         Optional<StructureTemplate> loaded = templates.get(id);
         List<StructureTemplate.Palette> palettes = loaded.map(template -> ((StructureTemplateAccessor) template).justenoughstructures$palettes()).orElse(List.of());
         if (palette < 0 || palette >= palettes.size()) {
