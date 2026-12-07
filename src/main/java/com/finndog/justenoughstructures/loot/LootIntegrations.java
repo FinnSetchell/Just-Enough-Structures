@@ -72,8 +72,8 @@ public final class LootIntegrations {
 
     /**
      * Reads its map as it is now. Nothing without the mod, or if the map can't be read, in which case
-     * the tables it adds to are rolled as before. Its map is filled again on /reload, on the server
-     * thread, so it's read after that.
+     * what it adds is only found by rolling the tables it adds to. Its map is filled again on /reload,
+     * on the server thread, so it's read after that.
      */
     public static Listing read() {
         Class<?> manager;
@@ -108,7 +108,7 @@ public final class LootIntegrations {
             }
             return new Listing(map, leftOut);
         } catch (ReflectiveOperationException | RuntimeException | LinkageError e) {
-            JesLog.warnOnce("loot-integrations", "Couldn't read what Loot Integrations adds to loot tables, so those tables are rolled as before", e);
+            JesLog.warnOnce("loot-integrations", "Couldn't read what Loot Integrations adds to loot tables, so JES finds it by rolling them, which can miss rare items", e);
             return Listing.NONE;
         }
     }

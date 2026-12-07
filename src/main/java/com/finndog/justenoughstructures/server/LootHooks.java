@@ -30,8 +30,8 @@ import net.minecraft.server.MinecraftServer;
  * </ul>
  *
  * <p>Fabric's MODIFY_DROPS event (from 26.1) and LootJS aren't listed here, so with either of them
- * every table may be changed, and every table is rolled in full, as before. Anything that can't be
- * read counts the same way.
+ * every table may be changed, so every table is rolled in full. Anything that can't be read counts
+ * the same way.
  */
 public final class LootHooks {
     /**
