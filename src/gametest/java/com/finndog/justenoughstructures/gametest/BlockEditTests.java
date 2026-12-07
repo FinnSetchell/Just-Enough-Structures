@@ -422,9 +422,10 @@ public final class BlockEditTests {
                 helper.assertTrue(false, "still reloading");
             }
             if (reloads.size() == 2) {
+                // Templates load when first asked for after a /reload, so this one loads with changes still off.
+                StructureTemplate reloaded = server.getStructureManager().get(WRECK).orElse(null);
                 // Back on at once, so other tests never run with it off.
                 ServerConfig.set(before);
-                StructureTemplate reloaded = server.getStructureManager().get(WRECK).orElse(null);
                 if (problems[1] == null) {
                     problems[1] = reloaded == null ? "the piece didn't load after the second /reload" : allAsTheyWere(own, reloaded);
                 }
