@@ -44,7 +44,8 @@ public final class ChestKindsTests {
      * mods' tables do rather than by set_potion, and a golden apple with a name one time in a hundred.
      * The loot index's first 32 rolls fit what the table gives, but list only some of the kinds and
      * likely no apple. The chances a player is shown list all 20 kinds and the apple with its name.
-     * Whatever happens the table is taken out again and the datapacks reloaded without it.
+     * Whatever happens the table is taken out again and the datapacks reloaded without it, and the
+     * index that reload starts is let finish before the test ends.
      */
     public static void chestKindsComeFromEnoughRolls(GameTestHelper helper) {
         MinecraftServer server = helper.getLevel().getServer();
@@ -61,6 +62,8 @@ public final class ChestKindsTests {
         int[] stage = {0};
         AtomicReference<CompletableFuture<Void>> reloading = new AtomicReference<>();
         AtomicReference<CompletableFuture<Void>> undone = new AtomicReference<>();
+        AtomicReference<CompletableFuture<Void>> settled = new AtomicReference<>();
+        int[] reloadsBefore = {0};
         AtomicReference<LootOdds> odds = new AtomicReference<>();
         boolean[] asked = {false};
         IndexStoreTests.Pace pace = new IndexStoreTests.Pace(server);
@@ -69,12 +72,21 @@ public final class ChestKindsTests {
                 if (undone.get() == null) {
                     LootOverrides.remove(TABLE);
                     OddsStore.saltKey("");
+                    reloadsBefore[0] = JesServer.reloads();
                     undone.set(TestSupport.reload(server));
                 }
-                if (!undone.get().isDone()) {
+                // The index the reload starts is let finish, saving included, so a test after that
+                // deletes what's saved doesn't have it written back under it.
+                boolean indexed = undone.get().isDone() && JesServer.reloads() > reloadsBefore[0] && LootIndexStore.ready();
+                if (indexed && settled.get() == null) {
+                    settled.set(LootIndexStore.workSoFarDone());
+                }
+                if (!indexed || !settled.get().isDone()) {
                     pace.keep();
                 }
                 helper.assertTrue(undone.get().isDone(), "still reloading without the test's table");
+                helper.assertTrue(indexed, "the loot index isn't ready again without the test's table");
+                helper.assertTrue(settled.get().isDone(), "the loot index is still saving without the test's table");
                 LootOverrides.setFolder(null);
                 if (failed[0] != null) {
                     helper.assertTrue(false, failed[0]);
