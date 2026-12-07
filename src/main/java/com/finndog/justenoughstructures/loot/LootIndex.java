@@ -772,6 +772,13 @@ public record LootIndex(Map<ResourceLocation, Set<ResourceLocation>> tablesByStr
         return out;
     }
 
+    /** Whether an alternatives, group or sequence entry's functions run on what its children give, as from 26.3. */
+    //? if >=26.3 {
+    /*private static final boolean GROUPS_RUN_FUNCTIONS = true;
+    *///?} else {
+    private static final boolean GROUPS_RUN_FUNCTIONS = false;
+    //?}
+
     /** A table's kinds, with {@code outer} the functions of what rolled it, which run after its own. */
     private static void kinds(MinecraftServer server, JsonObject table, List<JsonObject> outer, Map<ResourceLocation, Set<String>> out,
                               Set<ResourceLocation> seen) {
@@ -812,7 +819,9 @@ public record LootIndex(Map<ResourceLocation, Set<ResourceLocation>> tablesByStr
                     kinds(server, LootFormat.forEditing(nested), functions, out, seen);
                 }
             }
-            case "alternatives", "group", "sequence" -> list(entry.get("children")).forEach(child -> entryKinds(server, child, functions, out, seen));
+            // From 26.3 their own functions run on what their children give; before, they have none.
+            case "alternatives", "group", "sequence" -> list(entry.get("children"))
+                    .forEach(child -> entryKinds(server, child, GROUPS_RUN_FUNCTIONS ? functions : outer, out, seen));
             default -> {
             }
         }

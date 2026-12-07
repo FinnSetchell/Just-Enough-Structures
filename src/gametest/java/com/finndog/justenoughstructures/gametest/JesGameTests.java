@@ -297,6 +297,11 @@ public final class JesGameTests {
     }
 
     @GameTest(template = EMPTY_STRUCTURE)
+    public void groupPotionsListedWhereTheGameGivesThem(GameTestHelper helper) {
+        EntryFunctionTests.groupPotionsListedWhereTheGameGivesThem(helper);
+    }
+
+    @GameTest(template = EMPTY_STRUCTURE)
     public void lootHooksFoundInModsLists(GameTestHelper helper) {
         LootMathTests.lootHooksFoundInModsLists(helper);
     }

@@ -48,6 +48,24 @@ public final class EntryFunctionTests {
         helper.succeed();
     }
 
+    /** The loot index lists a group's potion as Swiftness exactly where the game's rolls give Swiftness. */
+    public static void groupPotionsListedWhereTheGameGivesThem(GameTestHelper helper) {
+        MinecraftServer server = helper.getLevel().getServer();
+        ServerLevel level = LootRolls.level(server);
+        helper.assertTrue(LootRolls.exists(level, GROUP), GROUP + " isn't loaded");
+        String swiftness = ItemKinds.POTION + "minecraft:swiftness";
+        boolean rolled = false;
+        for (int i = 0; i < 50 && !rolled; i++) {
+            for (ItemStack stack : LootRolls.countedRoll(level, LootRolls.table(server, GROUP), i)) {
+                rolled |= !stack.isEmpty() && ItemKinds.of(stack).containsKey(swiftness);
+            }
+        }
+        Set<String> listed = LootIndex.kindsIn(server, GROUP).getOrDefault(Ids.parse("potion"), Set.of());
+        helper.assertTrue(rolled == listed.contains(swiftness),
+                "the game's rolls " + (rolled ? "give" : "never give") + " Swiftness, but the loot index lists " + listed);
+        helper.succeed();
+    }
+
     /** Each item's worked-out mean count against the game's own rolls, with room for the rolls' spread. */
     private static List<String> countsAgainstRolls(GameTestHelper helper, ResourceLocation table) {
         MinecraftServer server = helper.getLevel().getServer();
