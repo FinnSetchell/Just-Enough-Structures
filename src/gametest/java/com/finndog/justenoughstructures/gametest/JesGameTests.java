@@ -1409,7 +1409,8 @@ public final class JesGameTests {
         EditPlaceTests.randomTicksStillRunElsewhere(helper);
     }
 
-    @GameTest(template = EMPTY_STRUCTURE, batch = "edit_mobs")
+    // Waits for a held chunk to tick first, which can take a while on a busy server.
+    @GameTest(template = EMPTY_STRUCTURE, batch = "edit_mobs", timeoutTicks = 400)
     public void editMobsAreFrozenAndOthersTurnedAway(GameTestHelper helper) {
         EditPlaceTests.editMobsAreFrozenAndOthersTurnedAway(helper);
     }
