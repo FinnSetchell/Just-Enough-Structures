@@ -302,6 +302,11 @@ public final class JesGameTests {
     }
 
     @GameTest(template = EMPTY_STRUCTURE)
+    public void writesAtOnceToOneFileStayWhole(GameTestHelper helper) {
+        SafeFilesTests.writesAtOnceToOneFileStayWhole(helper);
+    }
+
+    @GameTest(template = EMPTY_STRUCTURE)
     public void lootHooksFoundInModsLists(GameTestHelper helper) {
         LootMathTests.lootHooksFoundInModsLists(helper);
     }
