@@ -3,6 +3,7 @@ package com.finndog.justenoughstructures.compat.emi;
 import com.finndog.justenoughstructures.JesLog;
 import com.finndog.justenoughstructures.JustEnoughStructures;
 import com.finndog.justenoughstructures.client.ClientRequests;
+import com.finndog.justenoughstructures.client.EmiHold;
 import com.finndog.justenoughstructures.client.ShownIndex;
 import com.finndog.justenoughstructures.client.screen.StructureNames;
 import com.finndog.justenoughstructures.compat.foundin.ChestLootPages;
@@ -41,6 +42,9 @@ import net.minecraft.world.item.ItemStack;
  *
  * <p>The player's chest loot setting can hide other mods' chest loot tabs, or leave out JES's rows,
  * in which case EMI isn't reloaded for an index either. Changing it reloads EMI.
+ *
+ * <p>While {@link EmiHold} is on, neither makes EMI reload: the tab says it's held, and EMI takes the
+ * newest loot when it reloads by itself, or once the hold is switched off.
  */
 // The annotation is how EMI finds it on Forge and NeoForge; Fabric uses the entrypoint in fabric.mod.json.
 @EmiEntrypoint
@@ -48,7 +52,8 @@ public final class JesEmiPlugin implements EmiPlugin {
     static final EmiRecipeCategory FOUND_IN = new EmiRecipeCategory(JustEnoughStructures.id("found_in"), EmiStack.of(FoundInRow.MAP)) {
         @Override
         public Component getName() {
-            return FoundInRow.title();
+            // Asked each time the tab is drawn, so it says so as soon as a reload is held.
+            return EmiHold.behind() ? Component.translatable("viewer.justenoughstructures.found_in.held", FoundInRow.title()) : FoundInRow.title();
         }
     };
 
@@ -69,12 +74,16 @@ public final class JesEmiPlugin implements EmiPlugin {
     private static volatile int waitingRows;
     private static volatile int tableRows;
     private static boolean settingWatched;
+    // Whether the player has been told, in this world, that EMI reloads are held.
+    private static boolean toldHeld;
 
     @Override
     public void register(EmiRegistry registry) {
         loads++;
         loading = true;
         INDEX.coming(null);
+        // This load reads the newest index and setting, so nothing held is left behind.
+        EmiHold.loading();
         try {
             registry.addCategory(FOUND_IN);
             // EMI drops these once every plugin has added its recipes, so other mods' tabs go
@@ -142,6 +151,8 @@ public final class JesEmiPlugin implements EmiPlugin {
         }
         if (!listening) {
             listening = true;
+            EmiHold.onRelease(JesEmiPlugin::released);
+            ClientRequests.onReset(() -> toldHeld = false);
             ClientRequests.onEachIndex(JesEmiPlugin::arrived);
             // A server whose build fails sends nothing after an early index, so EMI loads that one now.
             ClientRequests.onIndexStopped(JesEmiPlugin::listen);
@@ -151,11 +162,41 @@ public final class JesEmiPlugin implements EmiPlugin {
         if (latest != null) {
             arrived(latest);
         }
+        tellHeld();
+    }
+
+    /** Once in each world, after EMI first loads there: says EMI reloads are held, so older loot in EMI isn't a surprise. */
+    private static void tellHeld() {
+        Minecraft minecraft = Minecraft.getInstance();
+        if (toldHeld || !EmiHold.held() || minecraft.player == null) {
+            return;
+        }
+        toldHeld = true;
+        minecraft.player.displayClientMessage(Component.translatable("chat.justenoughstructures.emi_held"), false);
+    }
+
+    /** The hold is switched off: EMI reloads once if it was kept from it, for the newest loot and setting. Client thread. */
+    private static void released() {
+        if (Minecraft.getInstance().level == null || loads == 0) {
+            return;
+        }
+        LootIndex latest = ChestLootTabs.showsOwn() ? ClientRequests.latestIndex() : null;
+        INDEX.coming(latest);
+        JesLog.debug("EMI is loaded again, as its reloads are no longer held");
+        try {
+            EmiReloadManager.reload();
+        } catch (LinkageError | RuntimeException e) {
+            JesLog.warnOnce("emi-reload-released", "Couldn't reload EMI once its reloads were no longer held; it takes the newest loot when the world is joined again", e);
+        }
     }
 
     /** EMI only reads recipes while it loads, so it loads again. Out of a world, the next join loads it anyway. */
     private static void settingChanged() {
         if (Minecraft.getInstance().level == null || loads == 0) {
+            return;
+        }
+        if (EmiHold.held()) {
+            EmiHold.heldOne();
             return;
         }
         JesLog.debug("EMI is loaded again, for the chest loot setting");
@@ -182,6 +223,11 @@ public final class JesEmiPlugin implements EmiPlugin {
         // of those, or is about to load with it, and then waits for the finished one. Not once the build
         // has failed: then the latest one is all there is.
         if (INDEX.waitsForFinished(ClientRequests.indexEarly(), ClientRequests.indexFailed())) {
+            return;
+        }
+        if (EmiHold.held()) {
+            JesLog.debug("A loot index with {} structures is held from EMI", index.tablesByStructure().size());
+            EmiHold.heldOne();
             return;
         }
         reload(index);

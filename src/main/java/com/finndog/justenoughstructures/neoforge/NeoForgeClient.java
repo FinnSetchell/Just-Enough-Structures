@@ -5,6 +5,7 @@ import com.finndog.justenoughstructures.client.ClientPackets;
 import com.finndog.justenoughstructures.client.ClientRequests;
 import com.finndog.justenoughstructures.client.ConfigScreens;
 import com.finndog.justenoughstructures.client.JesClient;
+import com.finndog.justenoughstructures.client.JesClientCommands;
 //? if cloth_config {
 import com.finndog.justenoughstructures.compat.cloth.JesConfigScreen;
 //?}
@@ -24,6 +25,7 @@ import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.ModContainer;
 import net.neoforged.fml.ModList;
 import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
+import net.neoforged.neoforge.client.event.RegisterClientCommandsEvent;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.RegisterKeyMappingsEvent;
 import net.neoforged.neoforge.client.gui.IConfigScreenFactory;
@@ -95,6 +97,13 @@ final class NeoForgeClient {
         NeoForge.EVENT_BUS.addListener((ClientPlayerNetworkEvent.LoggingOut event) -> ClientRequests.disconnected());
         // The loot index is asked for as the server is joined, before the recipes and tags that start EMI's load are handled.
         NeoForge.EVENT_BUS.addListener((ClientPlayerNetworkEvent.LoggingIn event) -> ClientRequests.askIfWanted());
+        NeoForge.EVENT_BUS.addListener((RegisterClientCommandsEvent event) -> event.getDispatcher().register(JesClientCommands.<net.minecraft.commands.CommandSourceStack>jes((source, reply) -> {
+            if (reply.done()) {
+                source.sendSuccess(reply::message, false);
+            } else {
+                source.sendFailure(reply.message());
+            }
+        }))));
 
         //? if explorers_compass {
         if (ModList.get().isLoaded("explorerscompass")) {

@@ -5,6 +5,7 @@ import com.finndog.justenoughstructures.client.ClientPackets;
 import com.finndog.justenoughstructures.client.ClientRequests;
 import com.finndog.justenoughstructures.client.ConfigScreens;
 import com.finndog.justenoughstructures.client.JesClient;
+import com.finndog.justenoughstructures.client.JesClientCommands;
 //? if cloth_config {
 import com.finndog.justenoughstructures.compat.cloth.JesConfigScreen;
 //?}
@@ -23,6 +24,7 @@ import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraftforge.client.ConfigScreenHandler;
 import net.minecraftforge.client.event.ClientPlayerNetworkEvent;
+import net.minecraftforge.client.event.RegisterClientCommandsEvent;
 import net.minecraftforge.client.event.RegisterKeyMappingsEvent;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.TickEvent;
@@ -89,6 +91,13 @@ final class ForgeClient {
         ClientPlayerNetworkEvent.LoggingOut.BUS.addListener(event -> ClientRequests.disconnected());
         // The loot index is asked for as the server is joined, before the recipes and tags that start EMI's load are handled.
         ClientPlayerNetworkEvent.LoggingIn.BUS.addListener(event -> ClientRequests.askIfWanted());
+        RegisterClientCommandsEvent.BUS.addListener(event -> event.getDispatcher().register(JesClientCommands.<net.minecraft.commands.CommandSourceStack>jes((source, reply) -> {
+            if (reply.done()) {
+                source.sendSuccess(reply::message, false);
+            } else {
+                source.sendFailure(reply.message());
+            }
+        }))));
         *///?} else {
         modBus.addListener((RegisterKeyMappingsEvent event) -> event.register(JesClient.OPEN));
         MinecraftForge.EVENT_BUS.addListener((TickEvent.ClientTickEvent event) -> {
@@ -99,6 +108,13 @@ final class ForgeClient {
         MinecraftForge.EVENT_BUS.addListener((ClientPlayerNetworkEvent.LoggingOut event) -> ClientRequests.disconnected());
         // The loot index is asked for as the server is joined, before the recipes and tags that start EMI's load are handled.
         MinecraftForge.EVENT_BUS.addListener((ClientPlayerNetworkEvent.LoggingIn event) -> ClientRequests.askIfWanted());
+        MinecraftForge.EVENT_BUS.addListener((RegisterClientCommandsEvent event) -> event.getDispatcher().register(JesClientCommands.<net.minecraft.commands.CommandSourceStack>jes((source, reply) -> {
+            if (reply.done()) {
+                source.sendSuccess(reply::message, false);
+            } else {
+                source.sendFailure(reply.message());
+            }
+        }))));
         //?}
 
         //? if explorers_compass {

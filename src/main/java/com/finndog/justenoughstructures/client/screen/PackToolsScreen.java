@@ -5,6 +5,7 @@ import com.finndog.justenoughstructures.JustEnoughStructures;
 import com.finndog.justenoughstructures.capture.StructureSnapshot;
 import com.finndog.justenoughstructures.catalog.StructureCatalog;
 import com.finndog.justenoughstructures.client.ClientRequests;
+import com.finndog.justenoughstructures.client.EmiHold;
 import com.finndog.justenoughstructures.network.JesNetwork;
 import com.finndog.justenoughstructures.server.PackToolsState;
 import com.mojang.blaze3d.platform.InputConstants;
@@ -434,6 +435,15 @@ public final class PackToolsScreen extends BackdropScreen implements Nav.Page {
                 }
             });
             y += 18;
+        }
+        // Below the menu, as it holds for every section: for pack makers tired of EMI reloading for each change.
+        if (EmiHold.available()) {
+            boolean hold = EmiHold.on();
+            y += 6 + ui.wrappedCheck(g, Component.translatable("screen.justenoughstructures.tools.emi_hold"), menuX + 2, y + 6, menuW - 2, hold,
+                    () -> EmiHold.set(!hold), Component.translatable("screen.justenoughstructures.tools.emi_hold.tooltip"));
+            if (EmiHold.behind()) {
+                Gui.wrapped(g, font, Component.translatable("screen.justenoughstructures.tools.emi_hold.behind"), menuX + 2, y + 3, menuW - 2, ToolsUi.changed());
+            }
         }
         g.fill(contentX - 5, TOP + 20, contentX - 4, height - PAD - 4, 0xFF8B8B8B);
 

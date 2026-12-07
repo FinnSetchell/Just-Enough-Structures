@@ -1151,6 +1151,21 @@ public final class JesGameTests {
     }
 
     @GameTest(template = EMPTY_STRUCTURE)
+    public void holdIsKeptAcrossRestarts(GameTestHelper helper) {
+        EmiHoldTests.holdIsKeptAcrossRestarts(helper);
+    }
+
+    @GameTest(template = EMPTY_STRUCTURE)
+    public void heldReloadIsLetThroughOnce(GameTestHelper helper) {
+        EmiHoldTests.heldReloadIsLetThroughOnce(helper);
+    }
+
+    @GameTest(template = EMPTY_STRUCTURE)
+    public void holdCommandSaysWhatItDid(GameTestHelper helper) {
+        EmiHoldTests.holdCommandSaysWhatItDid(helper);
+    }
+
+    @GameTest(template = EMPTY_STRUCTURE)
     public void earlyMarkComesAfterTheIndex(GameTestHelper helper) {
         IndexStoreTests.earlyMarkComesAfterTheIndex(helper);
     }
