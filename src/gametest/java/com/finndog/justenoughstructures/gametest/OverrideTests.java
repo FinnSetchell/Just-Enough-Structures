@@ -416,8 +416,9 @@ public final class OverrideTests {
 
     /**
      * Changing an entry to another kind keeps what the new kind has in the game: its conditions for
-     * every kind, and its weight, quality and functions only for a single entry. Alternatives, group
-     * and sequence have none of those three. Each comes out as something the game loads.
+     * every kind, its weight and quality only for a single entry, and its functions for a single entry
+     * and, from 26.3, where the game runs them on what they give, for alternatives, group and sequence
+     * too. Each comes out as something the game loads.
      */
     public static void entryKindKeepsItsConditions(GameTestHelper helper) {
         JsonObject was = JsonParser.parseString("{\"type\": \"minecraft:item\", \"name\": \"minecraft:apple\", \"weight\": 3, \"quality\": 1, "
@@ -430,11 +431,15 @@ public final class OverrideTests {
             if (!was.get("conditions").equals(now.get("conditions"))) {
                 wrong.add(type + " lost its conditions: " + now);
             }
-            if (composite && (now.has("weight") || now.has("quality") || now.has("functions"))) {
+            if (composite && (now.has("weight") || now.has("quality"))) {
                 wrong.add(type + " kept settings the game doesn't give it: " + now);
             }
-            if (!composite && !was.get("functions").equals(now.get("functions"))) {
+            boolean runsFunctions = !composite || LootTypes.takesFunctions(type);
+            if (runsFunctions && !was.get("functions").equals(now.get("functions"))) {
                 wrong.add(type + " lost its functions: " + now);
+            }
+            if (!runsFunctions && now.has("functions")) {
+                wrong.add(type + " kept functions the game ignores on it: " + now);
             }
             JsonObject table = JsonParser.parseString("{\"type\": \"minecraft:generic\", \"pools\": [{\"rolls\": 1, \"entries\": []}]}").getAsJsonObject();
             table.getAsJsonArray("pools").get(0).getAsJsonObject().getAsJsonArray("entries").add(now);

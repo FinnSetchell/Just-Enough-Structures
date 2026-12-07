@@ -280,7 +280,8 @@ public final class LootTypes {
      * A new entry of this kind. Given {@code was}, a new item entry keeps its item if it was an item
      * entry, and the new entry keeps whatever of its settings its kind has in the game: conditions for
      * every kind, and weight, quality and functions for single entries. A composite one (alternatives,
-     * group, sequence) has none of those three.
+     * group, sequence) has no weight or quality, and keeps the functions only where the game runs them
+     * ({@link #takesFunctions}).
      */
     public static JsonObject entry(String type, JsonObject was) {
         JsonObject out = new JsonObject();
@@ -304,7 +305,9 @@ public final class LootTypes {
         }
         if (was != null) {
             boolean composite = List.of("alternatives", "group", "sequence").contains(kind);
-            for (String key : composite ? List.of("conditions") : List.of("weight", "quality", "functions", "conditions")) {
+            List<String> kept = !composite ? List.of("weight", "quality", "functions", "conditions")
+                    : takesFunctions(kind) ? List.of("functions", "conditions") : List.of("conditions");
+            for (String key : kept) {
                 if (was.has(key)) {
                     out.add(key, was.get(key).deepCopy());
                 }
