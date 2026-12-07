@@ -228,6 +228,26 @@ public final class Gui {
         }
     }
 
+    /**
+     * Fills an area with a {@link Tone}, see-through by {@code alpha} (0 to 255), so what's under it
+     * shows faintly. It takes the panel's colour from the chest texture, so it matches a pack's panels.
+     */
+    static void toneFaint(GuiGraphics g, int x1, int y1, int x2, int y2, Tone tone, int alpha) {
+        if (x2 <= x1 || y2 <= y1) {
+            return;
+        }
+        //? if >=26.1 {
+        /*g.blit(RenderPipelines.GUI_TEXTURED, CHEST, x1, y1, (float) tone.u, (float) tone.v, x2 - x1, y2 - y1, 1, 1, 256, 256,
+                alpha << 24 | 0xFFFFFF);
+        *///?} else {
+        RenderSystem.enableBlend();
+        RenderSystem.defaultBlendFunc();
+        g.setColor(1f, 1f, 1f, alpha / 255f);
+        g.blit(CHEST, x1, y1, x2 - x1, y2 - y1, (float) tone.u, (float) tone.v, 1, 1, 256, 256);
+        g.setColor(1f, 1f, 1f, 1f);
+        //?}
+    }
+
     /** Part of the chest's texture, the same size on screen as in the texture. */
     private static void piece(GuiGraphics g, int x, int y, int u, int v, int w, int h) {
         blit(g, CHEST, x, y, u, v, w, h);

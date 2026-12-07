@@ -486,8 +486,9 @@ final class ChestPopup {
         Gui.lift(g, 200);
         Gui.blit(g, PackToolsScreen.WRENCH, right - 8, top + ICON - 8, 0, 0, 8, 8, 8, 8);
         if (!enabled) {
-            // The panel's own grey over the item and wrench, so they show through faintly.
-            g.fill(left, top, right, top + ICON, 0xA0C6C6C6);
+            // The panel's own colour over the item and wrench, so they show through faintly, on a pack's
+            // dark panels as on vanilla's grey ones.
+            Gui.toneFaint(g, left, top, right, top + ICON, Gui.Tone.PANEL, 0xA0);
         }
         Gui.pop(g);
         return over;

@@ -87,6 +87,7 @@ public final class Scenarios {
             case "hover_spin" -> SpinScenario.build(mc);
             case "spin_home" -> SpinHomeScenario.build(mc);
             case "spin_home_clip" -> SpinHomeScenario.clip(mc);
+            case "tools_greyed" -> ToolsGreyedScenario.build(mc);
             case "hover" -> HoverScenario.build(mc);
             case "marker_clicks" -> MarkerClicksScenario.build(mc);
             case "highlight" -> HighlightScenario.build(mc);

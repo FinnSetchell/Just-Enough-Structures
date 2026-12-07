@@ -907,6 +907,11 @@ public class JesScreen extends BackdropScreen implements Nav.Page {
         openContainer(container, false);
     }
 
+    /** Opens every container with {@code container}'s table, as a Loot tab row does. Test hook for the scripted scenarios. */
+    public void openContainerGroup(StructureSnapshot.Container container) {
+        openContainer(container, true);
+    }
+
     /**
      * With {@code group}, it was opened from something that stands for several containers (a Loot tab
      * row or a shared marker), so it shows all of them until one is selected.
