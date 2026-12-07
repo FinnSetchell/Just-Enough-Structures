@@ -32,6 +32,8 @@ import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.dimension.LevelStem;
 import net.minecraft.world.level.levelgen.WorldDimensions;
+import net.minecraft.world.level.levelgen.presets.WorldPreset;
+import net.minecraft.world.level.levelgen.presets.WorldPresets;
 import net.minecraft.world.level.levelgen.FlatLevelSource;
 
 /**
@@ -66,19 +68,28 @@ public final class EditTests {
      * A world with JES opens without the game's experimental settings warning, as the edit dimension
      * counts as stable, while any other added dimension still makes a world experimental. Each world
      * here is baked the way the game bakes a world's dimensions when it opens it, from the test
-     * server's own dimensions (the edit dimension is among them, see DataPackDimensionsMixin).
+     * server's edit dimension (see DataPackDimensionsMixin) and a default world's dimensions.
      */
     public static void onlyTheEditDimensionCountsAsStable(GameTestHelper helper) {
         MinecraftServer server = helper.getLevel().getServer();
         Registry<LevelStem> stems = server.registryAccess().registryOrThrow(Registries.LEVEL_STEM);
+        // A default world's dimensions. The test server's own world is flat in all three, which isn't stable from 26.1.
+        Registry<WorldPreset> presets = server.registryAccess().registryOrThrow(Registries.WORLD_PRESET);
+        //? if >=26.1 {
+        /*WorldDimensions normal = presets.getOrThrow(WorldPresets.NORMAL).value().createWorldDimensions();
+        *///?} else {
+        WorldDimensions normal = presets.getHolderOrThrow(WorldPresets.NORMAL).value().createWorldDimensions();
+        //?}
         Map<ResourceKey<LevelStem>, LevelStem> vanilla = new LinkedHashMap<>();
-        for (ResourceKey<LevelStem> key : List.of(LevelStem.OVERWORLD, LevelStem.NETHER, LevelStem.END)) {
-            stems.getOptional(key).ifPresent(stem -> vanilla.put(key, stem));
-        }
+        //? if >=1.21 {
+        /*vanilla.putAll(normal.dimensions());
+        *///?} else {
+        normal.dimensions().entrySet().forEach(entry -> vanilla.put(entry.getKey(), entry.getValue()));
+        //?}
         LevelStem edit = stems.getOptional(EditPlots.STEM).orElse(null);
         helper.assertTrue(edit != null, "the test server's world has no structure edit dimension");
         Lifecycle plain = baked(vanilla);
-        // Kept in the log: the test server turns every experimental feature on, so its own world may count as experimental anyway.
+        // Kept in the log, for comparing with a stub without the fix: the test server's own world counts as stable only before 26.1.
         JustEnoughStructures.LOGGER.info("In the test of stable worlds: the test server's world is {}, its dimensions {}, and vanilla's alone bake {}",
                 server.getWorldData().worldGenSettingsLifecycle(), stems.registryKeySet(), plain);
         helper.assertTrue(plain == Lifecycle.stable(), "vanilla's dimensions alone count as experimental here (" + plain + "), so the rest can't be told");
@@ -89,7 +100,8 @@ public final class EditTests {
         helper.assertTrue(editLifecycle == Lifecycle.stable(), "a world with the structure edit dimension counts as experimental (" + editLifecycle + ")");
 
         Map<ResourceKey<LevelStem>, LevelStem> withOther = new LinkedHashMap<>(withEdit);
-        withOther.put(ResourceKey.create(Registries.LEVEL_STEM, Ids.of("justenoughstructures_gametest", "other_dimension")), edit);
+        // The same dimension under another name, as another mod's or data pack's would be.
+        withOther.put(ResourceKey.create(Registries.LEVEL_STEM, Ids.of("justenoughstructures_gametest", "other_dimension")), new LevelStem(edit.type(), edit.generator()));
         helper.assertTrue(baked(withOther) != Lifecycle.stable(), "a world with another added dimension doesn't count as experimental");
         helper.succeed();
     }
