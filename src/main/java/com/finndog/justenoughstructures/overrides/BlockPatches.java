@@ -109,14 +109,14 @@ public final class BlockPatches {
      * against. They apply from the next /reload. Refused while changes are turned off in the server's
      * settings, as container and spawner changes are.
      */
-    public static Component save(StructureTemplateManager templates, ResourceLocation id, int palette, List<Edit> edits) {
+    public static Outcome save(StructureTemplateManager templates, ResourceLocation id, int palette, List<Edit> edits) {
         if (!ServerConfig.get().containerChanges()) {
-            return Component.translatable("screen.justenoughstructures.block.turned_off");
+            return refused("screen.justenoughstructures.block.turned_off");
         }
         Optional<StructureTemplate> loaded = templates.get(id);
         List<StructureTemplate.Palette> palettes = loaded.map(template -> ((StructureTemplateAccessor) template).justenoughstructures$palettes()).orElse(List.of());
         if (palette < 0 || palette >= palettes.size()) {
-            return Component.translatable("screen.justenoughstructures.block.no_piece");
+            return refused("screen.justenoughstructures.block.no_piece");
         }
         Vec3i size = loaded.get().getSize();
         Map<BlockPos, StructureTemplate.StructureBlockInfo> now = new HashMap<>();
@@ -132,7 +132,7 @@ public final class BlockPatches {
         Map<BlockPos, Edit> last = new LinkedHashMap<>();
         for (Edit edit : edits) {
             if (!inside(size, edit.pos())) {
-                return Component.translatable("screen.justenoughstructures.block.outside");
+                return refused("screen.justenoughstructures.block.outside");
             }
             last.put(edit.pos().immutable(), edit);
         }
@@ -162,11 +162,15 @@ public final class BlockPatches {
     }
 
     /** Stops changing these spots of one palette of a template. The patches move to the file's removed list. */
-    public static Component remove(ResourceLocation template, int palette, Collection<BlockPos> spots) {
+    public static Outcome remove(ResourceLocation template, int palette, Collection<BlockPos> spots) {
         if (palette < 0) {
-            return Component.translatable("screen.justenoughstructures.block.no_piece");
+            return refused("screen.justenoughstructures.block.no_piece");
         }
         return STORE.remove(template, palette, spots);
+    }
+
+    private static Outcome refused(String key) {
+        return new Outcome(false, Component.translatable(key));
     }
 
     /** Changes the blocks of a template that's just been loaded. */

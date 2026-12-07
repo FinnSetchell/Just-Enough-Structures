@@ -6,6 +6,7 @@ import com.finndog.justenoughstructures.capture.EditLayout;
 import com.finndog.justenoughstructures.capture.SandboxTerrain;
 import com.finndog.justenoughstructures.capture.StructureSnapshot;
 import com.finndog.justenoughstructures.mixin.StructureTemplateAccessor;
+import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import java.util.ArrayList;
 import java.util.List;
@@ -16,6 +17,7 @@ import net.minecraft.util.Mth;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.Rotation;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
@@ -43,6 +45,10 @@ public final class PlacedStructure {
     private final List<Piece> pieces;
     private final List<BoundingBox> codeBuilt;
     private final BoundingBox area;
+    /** What was placed outside the templates (ground, code-built pieces), to tell changes there. */
+    private final Long2ObjectOpenHashMap<BlockState> outside = new Long2ObjectOpenHashMap<>();
+    /** Spots whose changes have been saved: what they hold now counts as unchanged. */
+    private final Long2ObjectOpenHashMap<BlockState> saved = new Long2ObjectOpenHashMap<>();
 
     /** One template as placed in the plot, with the palette it shows. */
     public record Piece(EditLayout.Template template, BlockPos offset, int palette, BoundingBox box) {
@@ -135,6 +141,107 @@ public final class PlacedStructure {
         }
     }
 
+    /** One changed spot of a piece: where in the world, where in the template, and what it holds now in the template's turn. */
+    public record Change(Piece piece, BlockPos world, BlockPos local, BlockState block, CompoundTag nbt) {
+    }
+
+    /** The changes in the plot: those in the pieces, and how many are refused, by why. */
+    public record Changes(List<Change> inPieces, int outside, int codeBuilt, int jigsaws) {
+    }
+
+    /**
+     * Compares the plot with what was placed. A spot belongs to the last template whose box holds it;
+     * a structure void there means the template leaves it empty. Changes outside every template's box,
+     * in a piece built by code, or to a jigsaw block while they're locked are only counted.
+     */
+    public Changes changes(ServerLevel level, boolean jigsawsUnlocked) {
+        Long2ObjectOpenHashMap<Change> owned = new Long2ObjectOpenHashMap<>();
+        BlockState voidBlock = Blocks.STRUCTURE_VOID.defaultBlockState();
+        int jigsaws = 0;
+        for (Piece piece : pieces) {
+            StructurePlaceSettings settings = piece.settings();
+            java.util.Map<BlockPos, BlockState> palette = new java.util.HashMap<>();
+            for (StructureTemplate.StructureBlockInfo info : blocks(piece)) {
+                palette.put(info.pos(), info.state());
+            }
+            net.minecraft.core.Vec3i size = piece.template().template().getSize();
+            for (BlockPos local : BlockPos.betweenClosed(0, 0, 0, size.getX() - 1, size.getY() - 1, size.getZ() - 1)) {
+                BlockPos world = StructureTemplate.calculateRelativePosition(settings, local).offset(piece.offset());
+                if (inCodeBuilt(world)) {
+                    continue;
+                }
+                BlockState template = palette.get(local);
+                BlockState expected = template == null ? voidBlock : template.mirror(settings.getMirror()).rotate(settings.getRotation());
+                // An entry for every spot, changed or not, so a later piece's unchanged spot hides an earlier one's.
+                owned.put(world.asLong(), new Change(piece, world.immutable(), local.immutable(), expected, null));
+            }
+        }
+        List<Change> out = new ArrayList<>();
+        for (Change spot : owned.values()) {
+            BlockState here = level.getBlockState(spot.world());
+            BlockState expected = saved.getOrDefault(spot.world().asLong(), spot.block());
+            if (here.equals(expected)) {
+                continue;
+            }
+            if (!jigsawsUnlocked && (here.is(Blocks.JIGSAW) || expected.is(Blocks.JIGSAW))) {
+                jigsaws++;
+                continue;
+            }
+            StructurePlaceSettings settings = spot.piece().settings();
+            BlockState block = here.is(Blocks.STRUCTURE_VOID) ? null : here.rotate(inverse(settings.getRotation())).mirror(settings.getMirror());
+            out.add(new Change(spot.piece(), spot.world(), spot.local(), block, block == null ? null : blockEntity(level, spot.world())));
+        }
+        int outsideChanges = 0;
+        int codeBuiltChanges = 0;
+        BlockState air = Blocks.AIR.defaultBlockState();
+        for (BlockPos pos : BlockPos.betweenClosed(area.minX(), area.minY(), area.minZ(), area.maxX(), area.maxY(), area.maxZ())) {
+            long key = pos.asLong();
+            if (owned.containsKey(key) || !level.isInWorldBounds(pos)) {
+                continue;
+            }
+            if (!level.getBlockState(pos).equals(outside.getOrDefault(key, air))) {
+                if (inCodeBuilt(pos)) {
+                    codeBuiltChanges++;
+                } else {
+                    outsideChanges++;
+                }
+            }
+        }
+        return new Changes(out, outsideChanges, codeBuiltChanges, jigsaws);
+    }
+
+    /** Remembers that these changes are saved, so they no longer count as changes. */
+    public void saved(ServerLevel level, List<Change> changes) {
+        for (Change change : changes) {
+            saved.put(change.world().asLong(), level.getBlockState(change.world()));
+        }
+    }
+
+    private static Rotation inverse(Rotation rotation) {
+        return switch (rotation) {
+            case CLOCKWISE_90 -> Rotation.COUNTERCLOCKWISE_90;
+            case COUNTERCLOCKWISE_90 -> Rotation.CLOCKWISE_90;
+            default -> rotation;
+        };
+    }
+
+    /** A block entity's data as a template keeps it: with its id, without its place. */
+    private static CompoundTag blockEntity(ServerLevel level, BlockPos pos) {
+        BlockEntity blockEntity = level.getBlockEntity(pos);
+        if (blockEntity == null) {
+            return null;
+        }
+        //? if >=1.21 {
+        /*CompoundTag tag = blockEntity.saveWithFullMetadata(level.registryAccess());
+        *///?} else {
+        CompoundTag tag = blockEntity.saveWithFullMetadata();
+        //?}
+        tag.remove("x");
+        tag.remove("y");
+        tag.remove("z");
+        return tag;
+    }
+
     /** The blocks of the palette a piece shows. */
     public static List<StructureTemplate.StructureBlockInfo> blocks(Piece piece) {
         return ((StructureTemplateAccessor) piece.template().template()).justenoughstructures$palettes().get(piece.palette()).blocks();
@@ -176,6 +283,7 @@ public final class PlacedStructure {
                     pos.set(x, y, z);
                     if (level.isInWorldBounds(pos)) {
                         level.setBlock(pos, state, FLAGS);
+                        outside.put(pos.asLong(), state);
                     }
                 }
             }
@@ -193,6 +301,7 @@ public final class PlacedStructure {
                     origin.getZ() + StructureSnapshot.unpackZ(packed));
             if (!inAnyPiece(pos) && level.isInWorldBounds(pos)) {
                 level.setBlock(pos, snapshot.state(i), FLAGS);
+                outside.put(pos.asLong(), snapshot.state(i));
             }
         }
         for (CompoundTag tag : snapshot.blockEntities()) {

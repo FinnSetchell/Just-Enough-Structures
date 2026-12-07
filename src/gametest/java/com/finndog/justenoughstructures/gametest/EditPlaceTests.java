@@ -9,7 +9,17 @@ import com.finndog.justenoughstructures.server.EditPlots;
 import com.finndog.justenoughstructures.server.EditSessions;
 import com.finndog.justenoughstructures.server.PlacedStructure;
 import com.finndog.justenoughstructures.server.ServerConfig;
+import com.finndog.justenoughstructures.overrides.BlockPatches;
+import com.finndog.justenoughstructures.overrides.LootOverrides;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.HashMap;
+import net.minecraft.ChatFormatting;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.TextColor;
+import net.minecraft.network.chat.contents.TranslatableContents;
+import net.minecraft.world.level.block.Block;
 import java.util.Map;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -80,6 +90,138 @@ public final class EditPlaceTests {
                 ServerConfig.set(before);
             }
         });
+    }
+
+    /**
+     * Saving an edit plot: a block changed inside a piece and a spot emptied with a structure void are
+     * saved to the piece's template spot; a block changed outside the pieces and one on a locked jigsaw
+     * are left out, each with a yellow warning; a block put back takes its saved change back; and a save
+     * with nothing changed says so.
+     */
+    public static void editSavesOnlyChangesInsideThePieces(GameTestHelper helper) {
+        ServerConfig.Settings before = ServerConfig.get();
+        ServerConfig.set(packToolsFor(0));
+        Path folder;
+        try {
+            folder = Files.createTempDirectory("jes-edit-save");
+        } catch (IOException e) {
+            throw new AssertionError("couldn't make a temporary folder", e);
+        }
+        LootOverrides.setFolder(folder);
+        BlockPatches.reloaded();
+        ServerPlayer player = TestPlayers.mock(helper);
+        player.setGameMode(GameType.CREATIVE);
+        EditSessions.Result entered = EditSessions.enter(player, OUTPOST);
+        Runnable after = () -> {
+            EditSessions.leave(player);
+            LootOverrides.setFolder(null);
+            BlockPatches.load();
+            ServerConfig.set(before);
+        };
+        if (!entered.done()) {
+            after.run();
+            helper.fail("editing " + OUTPOST + " was refused: " + entered.message().getString());
+            return;
+        }
+        ServerLevel level = EditPlots.level(helper.getLevel().getServer());
+        String[] failed = {null};
+        boolean[] checked = {false};
+        helper.succeedWhen(() -> {
+            helper.assertTrue(failed[0] == null, failed[0]);
+            PlacedStructure placed = EditSessions.placed(OUTPOST);
+            helper.assertTrue(placed != null, OUTPOST + " isn't placed yet");
+            if (checked[0]) {
+                return;
+            }
+            checked[0] = true;
+            try {
+                saves(helper, level, player, placed);
+            } catch (RuntimeException e) {
+                failed[0] = String.valueOf(e.getMessage());
+                throw e;
+            } finally {
+                after.run();
+            }
+        });
+    }
+
+    private record Spot(PlacedStructure.Piece piece, BlockPos local, BlockState expected) {
+    }
+
+    private static void saves(GameTestHelper helper, ServerLevel level, ServerPlayer player, PlacedStructure placed) {
+        // The template that fills each spot last owns it, as in real generation.
+        Map<Long, Spot> owned = new HashMap<>();
+        for (PlacedStructure.Piece piece : placed.pieces()) {
+            StructurePlaceSettings settings = piece.settings();
+            for (StructureTemplate.StructureBlockInfo info : PlacedStructure.blocks(piece)) {
+                BlockPos world = StructureTemplate.calculateRelativePosition(settings, info.pos()).offset(piece.offset());
+                owned.put(world.asLong(), new Spot(piece, info.pos(), info.state().mirror(settings.getMirror()).rotate(settings.getRotation())));
+            }
+        }
+        BlockPos solid = null;
+        BlockPos empty = null;
+        BlockPos jigsaw = null;
+        for (Map.Entry<Long, Spot> entry : owned.entrySet()) {
+            BlockState expected = entry.getValue().expected();
+            BlockPos pos = BlockPos.of(entry.getKey());
+            if (expected.is(Blocks.JIGSAW)) {
+                jigsaw = jigsaw == null ? pos : jigsaw;
+            } else if (expected.isAir()) {
+                empty = empty == null && !pos.equals(solid) ? pos : empty;
+            } else if (!expected.hasBlockEntity() && expected.isCollisionShapeFullBlock(level, pos)) {
+                solid = solid == null ? pos : solid;
+            }
+        }
+        helper.assertTrue(solid != null && empty != null && jigsaw != null, "the outpost has no solid block, empty spot and jigsaw block to change");
+        BoundingBox area = placed.area();
+        BlockPos outside = new BlockPos(area.minX(), area.maxY() - 1, area.minZ());
+        helper.assertTrue(!owned.containsKey(outside.asLong()) && !placed.inCodeBuilt(outside), "the plot's corner is in a piece");
+        int flags = Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE;
+        level.setBlock(solid, Blocks.GOLD_BLOCK.defaultBlockState(), flags);
+        level.setBlock(empty, Blocks.STRUCTURE_VOID.defaultBlockState(), flags);
+        level.setBlock(jigsaw, Blocks.STONE.defaultBlockState(), flags);
+        level.setBlock(outside, Blocks.GLASS.defaultBlockState(), flags);
+
+        EditSessions.Saved saved = EditSessions.save(player);
+        helper.assertTrue(saved.done(), "the save failed: " + saved.message().getString());
+        assertKey(helper, saved.message(), "commands.justenoughstructures.edit.saved", 2);
+        helper.assertTrue(saved.warnings().size() == 2, "expected two warnings, got " + saved.warnings().stream().map(Component::getString).toList());
+        assertKey(helper, saved.warnings().get(0), "commands.justenoughstructures.edit.ignored_outside", 1);
+        assertKey(helper, saved.warnings().get(1), "commands.justenoughstructures.edit.ignored_jigsaw", 1);
+        helper.assertTrue(saved.warnings().get(0).getStyle().getColor() != null
+                && saved.warnings().get(0).getStyle().getColor().equals(TextColor.fromLegacyFormat(ChatFormatting.YELLOW)), "the warning isn't yellow");
+
+        Spot gold = owned.get(solid.asLong());
+        BlockPatches.Patch goldPatch = BlockPatches.find(gold.piece().template().id(), gold.piece().palette(), gold.local());
+        helper.assertTrue(goldPatch != null && goldPatch.block() != null && goldPatch.block().is(Blocks.GOLD_BLOCK),
+                "the gold block wasn't saved to " + gold.piece().template().id() + " at " + gold.local().toShortString() + ": " + goldPatch);
+        Spot voided = owned.get(empty.asLong());
+        BlockPatches.Patch voidPatch = BlockPatches.find(voided.piece().template().id(), voided.piece().palette(), voided.local());
+        helper.assertTrue(voidPatch != null && voidPatch.block() == null,
+                "the structure void wasn't saved as an empty spot of " + voided.piece().template().id() + " at " + voided.local().toShortString() + ": " + voidPatch);
+        Spot locked = owned.get(jigsaw.asLong());
+        helper.assertTrue(BlockPatches.find(locked.piece().template().id(), locked.piece().palette(), locked.local()) == null, "the locked jigsaw's change was saved");
+
+        EditSessions.Saved again = EditSessions.save(player);
+        helper.assertTrue(!again.done(), "a save with nothing new saved something");
+        assertKey(helper, again.message(), "commands.justenoughstructures.edit.nothing_changed", -1);
+
+        level.setBlock(solid, gold.expected(), flags);
+        EditSessions.Saved putBack = EditSessions.save(player);
+        helper.assertTrue(putBack.done(), "putting the block back wasn't saved: " + putBack.message().getString());
+        helper.assertTrue(BlockPatches.find(gold.piece().template().id(), gold.piece().palette(), gold.local()) == null,
+                "putting the block back didn't take its saved change back");
+        helper.assertTrue(BlockPatches.find(voided.piece().template().id(), voided.piece().palette(), voided.local()) != null,
+                "putting one block back took another's saved change back");
+    }
+
+    /** That {@code component} is the lang key {@code key}, with {@code count} as its first value unless it's -1. */
+    private static void assertKey(GameTestHelper helper, Component component, String key, int count) {
+        helper.assertTrue(component.getContents() instanceof TranslatableContents translatable && translatable.getKey().equals(key),
+                "expected " + key + ", got " + component.getString());
+        Object[] args = ((TranslatableContents) component.getContents()).getArgs();
+        helper.assertTrue(count == -1 || args.length > 0 && String.valueOf(count).equals(String.valueOf(args[0])),
+                "expected " + count + " in " + component.getString());
     }
 
     /**

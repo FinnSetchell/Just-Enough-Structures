@@ -142,11 +142,14 @@ final class PatchStore<P extends PatchStore.Spot> {
 
     /** Saves a patch, replacing any for the same spot. It applies from the next /reload. */
     Component save(P patch) {
-        return save(List.of(patch));
+        return save(List.of(patch)).message();
     }
 
     /** Saves patches all at once, each replacing any for the same spot. They apply from the next /reload. */
-    synchronized Component save(List<P> patches) {
+    synchronized Outcome save(List<P> patches) {
+        if (patches.isEmpty()) {
+            return new Outcome(false, Component.translatable("screen.justenoughstructures." + kind + ".nothing"));
+        }
         Set<List<Object>> spots = new HashSet<>();
         patches.forEach(patch -> spots.add(spotOf(patch)));
         List<P> replaced = all().stream().filter(patch -> spots.contains(spotOf(patch))).toList();
@@ -158,23 +161,23 @@ final class PatchStore<P extends PatchStore.Spot> {
             Object template = first == null ? "" : first.template();
             JustEnoughStructures.LOGGER.warn("Couldn't save the " + kind + " patch for {} in {}: {}", where, template, e.toString());
             JesLog.debug("Couldn't save the " + kind + " patch for {} in {}", where, template, e);
-            return Component.translatable("screen.justenoughstructures.override.save_failed", String.valueOf(e.getMessage()));
+            return new Outcome(false, Component.translatable("screen.justenoughstructures.override.save_failed", String.valueOf(e.getMessage())));
         }
         replaced.forEach(this::displaced);
         load();
-        return Component.translatable("screen.justenoughstructures." + kind + ".saved");
+        return new Outcome(true, Component.translatable("screen.justenoughstructures." + kind + ".saved"));
     }
 
     /** Stops patching a spot. The patch moves to the file's removed list instead of being deleted. */
     Component remove(ResourceLocation template, BlockPos pos) {
-        return remove(template, Spot.EVERY_PALETTE, List.of(pos));
+        return remove(template, Spot.EVERY_PALETTE, List.of(pos)).message();
     }
 
     /**
      * Stops patching these spots of one palette of a template, or the patches made for every palette
      * for {@link Spot#EVERY_PALETTE}.
      */
-    synchronized Component remove(ResourceLocation template, int palette, Collection<BlockPos> spots) {
+    synchronized Outcome remove(ResourceLocation template, int palette, Collection<BlockPos> spots) {
         Set<BlockPos> wanted = new HashSet<>(spots);
         List<P> removing = new ArrayList<>();
         for (P patch : all()) {
@@ -184,14 +187,14 @@ final class PatchStore<P extends PatchStore.Spot> {
         }
         try {
             if (!file.remove(wanted.stream().map(pos -> PatchFile.key(template, palette, pos)).toList())) {
-                return Component.translatable("screen.justenoughstructures." + kind + ".none");
+                return new Outcome(false, Component.translatable("screen.justenoughstructures." + kind + ".none"));
             }
         } catch (IOException | RuntimeException e) {
-            return Component.translatable("screen.justenoughstructures.override.save_failed", String.valueOf(e.getMessage()));
+            return new Outcome(false, Component.translatable("screen.justenoughstructures.override.save_failed", String.valueOf(e.getMessage())));
         }
         removing.forEach(this::displaced);
         load();
-        return Component.translatable("screen.justenoughstructures." + kind + ".removed");
+        return new Outcome(true, Component.translatable("screen.justenoughstructures." + kind + ".removed"));
     }
 
     /** The last patch undone or replaced at a spot since the last /reload, or null. */

@@ -184,7 +184,7 @@ public final class BlockEditTests {
         BlockState removedState = at(palettes(wreck).get(PALETTE), spots.removed()).state();
         Path dir = freshFolder();
         try {
-            Component saved = BlockPatches.save(server.getStructureManager(), WRECK, PALETTE, spots.edits());
+            Component saved = BlockPatches.save(server.getStructureManager(), WRECK, PALETTE, spots.edits()).message();
             helper.assertTrue(key(saved).endsWith("block.saved"), "saving got " + saved.getString());
             Path file = dir.resolve("blocks.json");
             JsonObject json = JsonParser.parseString(Files.readString(file)).getAsJsonObject();
@@ -242,13 +242,13 @@ public final class BlockEditTests {
 
             // Taking the edits back keeps them in the file's list of removed ones.
             BlockPatches.save(server.getStructureManager(), WRECK, PALETTE, spots.edits());
-            Component back = BlockPatches.remove(WRECK, PALETTE, List.of(spots.replaced(), spots.removed(), spots.added()));
+            Component back = BlockPatches.remove(WRECK, PALETTE, List.of(spots.replaced(), spots.removed(), spots.added())).message();
             helper.assertTrue(key(back).endsWith("block.removed"), "taking the edits back got " + back.getString());
             json = JsonParser.parseString(Files.readString(file)).getAsJsonObject();
             helper.assertTrue(json.getAsJsonArray("patches").isEmpty() && json.getAsJsonArray("removed").size() == 3,
                     "the edits taken back weren't kept aside: " + json);
-            helper.assertTrue(key(BlockPatches.remove(WRECK, PALETTE, List.of(spots.replaced()))).endsWith("block.none"), "taking an edit back twice didn't say so");
-            helper.assertTrue(key(BlockPatches.remove(WRECK, -1, List.of(spots.replaced()))).endsWith("block.no_piece"), "taking back edits for no palette wasn't refused");
+            helper.assertTrue(key(BlockPatches.remove(WRECK, PALETTE, List.of(spots.replaced())).message()).endsWith("block.none"), "taking an edit back twice didn't say so");
+            helper.assertTrue(key(BlockPatches.remove(WRECK, -1, List.of(spots.replaced())).message()).endsWith("block.no_piece"), "taking back edits for no palette wasn't refused");
         } catch (IOException e) {
             throw new AssertionError("couldn't write the test's files", e);
         } finally {
@@ -389,7 +389,7 @@ public final class BlockEditTests {
         ServerConfig.Settings off = new ServerConfig.Settings(before.hiddenStructures(), before.hiddenMods(), before.locatePermission(),
                 before.teleportPermission(), before.showLootLocations(), before.packTools(), false);
         freshFolder();
-        Component saved = BlockPatches.save(server.getStructureManager(), WRECK, PALETTE, spots.edits());
+        Component saved = BlockPatches.save(server.getStructureManager(), WRECK, PALETTE, spots.edits()).message();
         if (!key(saved).endsWith("block.saved")) {
             leaveFolder();
             helper.fail("saving the edits got " + saved.getString());
@@ -424,7 +424,7 @@ public final class BlockEditTests {
                     throw new AssertionError("couldn't write the test's settings", e);
                 }
                 ServerConfig.set(off);
-                Component refused = BlockPatches.save(server.getStructureManager(), WRECK, PALETTE, spots.edits());
+                Component refused = BlockPatches.save(server.getStructureManager(), WRECK, PALETTE, spots.edits()).message();
                 if (!key(refused).endsWith("block.turned_off")) {
                     problems[1] = "saving with changes turned off got " + refused.getString();
                 }

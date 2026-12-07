@@ -4,6 +4,9 @@ import com.finndog.justenoughstructures.Ids;
 import com.finndog.justenoughstructures.JesLog;
 import com.finndog.justenoughstructures.Threads;
 import com.finndog.justenoughstructures.capture.StructureCapture;
+import com.finndog.justenoughstructures.overrides.BlockPatches;
+import com.finndog.justenoughstructures.overrides.Outcome;
+import net.minecraft.ChatFormatting;
 import com.finndog.justenoughstructures.JustEnoughStructures;
 import com.finndog.justenoughstructures.Levels;
 import com.finndog.justenoughstructures.Nbt;
@@ -17,7 +20,10 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.Objects;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -93,6 +99,8 @@ public final class EditSessions {
         /** The structure laid out for the plot, waiting for its chunks to tick, and for how many ticks. Server thread only. */
         PlacedStructure waiting;
         int waited;
+        /** Whether changes to jigsaw blocks are saved. Locked at first, to keep the pieces' connections. */
+        boolean jigsawsUnlocked;
         /** Set when the plot is let go, so a placement still being worked out for it is dropped. Read off the server thread. */
         volatile boolean closed;
 
@@ -167,6 +175,80 @@ public final class EditSessions {
             return failed("refused_leave", "Another mod stopped you leaving the structure edit dimension. You're still editing; try /jes edit leave again");
         }
         return new Result(true, Component.translatableWithFallback(KEYS + "left", "You're back where you were before editing"));
+    }
+
+    /** The result of a save: whether anything was saved, what to say, and the warnings about changes left out. */
+    public record Saved(boolean done, Component message, List<Component> warnings) {
+    }
+
+    /**
+     * {@code /jes edit save}: saves the changes made inside the pieces of the structure the player is
+     * editing, each to its template's spot in the palette shown, to use from the next /reload. Changes
+     * outside every piece, in pieces built by code, or to jigsaw blocks while they're locked are left
+     * out, with a warning for each kind; the rest is still saved.
+     */
+    public static Saved save(ServerPlayer player) {
+        use(Players.server(player));
+        EditRecord record = RECORDS.get(player.getUUID());
+        Plot plot = record == null ? null : PLOTS.get(record.structure());
+        if (plot == null) {
+            return new Saved(false, failed("not_editing", "You're not editing a structure").message(), List.of());
+        }
+        if (plot.placed == null) {
+            return new Saved(false, failed("not_placed_yet", "The structure isn't placed yet. Try again in a moment").message(), List.of());
+        }
+        MinecraftServer server = Players.server(player);
+        ServerLevel level = EditPlots.level(server);
+        PlacedStructure.Changes changes = plot.placed.changes(level, plot.jigsawsUnlocked);
+        List<Component> warnings = new ArrayList<>();
+        warn(warnings, changes.outside(), "ignored_outside", "%s blocks are outside the structure's bounds and will be ignored");
+        warn(warnings, changes.codeBuilt(), "ignored_code_built", "%s blocks are in pieces built by the structure's code and will be ignored");
+        warn(warnings, changes.jigsaws(), "ignored_jigsaw", "%s jigsaw blocks are locked and will be ignored. Type /jes edit jigsaws unlock to change them");
+        if (changes.inPieces().isEmpty()) {
+            return new Saved(false, Component.translatableWithFallback(KEYS + "nothing_changed", "Nothing in the pieces has changed, so there's nothing to save"), warnings);
+        }
+        // One save per template and palette; a spot put back to the mod's own block takes its saved change back.
+        Map<String, List<PlacedStructure.Change>> groups = new LinkedHashMap<>();
+        for (PlacedStructure.Change change : changes.inPieces()) {
+            groups.computeIfAbsent(change.piece().template().id() + "#" + change.piece().palette(), key -> new ArrayList<>()).add(change);
+        }
+        int count = 0;
+        for (List<PlacedStructure.Change> group : groups.values()) {
+            PlacedStructure.Piece piece = group.get(0).piece();
+            ResourceLocation id = piece.template().id();
+            List<BlockPatches.Edit> edits = new ArrayList<>();
+            List<BlockPos> putBack = new ArrayList<>();
+            for (PlacedStructure.Change change : group) {
+                BlockPatches.Patch patch = BlockPatches.find(id, piece.palette(), change.local());
+                if (patch != null && Objects.equals(patch.original(), change.block())) {
+                    putBack.add(change.local());
+                } else {
+                    edits.add(new BlockPatches.Edit(change.local(), change.block(), change.nbt()));
+                }
+            }
+            List<Outcome> outcomes = new ArrayList<>();
+            if (!edits.isEmpty()) {
+                outcomes.add(BlockPatches.save(server.getStructureManager(), id, piece.palette(), edits));
+            }
+            if (!putBack.isEmpty()) {
+                outcomes.add(BlockPatches.remove(id, piece.palette(), putBack));
+            }
+            for (Outcome outcome : outcomes) {
+                if (!outcome.done()) {
+                    return new Saved(false, outcome.message(), warnings);
+                }
+            }
+            plot.placed.saved(level, group);
+            count += group.size();
+        }
+        JustEnoughStructures.LOGGER.info("{} saved {} changed block(s) of {}", player.getScoreboardName(), count, record.structure());
+        return new Saved(true, Component.translatableWithFallback(KEYS + "saved", "Saved %s changed blocks. They're used from the next /reload", count), warnings);
+    }
+
+    private static void warn(List<Component> warnings, int count, String key, String fallback) {
+        if (count > 0) {
+            warnings.add(Component.translatableWithFallback(KEYS + key, fallback, count).withStyle(ChatFormatting.YELLOW));
+        }
     }
 
     // ------------------------------------------------------------------ hooks
