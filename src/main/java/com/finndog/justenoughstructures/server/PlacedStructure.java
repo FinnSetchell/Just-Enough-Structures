@@ -34,6 +34,7 @@ public final class PlacedStructure {
     /** How many layers of ground go under the structure, and how far past it they reach. */
     private static final int GROUND_DEPTH = 4;
     private static final int GROUND_MARGIN = 8;
+    /** No shape updates: a block placed next to another must not change it, so each piece shows its template exactly, as real generation does. */
     private static final int FLAGS = Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE;
 
     private final EditLayout layout;
@@ -112,7 +113,7 @@ public final class PlacedStructure {
         LongOpenHashSet covered = new LongOpenHashSet();
         for (Piece piece : pieces) {
             StructurePlaceSettings settings = piece.settings().setKeepLiquids(false).setKnownShape(true).setRandom(paletteRandom(piece.template()));
-            piece.template().template().placeInWorld(level, piece.offset(), piece.offset(), settings, paletteRandom(piece.template()), Block.UPDATE_CLIENTS);
+            piece.template().template().placeInWorld(level, piece.offset(), piece.offset(), settings, paletteRandom(piece.template()), FLAGS);
             for (StructureTemplate.StructureBlockInfo info : blocks(piece)) {
                 covered.add(StructureTemplate.calculateRelativePosition(piece.settings(), info.pos()).offset(piece.offset()).asLong());
             }
