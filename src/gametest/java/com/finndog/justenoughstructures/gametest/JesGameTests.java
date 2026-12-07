@@ -74,6 +74,16 @@ public final class JesGameTests {
     }
 
     @GameTest(template = EMPTY_STRUCTURE)
+    public void integratedPirateVillagePreviews(GameTestHelper helper) {
+        IntegratedVillagesTests.pirateVillagePreviews(helper);
+    }
+
+    @GameTest(template = EMPTY_STRUCTURE)
+    public void integratedAirshipVillagePreviews(GameTestHelper helper) {
+        IntegratedVillagesTests.airshipVillagePreviews(helper);
+    }
+
+    @GameTest(template = EMPTY_STRUCTURE)
     public void lootSetByStructureCodeIsCaptured(GameTestHelper helper) {
         CaptureTests.lootSetByStructureCodeIsCaptured(helper);
     }

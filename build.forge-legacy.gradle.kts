@@ -116,6 +116,8 @@ legacyForge {
             systemProperty("justenoughstructures.debug", "true")
             // FTB Quests is in every run here, so its tests aren't skipped.
             systemProperty("jes.gametest.ftbquests", "true")
+            // And Integrated Villages, with -Pintegrated.
+            systemProperty("jes.gametest.integrated", hasProperty("integrated").toString())
             // The test mod's own mixins, only on this run, where the test mod is loaded.
             programArguments.addAll("--mixin.config", "${modId}_gametest.mixins.json")
         }
@@ -170,6 +172,8 @@ dependencies {
     modRuntimeOnly("dev.ftb.mods:ftb-library-forge:${prop("deps.ftblibrary")}") { isTransitive = false }
     modRuntimeOnly("dev.ftb.mods:ftb-teams-forge:${prop("deps.ftbteams")}") { isTransitive = false }
     modRuntimeOnly("maven.modrinth:architectury-api:${prop("deps.architectury")}")
+    // Integrated Villages, with -Pintegrated (GameTestMods.kt).
+    integratedMods(project).forEach { modRuntimeOnly("maven.modrinth:$it") }
 
     if (useDevMods) {
         devMods[mcBuild].orEmpty().forEach { modRuntimeOnly("maven.modrinth:$it") }

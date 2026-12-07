@@ -184,6 +184,8 @@ neoForge {
             systemProperty("jes.gametest.c2me", gameTestMods.c2me.toString())
             // Likewise FTB Quests, whose tests are skipped in runs without it.
             systemProperty("jes.gametest.ftbquests", ftbQuestsInRuns.toString())
+            // And Integrated Villages, with -Pintegrated.
+            systemProperty("jes.gametest.integrated", hasProperty("integrated").toString())
         }
         // Screenshots the browser in a throwaway world, then quits. Its flags are listed in DevRuns.kt.
         register("autoshot") {
@@ -231,6 +233,8 @@ dependencies {
         runtimeOnly("dev.ftb.mods:ftb-teams-neoforge:${prop("deps.ftbteams")}") { isTransitive = false }
         if (mcBuild.startsWith("1.")) runtimeOnly("maven.modrinth:architectury-api:${prop("deps.architectury")}")
     }
+    // Integrated Villages, with -Pintegrated (GameTestMods.kt).
+    integratedMods(project).forEach { runtimeOnly("maven.modrinth:$it") }
 
     if (useDevMods) {
         devMods[mcBuild].orEmpty().forEach { runtimeOnly("maven.modrinth:$it") }

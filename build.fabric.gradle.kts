@@ -228,6 +228,8 @@ dependencies {
         localRuntime("me.shedaniel.cloth:basic-math:0.6.1")
     }
     if (hasProperty("luckperms")) luckPerms[mcBuild].orEmpty().forEach { modLocalRuntime("maven.modrinth:$it") }
+    // Integrated Villages, with -Pintegrated (GameTestMods.kt).
+    integratedMods(project).forEach { modLocalRuntime("maven.modrinth:$it") }
 }
 
 loom {
@@ -267,6 +269,8 @@ loom {
             vmArg("-Djes.gametest.c2me=${gameTestMods.c2me}")
             // Likewise FTB Quests, whose tests are skipped in runs without it.
             vmArg("-Djes.gametest.ftbquests=${has("ftbquests")}")
+            // And Integrated Villages, with -Pintegrated.
+            vmArg("-Djes.gametest.integrated=${hasProperty("integrated")}")
             // A real instance loads mods sorted by id; the dev game shuffles them. The order decides
             // whether C2ME's hook or JES's runs first, so with C2ME the run uses the real order unless
             // -Pc2me=shuffled.

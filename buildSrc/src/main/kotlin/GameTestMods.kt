@@ -45,6 +45,27 @@ val c2meForGameTests = mapOf(
 )
 
 /**
+ * Integrated Villages and the Integrated API it is built on, per node, as Modrinth version ids, for
+ * -Pintegrated. Its pirate village only starts in sight of land, and its airship village is built far
+ * above the ground, which the game tests of captures check against the real mod. They have builds for
+ * these nodes only.
+ */
+val integratedForGameTests = mapOf(
+    // Integrated Villages 1.4.0, Integrated API 1.10.1
+    "1.20.1-fabric" to listOf("integrated-villages:9W2ZT3W6", "integrated-api:CuWgobzR"),
+    "1.20.1-forge" to listOf("integrated-villages:ontQ5D9D", "integrated-api:JJrPQ92w"),
+    "1.21.1-neoforge" to listOf("integrated-villages:dEgwYC3Z", "integrated-api:wXucvJM3"),
+)
+
+/**
+ * Integrated Villages for this node's runs with -Pintegrated, as Modrinth dependencies, or none. The
+ * tests are told it was asked for (jes.gametest.integrated) and fail if it didn't load, so a run on a
+ * node it has no build for fails rather than passing without it.
+ */
+fun integratedMods(project: Project): List<String> =
+    if (project.hasProperty("integrated")) integratedForGameTests[project.name].orEmpty() else listOf()
+
+/**
  * The other mods a node's game test run was asked for. -Pc2me gives it the real C2ME, loaded in the
  * order a real Fabric instance loads mods in, sorted by id; -Pc2me=shuffled leaves the development
  * game's own random order, which on Fabric changes from run to run. Without it the run has none.

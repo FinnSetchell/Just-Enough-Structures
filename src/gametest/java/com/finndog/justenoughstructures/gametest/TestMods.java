@@ -17,6 +17,11 @@ public final class TestMods {
         return Boolean.getBoolean("jes.gametest.c2me");
     }
 
+    /** Whether the run was given Integrated Villages, with -Pintegrated. */
+    public static boolean integrated() {
+        return Boolean.getBoolean("jes.gametest.integrated");
+    }
+
     /** Whether the run was given FTB Quests. */
     public static boolean ftbQuests() {
         return Boolean.getBoolean("jes.gametest.ftbquests");
