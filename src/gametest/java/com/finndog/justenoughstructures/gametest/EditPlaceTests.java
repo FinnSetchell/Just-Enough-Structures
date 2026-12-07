@@ -42,14 +42,15 @@ public final class EditPlaceTests {
     }
 
     public static void editPlotsHoldTheOutpostsTemplates(GameTestHelper helper) {
-        placesItsTemplates(helper, OUTPOST, true);
+        // Its templates save air wherever they're empty, so it has no voids to show.
+        placesItsTemplates(helper, OUTPOST, true, false);
     }
 
     public static void editPlotsHoldTheIglooOnItsGround(GameTestHelper helper) {
-        placesItsTemplates(helper, IGLOO, false);
+        placesItsTemplates(helper, IGLOO, false, true);
     }
 
-    private static void placesItsTemplates(GameTestHelper helper, ResourceLocation structure, boolean jigsaws) {
+    private static void placesItsTemplates(GameTestHelper helper, ResourceLocation structure, boolean jigsaws, boolean voids) {
         ServerConfig.Settings before = ServerConfig.get();
         ServerConfig.set(packToolsFor(0));
         ServerPlayer player = TestPlayers.mock(helper);
@@ -70,7 +71,7 @@ public final class EditPlaceTests {
             PlacedStructure placed = EditSessions.placed(structure);
             helper.assertTrue(placed != null, structure + " isn't placed yet");
             try {
-                check(helper, level, player, structure, placed, jigsaws);
+                check(helper, level, player, structure, placed, jigsaws, voids);
             } catch (RuntimeException e) {
                 failed[0] = String.valueOf(e.getMessage());
                 throw e;
@@ -88,7 +89,8 @@ public final class EditPlaceTests {
     public static void editMobsAreFrozenAndOthersTurnedAway(GameTestHelper helper) {
         ServerLevel level = EditPlots.level(helper.getLevel().getServer());
         BlockPos at = EditPlots.middle(60);
-        level.getChunk(at);
+        // Held as a plot's chunks are, so its entities are in the level, not just stored in the chunk.
+        level.setChunkForced(at.getX() >> 4, at.getZ() >> 4, true);
         Zombie placed = new Zombie(level);
         placed.setPos(at.getX() + 0.5, at.getY(), at.getZ() + 0.5);
         Zombie spawned = new Zombie(level);
@@ -103,13 +105,14 @@ public final class EditPlaceTests {
             } finally {
                 placed.discard();
                 spawned.discard();
+                level.setChunkForced(at.getX() >> 4, at.getZ() >> 4, false);
             }
             helper.succeed();
         });
     }
 
     private static void check(GameTestHelper helper, ServerLevel level, ServerPlayer player, ResourceLocation structure, PlacedStructure placed,
-                              boolean jigsaws) {
+                              boolean jigsaws, boolean hasVoids) {
         helper.assertTrue(!placed.pieces().isEmpty(), structure + " was placed with no template pieces");
         // The template that fills each spot last owns it, as in real generation.
         Map<Long, BlockState> owned = new HashMap<>();
@@ -142,7 +145,7 @@ public final class EditPlaceTests {
                 voids++;
             }
         }
-        helper.assertTrue(voids > 0, structure + " has no structure voids in its pieces");
+        helper.assertTrue(!hasVoids || voids > 0, structure + " has no structure voids in its pieces");
         BoundingBox area = placed.area();
         BlockState ground = level.getBlockState(new BlockPos(area.minX(), 62, area.minZ()));
         helper.assertTrue(!ground.isAir(), structure + " has no ground under it at its edge, at y 62");
