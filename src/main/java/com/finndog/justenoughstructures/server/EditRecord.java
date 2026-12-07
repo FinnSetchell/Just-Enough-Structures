@@ -13,6 +13,8 @@ import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.Container;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.food.FoodData;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.Level;
@@ -22,26 +24,30 @@ import net.minecraft.world.level.Level;
 
 /**
  * What a player had before going into the structure edit dimension: where they were, which way they
- * faced, their game mode, everything in their inventory and ender chest, their experience and their
- * respawn point, so leaving puts all of it back. Items are kept as the game saves them, slot by slot.
- * Not kept: health, hunger, effects, and what other mods keep on the player (accessory slots,
- * backpacks), which stay with them as they are.
+ * faced, their game mode, everything in their inventory and ender chest, their experience, effects,
+ * health, absorption, hunger and respawn point, so leaving puts all of it back through the game's own
+ * methods, which send it to the player. Items and effects are kept as the game saves them. Not kept here:
+ * what other mods keep on the player (accessory slots, backpacks), which stays with them as it is; the
+ * player's whole save is copied aside as well ({@link EditBackups}) so it can be given back by hand.
  */
 record EditRecord(ResourceLocation structure, ResourceKey<Level> home, double x, double y, double z, float yRot, float xRot,
                   int gameMode, int selected, ListTag inventory, ListTag enderChest,
-                  int xpLevel, float xpProgress, int xpTotal, CompoundTag respawn) {
+                  int xpLevel, float xpProgress, int xpTotal, CompoundTag respawn,
+                  ListTag effects, float health, float absorption, int food, float saturation) {
 
     static EditRecord capture(ServerPlayer player, ResourceLocation structure) {
+        FoodData food = player.getFoodData();
         return new EditRecord(structure, Players.level(player).dimension(), player.getX(), player.getY(), player.getZ(),
                 player.getYRot(), player.getXRot(), player.gameMode.getGameModeForPlayer().getId(), selected(player),
                 slots(player, player.getInventory()), slots(player, player.getEnderChestInventory()),
-                player.experienceLevel, player.experienceProgress, player.totalExperience, respawn(player));
+                player.experienceLevel, player.experienceProgress, player.totalExperience, respawn(player),
+                effects(player), player.getHealth(), player.getAbsorptionAmount(), food.getFoodLevel(), food.getSaturationLevel());
     }
 
     /**
-     * Puts back the player's game mode, inventory, ender chest, experience and respawn point, replacing
-     * what they have now: experience lost by dying inside comes back, and a bed slept in inside doesn't
-     * keep their own respawn point from coming back.
+     * Puts back the player's game mode, inventory, ender chest, experience, effects, health, hunger and
+     * respawn point, replacing what they have now: experience lost by dying inside comes back, effects
+     * had inside go, and a bed slept in inside doesn't keep their own respawn point from coming back.
      */
     void restore(ServerPlayer player) {
         fill(player, player.getInventory(), inventory);
@@ -52,13 +58,57 @@ record EditRecord(ResourceLocation structure, ResourceKey<Level> home, double x,
         player.totalExperience = xpTotal;
         // Also has the new experience sent to the player.
         player.setExperienceLevels(xpLevel);
+        player.removeAllEffects();
+        for (int i = 0; i < effects.size(); i++) {
+            CompoundTag tag = Nbt.compound(effects, i);
+            MobEffectInstance effect = loadEffect(tag);
+            if (effect == null) {
+                JustEnoughStructures.LOGGER.warn("Couldn't give {} back the effect they had before editing a structure: {}", player.getScoreboardName(), tag);
+            } else {
+                player.addEffect(effect);
+            }
+        }
+        // After the effects, as absorption and health boost change how much the player can have, and
+        // absorption already partly used up would otherwise come back whole.
+        player.setAbsorptionAmount(absorption);
+        // Never none, as no one edits dead; a file from before health was kept has none.
+        if (health > 0.0F) {
+            player.setHealth(health);
+        }
+        player.getFoodData().setFoodLevel(food);
+        player.getFoodData().setSaturation(saturation);
         setRespawn(player, respawn);
     }
 
-    /** Empties the inventory and ender chest, for the edit dimension. */
+    /** Empties the inventory and ender chest and takes away effects, for the edit dimension. */
     static void empty(ServerPlayer player) {
         player.getInventory().clearContent();
         player.getEnderChestInventory().clearContent();
+        player.removeAllEffects();
+    }
+
+    private static ListTag effects(ServerPlayer player) {
+        ListTag list = new ListTag();
+        for (MobEffectInstance effect : player.getActiveEffects()) {
+            list.add(saveEffect(effect));
+        }
+        return list;
+    }
+
+    private static Tag saveEffect(MobEffectInstance effect) {
+        //? if >=1.21 {
+        /*return MobEffectInstance.CODEC.encodeStart(NbtOps.INSTANCE, effect).getOrThrow();
+        *///?} else {
+        return effect.save(new CompoundTag());
+        //?}
+    }
+
+    private static MobEffectInstance loadEffect(CompoundTag tag) {
+        //? if >=1.21 {
+        /*return MobEffectInstance.CODEC.parse(NbtOps.INSTANCE, tag).result().orElse(null);
+        *///?} else {
+        return MobEffectInstance.load(tag);
+        //?}
     }
 
     private static ListTag slots(ServerPlayer player, Container container) {
@@ -180,6 +230,11 @@ record EditRecord(ResourceLocation structure, ResourceKey<Level> home, double x,
         tag.putFloat("xp_progress", xpProgress);
         tag.putInt("xp_total", xpTotal);
         tag.put("respawn", respawn);
+        tag.put("effects", effects);
+        tag.putFloat("health", health);
+        tag.putFloat("absorption", absorption);
+        tag.putInt("food", food);
+        tag.putFloat("saturation", saturation);
         return tag;
     }
 
@@ -189,6 +244,8 @@ record EditRecord(ResourceLocation structure, ResourceKey<Level> home, double x,
                 Nbt.getDouble(tag, "x"), Nbt.getDouble(tag, "y"), Nbt.getDouble(tag, "z"),
                 Nbt.getFloat(tag, "y_rot"), Nbt.getFloat(tag, "x_rot"), Nbt.getInt(tag, "game_mode"), Nbt.getInt(tag, "selected"),
                 Nbt.list(tag, "inventory", Tag.TAG_COMPOUND), Nbt.list(tag, "ender_chest", Tag.TAG_COMPOUND),
-                Nbt.getInt(tag, "xp_level"), Nbt.getFloat(tag, "xp_progress"), Nbt.getInt(tag, "xp_total"), Nbt.compound(tag, "respawn"));
+                Nbt.getInt(tag, "xp_level"), Nbt.getFloat(tag, "xp_progress"), Nbt.getInt(tag, "xp_total"), Nbt.compound(tag, "respawn"),
+                Nbt.list(tag, "effects", Tag.TAG_COMPOUND), Nbt.getFloat(tag, "health"), Nbt.getFloat(tag, "absorption"),
+                Nbt.getInt(tag, "food"), Nbt.getFloat(tag, "saturation"));
     }
 }

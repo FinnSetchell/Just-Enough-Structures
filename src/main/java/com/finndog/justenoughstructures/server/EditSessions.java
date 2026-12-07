@@ -39,7 +39,8 @@ import net.minecraft.world.level.storage.LevelResource;
 /**
  * Editing a structure in the edit dimension ({@link EditPlots}). {@code /jes edit <structure>} saves
  * what {@link EditRecord} keeps (where the player is, their game mode, inventory, ender chest,
- * experience and respawn point) and moves them to that structure's plot in creative with nothing in
+ * experience, effects, health, hunger and respawn point) and a copy of their whole save
+ * ({@link EditBackups}), and moves them to that structure's plot in creative with nothing in
  * their inventory; a second player editing the same structure joins the same plot. {@code /jes edit
  * leave} moves them back and puts all of it back. Leaving the dimension any other way (dying, another
  * mod's teleport) puts their things and game mode back where they are. Anyone falling out of the
@@ -105,6 +106,9 @@ public final class EditSessions {
         if (Players.level(player) == level) {
             return failed("inside", "You're already in the structure edit dimension");
         }
+        if (!EditBackups.write(player)) {
+            return failed("not_saved", "Couldn't save where you were, so you weren't moved. The log says why");
+        }
         Plot plot = PLOTS.get(structure);
         boolean newPlot = plot == null;
         if (newPlot) {
@@ -130,9 +134,10 @@ public final class EditSessions {
         player.setGameMode(GameType.CREATIVE);
         player.getAbilities().flying = true;
         player.onUpdateAbilities();
-        JustEnoughStructures.LOGGER.info("{} is editing {} in plot {}. Kept until they leave: their place, game mode, inventory, ender chest, "
-                + "experience and respawn point. Not kept: health, hunger, effects, and other mods' slots and backpacks, which stay with them",
-                player.getScoreboardName(), structure, plot.index);
+        JustEnoughStructures.LOGGER.info("{} is editing {} in plot {}. Put back when they leave: their place, game mode, inventory, ender chest, "
+                + "experience, effects, health, hunger and respawn point. Other mods' slots and backpacks stay with them as they are. "
+                + "A copy of their whole save is in {}: to give them back everything from before editing, copy it over their file in playerdata while they're offline",
+                player.getScoreboardName(), structure, plot.index, EditBackups.file(server, player.getUUID()));
         player.sendSystemMessage(Component.translatableWithFallback(KEYS + "other_slots",
                 "Accessory slots and backpacks from other mods stay as they are while you edit, so don't move anything in or out of them until you've left"));
         return new Result(true, Component.translatableWithFallback(KEYS + "entered",
@@ -505,8 +510,8 @@ public final class EditSessions {
         Path aside = path.resolveSibling(path.getFileName() + ".unreadable-" + LocalDateTime.now().format(ASIDE_TIME));
         try {
             Files.move(path, aside);
-            JustEnoughStructures.LOGGER.error("Moved it to {}, so what's in it is kept. Players who were editing when it was written can be given their things back from it by hand",
-                    aside.getFileName());
+            JustEnoughStructures.LOGGER.error("Moved it to {}, so what's in it is kept. Players who were editing when it was written can be given their things back "
+                    + "by hand from the copies of their saves in {}", aside.getFileName(), path.resolveSibling("edit_backups"));
         } catch (IOException | RuntimeException e) {
             keepFile = true;
             JustEnoughStructures.LOGGER.error("Couldn't move {} aside either, so it's left as it is, and no one can edit structures until it's moved or deleted",
