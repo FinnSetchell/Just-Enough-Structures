@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:chest",
+  "pools": [
+    {
+      "rolls": 1,
+      "entries": [
+        {
+          "type": "minecraft:tag",
+          "name": "minecraft:coals",
+          "items": "#minecraft:coals",
+          "expand": true,
+          "functions": [{"function": "minecraft:set_count", "count": 4}]
+        }
+      ]
+    }
+  ]
+}

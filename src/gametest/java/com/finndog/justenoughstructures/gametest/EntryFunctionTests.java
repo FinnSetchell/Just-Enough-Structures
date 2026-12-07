@@ -41,6 +41,13 @@ public final class EntryFunctionTests {
         helper.succeed();
     }
 
+    /** An expanded tag entry's functions count in the worked-out numbers exactly where the game runs them. */
+    public static void expandedTagFunctionsCountWhereTheGameRunsThem(GameTestHelper helper) {
+        List<String> wrong = countsAgainstRolls(helper, TAG);
+        helper.assertTrue(wrong.isEmpty(), "an expanded tag's set_count: " + wrong);
+        helper.succeed();
+    }
+
     /** Each item's worked-out mean count against the game's own rolls, with room for the rolls' spread. */
     private static List<String> countsAgainstRolls(GameTestHelper helper, ResourceLocation table) {
         MinecraftServer server = helper.getLevel().getServer();

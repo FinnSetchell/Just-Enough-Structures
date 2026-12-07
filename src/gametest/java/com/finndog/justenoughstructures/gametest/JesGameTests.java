@@ -292,6 +292,11 @@ public final class JesGameTests {
     }
 
     @GameTest(template = EMPTY_STRUCTURE)
+    public void expandedTagFunctionsCountWhereTheGameRunsThem(GameTestHelper helper) {
+        EntryFunctionTests.expandedTagFunctionsCountWhereTheGameRunsThem(helper);
+    }
+
+    @GameTest(template = EMPTY_STRUCTURE)
     public void lootHooksFoundInModsLists(GameTestHelper helper) {
         LootMathTests.lootHooksFoundInModsLists(helper);
     }

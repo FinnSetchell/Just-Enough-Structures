@@ -563,13 +563,18 @@ public final class LootMath {
             }
             case "tag" -> {
                 if (entry.has("expand") && entry.get("expand").getAsBoolean()) {
-                    // Each item of the tag is a candidate of its own, with the entry's weight and functions.
+                    // Each item of the tag is a candidate of its own, with the entry's weight. Its functions
+                    // run on each from 26.3; before, the game gives each item of the tag without them.
                     List<JsonObject> each = new ArrayList<>();
                     for (Item item : tagItems(entry)) {
                         JsonObject one = withoutConditions(entry);
                         one.addProperty("type", "minecraft:item");
                         one.addProperty("name", BuiltInRegistries.ITEM.getKey(item).toString());
                         one.remove("items");
+                        if (!ENTRIES_RUN_MODIFIERS) {
+                            one.remove("functions");
+                            one.remove("modifier");
+                        }
                         each.add(one);
                     }
                     out.add(new Way(runs, each, !each.isEmpty()));
