@@ -681,12 +681,8 @@ public final class IndexStoreTests {
         // Built from nothing and saved, as on a server's first start: what was saved for these sources goes first.
         String fingerprint = LootIndexStore.packKeyOf();
         Path saved = JustEnoughStructures.cacheDir().resolve("loot-index");
-        try {
-            Files.deleteIfExists(saved.resolve(fingerprint + ".bin"));
-        } catch (IOException e) {
-            throw new AssertionError("couldn't delete the saved index", e);
-        }
         LootIndexStore.stop();
+        forgetSaved(saved, fingerprint);
         LootIndexStore.refresh(server);
         JesServer.onRequestIndex(player);
         // The finished index the build sent, the saved one read back, and the one sent after the next start.
@@ -975,12 +971,9 @@ public final class IndexStoreTests {
 
     /** Deletes the index saved under this fingerprint, and what a build cut short kept, so the next start builds from nothing. */
     static void forgetSaved(Path folder, String fingerprint) {
-        try {
-            Files.deleteIfExists(folder.resolve(fingerprint + ".bin"));
-            Files.deleteIfExists(folder.resolve(fingerprint + ".partial"));
-        } catch (IOException e) {
-            throw new AssertionError("couldn't delete the saved index", e);
-        }
+        // On the index's thread, after anything an earlier test left it saving, so it isn't written back
+        // after: a test that then starts the index would read it and build nothing.
+        LootIndexStore.forgetSavedInTurn(folder, fingerprint);
     }
 
     /**

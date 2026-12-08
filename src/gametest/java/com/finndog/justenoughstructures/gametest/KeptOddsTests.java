@@ -71,12 +71,7 @@ public final class KeptOddsTests {
         // Why the test failed, once it has: it stays failed, though the odds are ready once the build is let go.
         String[] failed = {null};
         LootIndexStore.stop();
-        try {
-            Files.deleteIfExists(JustEnoughStructures.cacheDir().resolve("loot-index").resolve(LootIndexStore.packKeyOf() + ".bin"));
-            Files.deleteIfExists(JustEnoughStructures.cacheDir().resolve("loot-index").resolve(LootIndexStore.packKeyOf() + ".partial"));
-        } catch (IOException e) {
-            throw new AssertionError("couldn't delete the saved index", e);
-        }
+        IndexStoreTests.forgetSaved(JustEnoughStructures.cacheDir().resolve("loot-index"), LootIndexStore.packKeyOf());
         LootIndexStore.watchProgress(d -> {
             // On the index's thread: the first build after this holds at its first structure until let go,
             // and never once the test is over.

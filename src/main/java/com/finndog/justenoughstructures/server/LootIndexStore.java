@@ -381,6 +381,16 @@ public final class LootIndexStore {
     }
 
     /**
+     * Deletes the scan saved under {@code key} and what a build cut short kept, on the index's thread
+     * once it has done what it was given before, as /jes reload does: deleted at once, a check or build
+     * an earlier test left going could still save it again after. A refresh after this comes after it.
+     * For tests.
+     */
+    public static void forgetSavedInTurn(Path dir, String key) {
+        WORKER.execute(() -> forgetSaved(dir, key));
+    }
+
+    /**
      * Done once the index's thread has finished what it was given before this, such as saving a scan
      * with its rolls, which comes after the index is sent. For tests that delete what was saved.
      */
