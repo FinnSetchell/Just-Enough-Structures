@@ -382,7 +382,8 @@ public final class IndexStoreTests {
     /**
      * Builds the loot index from nothing and waits for it to be saved, then has {@code change} make
      * {@code what} happen and say which structures that should generate again, and starts again as the
-     * next start would. Only those are generated again. Then {@code undo}.
+     * next start would. Only those are generated again. Then {@code undo}, and the index is brought
+     * back to the game as it is, saved included, before the test ends.
      */
     private static void rescanAfter(GameTestHelper helper, String what, java.util.function.Supplier<Set<ResourceLocation>> change, Runnable undo) {
         MinecraftServer server = helper.getLevel().getServer();
@@ -390,6 +391,8 @@ public final class IndexStoreTests {
         int[] stage = {0};
         AtomicReference<Set<ResourceLocation>> expected = new AtomicReference<>();
         CompletableFuture<?>[] savedAll = new CompletableFuture<?>[1];
+        CompletableFuture<?>[] settled = new CompletableFuture<?>[1];
+        String[] verdict = {null};
         LootIndexStore.stop();
         forgetSaved(JustEnoughStructures.cacheDir().resolve("loot-index"), LootIndexStore.packKeyOf());
         LootIndexStore.watchProgress(d -> generated.incrementAndGet());
@@ -417,6 +420,7 @@ public final class IndexStoreTests {
                 } catch (RuntimeException | AssertionError e) {
                     undo.run();
                     LootIndexStore.watchProgress(null);
+                    LootIndexStore.refresh(server);
                     throw e;
                 }
                 generated.set(0);
@@ -424,16 +428,35 @@ public final class IndexStoreTests {
                 LootIndexStore.refresh(server);
                 helper.assertTrue(false, "the start after " + what + " has only just begun");
             }
-            if (!savedAll[0].isDone()) {
+            if (stage[0] == 3) {
+                if (!savedAll[0].isDone()) {
+                    pace.keep();
+                }
+                helper.assertTrue(savedAll[0].isDone(), "the start after " + what + " is still saving what it found");
+                Set<ResourceLocation> stale = LootIndexStore.lastStale();
+                if (!expected.get().equals(stale)) {
+                    verdict[0] = "after " + what + " the structures generated again were " + stale + ", not " + expected.get();
+                } else if (generated.get() != expected.get().size()) {
+                    verdict[0] = "after " + what + " " + generated.get() + " structures were generated again, not " + expected.get().size();
+                }
+                undo.run();
+                LootIndexStore.watchProgress(null);
+                // The index and the kept odds are brought back to the game as it is again, so the next
+                // test doesn't start with them made for the change, kept under another mod version.
+                LootIndexStore.refresh(server);
+                stage[0] = 4;
+                helper.assertTrue(false, "the start after undoing " + what + " has only just begun");
+            }
+            boolean back = LootIndexStore.ready();
+            if (back && settled[0] == null) {
+                settled[0] = LootIndexStore.workSoFarDone();
+            }
+            if (!back || !settled[0].isDone()) {
                 pace.keep();
             }
-            helper.assertTrue(savedAll[0].isDone(), "the start after " + what + " is still saving what it found");
-            undo.run();
-            LootIndexStore.watchProgress(null);
-            Set<ResourceLocation> stale = LootIndexStore.lastStale();
-            helper.assertTrue(expected.get().equals(stale), "after " + what + " the structures generated again were " + stale + ", not " + expected.get());
-            helper.assertTrue(generated.get() == expected.get().size(), "after " + what + " " + generated.get() + " structures were generated again, not "
-                    + expected.get().size());
+            helper.assertTrue(back, "the index isn't up to date again after undoing " + what);
+            helper.assertTrue(settled[0].isDone(), "the start after undoing " + what + " is still saving what it found");
+            helper.assertTrue(verdict[0] == null, verdict[0]);
         });
     }
 
