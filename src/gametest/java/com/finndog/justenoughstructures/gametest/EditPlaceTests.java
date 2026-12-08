@@ -17,6 +17,7 @@ import java.nio.file.Path;
 import com.finndog.justenoughstructures.mixin.StructureTemplateAccessor;
 import com.finndog.justenoughstructures.mixin.StructureTemplateManagerAccessor;
 import com.finndog.justenoughstructures.server.JesServer;
+import com.finndog.justenoughstructures.server.LootIndexStore;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
@@ -410,7 +411,10 @@ public final class EditPlaceTests {
             if (gold[0] != null) {
                 ((StructureTemplateManagerAccessor) server.getStructureManager()).justenoughstructures$loaded().remove(gold[0].piece().template().id());
             }
+            // As after a /reload: what invalidate drops, the loot index and its kept chances among them, is
+            // caught up again, so the tests after this one find them ready.
             JesServer.invalidate();
+            LootIndexStore.refresh(server);
             phase[0] = 3;
         };
         EditSessions.Result entered = EditSessions.enter(player, OUTPOST);
