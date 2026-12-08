@@ -8,6 +8,7 @@ import com.finndog.justenoughstructures.server.PackToolsState;
 import com.finndog.justenoughstructures.server.ServerConfig;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import com.mojang.brigadier.tree.CommandNode;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
@@ -16,6 +17,8 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.TreeMap;
 import net.minecraft.ChatFormatting;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.components.MultiLineEditBox;
@@ -415,7 +418,8 @@ final class ToolsStructures extends ToolsSection {
         int cy = y + row(g, ui, x, y, w, Icon.structure(id), StructureNames.structure(id), null, 0, StructureNames.mod(id.getNamespace()),
                 List.of(new RowButton(Component.translatable("screen.justenoughstructures.tools.open_in_browser"),
                         hidden || screen.browser() == null ? null : () -> screen.showInBrowser(id, null),
-                        hidden ? Component.translatable("screen.justenoughstructures.tools.open_hidden") : null)), null, 0, false) + 4;
+                        hidden ? Component.translatable("screen.justenoughstructures.tools.open_hidden") : null),
+                        editInWorld(id)), null, 0, false) + 4;
 
         // What players are told, then what its definition says, scrolling together. There's always room
         // kept for the scroll bar, as the notes box can't change how it wraps once it's made.
@@ -425,6 +429,30 @@ final class ToolsStructures extends ToolsSection {
         end = ui.heading(g, Component.translatable("screen.justenoughstructures.tools.advanced"), x, end + 6, cw);
         end = advanced(g, x, end, cw, entry);
         detail.end(g, ui, end - top);
+    }
+
+    /**
+     * Runs {@code /jes edit load} on the structure, the same as typing it, and closes the screens so the
+     * player sees it being placed. Greyed out when the server has no such command, as an older JES has none.
+     */
+    private static RowButton editInWorld(ResourceLocation id) {
+        Minecraft minecraft = Minecraft.getInstance();
+        ClientPacketListener connection = minecraft.getConnection();
+        boolean available = connection != null && hasEditLoad(connection.getCommands().getRoot());
+        return new RowButton(Component.translatable("screen.justenoughstructures.tools.edit_in_world"),
+                !available ? null : () -> {
+                    Minecraft.getInstance().setScreen(null);
+                    connection.sendCommand("jes edit load " + id);
+                },
+                Component.translatable(available ? "screen.justenoughstructures.tools.edit_in_world_tip"
+                        : "screen.justenoughstructures.tools.edit_in_world_missing"));
+    }
+
+    /** Whether the server lets this player use {@code /jes edit load}: its command tree only lists what the player may use. */
+    private static boolean hasEditLoad(CommandNode<?> root) {
+        CommandNode<?> node = root.getChild("jes");
+        node = node == null ? null : node.getChild("edit");
+        return node != null && node.getChild("load") != null;
     }
 
     /** What players are told and shown, in a separate box. Returns the y below it. */

@@ -997,6 +997,9 @@
   "screen.justenoughstructures.edit_bar.seed": "Seed %s",
   "screen.justenoughstructures.edit_bar.help": "/jes edit help",
   "screen.justenoughstructures.edit_bar.separator": "  |  ",
+  "screen.justenoughstructures.tools.edit_in_world": "Edit in world",
+  "screen.justenoughstructures.tools.edit_in_world_tip": "Places this structure in a separate creative dimension to change its blocks. Runs /jes edit load",
+  "screen.justenoughstructures.tools.edit_in_world_missing": "The server's Just Enough Structures can't edit structures in the world",
 
   "_comment.preview_errors": "Why a preview couldn't be built",
   "screen.justenoughstructures.error.hidden": "This server keeps this structure hidden",
