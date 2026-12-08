@@ -1455,6 +1455,11 @@ public final class JesGameTests {
         EditPlaceTests.editCommandsCountUnlockAndDiscard(helper);
     }
 
+    @GameTest(template = EMPTY_STRUCTURE)
+    public void editOutlineColoursAreAllDifferent(GameTestHelper helper) {
+        EditPlaceTests.editOutlineColoursAreAllDifferent(helper);
+    }
+
     @GameTest(template = EMPTY_STRUCTURE, batch = "edit_outlines", timeoutTicks = 1200)
     public void editPlotsSendPieceOutlines(GameTestHelper helper) {
         EditPlaceTests.editPlotsSendPieceOutlines(helper);

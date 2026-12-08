@@ -31,6 +31,7 @@ import net.minecraft.network.chat.TextColor;
 import net.minecraft.network.chat.contents.TranslatableContents;
 import net.minecraft.world.level.block.Block;
 import java.util.Map;
+import java.util.Set;
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.suggestion.Suggestion;
 import net.minecraft.core.BlockPos;
@@ -377,6 +378,8 @@ public final class EditPlaceTests {
                     Integer colour = colours.putIfAbsent(piece.template().id(), box.colour());
                     helper.assertTrue(colour == null || colour == box.colour(), piece.template().id() + " has two outline colours");
                 }
+                helper.assertTrue(Set.copyOf(colours.values()).size() == colours.size(),
+                        "two of the " + colours.size() + " templates share an outline colour: " + colours);
                 for (int i = placed.pieces().size(); i < boxes.size(); i++) {
                     helper.assertTrue(boxes.get(i).colour() == 0x9A9A9A, "a code-built outline isn't grey: " + boxes.get(i));
                 }
@@ -418,6 +421,31 @@ public final class EditPlaceTests {
     private static List<String> suggestions(MinecraftServer server, CommandSourceStack source, String typed) {
         CommandDispatcher<CommandSourceStack> dispatcher = server.getCommands().getDispatcher();
         return dispatcher.getCompletionSuggestions(dispatcher.parse(typed, source)).join().getList().stream().map(Suggestion::getText).toList();
+    }
+
+    /**
+     * Template outline colours: as many different ones as there are templates, far more than a fixed
+     * list would give, none grey or close to it, and the same whatever order the templates come in.
+     */
+    public static void editOutlineColoursAreAllDifferent(GameTestHelper helper) {
+        List<ResourceLocation> templates = new ArrayList<>();
+        for (int i = 0; i < 300; i++) {
+            templates.add(Ids.parse("justenoughstructures_gametest:piece_" + i));
+        }
+        Map<ResourceLocation, Integer> colours = PlacedStructure.colours(templates);
+        helper.assertTrue(colours.size() == templates.size() && Set.copyOf(colours.values()).size() == templates.size(),
+                Set.copyOf(colours.values()).size() + " different colours for " + templates.size() + " templates");
+        for (Map.Entry<ResourceLocation, Integer> entry : colours.entrySet()) {
+            int colour = entry.getValue();
+            int max = Math.max(colour >> 16 & 0xFF, Math.max(colour >> 8 & 0xFF, colour & 0xFF));
+            int min = Math.min(colour >> 16 & 0xFF, Math.min(colour >> 8 & 0xFF, colour & 0xFF));
+            helper.assertTrue(colour != PlacedStructure.CODE_BUILT_COLOUR && max - min >= 60,
+                    entry.getKey() + "'s outline colour " + Integer.toHexString(colour) + " is too near grey");
+        }
+        List<ResourceLocation> reversed = new ArrayList<>(templates);
+        java.util.Collections.reverse(reversed);
+        helper.assertTrue(PlacedStructure.colours(reversed).equals(colours), "the colours change with the order the templates come in");
+        helper.succeed();
     }
 
     private static String breakdown(ServerLevel level, PlacedStructure placed) {

@@ -10,9 +10,16 @@ import com.finndog.justenoughstructures.network.Codecs;
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeSet;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.Mth;
 import net.minecraft.util.RandomSource;
@@ -39,9 +46,12 @@ public final class PlacedStructure {
     private static final int GROUND_MARGIN = 8;
     /** No shape updates: a block placed next to another must not change it, so each piece shows its template exactly, as real generation does. */
     private static final int FLAGS = Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE;
-    /** Outline colours for template pieces, bright and far apart; a template's id picks one. */
-    private static final int[] COLOURS = {0xFF5555, 0x55FF55, 0x5599FF, 0xFFFF55, 0xFF55FF, 0x55FFFF, 0xFFAA00, 0xAA77FF};
-    private static final int CODE_BUILT_COLOUR = 0x9A9A9A;
+    public static final int CODE_BUILT_COLOUR = 0x9A9A9A;
+    /** Turns of the colour wheel between one template's colour and the next: the golden ratio, so hues never line up. */
+    private static final double HUE_STEP = 0.6180339887498949;
+    /** Brightness and saturation steps, gone through slowly so templates next in line differ by hue first. */
+    private static final float[] VALUES = {1.0F, 0.78F, 0.6F};
+    private static final float[] SATURATIONS = {0.75F, 0.5F};
 
     private final EditLayout layout;
     private final int dx;
@@ -114,18 +124,58 @@ public final class PlacedStructure {
     }
 
     /**
-     * The outlines players see: each template piece in a colour of its own, the same colour for every
-     * piece of one template, and pieces built by code in grey, as saves leave those out.
+     * The outlines players see: each template in a colour no other template here has, shared by every
+     * piece of that template, and pieces built by code in grey, as saves leave those out.
      */
     public List<Codecs.EditBox> outlines() {
+        Map<ResourceLocation, Integer> colours = colours(pieces.stream().map(piece -> piece.template().id()).toList());
         List<Codecs.EditBox> outlines = new ArrayList<>();
         for (Piece piece : pieces) {
-            outlines.add(outline(piece.box(), COLOURS[Math.floorMod(piece.template().id().hashCode(), COLOURS.length)]));
+            outlines.add(outline(piece.box(), colours.get(piece.template().id())));
         }
         for (BoundingBox box : codeBuilt) {
             outlines.add(outline(box, CODE_BUILT_COLOUR));
         }
         return outlines;
+    }
+
+    /**
+     * A colour for each template, 0xRRGGBB, all different and none grey. Worked out from the templates
+     * alone, in id order, so a structure's templates get the same colours every time it's placed.
+     */
+    public static Map<ResourceLocation, Integer> colours(Collection<ResourceLocation> templates) {
+        Map<ResourceLocation, Integer> colours = new LinkedHashMap<>();
+        Set<Integer> used = new HashSet<>();
+        used.add(CODE_BUILT_COLOUR);
+        int step = 0;
+        for (ResourceLocation id : new TreeSet<>(templates)) {
+            int colour;
+            do {
+                // Many templates could round two of them to one colour: the next step along is taken instead.
+                colour = hsv((float) (step * HUE_STEP % 1.0), SATURATIONS[step / (VALUES.length * 6) % SATURATIONS.length], VALUES[step / 6 % VALUES.length]);
+                step++;
+            } while (!used.add(colour));
+            colours.put(id, colour);
+        }
+        return colours;
+    }
+
+    private static int hsv(float hue, float saturation, float value) {
+        float sector = hue * 6.0F;
+        int index = (int) sector % 6;
+        float within = sector - (int) sector;
+        float p = value * (1.0F - saturation);
+        float q = value * (1.0F - within * saturation);
+        float t = value * (1.0F - (1.0F - within) * saturation);
+        float[] rgb = switch (index) {
+            case 0 -> new float[]{value, t, p};
+            case 1 -> new float[]{q, value, p};
+            case 2 -> new float[]{p, value, t};
+            case 3 -> new float[]{p, q, value};
+            case 4 -> new float[]{t, p, value};
+            default -> new float[]{value, p, q};
+        };
+        return Math.round(rgb[0] * 255) << 16 | Math.round(rgb[1] * 255) << 8 | Math.round(rgb[2] * 255);
     }
 
     private static Codecs.EditBox outline(BoundingBox box, int colour) {
