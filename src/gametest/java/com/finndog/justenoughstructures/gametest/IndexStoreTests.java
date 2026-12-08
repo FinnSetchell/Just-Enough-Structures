@@ -286,6 +286,9 @@ public final class IndexStoreTests {
                 JesNetwork.setServerSender(before);
                 // Otherwise the mock player would be sent every index after this test, which NeoForge refuses to do.
                 JesServer.left(player);
+                // A build a player starts after a stop knows no fingerprint, so saved first views have no
+                // folder: a start makes it known again for the tests after, as a server's own start does.
+                LootIndexStore.refresh(server);
             }
             List<LootIndex> early = sent.stream().filter(s -> s.index() != null && Boolean.TRUE.equals(s.early())).map(Sent::index).toList();
             helper.assertTrue(early.size() >= 3, "the player was sent " + early.size() + " early indexes as the build went on, not one each time it kept what it had");
