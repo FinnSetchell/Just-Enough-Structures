@@ -31,7 +31,10 @@ import net.minecraft.network.chat.TextColor;
 import net.minecraft.network.chat.contents.TranslatableContents;
 import net.minecraft.world.level.block.Block;
 import java.util.Map;
+import com.mojang.brigadier.CommandDispatcher;
+import com.mojang.brigadier.suggestion.Suggestion;
 import net.minecraft.core.BlockPos;
+import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.server.MinecraftServer;
 //? if >=26.1 {
 /*import net.minecraft.world.level.gamerules.GameRules;
@@ -386,6 +389,35 @@ public final class EditPlaceTests {
                 after.run();
             }
         });
+    }
+
+    /** After {@code /jes edit} only its commands are suggested; structures come after {@code load}, which starts editing one. */
+    public static void editLoadTakesTheStructure(GameTestHelper helper) {
+        ServerConfig.Settings before = ServerConfig.get();
+        ServerConfig.set(packToolsFor(0));
+        ServerPlayer player = TestPlayers.mock(helper);
+        player.setGameMode(GameType.CREATIVE);
+        MinecraftServer server = helper.getLevel().getServer();
+        CommandSourceStack source = player.createCommandSourceStack();
+        try {
+            List<String> afterEdit = suggestions(server, source, "jes edit ");
+            helper.assertTrue(afterEdit.containsAll(List.of("load", "leave", "save", "discard", "status", "jigsaws")),
+                    "the commands aren't all suggested after /jes edit: " + afterEdit);
+            helper.assertTrue(afterEdit.stream().noneMatch(text -> text.contains(":")), "structures are suggested after /jes edit: " + afterEdit);
+            List<String> afterLoad = suggestions(server, source, "jes edit load ");
+            helper.assertTrue(afterLoad.contains(OUTPOST.toString()), OUTPOST + " isn't suggested after /jes edit load: " + afterLoad);
+            server.getCommands().performPrefixedCommand(source, "jes edit load " + OUTPOST);
+            helper.assertTrue(EditSessions.editing(player) && EditSessions.plot(OUTPOST) >= 0, "/jes edit load " + OUTPOST + " didn't start editing it");
+        } finally {
+            EditSessions.leave(player);
+            ServerConfig.set(before);
+        }
+        helper.succeed();
+    }
+
+    private static List<String> suggestions(MinecraftServer server, CommandSourceStack source, String typed) {
+        CommandDispatcher<CommandSourceStack> dispatcher = server.getCommands().getDispatcher();
+        return dispatcher.getCompletionSuggestions(dispatcher.parse(typed, source)).join().getList().stream().map(Suggestion::getText).toList();
     }
 
     private static String breakdown(ServerLevel level, PlacedStructure placed) {

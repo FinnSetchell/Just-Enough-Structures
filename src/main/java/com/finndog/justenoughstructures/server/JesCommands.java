@@ -28,7 +28,7 @@ import net.minecraft.server.level.ServerPlayer;
  * as changed containers and spawners only take effect with one, and the index would be built from
  * changes the structures don't have yet.
  *
- * <p>{@code /jes edit <structure>} and {@code /jes edit leave}: edit a structure in the edit
+ * <p>{@code /jes edit load <structure>} and {@code /jes edit leave}: edit a structure in the edit
  * dimension, and go back. {@code /jes edit save}, {@code discard}, {@code status} and
  * {@code jigsaws unlock|lock} work on the structure being edited. For those who can use Pack tools.
  * See {@link EditSessions}.
@@ -69,11 +69,13 @@ public final class JesCommands {
                                         .executes(context -> reply(context.getSource(), EditSessions.jigsaws(context.getSource().getPlayerOrException(), true))))
                                 .then(Commands.literal("lock")
                                         .executes(context -> reply(context.getSource(), EditSessions.jigsaws(context.getSource().getPlayerOrException(), false)))))
-                        .then(Commands.argument("structure", ResourceLocationArgument.id())
+                        // Under load, so the suggestions after /jes edit are the commands, not every structure.
+                        .then(Commands.literal("load")
                                 .requires(JesCommands::mayEdit)
-                                .suggests((context, builder) -> SharedSuggestionProvider.suggestResource(
-                                        context.getSource().getServer().registryAccess().registryOrThrow(Registries.STRUCTURE).keySet(), builder))
-                                .executes(context -> edit(context.getSource(), ResourceLocationArgument.getId(context, "structure"))))));
+                                .then(Commands.argument("structure", ResourceLocationArgument.id())
+                                        .suggests((context, builder) -> SharedSuggestionProvider.suggestResource(
+                                                context.getSource().getServer().registryAccess().registryOrThrow(Registries.STRUCTURE).keySet(), builder))
+                                        .executes(context -> edit(context.getSource(), ResourceLocationArgument.getId(context, "structure")))))));
     }
 
     private static boolean mayEdit(CommandSourceStack source) {

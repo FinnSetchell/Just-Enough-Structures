@@ -52,7 +52,7 @@ import net.minecraft.world.level.storage.LevelResource;
 *///?}
 
 /**
- * Editing a structure in the edit dimension ({@link EditPlots}). {@code /jes edit <structure>} saves
+ * Editing a structure in the edit dimension ({@link EditPlots}). {@code /jes edit load <structure>} saves
  * where the player is and their game mode ({@link EditRecord}) and moves them to that structure's plot
  * in creative; a second player editing the same structure joins the same plot. Nothing else of the
  * player's is touched: they keep what they have, in and out. {@code /jes edit leave} moves them back
@@ -119,7 +119,7 @@ public final class EditSessions {
 
     // ------------------------------------------------------------------ commands
 
-    /** {@code /jes edit <structure>}. The caller checks that the player may use Pack tools. */
+    /** {@code /jes edit load <structure>}. The caller checks that the player may use Pack tools. */
     public static Result enter(ServerPlayer player, ResourceLocation structure) {
         MinecraftServer server = Players.server(player);
         use(server);
