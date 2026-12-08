@@ -31,8 +31,9 @@ import net.minecraft.server.level.ServerPlayer;
  *
  * <p>{@code /jes edit load <structure>} and {@code /jes edit leave}: edit a structure in the edit
  * dimension, and go back. {@code /jes edit save}, {@code discard}, {@code status} and
- * {@code jigsaws unlock|lock} and {@code reroll [seed]} work on the structure being edited. For those
- * who can use Pack tools. See {@link EditSessions}.
+ * {@code jigsaws unlock|lock}, {@code reroll [seed]} and {@code boxes on|off} work on the structure
+ * being edited, and {@code help} shows them all as chat buttons ({@link EditHelp}). For those who can
+ * use Pack tools. See {@link EditSessions}.
  */
 public final class JesCommands {
     private JesCommands() {
@@ -64,12 +65,21 @@ public final class JesCommands {
                         .then(Commands.literal("discard")
                                 .requires(JesCommands::mayEdit)
                                 .executes(context -> reply(context.getSource(), EditSessions.discard(context.getSource().getPlayerOrException()))))
+                        .then(Commands.literal("help")
+                                .requires(JesCommands::mayEdit)
+                                .executes(context -> help(context.getSource())))
                         .then(Commands.literal("reroll")
                                 .requires(JesCommands::mayEdit)
                                 .executes(context -> reply(context.getSource(), EditSessions.reroll(context.getSource().getPlayerOrException(), null)))
                                 .then(Commands.argument("seed", LongArgumentType.longArg())
                                         .executes(context -> reply(context.getSource(),
                                                 EditSessions.reroll(context.getSource().getPlayerOrException(), LongArgumentType.getLong(context, "seed"))))))
+                        .then(Commands.literal("boxes")
+                                .requires(JesCommands::mayEdit)
+                                .then(Commands.literal("on")
+                                        .executes(context -> reply(context.getSource(), EditSessions.boxes(context.getSource().getPlayerOrException(), true))))
+                                .then(Commands.literal("off")
+                                        .executes(context -> reply(context.getSource(), EditSessions.boxes(context.getSource().getPlayerOrException(), false)))))
                         .then(Commands.literal("jigsaws")
                                 .requires(JesCommands::mayEdit)
                                 .then(Commands.literal("unlock")
@@ -102,7 +112,18 @@ public final class JesCommands {
                     "There's no structure %s to edit", structure.toString()));
             return 0;
         }
-        return reply(source, EditSessions.enter(player, structure));
+        int entered = reply(source, EditSessions.enter(player, structure));
+        if (entered == 1) {
+            source.sendSuccess(EditHelp::hint, false);
+        }
+        return entered;
+    }
+
+    private static int help(CommandSourceStack source) throws CommandSyntaxException {
+        for (Component line : EditHelp.lines(source.getPlayerOrException())) {
+            source.sendSuccess(() -> line, false);
+        }
+        return 1;
     }
 
     /** Says how the save went, then warns about each kind of change it left out. */

@@ -8,17 +8,23 @@ import com.finndog.justenoughstructures.Players;
 import com.finndog.justenoughstructures.capture.StructureCapture;
 import com.finndog.justenoughstructures.network.Codecs;
 import com.finndog.justenoughstructures.network.JesNetwork;
+import com.finndog.justenoughstructures.server.EditHelp;
 import com.finndog.justenoughstructures.server.EditPlots;
 import com.finndog.justenoughstructures.server.EditSessions;
 import com.finndog.justenoughstructures.server.PlacedStructure;
 import com.finndog.justenoughstructures.server.ServerConfig;
+import com.mojang.brigadier.CommandDispatcher;
+import com.mojang.brigadier.ParseResults;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.function.BiPredicate;
+import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTestAssertException;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.network.chat.ClickEvent;
+import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.contents.TranslatableContents;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
@@ -31,7 +37,8 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
 
 /**
- * What players edit with besides the blocks: rerolling the layout, and the bar along the top.
+ * What players edit with besides the blocks: the help's chat buttons, rerolling the layout, and the
+ * bar along the top.
  */
 public final class EditControlsTests {
     /** Built from jigsaw pieces placed at random, so another seed lays it out another way. */
@@ -39,6 +46,58 @@ public final class EditControlsTests {
     private static final int FLAGS = Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE;
 
     private EditControlsTests() {
+    }
+
+    /**
+     * {@code /jes edit help}: with nothing being edited it says how to start; while editing it gives a
+     * button for each edit command, each running a {@code /jes edit} command that the server takes as
+     * typed, labelled and explained through lang keys, with the toggles showing the way they'd switch now.
+     * The line given on starting to edit is a button for the help itself.
+     */
+    public static void editHelpButtonsRunEditCommands(GameTestHelper helper) {
+        ServerConfig.Settings before = ServerConfig.get();
+        ServerConfig.set(packToolsFor(0));
+        ServerPlayer player = TestPlayers.mock(helper);
+        player.setGameMode(GameType.CREATIVE);
+        MinecraftServer server = helper.getLevel().getServer();
+        CommandSourceStack source = player.createCommandSourceStack();
+        try {
+            List<Component> idle = EditHelp.lines(player);
+            helper.assertTrue(idle.size() == 1 && clicks(idle).isEmpty() && key(idle.get(0)).equals("commands.justenoughstructures.edit.help.not_editing"),
+                    "the help with nothing being edited isn't the one line on how to start: " + idle.stream().map(Component::getString).toList());
+            EditSessions.Result entered = EditSessions.enter(player, OUTPOST);
+            helper.assertTrue(entered.done(), "editing " + OUTPOST + " was refused: " + entered.message().getString());
+
+            List<Click> clicks = clicks(EditHelp.lines(player));
+            List<String> commands = clicks.stream().filter(click -> !click.suggest()).map(Click::command).toList();
+            helper.assertTrue(commands.containsAll(List.of("/jes edit save", "/jes edit discard", "/jes edit status", "/jes edit reroll",
+                    "/jes edit boxes off", "/jes edit jigsaws unlock", "/jes edit leave")), "the help is missing buttons: " + commands);
+            for (Click click : clicks) {
+                helper.assertTrue(click.command().startsWith("/jes edit "), "a help button runs something else: " + click.command());
+                String typed = click.command().substring(1).trim();
+                helper.assertTrue(parses(server, source, typed), "the server doesn't take a help button's command as typed: " + typed);
+                helper.assertTrue(click.label().startsWith("commands.justenoughstructures.edit.help.") && click.hover().startsWith("commands.justenoughstructures.edit.help."),
+                        "a help button's text isn't from the lang file: " + click);
+            }
+            helper.assertTrue(clicks.stream().anyMatch(click -> click.suggest() && click.command().equals("/jes edit reroll ")),
+                    "the help has no button that puts the reroll command in the chat box for a seed: " + clicks);
+
+            EditSessions.boxes(player, false);
+            EditSessions.jigsaws(player, true);
+            List<String> switched = clicks(EditHelp.lines(player)).stream().map(Click::command).toList();
+            helper.assertTrue(switched.contains("/jes edit boxes on") && switched.contains("/jes edit jigsaws lock")
+                            && !switched.contains("/jes edit boxes off") && !switched.contains("/jes edit jigsaws unlock"),
+                    "the toggles don't show the way they'd switch now: " + switched);
+
+            List<Click> hint = clicks(List.of(EditHelp.hint()));
+            helper.assertTrue(hint.size() == 1 && hint.get(0).command().equals("/jes edit help") && !hint.get(0).suggest()
+                            && parses(server, source, "jes edit help"),
+                    "the line on starting to edit isn't a button for /jes edit help: " + hint);
+        } finally {
+            EditSessions.leave(player);
+            ServerConfig.set(before);
+        }
+        helper.succeed();
     }
 
     /**
@@ -229,5 +288,72 @@ public final class EditControlsTests {
         return placed.pieces().stream()
                 .map(piece -> piece.template().id() + "@" + piece.offset().toShortString() + "/" + piece.settings().getRotation())
                 .toList();
+    }
+
+    private static boolean parses(MinecraftServer server, CommandSourceStack source, String typed) {
+        CommandDispatcher<CommandSourceStack> dispatcher = server.getCommands().getDispatcher();
+        ParseResults<CommandSourceStack> parsed = dispatcher.parse(typed, source);
+        return !parsed.getReader().canRead() && parsed.getExceptions().isEmpty() && parsed.getContext().getLastChild().getCommand() != null;
+    }
+
+    /** A chat button: what it runs, or puts in the chat box, and the lang keys of its label and hover text. */
+    private record Click(String command, boolean suggest, String label, String hover) {
+    }
+
+    /** Every button in these lines, looking inside translated text's values too. */
+    private static List<Click> clicks(List<Component> lines) {
+        List<Click> clicks = new ArrayList<>();
+        for (Component line : lines) {
+            collect(line, clicks);
+        }
+        return clicks;
+    }
+
+    private static void collect(Component component, List<Click> clicks) {
+        ClickEvent event = component.getStyle().getClickEvent();
+        if (event != null) {
+            Object[] args = ((TranslatableContents) component.getContents()).getArgs();
+            Component hover = hoverText(component);
+            clicks.add(new Click(command(event), suggests(event), key((Component) args[0]), key(hover)));
+            return;
+        }
+        if (component.getContents() instanceof TranslatableContents translatable) {
+            for (Object arg : translatable.getArgs()) {
+                if (arg instanceof Component inner) {
+                    collect(inner, clicks);
+                }
+            }
+        }
+        for (Component sibling : component.getSiblings()) {
+            collect(sibling, clicks);
+        }
+    }
+
+    private static Component hoverText(Component component) {
+        //? if >=26.1 {
+        /*return component.getStyle().getHoverEvent() instanceof net.minecraft.network.chat.HoverEvent.ShowText show ? show.value() : null;
+        *///?} else {
+        net.minecraft.network.chat.HoverEvent hover = component.getStyle().getHoverEvent();
+        return hover == null ? null : hover.getValue(net.minecraft.network.chat.HoverEvent.Action.SHOW_TEXT);
+        //?}
+    }
+
+    private static String command(ClickEvent event) {
+        //? if >=26.1 {
+        /*if (event instanceof ClickEvent.RunCommand run) {
+            return run.command();
+        }
+        return event instanceof ClickEvent.SuggestCommand suggest ? suggest.command() : String.valueOf(event);
+        *///?} else {
+        return event.getValue();
+        //?}
+    }
+
+    private static boolean suggests(ClickEvent event) {
+        //? if >=26.1 {
+        /*return event instanceof ClickEvent.SuggestCommand;
+        *///?} else {
+        return event.getAction() == ClickEvent.Action.SUGGEST_COMMAND;
+        //?}
     }
 }

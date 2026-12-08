@@ -1513,6 +1513,11 @@ public final class JesGameTests {
         EditControlsTests.editRerollLaysOutWithTheSeed(helper);
     }
 
+    @GameTest(template = EMPTY_STRUCTURE, batch = "edit_help")
+    public void editHelpButtonsRunEditCommands(GameTestHelper helper) {
+        EditControlsTests.editHelpButtonsRunEditCommands(helper);
+    }
+
     @GameTest(template = EMPTY_STRUCTURE, batch = "edit_place_igloo", timeoutTicks = 1200)
     public void editPlotsHoldTheIglooOnItsGround(GameTestHelper helper) {
         EditPlaceTests.editPlotsHoldTheIglooOnItsGround(helper);

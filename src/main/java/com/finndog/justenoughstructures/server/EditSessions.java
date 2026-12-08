@@ -90,6 +90,8 @@ public final class EditSessions {
     private static final Map<ResourceLocation, Plot> PLOTS = new HashMap<>();
     /** Players already told that another mod stopped them being sent back, so it's said once. */
     private static final Set<UUID> TOLD_STUCK = new HashSet<>();
+    /** Players editing who've hidden the piece outlines. */
+    private static final Set<UUID> BOXES_HIDDEN = new HashSet<>();
     /** What each player editing was last sent for the bar along the top, so it's only sent when it changes. */
     private static final Map<UUID, Codecs.EditBar> BARS = new HashMap<>();
     private static int ticks;
@@ -353,6 +355,26 @@ public final class EditSessions {
                 "Placing %s again with seed %s", record.structure().toString(), String.valueOf(plot.seed)));
     }
 
+    /** {@code /jes edit boxes on|off}: shows or hides the piece outlines, for this player. */
+    public static Result boxes(ServerPlayer player, boolean shown) {
+        use(Players.server(player));
+        EditRecord record = RECORDS.get(player.getUUID());
+        Plot plot = record == null ? null : PLOTS.get(record.structure());
+        if (plot == null) {
+            return failed("not_editing", "You're not editing a structure");
+        }
+        if (shown) {
+            BOXES_HIDDEN.remove(player.getUUID());
+            if (plot.placed != null) {
+                sendOutlines(player, plot.placed.outlines());
+            }
+            return new Result(true, Component.translatableWithFallback(KEYS + "boxes_shown", "The pieces' outlines are shown"));
+        }
+        BOXES_HIDDEN.add(player.getUUID());
+        sendOutlines(player, List.of());
+        return new Result(true, Component.translatableWithFallback(KEYS + "boxes_hidden", "The pieces' outlines are hidden. Type /jes edit boxes on to show them"));
+    }
+
     private static void warn(List<Component> warnings, int count, String key, String fallback) {
         if (count > 0) {
             warnings.add(Component.translatableWithFallback(KEYS + key, fallback, count).withStyle(ChatFormatting.YELLOW));
@@ -436,6 +458,7 @@ public final class EditSessions {
         server = null;
         RECORDS.clear();
         TOLD_STUCK.clear();
+        BOXES_HIDDEN.clear();
         BARS.clear();
     }
 
@@ -516,10 +539,28 @@ public final class EditSessions {
         return plot == null ? -1 : plot.index;
     }
 
-    /** The seed the structure being edited is laid out with, or null if no one is editing it. For tests. */
+    /** The seed the structure being edited is laid out with, or null if no one is editing it. For tests and the help. */
     public static Long seed(ResourceLocation structure) {
         Plot plot = PLOTS.get(structure);
         return plot == null ? null : plot.seed;
+    }
+
+    /** The structure the player is editing, or null. */
+    public static ResourceLocation structure(ServerPlayer player) {
+        EditRecord record = RECORDS.get(player.getUUID());
+        return record == null ? null : record.structure();
+    }
+
+    /** Whether saves of the structure the player is editing keep changes to jigsaw blocks. */
+    public static boolean jigsawsUnlocked(ServerPlayer player) {
+        EditRecord record = RECORDS.get(player.getUUID());
+        Plot plot = record == null ? null : PLOTS.get(record.structure());
+        return plot != null && plot.jigsawsUnlocked;
+    }
+
+    /** Whether the player has the piece outlines shown. */
+    public static boolean boxesShown(ServerPlayer player) {
+        return !BOXES_HIDDEN.contains(player.getUUID());
     }
 
     /** Forgets everything but the file, as a server stopping without its hooks would. For tests. */
@@ -529,6 +570,7 @@ public final class EditSessions {
         PLOTS.values().forEach(plot -> plot.closed = true);
         PLOTS.clear();
         TOLD_STUCK.clear();
+        BOXES_HIDDEN.clear();
         BARS.clear();
         keepFile = false;
     }
@@ -605,6 +647,7 @@ public final class EditSessions {
         leavePlot(player.getUUID(), record);
         write();
         sendOutlines(player, List.of());
+        BOXES_HIDDEN.remove(player.getUUID());
         sendBar(player, Codecs.EditBar.NONE);
         BARS.remove(player.getUUID());
         JustEnoughStructures.LOGGER.info("{} stopped editing {}", player.getScoreboardName(), record.structure());
@@ -698,7 +741,7 @@ public final class EditSessions {
             player.getAbilities().flying = true;
             player.onUpdateAbilities();
         }
-        sendOutlines(player, placed.outlines());
+        sendOutlines(player, BOXES_HIDDEN.contains(player.getUUID()) ? List.of() : placed.outlines());
     }
 
     /** Shows the player the outlines of the plot's pieces, or with none, takes them away. */
@@ -832,6 +875,7 @@ public final class EditSessions {
         PLOTS.values().forEach(plot -> plot.closed = true);
         PLOTS.clear();
         TOLD_STUCK.clear();
+        BOXES_HIDDEN.clear();
         BARS.clear();
         keepFile = false;
         CompoundTag file = read(current);
