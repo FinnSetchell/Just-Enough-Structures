@@ -5,6 +5,7 @@ import com.finndog.justenoughstructures.client.ClientPackets;
 import com.finndog.justenoughstructures.client.ClientRequests;
 import com.finndog.justenoughstructures.client.ConfigScreens;
 import com.finndog.justenoughstructures.client.JesClient;
+import com.finndog.justenoughstructures.client.render.EditBar;
 import com.finndog.justenoughstructures.client.screen.ViewerButton;
 //? if cloth_config {
 import com.finndog.justenoughstructures.compat.cloth.JesConfigScreen;
@@ -95,6 +96,9 @@ final class ForgeClient {
         // The loot index is asked for as the server is joined, before the recipes and tags that start EMI's load are handled.
         ClientPlayerNetworkEvent.LoggingIn.BUS.addListener(event -> ClientRequests.askIfWanted());
         ScreenEvent.Init.Post.BUS.addListener(event -> ViewerButton.afterInit(event.getScreen(), event::addListener));
+        // The bar along the top while editing a structure, drawn over the rest of the HUD.
+        net.minecraftforge.client.event.AddGuiOverlayLayersEvent.BUS.addListener(event -> event.getLayeredDraw().add(
+                com.finndog.justenoughstructures.JustEnoughStructures.id("edit_bar"), (g, delta) -> EditBar.draw(Minecraft.getInstance(), g)));
         *///?} else {
         modBus.addListener((RegisterKeyMappingsEvent event) -> event.register(JesClient.OPEN));
         MinecraftForge.EVENT_BUS.addListener((TickEvent.ClientTickEvent event) -> {
@@ -107,6 +111,21 @@ final class ForgeClient {
         MinecraftForge.EVENT_BUS.addListener((ClientPlayerNetworkEvent.LoggingIn event) -> ClientRequests.askIfWanted());
         MinecraftForge.EVENT_BUS.addListener((ScreenEvent.Init.Post event) -> ViewerButton.afterInit(event.getScreen(), event::addListener));
         //?}
+        // The bar along the top while editing a structure, drawn after the rest of the HUD. From 26.1
+        // it's a layer, added above.
+        //? if <1.21 {
+        MinecraftForge.EVENT_BUS.addListener((net.minecraftforge.client.event.RenderGuiEvent.Post event) -> EditBar.draw(Minecraft.getInstance(), event.getGuiGraphics()));
+        //?}
+        //? if >=1.21 && <26.1 {
+        /*// Forge for 1.21.1 has no event for drawing on the HUD. The chat is drawn as part of it, with an
+        // event, except while the chat screen is open, which draws the chat itself; then it's drawn after that screen.
+        MinecraftForge.EVENT_BUS.addListener((net.minecraftforge.client.event.CustomizeGuiOverlayEvent.Chat event) -> EditBar.draw(Minecraft.getInstance(), event.getGuiGraphics()));
+        MinecraftForge.EVENT_BUS.addListener((ScreenEvent.Render.Post event) -> {
+            if (event.getScreen() instanceof net.minecraft.client.gui.screens.ChatScreen) {
+                EditBar.draw(Minecraft.getInstance(), event.getGuiGraphics());
+            }
+        });
+        *///?}
         // From 26.1 the outlines are gizmos, added each tick by JesClient.
         //? if >=1.21 && <26.1 {
         /*// From 1.21 the game turns the view by the camera itself, so the outlines start from a plain pose.

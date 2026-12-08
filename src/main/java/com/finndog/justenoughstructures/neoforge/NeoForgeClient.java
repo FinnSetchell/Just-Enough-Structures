@@ -5,6 +5,7 @@ import com.finndog.justenoughstructures.client.ClientPackets;
 import com.finndog.justenoughstructures.client.ClientRequests;
 import com.finndog.justenoughstructures.client.ConfigScreens;
 import com.finndog.justenoughstructures.client.JesClient;
+import com.finndog.justenoughstructures.client.render.EditBar;
 import com.finndog.justenoughstructures.client.screen.ViewerButton;
 //? if cloth_config {
 import com.finndog.justenoughstructures.compat.cloth.JesConfigScreen;
@@ -112,6 +113,9 @@ final class NeoForgeClient {
         // The loot index is asked for as the server is joined, before the recipes and tags that start EMI's load are handled.
         NeoForge.EVENT_BUS.addListener((ClientPlayerNetworkEvent.LoggingIn event) -> ClientRequests.askIfWanted());
         NeoForge.EVENT_BUS.addListener((ScreenEvent.Init.Post event) -> ViewerButton.afterInit(event.getScreen(), event::addListener));
+        // The bar along the top while editing a structure, over the rest of the HUD.
+        modBus.addListener((net.neoforged.neoforge.client.event.RegisterGuiLayersEvent event) -> event.registerAboveAll(
+                com.finndog.justenoughstructures.JustEnoughStructures.id("edit_bar"), (g, delta) -> EditBar.draw(Minecraft.getInstance(), g)));
 
         //? if explorers_compass {
         if (ModList.get().isLoaded("explorerscompass")) {

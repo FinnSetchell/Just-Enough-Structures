@@ -1502,6 +1502,11 @@ public final class JesGameTests {
         EditPlaceTests.editMobsAreFrozenAndOthersTurnedAway(helper);
     }
 
+    @GameTest(template = EMPTY_STRUCTURE, batch = "edit_bar", timeoutTicks = 1200)
+    public void editBarShowsThePieceSeedAndUnsaved(GameTestHelper helper) {
+        EditControlsTests.editBarShowsThePieceSeedAndUnsaved(helper);
+    }
+
     @GameTest(template = EMPTY_STRUCTURE, batch = "edit_place_igloo", timeoutTicks = 1200)
     public void editPlotsHoldTheIglooOnItsGround(GameTestHelper helper) {
         EditPlaceTests.editPlotsHoldTheIglooOnItsGround(helper);

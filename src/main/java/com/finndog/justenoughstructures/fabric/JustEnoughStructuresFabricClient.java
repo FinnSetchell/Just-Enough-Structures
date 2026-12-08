@@ -29,6 +29,14 @@ public final class JustEnoughStructuresFabricClient implements ClientModInitiali
         //? if <1.21 {
         WorldRenderEvents.BEFORE_DEBUG_RENDER.register(context -> EditOutlines.draw(Minecraft.getInstance(), context.matrixStack(), context.camera().getPosition()));
         //?}
+        // The bar along the top while editing a structure, drawn over the rest of the HUD.
+        //? if >=26.1 {
+        /*net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry.addLast(com.finndog.justenoughstructures.JustEnoughStructures.id("edit_bar"),
+                (g, delta) -> com.finndog.justenoughstructures.client.render.EditBar.draw(net.minecraft.client.Minecraft.getInstance(), g));
+        *///?} else {
+        net.fabricmc.fabric.api.client.rendering.v1.HudRenderCallback.EVENT.register(
+                (g, delta) -> com.finndog.justenoughstructures.client.render.EditBar.draw(net.minecraft.client.Minecraft.getInstance(), g));
+        //?}
         ScreenEvents.AFTER_INIT.register((client, screen, width, height) -> ViewerButton.afterInit(screen, widget -> Screens.getButtons(screen).add(widget)));
         //? if explorers_compass {
         if (FabricLoader.getInstance().isModLoaded("explorerscompass")) {

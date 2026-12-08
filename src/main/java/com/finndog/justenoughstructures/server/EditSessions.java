@@ -73,6 +73,8 @@ public final class EditSessions {
     private static final int FORMAT = 2;
     /** Ticks between checks that everyone editing may still use Pack tools. */
     private static final int CHECK_TICKS = 20;
+    /** Ticks between updates of the bar along the top, for the piece each player is in; unsaved changes are counted every {@link #CHECK_TICKS}. */
+    private static final int BAR_TICKS = 5;
     /** Ticks a laid-out structure waits for its chunks to tick before it's placed anyway. */
     private static final int WAIT_TICKS = 100;
     /** The time in the name of a file moved aside. */
@@ -88,6 +90,8 @@ public final class EditSessions {
     private static final Map<ResourceLocation, Plot> PLOTS = new HashMap<>();
     /** Players already told that another mod stopped them being sent back, so it's said once. */
     private static final Set<UUID> TOLD_STUCK = new HashSet<>();
+    /** What each player editing was last sent for the bar along the top, so it's only sent when it changes. */
+    private static final Map<UUID, Codecs.EditBar> BARS = new HashMap<>();
     private static int ticks;
     /** Set when a file that couldn't be read couldn't be moved aside either, so it isn't written over. */
     private static boolean keepFile;
@@ -105,11 +109,17 @@ public final class EditSessions {
         int waited;
         /** Whether changes to jigsaw blocks are saved. Locked at first, to keep the pieces' connections. */
         boolean jigsawsUnlocked;
+        /** The seed the structure is laid out with: its preview's first, until it's rerolled. */
+        long seed;
+        /** How many changes a save would keep, as last counted for the bar, and whether to count again at the next update. */
+        int unsaved;
+        boolean recount;
         /** Set when the plot is let go, so a placement still being worked out for it is dropped. Read off the server thread. */
         volatile boolean closed;
 
-        Plot(int index) {
+        Plot(int index, long seed) {
             this.index = index;
+            this.seed = seed;
         }
     }
 
@@ -137,7 +147,7 @@ public final class EditSessions {
         Plot plot = PLOTS.get(structure);
         boolean newPlot = plot == null;
         if (newPlot) {
-            plot = new Plot(freeIndex());
+            plot = new Plot(freeIndex(), StructureCapture.defaultSeed(structure));
             PLOTS.put(structure, plot);
             EditPlots.hold(level, plot.index, true);
         }
@@ -245,6 +255,7 @@ public final class EditSessions {
             plot.placed.saved(level, group);
             count += group.size();
         }
+        plot.recount = true;
         JustEnoughStructures.LOGGER.info("{} saved {} changed block(s) of {}", player.getScoreboardName(), count, record.structure());
         return new Saved(true, Component.translatableWithFallback(KEYS + "saved", "Saved %s changed blocks. They're used from the next /reload", count), warnings);
     }
@@ -299,6 +310,7 @@ public final class EditSessions {
             return failed("not_editing", "You're not editing a structure");
         }
         plot.jigsawsUnlocked = unlocked;
+        plot.recount = true;
         return new Result(true, unlocked
                 ? Component.translatableWithFallback(KEYS + "jigsaws_unlocked", "Saves now keep changes to jigsaw blocks. They decide how the pieces join, so take care")
                 : Component.translatableWithFallback(KEYS + "jigsaws_locked", "Saves leave out changes to jigsaw blocks again"));
@@ -387,6 +399,7 @@ public final class EditSessions {
         server = null;
         RECORDS.clear();
         TOLD_STUCK.clear();
+        BARS.clear();
     }
 
     /**
@@ -404,6 +417,9 @@ public final class EditSessions {
                 if (plot.getValue().waiting != null && !plot.getValue().closed) {
                     placeWhenTicking(ticking, level, plot.getKey(), plot.getValue());
                 }
+            }
+            if (ticks % BAR_TICKS == 0) {
+                updateBars(ticking, level, ticks == 0);
             }
         }
         if (++ticks < CHECK_TICKS) {
@@ -470,6 +486,7 @@ public final class EditSessions {
         PLOTS.values().forEach(plot -> plot.closed = true);
         PLOTS.clear();
         TOLD_STUCK.clear();
+        BARS.clear();
         keepFile = false;
     }
 
@@ -545,6 +562,8 @@ public final class EditSessions {
         leavePlot(player.getUUID(), record);
         write();
         sendOutlines(player, List.of());
+        sendBar(player, Codecs.EditBar.NONE);
+        BARS.remove(player.getUUID());
         JustEnoughStructures.LOGGER.info("{} stopped editing {}", player.getScoreboardName(), record.structure());
     }
 
@@ -560,11 +579,11 @@ public final class EditSessions {
     }
 
     /**
-     * Lays the structure out on another thread, the same way and with the same seed as its first
-     * preview, then places it in the plot on the server thread and brings everyone there beside it.
+     * Lays the structure out on another thread, the same way as its preview, with the plot's seed (the
+     * preview's first, until it's rerolled), then places it in the plot on the server thread and brings everyone there beside it.
      */
     private static void startPlacing(MinecraftServer server, ResourceLocation structure, Plot plot) {
-        long seed = StructureCapture.defaultSeed(structure);
+        long seed = plot.seed;
         LAYOUTS.execute(() -> {
             StructureCapture.ForEdit capture;
             try {
@@ -616,6 +635,7 @@ public final class EditSessions {
         plot.waiting = null;
         EditMobs.placing(() -> placed.place(level));
         plot.placed = placed;
+        plot.recount = true;
         JustEnoughStructures.LOGGER.info("Placed {} in structure edit plot {}: {} template piece(s), {} built by code",
                 structure, plot.index, placed.pieces().size(), placed.codeBuilt().size());
         for (UUID id : plot.players) {
@@ -645,6 +665,49 @@ public final class EditSessions {
             Codecs.writeEditBoxes(buf, outlines);
             JesNetwork.send(player, JesNetwork.EDIT_BOXES, buf);
         }
+    }
+
+    /**
+     * Brings the bar along the top up to date for everyone in a plot: the piece each is in, and when
+     * {@code recount}, or after a save or another change to what's counted, how many changes a save would keep.
+     */
+    private static void updateBars(MinecraftServer server, ServerLevel level, boolean recount) {
+        for (Map.Entry<ResourceLocation, Plot> entry : PLOTS.entrySet()) {
+            Plot plot = entry.getValue();
+            if (plot.placed != null && (recount || plot.recount)) {
+                plot.unsaved = plot.placed.unsaved(level, plot.jigsawsUnlocked);
+                plot.recount = false;
+            }
+            for (UUID id : plot.players) {
+                ServerPlayer player = server.getPlayerList().getPlayer(id);
+                if (player != null && Players.level(player) == level) {
+                    sendBar(player, bar(entry.getKey(), plot, player));
+                }
+            }
+        }
+    }
+
+    private static Codecs.EditBar bar(ResourceLocation structure, Plot plot, ServerPlayer player) {
+        PlacedStructure placed = plot.placed;
+        if (placed == null) {
+            return new Codecs.EditBar(structure, plot.seed, -1, null, 0, false);
+        }
+        BlockPos at = player.blockPosition();
+        PlacedStructure.Piece piece = placed.pieceAt(at);
+        return piece != null
+                ? new Codecs.EditBar(structure, plot.seed, plot.unsaved, piece.template().id(), placed.colour(piece), false)
+                : new Codecs.EditBar(structure, plot.seed, plot.unsaved, null, 0, placed.inCodeBuilt(at));
+    }
+
+    /** Sends the player what the bar shows, unless it's what they were sent last. */
+    private static void sendBar(ServerPlayer player, Codecs.EditBar bar) {
+        if (bar.equals(BARS.get(player.getUUID())) || player.hasDisconnected() || !JesNetwork.canSend(player, JesNetwork.EDIT_BAR)) {
+            return;
+        }
+        FriendlyByteBuf buf = Blobs.buffer(Players.level(player).registryAccess());
+        Codecs.writeEditBar(buf, bar);
+        JesNetwork.send(player, JesNetwork.EDIT_BAR, buf);
+        BARS.put(player.getUUID(), bar);
     }
 
     private static void tellPlot(MinecraftServer server, Plot plot, Component message) {
@@ -726,6 +789,7 @@ public final class EditSessions {
         PLOTS.values().forEach(plot -> plot.closed = true);
         PLOTS.clear();
         TOLD_STUCK.clear();
+        BARS.clear();
         keepFile = false;
         CompoundTag file = read(current);
         if (file != null) {

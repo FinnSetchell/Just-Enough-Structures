@@ -1,5 +1,6 @@
 package com.finndog.justenoughstructures.client;
 
+import com.finndog.justenoughstructures.client.render.EditBar;
 import com.finndog.justenoughstructures.client.render.EditOutlines;
 import com.finndog.justenoughstructures.loot.LootOdds;
 import com.finndog.justenoughstructures.network.Blobs;
@@ -60,6 +61,11 @@ public final class ClientPackets {
         on(JesNetwork.EDIT_BOXES, (client, buf) -> {
             List<Codecs.EditBox> boxes = Codecs.readEditBoxes(buf);
             client.execute(() -> EditOutlines.set(client, boxes));
+        });
+
+        on(JesNetwork.EDIT_BAR, (client, buf) -> {
+            Codecs.EditBar bar = Codecs.readEditBar(buf);
+            client.execute(() -> EditBar.set(client, bar));
         });
 
         on(JesNetwork.SETTINGS, (client, buf) -> {

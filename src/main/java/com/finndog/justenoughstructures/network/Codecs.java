@@ -1017,6 +1017,38 @@ public final class Codecs {
                 in.readVarInt(), in.readVarInt(), in.readVarInt(), in.readInt()));
     }
 
+    /**
+     * What the bar along the top of the screen shows while editing: the structure and the seed it was
+     * laid out with, how many changes a save would keep (-1 while it's still being placed), and the
+     * piece the player is in, as its template and outline colour (0xRRGGBB). A piece built by code has
+     * no template and {@code codeBuilt}; outside every piece there's neither. No structure takes the bar away.
+     */
+    public record EditBar(ResourceLocation structure, long seed, int unsaved, ResourceLocation piece, int colour, boolean codeBuilt) {
+        public static final EditBar NONE = new EditBar(null, 0L, 0, null, 0, false);
+    }
+
+    public static void writeEditBar(FriendlyByteBuf buf, EditBar bar) {
+        writeNullableId(buf, bar.structure());
+        if (bar.structure() == null) {
+            return;
+        }
+        buf.writeLong(bar.seed());
+        buf.writeVarInt(bar.unsaved() + 1);
+        writeNullableId(buf, bar.piece());
+        buf.writeInt(bar.colour());
+        buf.writeBoolean(bar.codeBuilt());
+    }
+
+    public static EditBar readEditBar(FriendlyByteBuf buf) {
+        ResourceLocation structure = readNullableId(buf);
+        if (structure == null) {
+            return EditBar.NONE;
+        }
+        long seed = buf.readLong();
+        int unsaved = buf.readVarInt() - 1;
+        return new EditBar(structure, seed, unsaved, readNullableId(buf), buf.readInt(), buf.readBoolean());
+    }
+
     // ------------------------------------------------------------------ helpers
 
     // FriendlyByteBuf's list and map helpers are gone from 26.3. These write the same format: a

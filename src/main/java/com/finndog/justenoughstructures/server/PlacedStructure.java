@@ -63,6 +63,10 @@ public final class PlacedStructure {
     private final Long2ObjectOpenHashMap<BlockState> outside = new Long2ObjectOpenHashMap<>();
     /** Spots whose changes have been saved: what they hold now counts as unchanged. */
     private final Long2ObjectOpenHashMap<BlockState> saved = new Long2ObjectOpenHashMap<>();
+    /** Each template's outline colour. */
+    private final Map<ResourceLocation, Integer> colours;
+    /** Every spot inside a template's box, with the piece that owns it and what it held as placed. Worked out when first wanted. */
+    private Long2ObjectOpenHashMap<Change> spots;
 
     /** One template as placed in the plot, with the palette it shows. */
     public record Piece(EditLayout.Template template, BlockPos offset, int palette, BoundingBox box) {
@@ -92,6 +96,7 @@ public final class PlacedStructure {
             all.encapsulate(piece.box());
         }
         this.area = all.inflatedBy(GROUND_MARGIN);
+        this.colours = colours(pieces.stream().map(piece -> piece.template().id()).toList());
     }
 
     /** The layout moved so its middle is over the middle of plot {@code index}, a whole number of chunks from where it was laid out. */
@@ -128,7 +133,6 @@ public final class PlacedStructure {
      * piece of that template, and pieces built by code in grey, as saves leave those out.
      */
     public List<Codecs.EditBox> outlines() {
-        Map<ResourceLocation, Integer> colours = colours(pieces.stream().map(piece -> piece.template().id()).toList());
         List<Codecs.EditBox> outlines = new ArrayList<>();
         for (Piece piece : pieces) {
             outlines.add(outline(piece.box(), colours.get(piece.template().id())));
@@ -158,6 +162,27 @@ public final class PlacedStructure {
             colours.put(id, colour);
         }
         return colours;
+    }
+
+    /** The outline colour of a piece's template, 0xRRGGBB. */
+    public int colour(Piece piece) {
+        return colours.get(piece.template().id());
+    }
+
+    /**
+     * The piece a spot belongs to, as saves see it: the last template whose box holds it, unless it's in
+     * a piece built by code. Null for a spot in a code-built piece or outside every piece.
+     */
+    public Piece pieceAt(BlockPos pos) {
+        if (inCodeBuilt(pos)) {
+            return null;
+        }
+        for (int i = pieces.size() - 1; i >= 0; i--) {
+            if (pieces.get(i).box().isInside(pos)) {
+                return pieces.get(i);
+            }
+        }
+        return null;
     }
 
     private static int hsv(float hue, float saturation, float value) {
@@ -239,27 +264,8 @@ public final class PlacedStructure {
      * in a piece built by code, or to a jigsaw block while they're locked are only counted.
      */
     public Changes changes(ServerLevel level, boolean jigsawsUnlocked) {
-        Long2ObjectOpenHashMap<Change> owned = new Long2ObjectOpenHashMap<>();
-        BlockState voidBlock = Blocks.STRUCTURE_VOID.defaultBlockState();
+        Long2ObjectOpenHashMap<Change> owned = spots();
         int jigsaws = 0;
-        for (Piece piece : pieces) {
-            StructurePlaceSettings settings = piece.settings();
-            java.util.Map<BlockPos, BlockState> palette = new java.util.HashMap<>();
-            for (StructureTemplate.StructureBlockInfo info : blocks(piece)) {
-                palette.put(info.pos(), info.state());
-            }
-            net.minecraft.core.Vec3i size = piece.template().template().getSize();
-            for (BlockPos local : BlockPos.betweenClosed(0, 0, 0, size.getX() - 1, size.getY() - 1, size.getZ() - 1)) {
-                BlockPos world = StructureTemplate.calculateRelativePosition(settings, local).offset(piece.offset());
-                if (inCodeBuilt(world)) {
-                    continue;
-                }
-                BlockState template = palette.get(local);
-                BlockState expected = template == null ? voidBlock : template.mirror(settings.getMirror()).rotate(settings.getRotation());
-                // An entry for every spot, changed or not, so a later piece's unchanged spot hides an earlier one's.
-                owned.put(world.asLong(), new Change(piece, world.immutable(), local.immutable(), expected, null));
-            }
-        }
         List<Change> out = new ArrayList<>();
         for (Change spot : owned.values()) {
             BlockState here = level.getBlockState(spot.world());
@@ -267,7 +273,7 @@ public final class PlacedStructure {
             if (here.equals(expected)) {
                 continue;
             }
-            if (!jigsawsUnlocked && (here.is(Blocks.JIGSAW) || expected.is(Blocks.JIGSAW))) {
+            if (lockedJigsaw(here, expected, jigsawsUnlocked)) {
                 jigsaws++;
                 continue;
             }
@@ -292,6 +298,55 @@ public final class PlacedStructure {
             }
         }
         return new Changes(out, outsideChanges, codeBuiltChanges, jigsaws);
+    }
+
+    /** How many changes a save would keep, as {@link #changes} counts them but quicker, for the bar shown while editing. */
+    public int unsaved(ServerLevel level, boolean jigsawsUnlocked) {
+        int count = 0;
+        for (Change spot : spots().values()) {
+            BlockState here = level.getBlockState(spot.world());
+            BlockState expected = saved.getOrDefault(spot.world().asLong(), spot.block());
+            if (!here.equals(expected) && !lockedJigsaw(here, expected, jigsawsUnlocked)) {
+                count++;
+            }
+        }
+        return count;
+    }
+
+    private static boolean lockedJigsaw(BlockState here, BlockState expected, boolean jigsawsUnlocked) {
+        return !jigsawsUnlocked && (here.is(Blocks.JIGSAW) || expected.is(Blocks.JIGSAW));
+    }
+
+    /**
+     * Every spot in the pieces: the template that fills it last owns it, and holds what that template
+     * has there, a structure void where it leaves the spot empty. Spots in code-built pieces are left out.
+     */
+    private Long2ObjectOpenHashMap<Change> spots() {
+        if (spots != null) {
+            return spots;
+        }
+        Long2ObjectOpenHashMap<Change> owned = new Long2ObjectOpenHashMap<>();
+        BlockState voidBlock = Blocks.STRUCTURE_VOID.defaultBlockState();
+        for (Piece piece : pieces) {
+            StructurePlaceSettings settings = piece.settings();
+            java.util.Map<BlockPos, BlockState> palette = new java.util.HashMap<>();
+            for (StructureTemplate.StructureBlockInfo info : blocks(piece)) {
+                palette.put(info.pos(), info.state());
+            }
+            net.minecraft.core.Vec3i size = piece.template().template().getSize();
+            for (BlockPos local : BlockPos.betweenClosed(0, 0, 0, size.getX() - 1, size.getY() - 1, size.getZ() - 1)) {
+                BlockPos world = StructureTemplate.calculateRelativePosition(settings, local).offset(piece.offset());
+                if (inCodeBuilt(world)) {
+                    continue;
+                }
+                BlockState template = palette.get(local);
+                BlockState expected = template == null ? voidBlock : template.mirror(settings.getMirror()).rotate(settings.getRotation());
+                // An entry for every spot, changed or not, so a later piece's unchanged spot hides an earlier one's.
+                owned.put(world.asLong(), new Change(piece, world.immutable(), local.immutable(), expected, null));
+            }
+        }
+        spots = owned;
+        return owned;
     }
 
     /** Remembers that these changes are saved, so they no longer count as changes. */
