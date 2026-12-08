@@ -13,12 +13,18 @@ import com.google.gson.JsonObject;
 import com.mojang.serialization.DynamicOps;
 import com.mojang.serialization.JsonOps;
 import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.Deque;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.Executor;
+import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import net.minecraft.core.Registry;
 import net.minecraft.core.registries.Registries;
@@ -59,13 +65,42 @@ final class PoolScan {
 
     private final MinecraftServer server;
     private final DynamicOps<JsonElement> ops;
+    // Pieces are read on several threads at once (readPieces); pools and processor lists on one.
     private final Map<ResourceLocation, Pool> pools = new HashMap<>();
-    private final Map<ResourceLocation, Pool> templates = new HashMap<>();
+    private final Map<ResourceLocation, Pool> templates = new ConcurrentHashMap<>();
     private final Map<ResourceLocation, Set<ResourceLocation>> processorLists = new HashMap<>();
 
     PoolScan(MinecraftServer server) {
         this.server = server;
         this.ops = RegistryOps.create(JsonOps.INSTANCE, server.registryAccess());
+    }
+
+    /**
+     * Reads every piece the game's template pools name, on {@code readers} at once, so the scans after
+     * find them read. Loading pieces is nearly all of the time reading the pools takes, half a minute
+     * on one thread in a big modpack. Only the pieces go to the readers, as the game's own worldgen
+     * threads load pieces side by side; the pools are read here. Pieces only other pieces' jigsaw
+     * blocks lead to are read later, by the scans.
+     */
+    void readPieces(Executor readers, BooleanSupplier cancelled) {
+        Set<ResourceLocation> locations = new LinkedHashSet<>();
+        for (StructureTemplatePool pool : server.registryAccess().registryOrThrow(Registries.TEMPLATE_POOL)) {
+            try {
+                StructureTemplatePool.DIRECT_CODEC.encodeStart(ops, pool).result().ifPresent(json -> strings(json, "location", locations::add));
+            } catch (RuntimeException | LinkageError e) {
+                // Left to the scans, which read the pool again and leave out a structure it fails for.
+            }
+        }
+        List<CompletableFuture<Void>> reading = new ArrayList<>();
+        for (ResourceLocation location : locations) {
+            // Each on its own, so the pieces it loads can be let go as soon as it's read (LoadedPieces).
+            reading.add(CompletableFuture.runAsync(() -> {
+                if (!cancelled.getAsBoolean()) {
+                    JesLog.quietly(() -> LoadedPieces.during(server, () -> template(location)));
+                }
+            }, readers));
+        }
+        reading.forEach(CompletableFuture::join);
     }
 
     /** The loot tables the structure's pieces can hold and its templates, or null if it isn't built from template pools. */

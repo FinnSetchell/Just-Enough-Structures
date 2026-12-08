@@ -2,6 +2,7 @@ package com.finndog.justenoughstructures;
 
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /** Daemon threads for JES work kept off the game's threads. */
 public final class Threads {
@@ -17,6 +18,16 @@ public final class Threads {
     public static ExecutorService single(String name, int priority) {
         return Executors.newSingleThreadExecutor(r -> {
             Thread t = daemon(r, name);
+            t.setPriority(priority);
+            return t;
+        });
+    }
+
+    /** Several daemon threads with a set priority, named {@code name} and a number, for work that can be split. */
+    public static ExecutorService fixed(String name, int threads, int priority) {
+        AtomicInteger made = new AtomicInteger();
+        return Executors.newFixedThreadPool(threads, r -> {
+            Thread t = daemon(r, name + " " + made.incrementAndGet());
             t.setPriority(priority);
             return t;
         });

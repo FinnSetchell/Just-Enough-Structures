@@ -4,6 +4,7 @@ import com.finndog.justenoughstructures.Ids;
 import com.finndog.justenoughstructures.JesLog;
 import com.finndog.justenoughstructures.Memory;
 import com.finndog.justenoughstructures.Regs;
+import com.finndog.justenoughstructures.Threads;
 import com.finndog.justenoughstructures.capture.CaptureResult;
 import com.finndog.justenoughstructures.capture.LoadedPieces;
 import com.finndog.justenoughstructures.capture.StructureCapture;
@@ -27,6 +28,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
+import java.util.concurrent.ExecutorService;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BiConsumer;
 import java.util.function.BooleanSupplier;
@@ -102,6 +104,13 @@ public record LootIndex(Map<ResourceLocation, Set<ResourceLocation>> tablesByStr
      * picks a part.
      */
     private static final long LAYOUT_STEP = 0x6A09E667F3BCC909L;
+    /**
+     * The threads that read structure pieces for the first index. Few, and at the lowest priority, as
+     * the game is loading the world and its recipe viewers meanwhile.
+     */
+    private static final ExecutorService READERS = Threads.fixed("Just Enough Structures loot index reader",
+            Math.max(1, Math.min(4, Runtime.getRuntime().availableProcessors() - 2)), Thread.MIN_PRIORITY);
+
     /** The game's functions that turn a plain book into an enchanted one. */
     private static final List<String> ENCHANTING = List.of("enchant_randomly", "enchant_with_levels", "set_enchantments");
 
@@ -465,6 +474,8 @@ public record LootIndex(Map<ResourceLocation, Set<ResourceLocation>> tablesByStr
         // and it goes out at once as the early index.
         Map<ResourceLocation, PoolScan.Reach> pooled = new LinkedHashMap<>();
         Map<ResourceLocation, PoolScan.Reach> toGenerate = new LinkedHashMap<>();
+        // The pieces are read first, on several threads, as the first index has to reach players as EMI first loads.
+        scan.readPieces(READERS, cancelled);
         for (ResourceLocation id : ids) {
             if (cancelled.getAsBoolean()) {
                 return null;
