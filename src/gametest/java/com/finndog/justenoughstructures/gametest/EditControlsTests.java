@@ -1,5 +1,6 @@
 package com.finndog.justenoughstructures.gametest;
 
+import static com.finndog.justenoughstructures.gametest.TestSupport.key;
 import static com.finndog.justenoughstructures.gametest.TestSupport.packToolsFor;
 
 import com.finndog.justenoughstructures.Ids;
@@ -13,11 +14,14 @@ import com.finndog.justenoughstructures.server.PlacedStructure;
 import com.finndog.justenoughstructures.server.ServerConfig;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.function.BiPredicate;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTestAssertException;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.network.chat.contents.TranslatableContents;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.GameType;
@@ -27,7 +31,7 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
 
 /**
- * What players edit with besides the blocks: the bar along the top.
+ * What players edit with besides the blocks: rerolling the layout, and the bar along the top.
  */
 public final class EditControlsTests {
     /** Built from jigsaw pieces placed at random, so another seed lays it out another way. */
@@ -35,6 +39,80 @@ public final class EditControlsTests {
     private static final int FLAGS = Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE;
 
     private EditControlsTests() {
+    }
+
+    /**
+     * {@code /jes edit reroll [seed]}: refused while a save would keep changes; otherwise the structure
+     * is placed again laid out with the seed given, the same layout each time for the same seed and
+     * another than the first; with no seed given, another seed is picked.
+     */
+    public static void editRerollLaysOutWithTheSeed(GameTestHelper helper) {
+        ServerConfig.Settings before = ServerConfig.get();
+        ServerConfig.set(packToolsFor(0));
+        ServerPlayer player = TestPlayers.mock(helper);
+        player.setGameMode(GameType.CREATIVE);
+        MinecraftServer server = helper.getLevel().getServer();
+        Runnable after = () -> {
+            EditSessions.leave(player);
+            ServerConfig.set(before);
+        };
+        EditSessions.Result entered = EditSessions.enter(player, OUTPOST);
+        if (!entered.done()) {
+            after.run();
+            helper.fail("editing " + OUTPOST + " was refused: " + entered.message().getString());
+            return;
+        }
+        ServerLevel level = EditPlots.level(server);
+        String[] failed = {null};
+        int[] phase = {0};
+        List<List<String>> layouts = new ArrayList<>();
+        helper.succeedWhen(() -> {
+            helper.assertTrue(failed[0] == null, String.valueOf(failed[0]));
+            PlacedStructure placed = EditSessions.placed(OUTPOST);
+            helper.assertTrue(placed != null, OUTPOST + " isn't placed yet");
+            try {
+                if (phase[0] == 0) {
+                    check(Objects.equals(EditSessions.seed(OUTPOST), StructureCapture.defaultSeed(OUTPOST)),
+                            "the first placing isn't laid out with the preview's first seed but " + EditSessions.seed(OUTPOST));
+                    layouts.add(layout(placed));
+                    BlockPos solid = solidSpot(level, placed);
+                    BlockState was = level.getBlockState(solid);
+                    level.setBlock(solid, Blocks.GOLD_BLOCK.defaultBlockState(), FLAGS);
+                    EditSessions.Result refused = EditSessions.reroll(player, 42L);
+                    check(!refused.done() && key(refused.message()).equals("commands.justenoughstructures.edit.reroll_unsaved")
+                                    && "1".equals(String.valueOf(((TranslatableContents) refused.message().getContents()).getArgs()[0])),
+                            "rerolling with a change not saved wasn't refused for it: " + refused.message().getString());
+                    check(EditSessions.placed(OUTPOST) == placed, "a refused reroll took the structure away");
+                    level.setBlock(solid, was, FLAGS);
+                    // Through the command, so its seed argument is checked as well.
+                    server.getCommands().performPrefixedCommand(player.createCommandSourceStack(), "jes edit reroll 42");
+                    check(EditSessions.placed(OUTPOST) == null && Objects.equals(EditSessions.seed(OUTPOST), 42L),
+                            "/jes edit reroll 42 didn't start placing it again with seed 42: seed " + EditSessions.seed(OUTPOST));
+                    phase[0] = 1;
+                    helper.assertTrue(false, "waiting for the reroll with seed 42");
+                }
+                if (phase[0] == 1) {
+                    layouts.add(layout(placed));
+                    EditSessions.Result again = EditSessions.reroll(player, 42L);
+                    check(again.done(), "rerolling again was refused: " + again.message().getString());
+                    phase[0] = 2;
+                    helper.assertTrue(false, "waiting for the second reroll with seed 42");
+                }
+                layouts.add(layout(placed));
+                check(layouts.get(1).equals(layouts.get(2)), "seed 42 laid " + OUTPOST + " out two ways: " + layouts.get(1) + " and " + layouts.get(2));
+                check(!layouts.get(0).equals(layouts.get(1)), "seed 42 laid " + OUTPOST + " out as the first seed did: " + layouts.get(0));
+                EditSessions.Result random = EditSessions.reroll(player, null);
+                check(random.done() && !Objects.equals(EditSessions.seed(OUTPOST), 42L), "rerolling with no seed didn't pick another: " + EditSessions.seed(OUTPOST));
+            } catch (RuntimeException e) {
+                // A wait is the game test's own exception, and tried again next tick; anything else is a failure.
+                if (!(e instanceof GameTestAssertException)) {
+                    failed[0] = String.valueOf(e.getMessage());
+                    after.run();
+                }
+                throw e;
+            }
+            after.run();
+        });
     }
 
     /**
@@ -144,5 +222,12 @@ public final class EditControlsTests {
             }
         }
         throw new IllegalStateException(OUTPOST + " has no solid block to change");
+    }
+
+    /** Each piece's template, place and turn, in order. */
+    private static List<String> layout(PlacedStructure placed) {
+        return placed.pieces().stream()
+                .map(piece -> piece.template().id() + "@" + piece.offset().toShortString() + "/" + piece.settings().getRotation())
+                .toList();
     }
 }

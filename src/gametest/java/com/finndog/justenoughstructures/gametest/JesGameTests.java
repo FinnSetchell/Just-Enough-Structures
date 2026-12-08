@@ -1507,6 +1507,12 @@ public final class JesGameTests {
         EditControlsTests.editBarShowsThePieceSeedAndUnsaved(helper);
     }
 
+    // Lays the structure out three times, which can take a while on a cold server.
+    @GameTest(template = EMPTY_STRUCTURE, batch = "edit_reroll", timeoutTicks = 2400)
+    public void editRerollLaysOutWithTheSeed(GameTestHelper helper) {
+        EditControlsTests.editRerollLaysOutWithTheSeed(helper);
+    }
+
     @GameTest(template = EMPTY_STRUCTURE, batch = "edit_place_igloo", timeoutTicks = 1200)
     public void editPlotsHoldTheIglooOnItsGround(GameTestHelper helper) {
         EditPlaceTests.editPlotsHoldTheIglooOnItsGround(helper);

@@ -316,6 +316,43 @@ public final class EditSessions {
                 : Component.translatableWithFallback(KEYS + "jigsaws_locked", "Saves leave out changes to jigsaw blocks again"));
     }
 
+    /**
+     * {@code /jes edit reroll [seed]}: lays the structure out again with another seed, or the one given,
+     * and places it again, for everyone editing it. Refused while a save would keep changes, so none are
+     * lost without a word; a save or discard comes first.
+     */
+    public static Result reroll(ServerPlayer player, Long wanted) {
+        MinecraftServer server = Players.server(player);
+        use(server);
+        EditRecord record = RECORDS.get(player.getUUID());
+        Plot plot = record == null ? null : PLOTS.get(record.structure());
+        if (plot == null) {
+            return failed("not_editing", "You're not editing a structure");
+        }
+        if (plot.placed == null) {
+            return failed("not_placed_yet", "The structure isn't placed yet. Try again in a moment");
+        }
+        ServerLevel level = EditPlots.level(server);
+        int unsaved = plot.placed.unsaved(level, plot.jigsawsUnlocked);
+        if (unsaved > 0) {
+            return failed("reroll_unsaved", "%s changed blocks aren't saved. Type /jes edit save or /jes edit discard before rerolling", unsaved);
+        }
+        plot.seed = wanted != null ? wanted : java.util.concurrent.ThreadLocalRandom.current().nextLong();
+        plot.placed = null;
+        plot.unsaved = 0;
+        EditPlots.clear(level, plot.index);
+        for (UUID id : plot.players) {
+            ServerPlayer inside = server.getPlayerList().getPlayer(id);
+            if (inside != null) {
+                sendOutlines(inside, List.of());
+            }
+        }
+        JustEnoughStructures.LOGGER.info("{} rerolled {} in plot {} with seed {}", player.getScoreboardName(), record.structure(), plot.index, plot.seed);
+        startPlacing(server, record.structure(), plot);
+        return new Result(true, Component.translatableWithFallback(KEYS + "rerolled",
+                "Placing %s again with seed %s", record.structure().toString(), String.valueOf(plot.seed)));
+    }
+
     private static void warn(List<Component> warnings, int count, String key, String fallback) {
         if (count > 0) {
             warnings.add(Component.translatableWithFallback(KEYS + key, fallback, count).withStyle(ChatFormatting.YELLOW));
@@ -477,6 +514,12 @@ public final class EditSessions {
     public static int plot(ResourceLocation structure) {
         Plot plot = PLOTS.get(structure);
         return plot == null ? -1 : plot.index;
+    }
+
+    /** The seed the structure being edited is laid out with, or null if no one is editing it. For tests. */
+    public static Long seed(ResourceLocation structure) {
+        Plot plot = PLOTS.get(structure);
+        return plot == null ? null : plot.seed;
     }
 
     /** Forgets everything but the file, as a server stopping without its hooks would. For tests. */

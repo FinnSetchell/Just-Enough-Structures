@@ -957,6 +957,8 @@
   "commands.justenoughstructures.edit.no_access": "You can no longer use Pack tools, so you've been sent back",
   "commands.justenoughstructures.edit.sent_back": "You were still editing a structure, so you've been sent back to where you were",
   "commands.justenoughstructures.edit.stranded": "You were in the structure edit dimension with nothing saved to go back to, so you've been sent to the world spawn",
+  "commands.justenoughstructures.edit.reroll_unsaved": "%s changed blocks aren't saved. Type /jes edit save or /jes edit discard before rerolling",
+  "commands.justenoughstructures.edit.rerolled": "Placing %s again with seed %s",
   "screen.justenoughstructures.edit_bar.structure": "Editing %s",
   "screen.justenoughstructures.edit_bar.placing": "Placing...",
   "screen.justenoughstructures.edit_bar.piece": "Piece: %s",

@@ -6,6 +6,7 @@ import com.finndog.justenoughstructures.network.JesNetwork;
 import com.finndog.justenoughstructures.network.Blobs;
 import com.finndog.justenoughstructures.network.Codecs;
 import com.mojang.brigadier.CommandDispatcher;
+import com.mojang.brigadier.arguments.LongArgumentType;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
@@ -30,8 +31,8 @@ import net.minecraft.server.level.ServerPlayer;
  *
  * <p>{@code /jes edit load <structure>} and {@code /jes edit leave}: edit a structure in the edit
  * dimension, and go back. {@code /jes edit save}, {@code discard}, {@code status} and
- * {@code jigsaws unlock|lock} work on the structure being edited. For those who can use Pack tools.
- * See {@link EditSessions}.
+ * {@code jigsaws unlock|lock} and {@code reroll [seed]} work on the structure being edited. For those
+ * who can use Pack tools. See {@link EditSessions}.
  */
 public final class JesCommands {
     private JesCommands() {
@@ -63,6 +64,12 @@ public final class JesCommands {
                         .then(Commands.literal("discard")
                                 .requires(JesCommands::mayEdit)
                                 .executes(context -> reply(context.getSource(), EditSessions.discard(context.getSource().getPlayerOrException()))))
+                        .then(Commands.literal("reroll")
+                                .requires(JesCommands::mayEdit)
+                                .executes(context -> reply(context.getSource(), EditSessions.reroll(context.getSource().getPlayerOrException(), null)))
+                                .then(Commands.argument("seed", LongArgumentType.longArg())
+                                        .executes(context -> reply(context.getSource(),
+                                                EditSessions.reroll(context.getSource().getPlayerOrException(), LongArgumentType.getLong(context, "seed"))))))
                         .then(Commands.literal("jigsaws")
                                 .requires(JesCommands::mayEdit)
                                 .then(Commands.literal("unlock")
