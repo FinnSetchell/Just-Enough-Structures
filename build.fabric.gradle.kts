@@ -292,7 +292,7 @@ loom {
             vmArg("-Djes.autoshot.join=${hasProperty("join")}")
             findProperty("join")?.let { programArgs("--quickPlayMultiplayer", it.toString()) }
             findProperty("username")?.let { programArgs("--username", it.toString()) }
-            if (autoshotMods.emiLoot) vmArg("-Dfabric.addMods=$autoshotModsDir")
+            if (autoshotMods.any) vmArg("-Dfabric.addMods=$autoshotModsDir")
         }
         // Starts a dedicated server, times a build of every structure, then lets crowds of simulated
         // players use the browser and writes how the server held up to build/loadtest/report.md

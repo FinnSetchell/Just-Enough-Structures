@@ -25,8 +25,8 @@ val emiLootForAutoshot = mapOf(
 
 /**
  * The other mods a node's screenshot run was asked for: EMI Loot with -Pemi_loot, beside EMI
- * (-Pviewer=emi). Like the other dev mods it's off on CI and with -Pdev_mods=false, and never part of
- * a built jar.
+ * (-Pviewer=emi), and Integrated Villages with -Pintegrated (GameTestMods.kt). EMI Loot is a dev
+ * mod, off on CI and with -Pdev_mods=false. Neither is ever part of a built jar.
  */
 class AutoshotMods(project: Project, devMods: Boolean, private val viewer: String) {
     private val node = project.name
@@ -34,7 +34,13 @@ class AutoshotMods(project: Project, devMods: Boolean, private val viewer: Strin
     /** Whether the run has EMI Loot. Passed to the game as the folder to load it from. */
     val emiLoot = devMods && project.hasProperty("emi_loot")
 
-    private val pinned = if (emiLoot) emiLootForAutoshot[node].orEmpty() else listOf()
+    private val integrated = project.hasProperty("integrated")
+
+    /** Whether the run has any of them, in the folder passed to the game with fabric.addMods. */
+    val any = emiLoot || integrated
+
+    private val pinned = (if (emiLoot) emiLootForAutoshot[node].orEmpty() else listOf()) +
+        (if (integrated) integratedForGameTests[node].orEmpty() else listOf())
     private val jars = pinned.map { file ->
         file to project.configurations.detachedConfiguration(project.dependencies.create("maven.modrinth:${file.project}:${file.version}"))
             .apply { isTransitive = false }
@@ -45,12 +51,15 @@ class AutoshotMods(project: Project, devMods: Boolean, private val viewer: Strin
      * was given. Each jar is checked against the hash Modrinth lists for it first.
      */
     fun fill(folder: File) {
-        if (!emiLoot) return
-        if (pinned.isEmpty()) {
+        if (!any) return
+        if (emiLoot && emiLootForAutoshot[node] == null) {
             throw GradleException("EMI Loot isn't pinned for $node, so its screenshot run can't have it")
         }
-        if (viewer != "emi") {
+        if (emiLoot && viewer != "emi") {
             throw GradleException("-Pemi_loot needs -Pviewer=emi")
+        }
+        if (integrated && integratedForGameTests[node] == null) {
+            throw GradleException("Integrated Villages isn't pinned for $node, so its screenshot run can't have it")
         }
         if (!folder.deleteRecursively() || !folder.mkdirs()) {
             throw GradleException("Couldn't clear $folder")
