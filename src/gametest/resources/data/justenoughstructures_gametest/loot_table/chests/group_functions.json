@@ -7,6 +7,7 @@
         {
           "type": "minecraft:group",
           "functions": [{"function": "minecraft:set_count", "count": 3}],
+          "modifier": [{"type": "minecraft:set_count", "count": 3}],
           "children": [{"type": "minecraft:item", "name": "minecraft:iron_ingot"}]
         }
       ]
@@ -17,6 +18,7 @@
         {
           "type": "minecraft:group",
           "functions": [{"function": "minecraft:set_potion", "id": "minecraft:swiftness"}],
+          "modifier": [{"type": "minecraft:set_potion", "id": "minecraft:swiftness"}],
           "children": [{"type": "minecraft:item", "name": "minecraft:potion"}]
         }
       ]

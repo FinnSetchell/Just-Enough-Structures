@@ -9,7 +9,8 @@
           "name": "minecraft:coals",
           "items": "#minecraft:coals",
           "expand": true,
-          "functions": [{"function": "minecraft:set_count", "count": 4}]
+          "functions": [{"function": "minecraft:set_count", "count": 4}],
+          "modifier": [{"type": "minecraft:set_count", "count": 4}]
         }
       ]
     }
