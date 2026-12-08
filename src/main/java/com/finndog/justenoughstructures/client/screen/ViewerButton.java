@@ -33,8 +33,8 @@ import com.finndog.justenoughstructures.compat.rei.JesReiPlugin;
 
 /**
  * The chest button at the bottom of EMI, JEI or REI that opens the browser, where {@link ViewerButtonSpot}
- * puts it, and only there while a recipe viewer shows its own overlay. Until it's first clicked it has a
- * yellow "!".
+ * puts it for the viewer that shows its overlay, and only while one does. With more than one shown, EMI's
+ * spot wins, then JEI's. Until it's first clicked it has a yellow "!".
  *
  * <p>The viewers have no way for another mod to put a button in their overlay, so this is JES's own
  * widget, added as the screen opens, and JEI and REI are told to keep their lists off it. EMI keeps the
@@ -94,11 +94,23 @@ public final class ViewerButton extends JesButton {
 
     private void place() {
         int leftPos = ((AbstractContainerScreenAccessor) screen).justenoughstructures$leftPos();
-        int x = ViewerButtonSpot.x(screen.width, leftPos);
-        setX(x);
-        setY(ViewerButtonSpot.y(screen.height));
-        visible = ViewerButtonSpot.fits(x) && ClientState.viewerButton && !ClientState.isCommandOnly() && viewerShown();
+        Viewer viewer = shownViewer();
+        boolean fits;
+        if (viewer == Viewer.JEI) {
+            setX(ViewerButtonSpot.jeiX(leftPos));
+            setY(ViewerButtonSpot.jeiY(screen.height, leftPos));
+            fits = ViewerButtonSpot.fitsJei(leftPos);
+        } else {
+            int x = ViewerButtonSpot.x(screen.width, leftPos);
+            setX(x);
+            setY(ViewerButtonSpot.y(screen.height));
+            fits = ViewerButtonSpot.fits(x);
+        }
+        visible = viewer != Viewer.NONE && fits && ClientState.viewerButton && !ClientState.isCommandOnly();
     }
+
+    /** Which viewer's spot the button takes: the viewer showing its overlay, or none. */
+    private enum Viewer { NONE, EMI, JEI, REI }
 
     private static void open(AbstractContainerScreen<?> screen) {
         if (!ClientState.viewerButtonClicked) {
@@ -141,30 +153,31 @@ public final class ViewerButton extends JesButton {
         return installed;
     }
 
-    /** Whether an installed recipe viewer shows its overlay now, so the button hides when the player hides it. */
-    private static boolean viewerShown() {
+    /** The installed recipe viewer that shows its overlay now, so the button hides when the player hides it. */
+    private static Viewer shownViewer() {
         Map<String, String> mods = JustEnoughStructures.modVersions();
         try {
             //? if emi {
             if (mods.containsKey("emi") && EmiOverlay.shown()) {
-                return true;
+                return Viewer.EMI;
             }
             //?}
             //? if jei {
             if (mods.containsKey("jei") && JesJeiPlugin.listShown()) {
-                return true;
+                return Viewer.JEI;
             }
             //?}
             //? if rei {
             if (mods.containsKey("roughlyenoughitems") && JesReiPlugin.overlayShown()) {
-                return true;
+                return Viewer.REI;
             }
             //?}
         } catch (RuntimeException | LinkageError e) {
-            // A viewer that changed beyond what JES knows: the button stays, rather than never showing.
+            // A viewer that changed beyond what JES knows: the button stays, beside the search bar, rather
+            // than never showing.
             JesLog.warnOnce("viewer-button-shown", "Couldn't ask the recipe viewer whether it's shown, so the button beside it always is", e);
-            return true;
+            return Viewer.EMI;
         }
-        return false;
+        return Viewer.NONE;
     }
 }

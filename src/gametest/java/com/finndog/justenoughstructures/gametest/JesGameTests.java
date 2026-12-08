@@ -902,6 +902,11 @@ public final class JesGameTests {
     }
 
     @GameTest(template = EMPTY_STRUCTURE)
+    public void viewerButtonSitsBesideJeisButtons(GameTestHelper helper) {
+        ViewerButtonTests.viewerButtonSitsBesideJeisButtons(helper);
+    }
+
+    @GameTest(template = EMPTY_STRUCTURE)
     public void viewerButtonFlagsSurviveARestart(GameTestHelper helper) {
         ViewerButtonTests.viewerButtonFlagsSurviveARestart(helper);
     }
