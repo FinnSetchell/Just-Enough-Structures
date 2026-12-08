@@ -45,11 +45,12 @@ val c2meForGameTests = mapOf(
 )
 
 /**
- * Integrated Villages and what it needs, per node, for -Pintegrated: its pirate village only starts in
- * sight of land, which the game tests of captures check against the real mod. It has builds for
- * 1.20.1 and, on NeoForge, 1.21.1 only. It needs Create, Supplementaries and their libraries; Create
- * and Moonlight ship theirs as nested jars, which only load from a mods folder, so they go in the
- * run's mods folder like C2ME. Forge 1.20.1 has them on the dev classpath instead (integratedMods).
+ * Integrated Villages and what it needs, for -Pintegrated: its pirate village only starts in sight
+ * of land, which the game tests of captures check against the real mod. On 1.20.1 Fabric only, where
+ * it was reported and most players are. It needs Create, Supplementaries and their libraries, which
+ * Create and Moonlight ship as nested jars that only load from a mods folder, so they go in the run's
+ * mods folder like C2ME. The run then has only its own tests (IntegratedOnlyMixin), and the tests are
+ * told it was asked for (jes.gametest.integrated) and fail if it didn't load.
  */
 val integratedForGameTests = mapOf(
     "1.20.1-fabric" to listOf(
@@ -75,41 +76,7 @@ val integratedForGameTests = mapOf(
         ModrinthFile("cloth-config", "2xQdCMyG",
             "2da85c071c854223cc30c8e46794391b77e53f28ecdbbde59dc83b3dbbdfc74be9e68da9ed464e7f98b4361033899ba4f681ebff1f35edc2c60e599a59796f1c"),
     ),
-    "1.21.1-neoforge" to listOf(
-        // Integrated Villages 1.4.0
-        ModrinthFile("integrated-villages", "dEgwYC3Z",
-            "f58e5b86b12503b29aa24e2b75ba24fa00343ecbba116b9e2b19137b16d44969f9602c8ae97c3dc728c1b3fbd612f2db35d127fed7bd462f0c422385ca2fa50a"),
-        // Integrated API 1.10.1
-        ModrinthFile("integrated-api", "wXucvJM3",
-            "12592aa6048ca00dad61fe5869e6c1ca8e73df90cc4682f9dadf73b63bdda12c1d4fb804065f5af952b0457c95b755fdd8963f20c0e489f835b7076f07cc50d4"),
-        // Create 6.0.10
-        ModrinthFile("create", "UjX6dr61",
-            "11cc8fc049d2f67f6548c7abfada6b82a3adb5c7ca410a742de04bbca76e03862c518721b88d806f6e6d768a4d68531fdb903a85859b25d1484d550cc7bafd4b"),
-        // Supplementaries 4.1.4
-        ModrinthFile("supplementaries", "JuYIXjpy",
-            "13bee8c952bdcd3ad646da308b0b919be4bb35e19e33481cb9281d67279e63a638213a7064c0528709e4aceec2dea197ea360f0b4b83702e65b28f597bee7e96"),
-        // Moonlight 3.9.3
-        ModrinthFile("moonlight", "QApXKOnl",
-            "913510c30b29ebde574e87ebfd8a280b60458c108d4d79498cddf96797585c53b664cdf39f70c9d97054c51f5401fed57afba1fde376e8cc5c568303713e8187"),
-    ),
 )
-
-/**
- * The same on Forge 1.20.1, as Modrinth dependencies: its development game runs on other names than
- * the jars are built for, and ModDevGradle only renames what is on the classpath. Integrated Villages
- * 1.4.0, Integrated API 1.10.1, Create 6.0.8, Supplementaries 3.1.45, Moonlight 2.16.39.
- */
-val integratedForForge = mapOf(
-    "1.20.1-forge" to listOf("integrated-villages:ontQ5D9D", "integrated-api:JJrPQ92w", "create:8amzvn9x",
-        "supplementaries:geO7x6Vi", "moonlight:rF6052yd"),
-)
-
-/**
- * Forge 1.20.1's Integrated Villages for runs with -Pintegrated, as Modrinth dependencies, or none.
- * The tests are told it was asked for (jes.gametest.integrated) and fail if it didn't load.
- */
-fun integratedMods(project: Project): List<String> =
-    if (project.hasProperty("integrated")) integratedForForge[project.name].orEmpty() else listOf()
 
 /**
  * The other mods a node's game test run was asked for. -Pc2me gives it the real C2ME, loaded in the

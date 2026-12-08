@@ -8,6 +8,7 @@
     "ChangedSpawnersMixin",
     "DataPackDimensionsMixin",
     "HeldLoadsMixin",
+    "IntegratedOnlyMixin",
     "LegacyRandomSourceMixin",
     "NearMiddleRegionMixin",
     "QuietProgressMixin",

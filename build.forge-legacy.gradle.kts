@@ -172,9 +172,6 @@ dependencies {
     modRuntimeOnly("dev.ftb.mods:ftb-library-forge:${prop("deps.ftblibrary")}") { isTransitive = false }
     modRuntimeOnly("dev.ftb.mods:ftb-teams-forge:${prop("deps.ftbteams")}") { isTransitive = false }
     modRuntimeOnly("maven.modrinth:architectury-api:${prop("deps.architectury")}")
-    // Integrated Villages and what it needs, with -Pintegrated (GameTestMods.kt). The other loaders
-    // have them in the game test run's mods folder.
-    integratedMods(project).forEach { modRuntimeOnly("maven.modrinth:$it") }
 
     if (useDevMods) {
         devMods[mcBuild].orEmpty().forEach { modRuntimeOnly("maven.modrinth:$it") }
