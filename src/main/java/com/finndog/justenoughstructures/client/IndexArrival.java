@@ -20,7 +20,10 @@ public final class IndexArrival {
         }
     }
 
-    /** Called when the server reports it's still building the index. That takes minutes, so {@link #await} stops waiting. */
+    /**
+     * Called when the server reports it's still building the index, with its first index already out.
+     * The rest takes minutes, so {@link #await} stops waiting. While the first is being made it waits on.
+     */
     public void building() {
         coming = false;
     }

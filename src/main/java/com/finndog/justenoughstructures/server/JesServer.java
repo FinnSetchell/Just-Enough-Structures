@@ -414,9 +414,9 @@ public final class JesServer {
         }
     }
 
-    public static void sendIndexProgress(ServerPlayer player, int done, int total, boolean failed, Set<ResourceLocation> chestItems) {
+    public static void sendIndexProgress(ServerPlayer player, int done, int total, boolean failed, Set<ResourceLocation> chestItems, boolean firstComing) {
         FriendlyByteBuf buf = Blobs.buffer(player.level().registryAccess());
-        Codecs.writeIndexProgress(buf, new Codecs.IndexProgress(done, total, failed, chestItems));
+        Codecs.writeIndexProgress(buf, new Codecs.IndexProgress(done, total, failed, chestItems, firstComing));
         JesNetwork.send(player, JesNetwork.INDEX_PROGRESS, buf);
     }
 

@@ -450,12 +450,15 @@ public final class LootIndexStore {
      * Tells a player how far the build has got. It never reports all done, as every structure can be
      * generated a while before the finished index is ready: the finished index says that by arriving,
      * and "done" beside an early index would read as finished. Once the build fails it says so after
-     * the last count, which older clients just keep showing. The items chest loot can give come last,
-     * for recipe viewers to show a waiting row on. Server thread only.
+     * the last count, which older clients just keep showing. The items chest loot can give come next,
+     * for recipe viewers to show a waiting row on, and last whether the first index is on its way: no
+     * index has gone out yet and one is being made, which takes seconds, as it only reads the pools.
+     * EMI's first load waits for that one. Server thread only.
      */
     private static void tellProgress(ServerPlayer player) {
         Set<ResourceLocation> items = chestItems;
-        JesServer.sendIndexProgress(player, Math.max(0, Math.min(done, total - 1)), total, broken, items == null ? Set.of() : items);
+        boolean firstComing = payload == null && !broken && (checking || building);
+        JesServer.sendIndexProgress(player, Math.max(0, Math.min(done, total - 1)), total, broken, items == null ? Set.of() : items, firstComing);
     }
 
     private static void build(MinecraftServer server, int generation) {

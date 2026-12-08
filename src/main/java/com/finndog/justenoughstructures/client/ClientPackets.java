@@ -43,7 +43,8 @@ public final class ClientPackets {
 
         on(JesNetwork.INDEX_PROGRESS, (client, buf) -> {
             Codecs.IndexProgress progress = Codecs.readIndexProgress(buf);
-            client.execute(() -> ClientRequests.onIndexProgress(progress.done(), progress.total(), progress.failed(), progress.chestItems()));
+            client.execute(() -> ClientRequests.onIndexProgress(progress.done(), progress.total(), progress.failed(), progress.chestItems(),
+                    progress.firstComing()));
         });
 
         on(JesNetwork.LOCATE, (client, buf) -> {

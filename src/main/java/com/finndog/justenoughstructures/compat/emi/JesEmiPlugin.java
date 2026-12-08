@@ -58,11 +58,12 @@ public final class JesEmiPlugin implements EmiPlugin {
     };
 
     /**
-     * How long EMI's load waits for an index that's on its way. Reloading EMI takes longer. EMI gives
-     * each plugin 10 seconds before it says on screen that loading is delayed, so this stays well
-     * short of that.
+     * How long EMI's load waits for an index that's on its way, or the first one the server is still
+     * making, which reading every pool's pieces gives in seconds, even in a big modpack. Reloading EMI
+     * takes longer. EMI gives each plugin 10 seconds before it says on screen that loading is delayed,
+     * so this stays short of that.
      */
-    private static final long INDEX_WAIT_MS = 5_000;
+    private static final long INDEX_WAIT_MS = 8_000;
 
     // The index EMI last loaded with, and the one it was last asked to reload for, until that load
     // starts. Asking again before then would make EMI restart the load.

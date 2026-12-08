@@ -60,13 +60,15 @@ public final class MessageTests {
                 new TreeSet<>(chestItems).forEach(buf::writeResourceLocation);
             }));
             for (boolean failed : new boolean[]{false, true}) {
-                Codecs.IndexProgress progress = new Codecs.IndexProgress(3, 898, failed, chestItems);
+              for (boolean firstComing : new boolean[]{false, true}) {
+                Codecs.IndexProgress progress = new Codecs.IndexProgress(3, 898, failed, chestItems, firstComing);
                 byte[] written = bytes(helper, buf -> Codecs.writeIndexProgress(buf, progress));
                 same(helper, written, bytes(helper, buf -> {
                     buf.writeVarInt(3);
                     buf.writeVarInt(898);
                     buf.writeBoolean(failed);
                     buf.writeByteArray(packed);
+                    buf.writeBoolean(firstComing);
                 }), "the loot index's progress");
                 Codecs.IndexProgress back = read(helper, written, Codecs::readIndexProgress);
                 helper.assertTrue(back.equals(progress), "sent " + progress + " but read " + back);
@@ -83,6 +85,7 @@ public final class MessageTests {
                 boolean said = before.isReadable() && before.readBoolean();
                 helper.assertTrue(done == 3 && total == 898 && said == failed,
                         "read as a version from before the items reads it, " + progress + " was " + done + " of " + total + (said ? ", failed" : ""));
+              }
             }
         }
         byte[] fromBefore = bytes(helper, buf -> {
@@ -98,11 +101,20 @@ public final class MessageTests {
         });
         back = read(helper, beforeItems, Codecs::readIndexProgress);
         helper.assertTrue(back.equals(new Codecs.IndexProgress(3, 898, true, Set.of())), "progress from a server before the items read as " + back);
+        byte[] beforeFirst = bytes(helper, buf -> {
+            buf.writeVarInt(3);
+            buf.writeVarInt(898);
+            buf.writeBoolean(false);
+            buf.writeByteArray(new byte[0]);
+        });
+        back = read(helper, beforeFirst, Codecs::readIndexProgress);
+        helper.assertTrue(back.equals(new Codecs.IndexProgress(3, 898, false, Set.of(), false)),
+                "progress from a server before it said the first index was on its way read as " + back);
 
         ServerPlayer player = TestPlayers.mock(helper);
-        byte[] sent = only(helper, sent(player, JesNetwork.INDEX_PROGRESS, () -> JesServer.sendIndexProgress(player, 41, 1200, true, items)), "index progress");
+        byte[] sent = only(helper, sent(player, JesNetwork.INDEX_PROGRESS, () -> JesServer.sendIndexProgress(player, 41, 1200, true, items, false)), "index progress");
         Codecs.IndexProgress told = read(helper, sent, Codecs::readIndexProgress);
-        helper.assertTrue(told.equals(new Codecs.IndexProgress(41, 1200, true, items)), "the server's build failed 41 of 1200 through but it said " + told);
+        helper.assertTrue(told.equals(new Codecs.IndexProgress(41, 1200, true, items, false)), "the server's build failed 41 of 1200 through but it said " + told);
         helper.succeed();
     }
 

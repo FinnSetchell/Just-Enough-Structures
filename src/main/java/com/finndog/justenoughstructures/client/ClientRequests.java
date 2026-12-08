@@ -594,7 +594,8 @@ public final class ClientRequests {
         });
     }
 
-    public static void onIndexProgress(int done, int total, boolean failed, Set<ResourceLocation> items) {
+    /** {@code firstComing}: the server has no index out yet and is making its first, so a recipe viewer's load waits for it. */
+    public static void onIndexProgress(int done, int total, boolean failed, Set<ResourceLocation> items, boolean firstComing) {
         indexDone = done;
         indexTotal = total;
         // Before EMI's load is told the index is still being built, so it finds these.
@@ -604,7 +605,7 @@ public final class ClientRequests {
         indexFailed = failed;
         if (failed) {
             ARRIVAL.failed();
-        } else if (total > 0 && done < total) {
+        } else if (total > 0 && done < total && !firstComing) {
             ARRIVAL.building();
         }
         if (stopped) {

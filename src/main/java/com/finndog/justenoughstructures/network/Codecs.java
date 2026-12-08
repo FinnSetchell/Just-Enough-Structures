@@ -836,9 +836,14 @@ public final class Codecs {
      * Loot index build progress: structures done out of the total. {@code failed} when the build
      * stopped there, so nothing more comes until the next /reload. {@code chestItems} are the items
      * the server's chest loot can give, which recipe viewers show a waiting row on until the index
-     * arrives.
+     * arrives. {@code firstComing} while the server has sent no index yet and is making its first,
+     * which reading the pools gives in seconds, so EMI's first load waits for it.
      */
-    public record IndexProgress(int done, int total, boolean failed, Set<ResourceLocation> chestItems) {
+    public record IndexProgress(int done, int total, boolean failed, Set<ResourceLocation> chestItems, boolean firstComing) {
+        public IndexProgress(int done, int total, boolean failed, Set<ResourceLocation> chestItems) {
+            this(done, total, failed, chestItems, false);
+        }
+
         public IndexProgress(int done, int total) {
             this(done, total, false);
         }
@@ -848,13 +853,14 @@ public final class Codecs {
         }
     }
 
-    // failed, then chestItems, are appended last, so older clients skip them. From older servers they
-    // read as false and none.
+    // failed, then chestItems, then firstComing, are appended last, so older clients skip them. From
+    // older servers they read as false, none and false.
     public static void writeIndexProgress(FriendlyByteBuf buf, IndexProgress progress) {
         buf.writeVarInt(progress.done());
         buf.writeVarInt(progress.total());
         buf.writeBoolean(progress.failed());
         buf.writeByteArray(packIds(progress.chestItems()));
+        buf.writeBoolean(progress.firstComing());
     }
 
     public static IndexProgress readIndexProgress(FriendlyByteBuf buf) {
@@ -862,7 +868,8 @@ public final class Codecs {
         int total = buf.readVarInt();
         boolean failed = buf.isReadable() && buf.readBoolean();
         Set<ResourceLocation> chestItems = buf.isReadable() ? unpackIds(buf.readByteArray(MAX_PACKED_IDS)) : Set.of();
-        return new IndexProgress(done, total, failed, chestItems);
+        boolean firstComing = buf.isReadable() && buf.readBoolean();
+        return new IndexProgress(done, total, failed, chestItems, firstComing);
     }
 
     /** Ids, compressed, as a modpack's chest loot names hundreds of items. Nothing at all for none. */
