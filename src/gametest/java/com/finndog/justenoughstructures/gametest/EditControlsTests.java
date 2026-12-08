@@ -163,10 +163,12 @@ public final class EditControlsTests {
                 EditSessions.Result random = EditSessions.reroll(player, null);
                 check(random.done() && !Objects.equals(EditSessions.seed(OUTPOST), 42L), "rerolling with no seed didn't pick another: " + EditSessions.seed(OUTPOST));
             } catch (RuntimeException e) {
-                // A wait is the game test's own exception, and tried again next tick; anything else is a failure.
+                // A wait is the game test's own exception, and tried again next tick; anything else is a failure,
+                // handed on as the game test's own too, since any other exception here stops the test server.
                 if (!(e instanceof GameTestAssertException)) {
                     failed[0] = String.valueOf(e.getMessage());
                     after.run();
+                    helper.fail(failed[0]);
                 }
                 throw e;
             }
@@ -236,10 +238,12 @@ public final class EditControlsTests {
                 EditSessions.leave(player);
                 check(sent.get(sent.size() - 1).structure() == null, "the bar wasn't taken away when the player left: " + sent.get(sent.size() - 1));
             } catch (RuntimeException e) {
-                // A wait is the game test's own exception, and tried again next tick; anything else is a failure.
+                // A wait is the game test's own exception, and tried again next tick; anything else is a failure,
+                // handed on as the game test's own too, since any other exception here stops the test server.
                 if (!(e instanceof GameTestAssertException)) {
                     failed[0] = String.valueOf(e.getMessage());
                     after.run();
+                    helper.fail(failed[0]);
                 }
                 throw e;
             }
