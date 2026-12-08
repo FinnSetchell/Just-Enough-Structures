@@ -35,14 +35,13 @@ import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemp
 /**
  * A structure placed in an edit plot as its templates are, the way a structure block loads one: no
  * processors, so jigsaw and structure blocks stay, and every spot inside a template's box that the
- * template leaves empty shown as a structure void. Under it is a few layers of the ground the preview
- * built it on; around the templates is what the structure's code built itself, as the preview had it.
+ * template leaves empty shown as a structure void. Under it is a floor of barrier blocks, one layer
+ * where the top of the ground the preview built it on was; around the templates is what the structure's code built itself, as the preview had it.
  * Laid out with the preview's own seed, so it's the same structure the preview shows, moved to the
  * middle of the plot.
  */
 public final class PlacedStructure {
-    /** How many layers of ground go under the structure, and how far past it they reach. */
-    private static final int GROUND_DEPTH = 4;
+    /** How far past the structure its floor reaches. */
     private static final int GROUND_MARGIN = 8;
     /** No shape updates: a block placed next to another must not change it, so each piece shows its template exactly, as real generation does. */
     private static final int FLAGS = Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE;
@@ -404,26 +403,30 @@ public final class PlacedStructure {
         return false;
     }
 
-    /** The solid top layers of the preview's ground, under and around the structure. Water and lava are left out, as they'd pour off the edge. */
+    /**
+     * A layer of barrier blocks under and around the structure, where the top of the preview's ground
+     * was, so it stands as it did there without hiding its underside. None where that top was water or
+     * lava, or for a structure with no ground.
+     */
     private void ground(ServerLevel level) {
         SandboxTerrain terrain = layout.snapshot().terrain();
         int surface = terrain.surface();
         if (surface == Integer.MIN_VALUE) {
             return;
         }
+        int y = surface - 1;
+        BlockState top = terrain.stateAt(y);
+        if (top.isAir() || !top.getFluidState().isEmpty()) {
+            return;
+        }
+        BlockState floor = Blocks.BARRIER.defaultBlockState();
         BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
-        for (int y = surface - GROUND_DEPTH; y < surface; y++) {
-            BlockState state = terrain.stateAt(y);
-            if (state.isAir() || !state.getFluidState().isEmpty()) {
-                continue;
-            }
-            for (int x = area.minX(); x <= area.maxX(); x++) {
-                for (int z = area.minZ(); z <= area.maxZ(); z++) {
-                    pos.set(x, y, z);
-                    if (level.isInWorldBounds(pos)) {
-                        level.setBlock(pos, state, FLAGS);
-                        outside.put(pos.asLong(), state);
-                    }
+        for (int x = area.minX(); x <= area.maxX(); x++) {
+            for (int z = area.minZ(); z <= area.maxZ(); z++) {
+                pos.set(x, y, z);
+                if (level.isInWorldBounds(pos)) {
+                    level.setBlock(pos, floor, FLAGS);
+                    outside.put(pos.asLong(), floor);
                 }
             }
         }

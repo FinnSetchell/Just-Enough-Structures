@@ -66,8 +66,8 @@ import net.minecraft.world.phys.AABB;
 /**
  * Editing a structure places it in the plot as its templates are: every spot a template fills holds
  * the template's own block, turned as the piece is, jigsaw blocks included, every other spot in a
- * template's box is a structure void, the preview's ground is under it, and the player is brought
- * beside it.
+ * template's box is a structure void, a layer of barrier blocks is under it where the preview's
+ * ground had its top, and the player is brought beside it.
  */
 public final class EditPlaceTests {
     /** Built from jigsaw pieces, with jigsaw blocks in its templates. */
@@ -789,8 +789,11 @@ public final class EditPlaceTests {
         }
         helper.assertTrue(!hasVoids || voids > 0, structure + " has no structure voids in its pieces");
         BoundingBox area = placed.area();
-        BlockState ground = level.getBlockState(new BlockPos(area.minX(), 62, area.minZ()));
-        helper.assertTrue(!ground.isAir(), structure + " has no ground under it at its edge, at y 62");
+        // One layer of barrier blocks where the preview's ground had its top, and nothing under it.
+        BlockState floor = level.getBlockState(new BlockPos(area.minX(), 63, area.minZ()));
+        helper.assertTrue(floor.is(Blocks.BARRIER), structure + "'s floor at its edge, at y 63, is " + floor + ", not a barrier");
+        BlockState under = level.getBlockState(new BlockPos(area.minX(), 62, area.minZ()));
+        helper.assertTrue(under.isAir(), structure + "'s floor is more than one layer: at y 62 is " + under);
         for (Mob mob : level.getEntitiesOfClass(Mob.class, AABB.of(area))) {
             helper.assertTrue(mob.isNoAi() && mob.isInvulnerable() && mob.isSilent(), structure + "'s " + mob + " isn't frozen");
         }
