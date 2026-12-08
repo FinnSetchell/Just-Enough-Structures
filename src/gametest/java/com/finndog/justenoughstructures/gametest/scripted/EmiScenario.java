@@ -140,6 +140,56 @@ final class EmiScenario {
     }
 
     /**
+     * A first game with nothing saved, in the dev game with its mods (-Pdev_mods, which EMI needs
+     * there), where reading every pool's pieces for the first loot index takes a while, as in a
+     * modpack: EMI's first load waits for that index and takes it, and EMI loads at most once more,
+     * for the finished one. Only meaningful when the server has no saved loot index. The waits count
+     * frames, so they allow for the dev game building at a few frames a second.
+     */
+    static Director first(Minecraft mc) {
+        //? if emi {
+        if (!JustEnoughStructures.modVersions().containsKey("emi")) {
+            throw new UnsupportedOperationException("needs EMI");
+        }
+        Director d = new Director(mc);
+        // The first index is here and EMI has loaded since: with the fix that's its first load.
+        d.then(until(() -> ClientRequests.firstIndex() != null && JesEmiPlugin.ready(), 20 * 60 * 120))
+                .then(pause(100))
+                .then(until(JesEmiPlugin::ready, 20 * 60 * 5))
+                .then(run(() -> {
+                    JustEnoughStructures.LOGGER.info("EMI had loaded {} times once the first loot index was here, an {} one",
+                            JesEmiPlugin.loads(), ClientRequests.firstIndexEarly() ? "early" : "finished");
+                    if (ClientRequests.firstIndex() == null) {
+                        throw new IllegalStateException("The first loot index never came");
+                    }
+                    if (!ClientRequests.firstIndexEarly()) {
+                        throw new IllegalStateException("The first loot index wasn't an early one: this game's server had one saved");
+                    }
+                    if (JesEmiPlugin.loads() != 1) {
+                        throw new IllegalStateException("EMI loaded " + JesEmiPlugin.loads() + " times by the time it had the first loot index: its first load didn't take it");
+                    }
+                }))
+                // Then the finished one, which EMI loads for once at most.
+                .then(until(() -> ClientRequests.indexReady() && !ClientRequests.indexFilling() && JesEmiPlugin.showsLatestIndex(), 20 * 60 * 240))
+                .then(pause(200))
+                .then(until(JesEmiPlugin::ready, 20 * 60 * 5))
+                .then(run(() -> {
+                    int loads = JesEmiPlugin.loads();
+                    JustEnoughStructures.LOGGER.info("EMI loaded {} times for a world with nothing saved", loads);
+                    if (!JesEmiPlugin.showsLatestIndex()) {
+                        throw new IllegalStateException("EMI never loaded with the finished loot index");
+                    }
+                    if (loads > 2) {
+                        throw new IllegalStateException("EMI loaded " + loads + " times, more than once for the finished loot index");
+                    }
+                }));
+        return d;
+        //?} else {
+        /*throw new UnsupportedOperationException("needs EMI");
+        *///?}
+    }
+
+    /**
      * If the server stops building after the early loot index, as when its build fails, EMI still
      * loads with the early index, at once, and then stays as it is. Here the build is stopped as soon
      * as the early index arrives. Only meaningful when the server has no saved loot index.
