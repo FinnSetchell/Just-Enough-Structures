@@ -459,7 +459,10 @@ public final class IndexStoreTests {
             }
             helper.assertTrue(back, "the index isn't up to date again after undoing " + what);
             helper.assertTrue(settled[0].isDone(), "the start after undoing " + what + " is still saving what it found");
-            helper.assertTrue(verdict[0] == null, verdict[0]);
+            if (verdict[0] != null) {
+                // From 26.1 the message is made into text even when the test passes, so it's only handed over then.
+                helper.assertTrue(false, verdict[0]);
+            }
         });
     }
 
