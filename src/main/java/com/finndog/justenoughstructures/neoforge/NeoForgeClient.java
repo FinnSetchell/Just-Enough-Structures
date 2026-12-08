@@ -31,6 +31,11 @@ import net.neoforged.neoforge.client.event.ScreenEvent;
 import net.neoforged.neoforge.client.gui.IConfigScreenFactory;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforgespi.language.IModFileInfo;
+//? if <26.1 {
+import com.finndog.justenoughstructures.client.render.EditOutlines;
+import com.mojang.blaze3d.vertex.PoseStack;
+import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
+//?}
 //? if >=26.1 {
 /*import net.neoforged.neoforge.client.network.ClientPacketDistributor;
 *///?} else {
@@ -94,6 +99,15 @@ final class NeoForgeClient {
         modBus.addListener((RegisterKeyMappingsEvent event) -> event.register(JesClient.OPEN));
         //?}
         NeoForge.EVENT_BUS.addListener((ClientTickEvent.Post event) -> JesClient.tick(Minecraft.getInstance()));
+        // From 26.1 the outlines are gizmos, added each tick by JesClient.
+        //? if <26.1 {
+        // From 1.21 the game turns the view by the camera itself, so the outlines start from a plain pose.
+        NeoForge.EVENT_BUS.addListener((RenderLevelStageEvent event) -> {
+            if (event.getStage() == RenderLevelStageEvent.Stage.AFTER_PARTICLES) {
+                EditOutlines.draw(Minecraft.getInstance(), new PoseStack(), event.getCamera().getPosition());
+            }
+        });
+        //?}
         NeoForge.EVENT_BUS.addListener((ClientPlayerNetworkEvent.LoggingOut event) -> ClientRequests.disconnected());
         // The loot index is asked for as the server is joined, before the recipes and tags that start EMI's load are handled.
         NeoForge.EVENT_BUS.addListener((ClientPlayerNetworkEvent.LoggingIn event) -> ClientRequests.askIfWanted());

@@ -1,5 +1,6 @@
 package com.finndog.justenoughstructures.client;
 
+import com.finndog.justenoughstructures.client.render.EditOutlines;
 import com.finndog.justenoughstructures.loot.LootOdds;
 import com.finndog.justenoughstructures.network.Blobs;
 import com.finndog.justenoughstructures.network.Codecs;
@@ -53,6 +54,11 @@ public final class ClientPackets {
         on(JesNetwork.OPEN_BROWSER, (client, buf) -> {
             ResourceLocation structure = Codecs.readOpenBrowser(buf);
             client.execute(() -> JesClient.openBrowser(client, structure));
+        });
+
+        on(JesNetwork.EDIT_BOXES, (client, buf) -> {
+            List<Codecs.EditBox> boxes = Codecs.readEditBoxes(buf);
+            client.execute(() -> EditOutlines.set(client, boxes));
         });
 
         on(JesNetwork.SETTINGS, (client, buf) -> {

@@ -2,6 +2,12 @@ package com.finndog.justenoughstructures.fabric;
 
 import com.finndog.justenoughstructures.client.JesClient;
 import com.finndog.justenoughstructures.client.screen.ViewerButton;
+//? if <26.1 {
+import com.finndog.justenoughstructures.client.render.EditOutlines;
+import com.mojang.blaze3d.vertex.PoseStack;
+import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderEvents;
+import net.minecraft.client.Minecraft;
+//?}
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
@@ -15,6 +21,14 @@ public final class JustEnoughStructuresFabricClient implements ClientModInitiali
         FabricClientNetworking.registerClient();
         KeyBindingHelper.registerKeyBinding(JesClient.OPEN);
         ClientTickEvents.END_CLIENT_TICK.register(JesClient::tick);
+        // From 26.1 the outlines are gizmos, added each tick by JesClient.
+        //? if >=1.21 && <26.1 {
+        /*// From 1.21 the game turns the view by the camera itself, so the outlines start from a plain pose.
+        WorldRenderEvents.BEFORE_DEBUG_RENDER.register(context -> EditOutlines.draw(Minecraft.getInstance(), new PoseStack(), context.camera().getPosition()));
+        *///?}
+        //? if <1.21 {
+        WorldRenderEvents.BEFORE_DEBUG_RENDER.register(context -> EditOutlines.draw(Minecraft.getInstance(), context.matrixStack(), context.camera().getPosition()));
+        //?}
         ScreenEvents.AFTER_INIT.register((client, screen, width, height) -> ViewerButton.afterInit(screen, widget -> Screens.getButtons(screen).add(widget)));
         //? if explorers_compass {
         if (FabricLoader.getInstance().isModLoaded("explorerscompass")) {

@@ -51,6 +51,8 @@ public final class JesNetwork {
     public static final ResourceLocation OPEN_BROWSER = channel("open_browser");
     /** Pack tools actions: saving the server's rules or a structure's notes or name, or running /reload. */
     public static final ResourceLocation TOOLS_ACTION = channel("tools_action");
+    /** The outlines of the pieces in the edit plot a player is in, or none when they leave it. */
+    public static final ResourceLocation EDIT_BOXES = channel("edit_boxes");
 
     /**
      * Never used for sending. Its name has no protocol number, so every JES version shares it. NeoForge
@@ -60,7 +62,7 @@ public final class JesNetwork {
 
     /** Every channel the server sends on, for loaders that register each one up front, on both sides. */
     public static final List<ResourceLocation> CLIENTBOUND = List.of(TRANSFER, LOOT, ODDS, INDEX_PROGRESS, LOCATE, SETTINGS, EDIT_REPLY,
-            OVERRIDES, OPEN_BROWSER);
+            OVERRIDES, OPEN_BROWSER, EDIT_BOXES);
 
     public static final int KIND_CATALOG = 0;
     public static final int KIND_CAPTURE = 1;
@@ -113,6 +115,11 @@ public final class JesNetwork {
 
     public static void setServerCanSend(BiPredicate<ServerPlayer, ResourceLocation> canSend) {
         serverCanSend = canSend;
+    }
+
+    /** The current check, so a test can restore it after replacing it. */
+    public static BiPredicate<ServerPlayer, ResourceLocation> serverCanSend() {
+        return serverCanSend;
     }
 
     /** Whether the player's client listens on this channel, which means it runs JES with the same protocol. */

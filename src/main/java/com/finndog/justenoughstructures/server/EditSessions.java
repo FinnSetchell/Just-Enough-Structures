@@ -13,6 +13,9 @@ import com.finndog.justenoughstructures.Nbt;
 import com.finndog.justenoughstructures.Players;
 import com.finndog.justenoughstructures.SafeFiles;
 import com.finndog.justenoughstructures.mixin.PlayerListAccessor;
+import com.finndog.justenoughstructures.network.Blobs;
+import com.finndog.justenoughstructures.network.Codecs;
+import com.finndog.justenoughstructures.network.JesNetwork;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -33,6 +36,7 @@ import java.util.concurrent.ExecutorService;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.NbtIo;
+import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
@@ -540,6 +544,7 @@ public final class EditSessions {
         TOLD_STUCK.remove(player.getUUID());
         leavePlot(player.getUUID(), record);
         write();
+        sendOutlines(player, List.of());
         JustEnoughStructures.LOGGER.info("{} stopped editing {}", player.getScoreboardName(), record.structure());
     }
 
@@ -629,6 +634,16 @@ public final class EditSessions {
         if (player.getAbilities().mayfly) {
             player.getAbilities().flying = true;
             player.onUpdateAbilities();
+        }
+        sendOutlines(player, placed.outlines());
+    }
+
+    /** Shows the player the outlines of the plot's pieces, or with none, takes them away. */
+    private static void sendOutlines(ServerPlayer player, List<Codecs.EditBox> outlines) {
+        if (!player.hasDisconnected() && JesNetwork.canSend(player, JesNetwork.EDIT_BOXES)) {
+            FriendlyByteBuf buf = Blobs.buffer(Players.level(player).registryAccess());
+            Codecs.writeEditBoxes(buf, outlines);
+            JesNetwork.send(player, JesNetwork.EDIT_BOXES, buf);
         }
     }
 

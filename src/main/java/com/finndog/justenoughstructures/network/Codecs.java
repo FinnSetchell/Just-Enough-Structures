@@ -966,6 +966,28 @@ public final class Codecs {
         return readNullableId(buf);
     }
 
+    /** One outline in a structure edit plot: a piece's box and its colour as 0xRRGGBB. */
+    public record EditBox(int minX, int minY, int minZ, int maxX, int maxY, int maxZ, int colour) {
+    }
+
+    /** The outlines of the pieces in a player's edit plot; none when they leave it. */
+    public static void writeEditBoxes(FriendlyByteBuf buf, List<EditBox> boxes) {
+        writeList(buf, boxes, (out, box) -> {
+            out.writeVarInt(box.minX());
+            out.writeVarInt(box.minY());
+            out.writeVarInt(box.minZ());
+            out.writeVarInt(box.maxX());
+            out.writeVarInt(box.maxY());
+            out.writeVarInt(box.maxZ());
+            out.writeInt(box.colour());
+        });
+    }
+
+    public static List<EditBox> readEditBoxes(FriendlyByteBuf buf) {
+        return readList(buf, in -> new EditBox(in.readVarInt(), in.readVarInt(), in.readVarInt(),
+                in.readVarInt(), in.readVarInt(), in.readVarInt(), in.readInt()));
+    }
+
     // ------------------------------------------------------------------ helpers
 
     // FriendlyByteBuf's list and map helpers are gone from 26.3. These write the same format: a

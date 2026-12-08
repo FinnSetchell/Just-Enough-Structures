@@ -6,6 +6,7 @@ import com.finndog.justenoughstructures.capture.EditLayout;
 import com.finndog.justenoughstructures.capture.SandboxTerrain;
 import com.finndog.justenoughstructures.capture.StructureSnapshot;
 import com.finndog.justenoughstructures.mixin.StructureTemplateAccessor;
+import com.finndog.justenoughstructures.network.Codecs;
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import java.util.ArrayList;
@@ -38,6 +39,9 @@ public final class PlacedStructure {
     private static final int GROUND_MARGIN = 8;
     /** No shape updates: a block placed next to another must not change it, so each piece shows its template exactly, as real generation does. */
     private static final int FLAGS = Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE;
+    /** Outline colours for template pieces, bright and far apart; a template's id picks one. */
+    private static final int[] COLOURS = {0xFF5555, 0x55FF55, 0x5599FF, 0xFFFF55, 0xFF55FF, 0x55FFFF, 0xFFAA00, 0xAA77FF};
+    private static final int CODE_BUILT_COLOUR = 0x9A9A9A;
 
     private final EditLayout layout;
     private final int dx;
@@ -99,14 +103,33 @@ public final class PlacedStructure {
         return codeBuilt;
     }
 
-    /** Everything placed, ground included. */
     /** The layout it was placed from, to place it again. */
     public EditLayout layout() {
         return layout;
     }
 
+    /** Everything placed, ground included. */
     public BoundingBox area() {
         return area;
+    }
+
+    /**
+     * The outlines players see: each template piece in a colour of its own, the same colour for every
+     * piece of one template, and pieces built by code in grey, as saves leave those out.
+     */
+    public List<Codecs.EditBox> outlines() {
+        List<Codecs.EditBox> outlines = new ArrayList<>();
+        for (Piece piece : pieces) {
+            outlines.add(outline(piece.box(), COLOURS[Math.floorMod(piece.template().id().hashCode(), COLOURS.length)]));
+        }
+        for (BoundingBox box : codeBuilt) {
+            outlines.add(outline(box, CODE_BUILT_COLOUR));
+        }
+        return outlines;
+    }
+
+    private static Codecs.EditBox outline(BoundingBox box, int colour) {
+        return new Codecs.EditBox(box.minX(), box.minY(), box.minZ(), box.maxX(), box.maxY(), box.maxZ(), colour);
     }
 
     /** Where a player arrives: just outside the structure's north side, halfway along, facing it. */

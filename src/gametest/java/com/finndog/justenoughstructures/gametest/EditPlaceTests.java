@@ -4,6 +4,8 @@ import static com.finndog.justenoughstructures.gametest.TestSupport.packToolsFor
 
 import com.finndog.justenoughstructures.Ids;
 import com.finndog.justenoughstructures.Players;
+import com.finndog.justenoughstructures.network.Codecs;
+import com.finndog.justenoughstructures.network.JesNetwork;
 import com.finndog.justenoughstructures.server.EditMobs;
 import com.finndog.justenoughstructures.server.EditPlots;
 import com.finndog.justenoughstructures.server.EditSessions;
@@ -21,6 +23,7 @@ import com.finndog.justenoughstructures.server.LootIndexStore;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
+import java.util.function.BiPredicate;
 import java.util.HashMap;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
@@ -313,6 +316,69 @@ public final class EditPlaceTests {
                 helper.assertTrue(level.getBlockState(spots[1]).is(Blocks.JIGSAW), "the discarded jigsaw change is still there");
                 assertKey(helper, EditSessions.status(player).message(), "commands.justenoughstructures.edit.status", -1);
                 helper.assertTrue(arg(EditSessions.status(player).message(), 1).equals("0"), "status counts changes after the discard");
+            } catch (RuntimeException e) {
+                failed[0] = String.valueOf(e.getMessage());
+                throw e;
+            } finally {
+                after.run();
+            }
+        });
+    }
+
+    /** A player in a placed plot is sent each piece's outline, one colour per template and grey for code-built ones, and none once they leave. */
+    public static void editPlotsSendPieceOutlines(GameTestHelper helper) {
+        ServerConfig.Settings before = ServerConfig.get();
+        ServerConfig.set(packToolsFor(0));
+        ServerPlayer player = TestPlayers.mock(helper);
+        player.setGameMode(GameType.CREATIVE);
+        List<List<Codecs.EditBox>> sent = new ArrayList<>();
+        JesNetwork.ServerSender senderBefore = JesNetwork.serverSender();
+        BiPredicate<ServerPlayer, ResourceLocation> canSendBefore = JesNetwork.serverCanSend();
+        JesNetwork.setServerSender((target, channel, buf) -> {
+            if (target != player) {
+                senderBefore.send(target, channel, buf);
+            } else if (channel.equals(JesNetwork.EDIT_BOXES)) {
+                sent.add(Codecs.readEditBoxes(buf));
+            }
+        });
+        JesNetwork.setServerCanSend((target, channel) -> target == player || canSendBefore.test(target, channel));
+        Runnable after = () -> {
+            EditSessions.leave(player);
+            JesNetwork.setServerSender(senderBefore);
+            JesNetwork.setServerCanSend(canSendBefore);
+            ServerConfig.set(before);
+        };
+        EditSessions.Result entered = EditSessions.enter(player, OUTPOST);
+        if (!entered.done()) {
+            after.run();
+            helper.fail("editing " + OUTPOST + " was refused: " + entered.message().getString());
+            return;
+        }
+        String[] failed = {null};
+        helper.succeedWhen(() -> {
+            helper.assertTrue(failed[0] == null, String.valueOf(failed[0]));
+            PlacedStructure placed = EditSessions.placed(OUTPOST);
+            helper.assertTrue(placed != null, OUTPOST + " isn't placed yet");
+            try {
+                helper.assertTrue(!sent.isEmpty(), "no outlines were sent once " + OUTPOST + " was placed");
+                List<Codecs.EditBox> boxes = sent.get(sent.size() - 1);
+                helper.assertTrue(boxes.size() == placed.pieces().size() + placed.codeBuilt().size(),
+                        boxes.size() + " outlines sent for " + placed.pieces().size() + " pieces and " + placed.codeBuilt().size() + " code-built ones");
+                Map<ResourceLocation, Integer> colours = new HashMap<>();
+                for (int i = 0; i < placed.pieces().size(); i++) {
+                    PlacedStructure.Piece piece = placed.pieces().get(i);
+                    Codecs.EditBox box = boxes.get(i);
+                    helper.assertTrue(box.minX() == piece.box().minX() && box.minY() == piece.box().minY() && box.minZ() == piece.box().minZ()
+                            && box.maxX() == piece.box().maxX() && box.maxY() == piece.box().maxY() && box.maxZ() == piece.box().maxZ(),
+                            "outline " + box + " isn't piece " + piece.template().id() + "'s box " + piece.box());
+                    Integer colour = colours.putIfAbsent(piece.template().id(), box.colour());
+                    helper.assertTrue(colour == null || colour == box.colour(), piece.template().id() + " has two outline colours");
+                }
+                for (int i = placed.pieces().size(); i < boxes.size(); i++) {
+                    helper.assertTrue(boxes.get(i).colour() == 0x9A9A9A, "a code-built outline isn't grey: " + boxes.get(i));
+                }
+                EditSessions.leave(player);
+                helper.assertTrue(sent.get(sent.size() - 1).isEmpty(), "the outlines weren't taken away when the player left");
             } catch (RuntimeException e) {
                 failed[0] = String.valueOf(e.getMessage());
                 throw e;

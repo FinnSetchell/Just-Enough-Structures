@@ -1,5 +1,6 @@
 package com.finndog.justenoughstructures.client;
 
+import com.finndog.justenoughstructures.client.render.EditOutlines;
 import com.finndog.justenoughstructures.client.screen.FlyInput;
 import com.finndog.justenoughstructures.client.screen.JesScreen;
 import com.finndog.justenoughstructures.client.screen.ViewerButton;
@@ -57,6 +58,9 @@ public final class JesClient {
         // the browser then would make its items before the game's registries are ready.
         FlyInput.backstop(minecraft);
         ViewerButton.tick(minecraft);
+        //? if >=26.1 {
+        /*EditOutlines.tick(minecraft);
+        *///?}
         // Set to Command only, the key does nothing: the browser opens with /jes open alone.
         while (OPEN.consumeClick()) {
             if (minecraft.player != null && minecraft.screen == null && !ClientState.isCommandOnly()) {

@@ -29,6 +29,9 @@ import net.minecraftforge.client.event.ScreenEvent;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.TickEvent;
 //? if <26.1 {
+import com.finndog.justenoughstructures.client.render.EditOutlines;
+import com.mojang.blaze3d.vertex.PoseStack;
+import net.minecraftforge.client.event.RenderLevelStageEvent;
 import net.minecraftforge.eventbus.api.IEventBus;
 //?}
 import net.minecraftforge.fml.ModList;
@@ -103,6 +106,22 @@ final class ForgeClient {
         // The loot index is asked for as the server is joined, before the recipes and tags that start EMI's load are handled.
         MinecraftForge.EVENT_BUS.addListener((ClientPlayerNetworkEvent.LoggingIn event) -> ClientRequests.askIfWanted());
         MinecraftForge.EVENT_BUS.addListener((ScreenEvent.Init.Post event) -> ViewerButton.afterInit(event.getScreen(), event::addListener));
+        //?}
+        // From 26.1 the outlines are gizmos, added each tick by JesClient.
+        //? if >=1.21 && <26.1 {
+        /*// From 1.21 the game turns the view by the camera itself, so the outlines start from a plain pose.
+        MinecraftForge.EVENT_BUS.addListener((RenderLevelStageEvent event) -> {
+            if (event.getStage() == RenderLevelStageEvent.Stage.AFTER_PARTICLES) {
+                EditOutlines.draw(Minecraft.getInstance(), new PoseStack(), event.getCamera().getPosition());
+            }
+        });
+        *///?}
+        //? if <1.21 {
+        MinecraftForge.EVENT_BUS.addListener((RenderLevelStageEvent event) -> {
+            if (event.getStage() == RenderLevelStageEvent.Stage.AFTER_PARTICLES) {
+                EditOutlines.draw(Minecraft.getInstance(), event.getPoseStack(), event.getCamera().getPosition());
+            }
+        });
         //?}
 
         //? if explorers_compass {

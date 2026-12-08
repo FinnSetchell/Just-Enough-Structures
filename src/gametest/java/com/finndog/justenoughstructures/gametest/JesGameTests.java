@@ -1399,6 +1399,11 @@ public final class JesGameTests {
         EditPlaceTests.editCommandsCountUnlockAndDiscard(helper);
     }
 
+    @GameTest(template = EMPTY_STRUCTURE, batch = "edit_outlines", timeoutTicks = 1200)
+    public void editPlotsSendPieceOutlines(GameTestHelper helper) {
+        EditPlaceTests.editPlotsSendPieceOutlines(helper);
+    }
+
     @GameTest(template = EMPTY_STRUCTURE, batch = "edit_still", timeoutTicks = 1800)
     public void editPlotsStayStillOverTime(GameTestHelper helper) {
         EditPlaceTests.editPlotsStayStillOverTime(helper);
