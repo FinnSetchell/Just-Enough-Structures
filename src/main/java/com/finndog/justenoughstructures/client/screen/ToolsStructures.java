@@ -438,7 +438,13 @@ final class ToolsStructures extends ToolsSection {
     private static RowButton editInWorld(ResourceLocation id) {
         Minecraft minecraft = Minecraft.getInstance();
         ClientPacketListener connection = minecraft.getConnection();
+        //? if >=26.4 {
+        /*// From 26.4 the client keeps the server's commands behind a parser, whose results carry the tree.
+        boolean available = connection != null && hasEditLoad(connection.commandSuggestions()
+                .parse("jes", connection.getSuggestionsProvider()).parseResults().getContext().getRootNode());
+        *///?} else {
         boolean available = connection != null && hasEditLoad(connection.getCommands().getRoot());
+        //?}
         return new RowButton(Component.translatable("screen.justenoughstructures.tools.edit_in_world"),
                 !available ? null : () -> {
                     Minecraft.getInstance().setScreen(null);

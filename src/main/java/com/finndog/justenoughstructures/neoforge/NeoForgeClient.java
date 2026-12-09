@@ -115,7 +115,11 @@ final class NeoForgeClient {
         NeoForge.EVENT_BUS.addListener((ScreenEvent.Init.Post event) -> ViewerButton.afterInit(event.getScreen(), event::addListener));
         // The bar along the top while editing a structure, over the rest of the HUD.
         modBus.addListener((net.neoforged.neoforge.client.event.RegisterGuiLayersEvent event) -> event.registerAboveAll(
+                //? if >=26.4 {
+                /*com.finndog.justenoughstructures.JustEnoughStructures.id("edit_bar"), g -> EditBar.draw(Minecraft.getInstance(), g)));
+                *///?} else {
                 com.finndog.justenoughstructures.JustEnoughStructures.id("edit_bar"), (g, delta) -> EditBar.draw(Minecraft.getInstance(), g)));
+                //?}
 
         //? if explorers_compass {
         if (ModList.get().isLoaded("explorerscompass")) {

@@ -61,46 +61,85 @@ public final class JesCommands {
                         .then(Commands.literal("loot")
                                 .executes(context -> reload(context.getSource(), false))))
                 .then(Commands.literal("edit")
+                        //? if <26.4 {
                         .requires(source -> source.getPlayer() != null)
+                        //?}
                         // Open to anyone editing, so someone who's lost Pack tools can still leave.
                         .then(Commands.literal("leave")
                                 .executes(context -> reply(context.getSource(), EditSessions.leave(context.getSource().getPlayerOrException()))))
                         .then(Commands.literal("status")
                                 .executes(context -> reply(context.getSource(), EditSessions.status(context.getSource().getPlayerOrException()))))
                         .then(Commands.literal("save")
+                                //? if <26.4 {
                                 .requires(JesCommands::mayEdit)
-                                .executes(context -> save(context.getSource())))
+                                //?}
+                                .executes(gated(context -> save(context.getSource()))))
                         .then(Commands.literal("discard")
+                                //? if <26.4 {
                                 .requires(JesCommands::mayEdit)
-                                .executes(context -> reply(context.getSource(), EditSessions.discard(context.getSource().getPlayerOrException()))))
+                                //?}
+                                .executes(gated(context -> reply(context.getSource(), EditSessions.discard(context.getSource().getPlayerOrException())))))
                         .then(Commands.literal("help")
+                                //? if <26.4 {
                                 .requires(JesCommands::mayEdit)
-                                .executes(context -> help(context.getSource())))
+                                //?}
+                                .executes(gated(context -> help(context.getSource()))))
                         .then(Commands.literal("reroll")
+                                //? if <26.4 {
                                 .requires(JesCommands::mayEdit)
-                                .executes(context -> reply(context.getSource(), EditSessions.reroll(context.getSource().getPlayerOrException(), null)))
+                                //?}
+                                .executes(gated(context -> reply(context.getSource(), EditSessions.reroll(context.getSource().getPlayerOrException(), null))))
                                 .then(Commands.argument("seed", LongArgumentType.longArg())
-                                        .executes(context -> reply(context.getSource(),
-                                                EditSessions.reroll(context.getSource().getPlayerOrException(), LongArgumentType.getLong(context, "seed"))))))
+                                        .executes(gated(context -> reply(context.getSource(),
+                                                EditSessions.reroll(context.getSource().getPlayerOrException(), LongArgumentType.getLong(context, "seed")))))))
                         .then(Commands.literal("boxes")
+                                //? if <26.4 {
                                 .requires(JesCommands::mayEdit)
+                                //?}
                                 .then(Commands.literal("on")
-                                        .executes(context -> reply(context.getSource(), EditSessions.boxes(context.getSource().getPlayerOrException(), true))))
+                                        .executes(gated(context -> reply(context.getSource(), EditSessions.boxes(context.getSource().getPlayerOrException(), true)))))
                                 .then(Commands.literal("off")
-                                        .executes(context -> reply(context.getSource(), EditSessions.boxes(context.getSource().getPlayerOrException(), false)))))
+                                        .executes(gated(context -> reply(context.getSource(), EditSessions.boxes(context.getSource().getPlayerOrException(), false))))))
                         .then(Commands.literal("jigsaws")
+                                //? if <26.4 {
                                 .requires(JesCommands::mayEdit)
+                                //?}
                                 .then(Commands.literal("unlock")
-                                        .executes(context -> reply(context.getSource(), EditSessions.jigsaws(context.getSource().getPlayerOrException(), true))))
+                                        .executes(gated(context -> reply(context.getSource(), EditSessions.jigsaws(context.getSource().getPlayerOrException(), true)))))
                                 .then(Commands.literal("lock")
-                                        .executes(context -> reply(context.getSource(), EditSessions.jigsaws(context.getSource().getPlayerOrException(), false)))))
+                                        .executes(gated(context -> reply(context.getSource(), EditSessions.jigsaws(context.getSource().getPlayerOrException(), false))))))
                         // Under load, so the suggestions after /jes edit are the commands, not every structure.
                         .then(Commands.literal("load")
+                                //? if <26.4 {
                                 .requires(JesCommands::mayEdit)
+                                //?}
                                 .then(Commands.argument("structure", ResourceLocationArgument.id())
+                                        //? if >=26.4 {
+                                        /*.suggests(net.minecraft.commands.suggestions.SuggestionProviders.serverOnly((server, context, builder) ->
+                                                SuggestionContext.suggestResource(server.registryAccess().registryOrThrow(Registries.STRUCTURE).keySet(), builder)))
+                                        *///?} else {
                                         .suggests((context, builder) -> SharedSuggestionProvider.suggestResource(
                                                 context.getSource().getServer().registryAccess().registryOrThrow(Registries.STRUCTURE).keySet(), builder))
+                                        //?}
                                         .executes(context -> edit(context.getSource(), ResourceLocationArgument.getId(context, "structure")))))));
+    }
+
+    /**
+     * An edit command, which from 26.4 checks Pack tools access itself: the game no longer takes a rule of
+     * the mod's own on a command, so there it's sent to everyone and turns away those who can't edit.
+     */
+    private static com.mojang.brigadier.Command<CommandSourceStack> gated(com.mojang.brigadier.Command<CommandSourceStack> command) {
+        //? if >=26.4 {
+        /*return context -> {
+            if (!mayEdit(context.getSource())) {
+                context.getSource().sendFailure(Component.translatable("commands.help.failed"));
+                return 0;
+            }
+            return command.run(context);
+        };
+        *///?} else {
+        return command;
+        //?}
     }
 
     private static boolean mayEdit(CommandSourceStack source) {

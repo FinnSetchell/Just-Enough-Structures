@@ -331,6 +331,8 @@ deps.ftbquests = ""
 
 # ------------------------------------------------------------------ 26.4 (Java 25, unobfuscated)
 ["26.4"]
+# 26.3's data format still holds: 26.4 only added an optional dimension attribute.
+mod.resources = "26.3"
 mod.java = "25"
 
 # Fabric API for 26.4 needs Fabric Loader 0.20. Loom 1.17 can't read 26.4's LWJGL version, so this
