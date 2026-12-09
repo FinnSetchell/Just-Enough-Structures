@@ -284,7 +284,7 @@ public final class LootEditorScreen extends BackdropScreen implements Nav.Page, 
     /** Returns the current edit as JSON text. */
     private String json() {
         if (raw) {
-            return rawBox != null ? rawBox.getValue() : rawText == null ? "" : rawText;
+            return LootFormat.forGame(rawBox != null ? rawBox.getValue() : rawText == null ? "" : rawText);
         }
         return draft == null ? "" : PRETTY.toJson(LootFormat.forGame(draft));
     }

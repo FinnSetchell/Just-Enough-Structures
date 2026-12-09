@@ -3,6 +3,8 @@ package com.finndog.justenoughstructures.loot;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import com.google.gson.JsonParseException;
+import com.google.gson.JsonParser;
 import com.google.gson.JsonPrimitive;
 import java.util.ArrayList;
 import java.util.List;
@@ -36,6 +38,22 @@ public final class LootFormat {
     /** The table as the game reads it. The table itself is left alone. */
     public static JsonObject forGame(JsonObject table) {
         return MODIFIERS && table != null ? playable(table.deepCopy()) : table;
+    }
+
+    /**
+     * JSON text as typed in the JSON view, in either shape, as the game reads it: 26.3 quietly drops
+     * a {@code functions} list. Text that isn't a JSON object is left for the game to refuse.
+     */
+    public static String forGame(String json) {
+        if (!MODIFIERS || json == null) {
+            return json;
+        }
+        try {
+            JsonElement parsed = JsonParser.parseString(json);
+            return parsed.isJsonObject() ? playable(editable(parsed.getAsJsonObject())).toString() : json;
+        } catch (JsonParseException e) {
+            return json;
+        }
     }
 
     // ------------------------------------------------------------------ to the editor's shape

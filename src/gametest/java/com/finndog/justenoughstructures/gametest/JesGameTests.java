@@ -802,6 +802,11 @@ public final class JesGameTests {
         OverrideTests.editorShapeRoundTrips(helper);
     }
 
+    @GameTest(template = EMPTY_STRUCTURE)
+    public void typedFunctionsStay(GameTestHelper helper) {
+        OverrideTests.typedFunctionsStay(helper);
+    }
+
     // Reloads the server's datapacks twice, so it runs on its own rather than alongside other tests.
     @GameTest(template = EMPTY_STRUCTURE, batch = "loot_override_reload", timeoutTicks = 1200)
     public void editsApplyOnReload(GameTestHelper helper) {

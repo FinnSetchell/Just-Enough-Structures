@@ -42,6 +42,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.packs.PackResources;
 import net.minecraft.server.packs.PackType;
 import net.minecraft.server.packs.repository.Pack;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 //? if >=1.21 {
 /*import com.mojang.serialization.JsonOps;
@@ -74,6 +75,19 @@ public final class OverrideTests {
             helper.assertTrue(again.equals(game), name + " came back from the editor as " + back);
         }
         *///?}
+        helper.succeed();
+    }
+
+    /** A table typed in the JSON view with the editor's older functions list keeps them on every version. */
+    public static void typedFunctionsStay(GameTestHelper helper) {
+        MinecraftServer server = helper.getLevel().getServer();
+        String typed = "{\"pools\": [{\"rolls\": 1, \"entries\": [{\"type\": \"minecraft:item\", \"name\": \"minecraft:diamond\","
+                + " \"functions\": [{\"function\": \"minecraft:set_count\", \"count\": 5}]}]}]}";
+        String json = LootFormat.forGame(typed);
+        Component problem = LootOverrides.check(IGLOO, json);
+        helper.assertTrue(problem == null, "the typed table doesn't load: " + problem);
+        int diamonds = LootRolls.fill(LootRolls.level(server), IGLOO, LootOverrides.parse(json), 1L, 27).stream().mapToInt(ItemStack::getCount).sum();
+        helper.assertTrue(diamonds == 5, "the typed table's functions were lost: it gave " + diamonds + " diamonds, not 5");
         helper.succeed();
     }
 
