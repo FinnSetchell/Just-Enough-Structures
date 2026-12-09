@@ -84,15 +84,15 @@ public final class EditContainers {
         PlacedStructure.Piece piece = spot.piece();
         ResourceLocation template = piece.template().id();
         StructureTemplate.StructureBlockInfo info = templateBlock(level.getServer(), piece, spot.local());
-        if (info == null || info.nbt() == null || !Nbt.hasString(info.nbt(), "LootTable")
+        if (info == null || !ContainerPatches.hasTable(info)
                 || !level.getBlockState(pos).is(info.state().getBlock())) {
             return null;
         }
-        String loaded = Nbt.string(info.nbt(), "LootTable");
+        String loaded = ContainerPatches.tableOf(info);
         ContainerPatches.Patch patch = ContainerPatches.find(template, spot.local());
         String table = patch != null ? patch.table().toString() : ContainerPatches.ownTable(template, spot.local(), loaded);
-        // Suspicious sand and gravel hold a single item.
-        int size = level.getBlockEntity(pos) instanceof Container c ? c.getContainerSize() : 1;
+        // Suspicious sand and gravel hold a single item; a vault's roll is shown as a chest's.
+        int size = level.getBlockEntity(pos) instanceof Container c ? c.getContainerSize() : Nbt.hasString(info.nbt(), "LootTable") ? 1 : 27;
         return new Codecs.EditContainer(pos.immutable(), template, spot.local(), BuiltInRegistries.BLOCK.getKey(info.state().getBlock()),
                 table, patch != null ? patch.original() : null, !table.equals(loaded), size);
     }

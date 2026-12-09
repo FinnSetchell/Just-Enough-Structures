@@ -1585,6 +1585,12 @@ public final class JesGameTests {
         EditControlsTests.editRerollLaysOutWithTheSeed(helper);
     }
 
+    // Reloads the server's datapacks, so it runs on its own rather than alongside other tests.
+    @GameTest(template = EMPTY_STRUCTURE, batch = "vault_switch", timeoutTicks = 1200)
+    public void vaultSwitchesApplyAfterReload(GameTestHelper helper) {
+        EditContainerTests.vaultSwitchesApplyAfterReload(helper);
+    }
+
     // Places the bastion again until it has its treasure room, so it gets time for many placings.
     @GameTest(template = EMPTY_STRUCTURE, batch = "edit_spawners", timeoutTicks = 6000)
     public void editSpawnersShowTheBrowsersPopup(GameTestHelper helper) {

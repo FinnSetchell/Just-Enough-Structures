@@ -11,8 +11,10 @@ import java.util.Map;
 import java.util.TreeMap;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate;
 
 /**
@@ -30,6 +32,10 @@ public final class ContainerPatches {
     /** Points the container at {@code pos} in {@code template} at {@code table}. {@code block} and {@code original} are what the template had there. */
     public record Patch(ResourceLocation template, BlockPos pos, ResourceLocation block, String original, ResourceLocation table) implements PatchStore.Spot {
     }
+
+    private static final String VAULT = "minecraft:vault";
+    /** The trial chambers' reward table, which a vault naming none uses, as the game does. */
+    private static final String VAULT_DEFAULT = "minecraft:chests/trial_chambers/reward";
 
     private ContainerPatches() {
     }
@@ -87,21 +93,64 @@ public final class ContainerPatches {
         }
     }
 
+    /**
+     * Whether a template's block has a loot table to switch: a container's, under "LootTable", or a
+     * vault's (and an ominous vault's), in its config. Vaults exist from 1.21; before, none matches.
+     */
+    public static boolean hasTable(StructureTemplate.StructureBlockInfo info) {
+        return info.nbt() != null && (Nbt.hasString(info.nbt(), "LootTable") || vault(info.nbt(), info.state().getBlock()));
+    }
+
+    /** The loot table of a template's block, or of a placed block entity's data with no block, or "" if it has none. */
+    public static String tableOf(StructureTemplate.StructureBlockInfo info) {
+        return info.nbt() == null ? "" : tableOf(info.nbt(), info.state().getBlock());
+    }
+
+    public static String tableOf(CompoundTag nbt) {
+        return tableOf(nbt, null);
+    }
+
+    private static String tableOf(CompoundTag nbt, Block block) {
+        if (Nbt.hasString(nbt, "LootTable")) {
+            return Nbt.string(nbt, "LootTable");
+        }
+        if (!vault(nbt, block)) {
+            return "";
+        }
+        String table = Nbt.string(Nbt.compound(nbt, "config"), "loot_table");
+        return table.isEmpty() ? VAULT_DEFAULT : table;
+    }
+
+    private static boolean vault(CompoundTag nbt, Block block) {
+        return Nbt.string(nbt, "id").equals(VAULT) || block != null && BuiltInRegistries.BLOCK.getKey(block).toString().equals(VAULT);
+    }
+
+    /** Gives a template's block another loot table, where its kind keeps it. */
+    private static void setTable(StructureTemplate.StructureBlockInfo info, String table) {
+        if (Nbt.hasString(info.nbt(), "LootTable")) {
+            info.nbt().putString("LootTable", table);
+            return;
+        }
+        CompoundTag config = Nbt.hasCompound(info.nbt(), "config") ? Nbt.compound(info.nbt(), "config") : new CompoundTag();
+        config.putString("loot_table", table);
+        info.nbt().put("config", config);
+    }
+
     private static boolean applyOne(StructureTemplate template, Patch patch) {
         boolean applied = false;
         for (StructureTemplate.Palette palette : ((StructureTemplateAccessor) template).justenoughstructures$palettes()) {
             for (StructureTemplate.StructureBlockInfo info : palette.blocks()) {
-                if (!info.pos().equals(patch.pos()) || info.nbt() == null || !Nbt.hasString(info.nbt(), "LootTable")
+                if (!info.pos().equals(patch.pos()) || !hasTable(info)
                         || !BuiltInRegistries.BLOCK.getKey(info.state().getBlock()).equals(patch.block())) {
                     continue;
                 }
-                String now = Nbt.string(info.nbt(), "LootTable");
+                String now = tableOf(info);
                 if (!now.equals(patch.original()) && !now.equals(patch.table().toString())) {
                     JesLog.warnOnce("patch-changed:" + patch.template() + "@" + patch.pos().toShortString(),
                             "The container at {} in {} had its loot table changed by its mod, from {} to {}; using {} as set in the browser",
                             patch.pos(), patch.template(), patch.original(), now, patch.table());
                 }
-                info.nbt().putString("LootTable", patch.table().toString());
+                setTable(info, patch.table().toString());
                 applied = true;
             }
         }

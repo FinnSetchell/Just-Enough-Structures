@@ -555,7 +555,7 @@ public final class JesServer {
         StructureTemplate.StructureBlockInfo container = null;
         for (StructureTemplate.Palette palette : ((StructureTemplateAccessor) loaded.get()).justenoughstructures$palettes()) {
             for (StructureTemplate.StructureBlockInfo info : palette.blocks()) {
-                if (info.pos().equals(pos) && info.nbt() != null && Nbt.hasString(info.nbt(), "LootTable")) {
+                if (info.pos().equals(pos) && ContainerPatches.hasTable(info)) {
                     container = info;
                 }
             }
@@ -571,7 +571,7 @@ public final class JesServer {
         }
         // If the spot is already patched, keep the original that patch recorded.
         ContainerPatches.Patch existing = ContainerPatches.find(template, pos);
-        String original = existing != null ? existing.original() : ContainerPatches.ownTable(template, pos, Nbt.string(container.nbt(), "LootTable"));
+        String original = existing != null ? existing.original() : ContainerPatches.ownTable(template, pos, ContainerPatches.tableOf(container));
         Component reply = ContainerPatches.save(new ContainerPatches.Patch(template, pos, BuiltInRegistries.BLOCK.getKey(container.state().getBlock()), original, table));
         if (replyIs(reply, "container.saved")) {
             PackToolsServer.waiting(PackToolsState.chestKey(template, pos));

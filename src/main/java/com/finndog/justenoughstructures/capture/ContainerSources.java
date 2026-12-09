@@ -77,7 +77,7 @@ final class ContainerSources {
      * places afterwards are already left out, as the template didn't fill them.
      */
     static boolean matches(CompoundTag source, CompoundTag blockEntity) {
-        return Nbt.string(blockEntity, "LootTable").equals(Nbt.string(source, "table"));
+        return ContainerPatches.tableOf(blockEntity).equals(Nbt.string(source, "table"));
     }
 
     /**
@@ -129,7 +129,7 @@ final class ContainerSources {
                               Map<Long, StructureTemplate> filledBy, ResourceManager resources, Found out) {
         for (StructureTemplate.Palette palette : ((StructureTemplateAccessor) template).justenoughstructures$palettes()) {
             for (StructureTemplate.StructureBlockInfo info : palette.blocks()) {
-                boolean container = info.nbt() != null && Nbt.hasString(info.nbt(), "LootTable");
+                boolean container = ContainerPatches.hasTable(info);
                 if (!container && !SpawnerPatches.isSpawner(info)) {
                     continue;
                 }
@@ -145,7 +145,7 @@ final class ContainerSources {
                 source.putInt("z", info.pos().getZ());
                 source.putString("block", BuiltInRegistries.BLOCK.getKey(info.state().getBlock()).toString());
                 if (container) {
-                    source.putString("table", Nbt.string(info.nbt(), "LootTable"));
+                    source.putString("table", ContainerPatches.tableOf(info));
                     ContainerPatches.Patch patch = ContainerPatches.find(id, info.pos());
                     if (patch != null) {
                         source.putString("patched_from", patch.original());

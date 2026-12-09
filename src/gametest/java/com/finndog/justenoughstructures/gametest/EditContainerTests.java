@@ -5,6 +5,8 @@ import static com.finndog.justenoughstructures.gametest.TestSupport.packToolsFor
 import com.finndog.justenoughstructures.Ids;
 import com.finndog.justenoughstructures.Nbt;
 import com.finndog.justenoughstructures.Players;
+import com.finndog.justenoughstructures.mixin.StructureTemplateAccessor;
+import com.finndog.justenoughstructures.mixin.StructureTemplateManagerAccessor;
 import com.finndog.justenoughstructures.network.Codecs;
 import com.finndog.justenoughstructures.network.JesNetwork;
 import com.finndog.justenoughstructures.overrides.ContainerPatches;
@@ -20,6 +22,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
 import java.util.function.BiPredicate;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -28,14 +31,17 @@ import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.levelgen.structure.templatesystem.StructurePlaceSettings;
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
@@ -295,6 +301,101 @@ public final class EditContainerTests {
                 throw e;
             }
         });
+    }
+
+    /** The trial chambers' vault room; from 1.21 only. */
+    private static final ResourceLocation VAULT_ROOM = Ids.parse("trial_chambers/reward/vault");
+    private static final ResourceLocation VAULT_TABLE = Ids.parse("chests/simple_dungeon");
+
+    /**
+     * A Pack tools switch on a trial chambers vault is saved with the container switches and, after
+     * /reload, the template's vault and one placed from it have the new table in their config. Before
+     * 1.21 there are no vaults, so there's nothing to test.
+     */
+    public static void vaultSwitchesApplyAfterReload(GameTestHelper helper) {
+        MinecraftServer server = helper.getLevel().getServer();
+        StructureTemplate before = server.getStructureManager().get(VAULT_ROOM).orElse(null);
+        if (before == null) {
+            helper.succeed();
+            return;
+        }
+        StructureTemplate.StructureBlockInfo vault = vaultIn(before);
+        if (vault == null) {
+            helper.fail(VAULT_ROOM + " has no vault");
+            return;
+        }
+        ServerConfig.Settings settings = ServerConfig.get();
+        ServerConfig.set(packToolsFor(0));
+        try {
+            LootOverrides.setFolder(Files.createTempDirectory("jes-vault-switch"));
+        } catch (IOException e) {
+            throw new AssertionError("couldn't make a temporary folder", e);
+        }
+        ContainerPatches.reloaded();
+        ServerPlayer player = TestPlayers.mock(helper);
+        String original = ContainerPatches.tableOf(vault);
+        Component reply = JesServer.patchContainer(player, VAULT_ROOM, vault.pos(), VAULT_TABLE);
+        ContainerPatches.Patch patch = ContainerPatches.find(VAULT_ROOM, vault.pos());
+        Runnable after = () -> {
+            LootOverrides.setFolder(null);
+            ContainerPatches.load();
+            ServerConfig.set(settings);
+            ((StructureTemplateManagerAccessor) server.getStructureManager()).justenoughstructures$loaded().remove(VAULT_ROOM);
+            JesServer.invalidate();
+        };
+        if (patch == null || !patch.table().equals(VAULT_TABLE) || !original.equals(patch.original())) {
+            after.run();
+            helper.fail("switching the vault saved " + patch + ": " + reply.getString());
+            return;
+        }
+        CompletableFuture<Void> reload = TestSupport.reload(server);
+        String[] failed = {null};
+        boolean[] done = {false};
+        helper.succeedWhen(() -> {
+            helper.assertTrue(failed[0] == null, String.valueOf(failed[0]));
+            if (done[0]) {
+                return;
+            }
+            helper.assertTrue(reload.isDone(), "still reloading");
+            try {
+                StructureTemplate template = server.getStructureManager().get(VAULT_ROOM).orElseThrow();
+                StructureTemplate.StructureBlockInfo now = vaultIn(template);
+                helper.assertTrue(now != null && ContainerPatches.tableOf(now).equals(VAULT_TABLE.toString()),
+                        "after /reload the template's vault has " + (now == null ? "gone" : ContainerPatches.tableOf(now)));
+                BlockPos origin = helper.absolutePos(new BlockPos(1, 1, 1));
+                template.placeInWorld(helper.getLevel(), origin, origin, new StructurePlaceSettings(), helper.getLevel().getRandom(), Block.UPDATE_CLIENTS);
+                BlockPos placed = origin.offset(now.pos());
+                BlockEntity entity = helper.getLevel().getBlockEntity(placed);
+                helper.assertTrue(entity != null, "no vault was placed at " + placed.toShortString());
+                //? if >=1.21 {
+                /*CompoundTag saved = entity.saveWithFullMetadata(helper.getLevel().registryAccess());
+                *///?} else {
+                CompoundTag saved = entity.saveWithFullMetadata();
+                //?}
+                helper.assertTrue(ContainerPatches.tableOf(saved).equals(VAULT_TABLE.toString()), "the vault placed after /reload has " + ContainerPatches.tableOf(saved));
+                done[0] = true;
+            } catch (RuntimeException e) {
+                if (!String.valueOf(e.getMessage()).contains("reloading")) {
+                    failed[0] = String.valueOf(e.getMessage());
+                }
+                throw e;
+            } finally {
+                if (failed[0] != null || done[0]) {
+                    after.run();
+                }
+            }
+        });
+    }
+
+    private static StructureTemplate.StructureBlockInfo vaultIn(StructureTemplate template) {
+        for (StructureTemplate.Palette palette : ((StructureTemplateAccessor) template).justenoughstructures$palettes()) {
+            for (StructureTemplate.StructureBlockInfo info : palette.blocks()) {
+                if (BuiltInRegistries.BLOCK.getKey(info.state().getBlock()).getPath().equals("vault") && ContainerPatches.hasTable(info)) {
+                    return info;
+                }
+            }
+        }
+        return null;
     }
 
     /** Right-clicks a block as the game does when a player uses one, through the loaders' hooks. */
