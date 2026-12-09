@@ -1562,6 +1562,12 @@ public final class JesGameTests {
         EditPlaceTests.editSavesShowAfterReload(helper);
     }
 
+    // Reloads the server's datapacks, so it runs on its own rather than alongside other tests.
+    @GameTest(template = EMPTY_STRUCTURE, batch = "edit_mobs_saved", timeoutTicks = 2400)
+    public void editSavedMobsShowAfterReload(GameTestHelper helper) {
+        EditPlaceTests.editSavedMobsShowAfterReload(helper);
+    }
+
     // Waits for a held chunk to tick first, which can take a while on a busy server.
     @GameTest(template = EMPTY_STRUCTURE, batch = "edit_mobs", timeoutTicks = 400)
     public void editMobsAreFrozenAndOthersTurnedAway(GameTestHelper helper) {

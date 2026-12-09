@@ -384,7 +384,7 @@ public final class BlockPatches {
         return null;
     }
 
-    private static int dataVersion() {
+    static int dataVersion() {
         //? if >=26.1 {
         /*return SharedConstants.getCurrentVersion().dataVersion().version();
         *///?} else {
@@ -422,7 +422,7 @@ public final class BlockPatches {
         return state.setValue(property, parsed);
     }
 
-    private static CompoundTag parseNbt(String snbt) throws CommandSyntaxException {
+    static CompoundTag parseNbt(String snbt) throws CommandSyntaxException {
         //? if >=1.21.5 {
         /*return TagParser.parseCompoundFully(snbt);
         *///?} else {

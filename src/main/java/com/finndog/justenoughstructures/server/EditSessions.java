@@ -5,6 +5,7 @@ import com.finndog.justenoughstructures.JesLog;
 import com.finndog.justenoughstructures.Threads;
 import com.finndog.justenoughstructures.capture.StructureCapture;
 import com.finndog.justenoughstructures.overrides.BlockPatches;
+import com.finndog.justenoughstructures.overrides.MobPatches;
 import com.finndog.justenoughstructures.overrides.Outcome;
 import net.minecraft.ChatFormatting;
 import com.finndog.justenoughstructures.JustEnoughStructures;
@@ -223,7 +224,8 @@ public final class EditSessions {
         warn(warnings, changes.outside(), "ignored_outside", "%s blocks are outside the structure's bounds and will be ignored");
         warn(warnings, changes.codeBuilt(), "ignored_code_built", "%s blocks are in pieces built by the structure's code and will be ignored");
         warn(warnings, changes.jigsaws(), "ignored_jigsaw", "%s jigsaw blocks are locked and will be ignored. Type /jes edit jigsaws unlock to change them");
-        if (changes.inPieces().isEmpty()) {
+        List<PlacedStructure.MobChange> mobChanges = plot.placed.mobChanges(level);
+        if (changes.inPieces().isEmpty() && mobChanges.isEmpty()) {
             return new Saved(false, Component.translatableWithFallback(KEYS + "nothing_changed", "Nothing in the pieces has changed, so there's nothing to save"), warnings);
         }
         // One save per template and palette; a spot put back to the mod's own block takes its saved change back.
@@ -260,9 +262,23 @@ public final class EditSessions {
             plot.placed.saved(level, group);
             count += group.size();
         }
+        // One save per template, as mobs aren't kept by palette.
+        Map<ResourceLocation, List<MobPatches.Edit>> mobEdits = new LinkedHashMap<>();
+        for (PlacedStructure.MobChange change : mobChanges) {
+            mobEdits.computeIfAbsent(change.piece().template().id(), key -> new ArrayList<>())
+                    .add(new MobPatches.Edit(change.type(), change.local(), change.nbt()));
+        }
+        for (Map.Entry<ResourceLocation, List<MobPatches.Edit>> entry : mobEdits.entrySet()) {
+            Outcome outcome = MobPatches.save(entry.getKey(), entry.getValue());
+            if (!outcome.done()) {
+                return new Saved(false, outcome.message(), warnings);
+            }
+        }
+        plot.placed.mobsSettled(level);
+        count += mobChanges.size();
         plot.recount = true;
-        JustEnoughStructures.LOGGER.info("{} saved {} changed block(s) of {}", player.getScoreboardName(), count, record.structure());
-        return new Saved(true, Component.translatableWithFallback(KEYS + "saved", "Saved %s changed blocks. They're used from the next /reload", count), warnings);
+        JustEnoughStructures.LOGGER.info("{} saved {} change(s) to {}", player.getScoreboardName(), count, record.structure());
+        return new Saved(true, Component.translatableWithFallback(KEYS + "saved", "Saved %s changes. They're used from the next /reload", count), warnings);
     }
 
     /** {@code /jes edit discard}: throws away the changes not saved, placing the structure again as it was laid out. */
@@ -302,8 +318,8 @@ public final class EditSessions {
                 ? Component.translatableWithFallback(KEYS + "jigsaws_state_unlocked", "unlocked")
                 : Component.translatableWithFallback(KEYS + "jigsaws_state_locked", "locked");
         return new Result(true, Component.translatableWithFallback(KEYS + "status",
-                "You're editing %s. A save would keep %s changed blocks and leave out %s. Jigsaw blocks are %s",
-                structure, changes.inPieces().size(), changes.outside() + changes.codeBuilt() + changes.jigsaws(), jigsaws));
+                "You're editing %s. A save would keep %s changes and leave out %s. Jigsaw blocks are %s",
+                structure, changes.inPieces().size() + plot.placed.mobChanges(EditPlots.level(Players.server(player))).size(), changes.outside() + changes.codeBuilt() + changes.jigsaws(), jigsaws));
     }
 
     /** {@code /jes edit jigsaws unlock|lock}: whether saves keep changes to jigsaw blocks, for everyone editing the structure. */
@@ -340,7 +356,7 @@ public final class EditSessions {
         ServerLevel level = EditPlots.level(server);
         int unsaved = plot.placed.unsaved(level, plot.jigsawsUnlocked);
         if (unsaved > 0) {
-            return failed("reroll_unsaved", "%s changed blocks aren't saved. Type /jes edit save or /jes edit discard before rerolling", unsaved);
+            return failed("reroll_unsaved", "%s changes aren't saved. Type /jes edit save or /jes edit discard before rerolling", unsaved);
         }
         plot.seed = wanted != null ? wanted : java.util.concurrent.ThreadLocalRandom.current().nextLong();
         plot.placed = null;
@@ -723,6 +739,7 @@ public final class EditSessions {
         }
         plot.waiting = null;
         EditMobs.placing(() -> placed.place(level));
+        placed.mobsSettled(level);
         plot.placed = placed;
         plot.recount = true;
         JustEnoughStructures.LOGGER.info("Placed {} in structure edit plot {}: {} template piece(s), {} built by code",

@@ -3,6 +3,7 @@ package com.finndog.justenoughstructures.gametest;
 import static com.finndog.justenoughstructures.gametest.TestSupport.packToolsFor;
 
 import com.finndog.justenoughstructures.Ids;
+import com.finndog.justenoughstructures.Nbt;
 import com.finndog.justenoughstructures.Players;
 import com.finndog.justenoughstructures.network.Codecs;
 import com.finndog.justenoughstructures.network.JesNetwork;
@@ -13,6 +14,7 @@ import com.finndog.justenoughstructures.server.PlacedStructure;
 import com.finndog.justenoughstructures.server.ServerConfig;
 import com.finndog.justenoughstructures.overrides.BlockPatches;
 import com.finndog.justenoughstructures.overrides.LootOverrides;
+import com.finndog.justenoughstructures.overrides.MobPatches;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -709,6 +711,142 @@ public final class EditPlaceTests {
     private record Spot(PlacedStructure.Piece piece, BlockPos local, BlockState expected) {
     }
 
+    /**
+     * A mob a player adds in an edit plot, as with a spawn egg, is let in frozen and counted as
+     * unsaved. Saved, it's in the template after /reload and in a copy placed again, frozen; killed
+     * there and saved, its saved change is taken back. The test's patches are then put away and the
+     * changed template dropped, so later tests load it as it was.
+     */
+    public static void editSavedMobsShowAfterReload(GameTestHelper helper) {
+        MinecraftServer server = helper.getLevel().getServer();
+        ServerConfig.Settings before = ServerConfig.get();
+        ServerConfig.set(packToolsFor(0));
+        try {
+            LootOverrides.setFolder(Files.createTempDirectory("jes-edit-mobs"));
+        } catch (IOException e) {
+            throw new AssertionError("couldn't make a temporary folder", e);
+        }
+        BlockPatches.reloaded();
+        MobPatches.reloaded();
+        ServerPlayer player = TestPlayers.mock(helper);
+        player.setGameMode(GameType.CREATIVE);
+        ServerLevel level = EditPlots.level(server);
+        String[] failed = {null};
+        int[] phase = {0};
+        Spot[] ground = {null};
+        int[] reloadsBefore = {0};
+        List<CompletableFuture<Void>> reloads = new ArrayList<>();
+        Runnable putAway = () -> {
+            EditSessions.leave(player);
+            LootOverrides.setFolder(null);
+            BlockPatches.load();
+            MobPatches.load();
+            ServerConfig.set(before);
+            if (ground[0] != null) {
+                ((StructureTemplateManagerAccessor) server.getStructureManager()).justenoughstructures$loaded().remove(ground[0].piece().template().id());
+            }
+            JesServer.invalidate();
+            LootIndexStore.refresh(server);
+            phase[0] = 3;
+        };
+        EditSessions.Result entered = EditSessions.enter(player, OUTPOST);
+        if (!entered.done()) {
+            failed[0] = "editing " + OUTPOST + " was refused: " + entered.message().getString();
+            putAway.run();
+        }
+        helper.succeedWhen(() -> {
+            try {
+                if (phase[0] == 0) {
+                    PlacedStructure placed = EditSessions.placed(OUTPOST);
+                    helper.assertTrue(placed != null, OUTPOST + " isn't placed yet");
+                    BlockPos floor = null;
+                    for (Map.Entry<Long, Spot> entry : owned(placed).entrySet()) {
+                        BlockPos pos = BlockPos.of(entry.getKey());
+                        if (floor == null && entry.getValue().expected().isCollisionShapeFullBlock(level, pos) && level.getBlockState(pos.above()).isAir()
+                                && level.getBlockState(pos.above(2)).isAir() && entry.getValue().piece() == placed.pieceAt(pos.above())) {
+                            floor = pos;
+                            ground[0] = entry.getValue();
+                        }
+                    }
+                    if (floor == null) {
+                        failed[0] = "the outpost has no floor with room for a mob";
+                        putAway.run();
+                        return;
+                    }
+                    int unsavedBefore = placed.unsaved(level, false);
+                    Zombie zombie = new Zombie(level);
+                    zombie.setPos(floor.getX() + 0.5, floor.getY() + 1, floor.getZ() + 0.5);
+                    zombie.setCustomName(Component.literal("Kept"));
+                    level.addFreshEntity(zombie);
+                    if (zombie.isRemoved() || !zombie.isNoAi() || !zombie.isInvulnerable()) {
+                        failed[0] = "a mob added in the plot wasn't let in frozen";
+                        putAway.run();
+                        return;
+                    }
+                    if (placed.unsaved(level, false) != unsavedBefore + 1) {
+                        failed[0] = "a mob added in the plot counts " + (placed.unsaved(level, false) - unsavedBefore) + " unsaved changes, not 1";
+                        putAway.run();
+                        return;
+                    }
+                    EditSessions.Saved saved = EditSessions.save(player);
+                    if (!saved.done()) {
+                        failed[0] = "the save failed: " + saved.message().getString();
+                        putAway.run();
+                        return;
+                    }
+                    EditSessions.leave(player);
+                    reloadsBefore[0] = JesServer.reloads();
+                    reloads.add(TestSupport.reload(server));
+                    phase[0] = 1;
+                }
+                if (phase[0] == 1) {
+                    helper.assertTrue(reloads.get(reloads.size() - 1).isDone() && JesServer.reloads() > reloadsBefore[0], "still reloading");
+                    ResourceLocation id = ground[0].piece().template().id();
+                    StructureTemplate template = server.getStructureManager().get(id).orElse(null);
+                    boolean kept = template != null && ((StructureTemplateAccessor) template).justenoughstructures$entities().stream()
+                            .anyMatch(info -> "minecraft:zombie".equals(Nbt.string(info.nbt, "id")) && info.nbt.toString().contains("Kept"));
+                    if (!kept) {
+                        failed[0] = "after /reload " + id + " has no saved zombie";
+                        putAway.run();
+                        return;
+                    }
+                    ServerConfig.set(packToolsFor(0));
+                    EditSessions.Result again = EditSessions.enter(player, OUTPOST);
+                    if (!again.done()) {
+                        failed[0] = "editing " + OUTPOST + " again was refused: " + again.message().getString();
+                        putAway.run();
+                        return;
+                    }
+                    phase[0] = 2;
+                }
+                if (phase[0] == 2) {
+                    PlacedStructure placed = EditSessions.placed(OUTPOST);
+                    helper.assertTrue(placed != null, OUTPOST + " isn't placed again yet");
+                    List<Zombie> zombies = level.getEntitiesOfClass(Zombie.class, AABB.of(placed.area()), zombie -> "Kept".equals(zombie.getName().getString()));
+                    if (zombies.size() != 1 || !zombies.get(0).isNoAi()) {
+                        failed[0] = "placed again after /reload, " + OUTPOST + " has " + zombies.size() + " saved zombies" + (zombies.isEmpty() ? "" : ", frozen " + zombies.get(0).isNoAi());
+                    } else if (placed.unsaved(level, false) != 0) {
+                        failed[0] = "placed again after /reload, " + OUTPOST + " has " + placed.unsaved(level, false) + " unsaved changes";
+                    } else {
+                        zombies.get(0).discard();
+                        EditSessions.Saved saved = EditSessions.save(player);
+                        if (!saved.done() || MobPatches.all().stream().anyMatch(patch -> patch.template().equals(ground[0].piece().template().id()))) {
+                            failed[0] = "taking the saved zombie out again didn't take its saved change back: " + saved.message().getString() + ", " + MobPatches.all();
+                        }
+                    }
+                    putAway.run();
+                }
+                helper.assertTrue(failed[0] == null, String.valueOf(failed[0]));
+            } catch (RuntimeException e) {
+                if (phase[0] != 3 && !String.valueOf(e.getMessage()).contains("yet") && !String.valueOf(e.getMessage()).contains("reloading")) {
+                    failed[0] = String.valueOf(e.getMessage());
+                    putAway.run();
+                }
+                throw e;
+            }
+        });
+    }
+
     private static void saves(GameTestHelper helper, ServerLevel level, ServerPlayer player, PlacedStructure placed) {
         Map<Long, Spot> owned = owned(placed);
         BlockPos solid = null;
@@ -778,8 +916,9 @@ public final class EditPlaceTests {
     }
 
     /**
-     * A mob the structure brings as it's placed stays, frozen: no AI, can't be hurt, silent. One added
-     * any other way, as a spawner adds its mobs, is turned away (on Fabric, removed on the next tick).
+     * A mob the structure brings as it's placed, or a player adds, stays, frozen: no AI, can't be hurt,
+     * silent. One the dimension adds as it ticks, as a spawner adds its mobs, is turned away (on Fabric,
+     * removed on the next tick).
      */
     public static void editMobsAreFrozenAndOthersTurnedAway(GameTestHelper helper) {
         ServerLevel level = EditPlots.level(helper.getLevel().getServer());
@@ -795,16 +934,28 @@ public final class EditPlaceTests {
             Zombie reloaded = new Zombie(level);
             reloaded.setPos(at.getX() + 4.5, at.getY(), at.getZ() + 0.5);
             EditMobs.freeze(reloaded);
+            // Added outside the dimension's own tick, as a spawn egg or /summon adds one.
+            Zombie added = new Zombie(level);
+            added.setPos(at.getX() + 6.5, at.getY(), at.getZ() + 0.5);
             EditMobs.placing(() -> level.addFreshEntity(placed));
-            level.addFreshEntity(spawned);
+            // As a spawner adds one, while the dimension ticks.
+            EditMobs.ticking(true);
+            try {
+                level.addFreshEntity(spawned);
+            } finally {
+                EditMobs.ticking(false);
+            }
             level.addFreshEntity(reloaded);
+            level.addFreshEntity(added);
             helper.runAfterDelay(3, () -> {
                 try {
                     helper.assertTrue(!placed.isRemoved() && level.getEntity(placed.getUUID()) == placed, "a mob placed with the structure was turned away");
                     helper.assertTrue(placed.isNoAi() && placed.isInvulnerable() && placed.isSilent(), "a mob placed with the structure isn't frozen");
                     helper.assertTrue(level.getEntity(spawned.getUUID()) == null, "a mob added to the edit dimension outside a placement is still there");
                     helper.assertTrue(!reloaded.isRemoved() && level.getEntity(reloaded.getUUID()) == reloaded, "a frozen mob coming back with its chunk was turned away");
+                    helper.assertTrue(!added.isRemoved() && added.isNoAi() && added.isInvulnerable(), "a mob a player added wasn't let in frozen");
                 } finally {
+                    added.discard();
                     placed.discard();
                     spawned.discard();
                     reloaded.discard();

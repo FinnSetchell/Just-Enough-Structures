@@ -24,6 +24,7 @@ import com.finndog.justenoughstructures.mixin.StructureTemplateAccessor;
 import com.finndog.justenoughstructures.overrides.BlockPatches;
 import com.finndog.justenoughstructures.overrides.ContainerPatches;
 import com.finndog.justenoughstructures.overrides.LootOverrides;
+import com.finndog.justenoughstructures.overrides.MobPatches;
 import com.finndog.justenoughstructures.overrides.SpawnerPatches;
 import com.finndog.justenoughstructures.overrides.StructureNameFiles;
 import com.mojang.datafixers.util.Pair;
@@ -325,6 +326,7 @@ public final class JesServer {
         BlockPatches.reloaded();
         ContainerPatches.reloaded();
         SpawnerPatches.reloaded();
+        MobPatches.reloaded();
     }
 
     /** Drops what's cached from the current structures and loot. Called on start, after /reload and on stop. */
@@ -332,6 +334,7 @@ public final class JesServer {
         BlockPatches.reloaded();
         ContainerPatches.reloaded();
         SpawnerPatches.reloaded();
+        MobPatches.reloaded();
         StructureNameFiles.forget();
         clearCaptures();
         catalog = null;

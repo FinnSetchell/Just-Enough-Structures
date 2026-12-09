@@ -11,26 +11,35 @@ import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.UUID;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.FloatTag;
+import net.minecraft.nbt.ListTag;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.Mth;
 import net.minecraft.util.RandomSource;
+import net.minecraft.world.entity.Mob;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.Mirror;
 import net.minecraft.world.level.block.Rotation;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructurePlaceSettings;
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
 
 /**
  * A structure placed in an edit plot as its templates are, the way a structure block loads one: no
@@ -62,6 +71,8 @@ public final class PlacedStructure {
     private final Long2ObjectOpenHashMap<BlockState> outside = new Long2ObjectOpenHashMap<>();
     /** Spots whose changes have been saved: what they hold now counts as unchanged. */
     private final Long2ObjectOpenHashMap<BlockState> saved = new Long2ObjectOpenHashMap<>();
+    /** The mobs in the pieces as last placed or saved, by their ids, each as it would be taken out. */
+    private final Map<UUID, MobChange> mobs = new HashMap<>();
     /** Each template's outline colour. */
     private final Map<ResourceLocation, Integer> colours;
     /** Every spot inside a template's box, with the piece that owns it and what it held as placed. Worked out when first wanted. */
@@ -253,6 +264,10 @@ public final class PlacedStructure {
     public record Change(Piece piece, BlockPos world, BlockPos local, BlockState block, CompoundTag nbt) {
     }
 
+    /** A mob of {@code type} added to a piece, with its data, or taken out of it, with null data; {@code local} is where it stands in the template. */
+    public record MobChange(Piece piece, ResourceLocation type, Vec3 local, CompoundTag nbt) {
+    }
+
     /** The changes in the plot: those in the pieces, and how many are refused, by why. */
     public record Changes(List<Change> inPieces, int outside, int codeBuilt, int jigsaws) {
     }
@@ -310,7 +325,7 @@ public final class PlacedStructure {
                 count++;
             }
         }
-        return count;
+        return count + mobChanges(level).size();
     }
 
     private static boolean lockedJigsaw(BlockState here, BlockState expected, boolean jigsawsUnlocked) {
@@ -364,6 +379,96 @@ public final class PlacedStructure {
     }
 
     /** Remembers that these changes are saved, so they no longer count as changes. */
+    /** Remembers the mobs standing in the pieces now, as placed or just saved, to compare later ones with. */
+    public void mobsSettled(ServerLevel level) {
+        mobs.clear();
+        for (Mob mob : mobs(level)) {
+            MobChange spot = mobSpot(mob, false);
+            if (spot != null) {
+                mobs.put(mob.getUUID(), spot);
+            }
+        }
+    }
+
+    /**
+     * The mobs added to the pieces or taken out of them since they were placed or last saved. A mob
+     * belongs to the piece holding the block it stands in; one outside every piece, or in a piece built
+     * by code, is left out. A mob is known by its id, so one that only moved isn't a change.
+     */
+    public List<MobChange> mobChanges(ServerLevel level) {
+        List<MobChange> out = new ArrayList<>();
+        Set<UUID> here = new HashSet<>();
+        for (Mob mob : mobs(level)) {
+            here.add(mob.getUUID());
+            if (!mobs.containsKey(mob.getUUID())) {
+                MobChange added = mobSpot(mob, true);
+                if (added != null) {
+                    out.add(added);
+                }
+            }
+        }
+        mobs.forEach((id, spot) -> {
+            if (!here.contains(id)) {
+                out.add(spot);
+            }
+        });
+        return out;
+    }
+
+    private List<Mob> mobs(ServerLevel level) {
+        return level.getEntitiesOfClass(Mob.class, AABB.of(area), Mob::isAlive);
+    }
+
+    private MobChange mobSpot(Mob mob, boolean withData) {
+        Piece piece = pieceAt(mob.blockPosition());
+        if (piece == null) {
+            return null;
+        }
+        StructurePlaceSettings settings = piece.settings();
+        Vec3 moved = mob.position().subtract(piece.offset().getX(), piece.offset().getY(), piece.offset().getZ());
+        Vec3 unrotated = StructureTemplate.transform(moved, Mirror.NONE, inverse(settings.getRotation()), settings.getRotationPivot());
+        Vec3 local = StructureTemplate.transform(unrotated, settings.getMirror(), Rotation.NONE, settings.getRotationPivot());
+        ResourceLocation type = BuiltInRegistries.ENTITY_TYPE.getKey(mob.getType());
+        return new MobChange(piece, type, local, withData ? mobData(mob, settings) : null);
+    }
+
+    /**
+     * The mob's data as a template keeps it: facing as in the template, and without what's only true of
+     * this one mob or put on it in the plot (its id, place, movement, riders, leash, memories, timers and
+     * the freezing).
+     */
+    private static CompoundTag mobData(Mob mob, StructurePlaceSettings settings) {
+        //? if >=26.1 {
+        /*net.minecraft.world.level.storage.TagValueOutput output = net.minecraft.world.level.storage.TagValueOutput.createWithContext(
+                net.minecraft.util.ProblemReporter.DISCARDING, mob.level().registryAccess());
+        mob.saveWithoutId(output);
+        CompoundTag tag = output.buildResult();
+        *///?} else {
+        CompoundTag tag = mob.saveWithoutId(new CompoundTag());
+        //?}
+        for (String key : List.of("UUID", "Pos", "Motion", "Passengers", "Leash", "leash", "Brain", "FallDistance", "fall_distance", "Fire", "Air",
+                "HurtTime", "HurtByTimestamp", "DeathTime", "PortalCooldown", "OnGround", "NoAI", "Invulnerable", "Silent")) {
+            tag.remove(key);
+        }
+        // Back through the piece's rotation, then its mirror, as placing turns the mob the other way.
+        float yaw = mob.getYRot() + switch (settings.getRotation()) {
+            case CLOCKWISE_90 -> 270;
+            case COUNTERCLOCKWISE_90 -> 90;
+            case CLOCKWISE_180 -> 180;
+            default -> 0;
+        };
+        yaw = switch (settings.getMirror()) {
+            case LEFT_RIGHT -> -yaw;
+            case FRONT_BACK -> 180 - yaw;
+            default -> yaw;
+        };
+        ListTag rotation = new ListTag();
+        rotation.add(FloatTag.valueOf(Mth.wrapDegrees(yaw)));
+        rotation.add(FloatTag.valueOf(mob.getXRot()));
+        tag.put("Rotation", rotation);
+        return tag;
+    }
+
     public void saved(ServerLevel level, List<Change> changes) {
         for (Change change : changes) {
             saved.put(change.world().asLong(), level.getBlockState(change.world()));
