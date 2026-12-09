@@ -257,6 +257,8 @@ loom {
             vmArg("-Dfabric-api.gametest.report-file=${layout.buildDirectory.get().asFile}/gametest/report.xml")
             // -Pperf also captures every installed structure and times it, into build/gametest/perf.csv.
             vmArg("-Djes.perf=${hasProperty("perf")}")
+            // -Pedit_all loads every installed structure into an edit plot, not only the few the check needs.
+            vmArg("-Djes.edit.all=${hasProperty("edit_all")}")
             // -Pperf=index_first builds the loot index first, as in a world just opened.
             vmArg("-Djes.perf.order=${findProperty("perf") ?: ""}")
             // -Pperf_room=16000000 leaves that many blocks of saved pieces loaded, or all of them with =all.

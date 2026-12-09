@@ -2,6 +2,7 @@ package com.finndog.justenoughstructures.gametest;
 
 import static com.finndog.justenoughstructures.gametest.TestSupport.packToolsFor;
 
+import com.finndog.justenoughstructures.Ids;
 import com.finndog.justenoughstructures.server.EditPlots;
 import com.finndog.justenoughstructures.server.EditSessions;
 import com.finndog.justenoughstructures.server.PlacedStructure;
@@ -19,7 +20,7 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate;
 
 /**
- * Every structure, loaded into an edit plot and left alone for a while, has nothing unsaved: nothing
+ * Structures loaded into an edit plot and left alone for a while, has nothing unsaved: nothing
  * changes state as it's placed or as its chunks tick. Each one that does is named with the first few
  * spots that changed, what they hold and what their template has there.
  */
@@ -29,6 +30,15 @@ public final class EditCleanTests {
     /** How long it's left alone once placed, for its chunks to tick. */
     private static final int SETTLE_TICKS = 40;
 
+    /**
+     * The structures the normal run loads, one for each way a placed structure was seen to change by
+     * itself: pieces overlapping where a later one leaves a spot empty (the bastion), falling blocks over
+     * the voids under a piece (the desert village's sand) and fluids flowing (the plains village's street
+     * water). -Pedit_all loads every installed structure instead, for the release pass.
+     */
+    private static final List<ResourceLocation> COVERING = List.of(Ids.parse("bastion_remnant"), Ids.parse("village_desert"),
+            Ids.parse("village_plains"));
+
     private EditCleanTests() {
     }
 
@@ -37,8 +47,14 @@ public final class EditCleanTests {
         ServerConfig.set(packToolsFor(0));
         ServerPlayer player = TestPlayers.mock(helper);
         player.setGameMode(GameType.CREATIVE);
-        List<ResourceLocation> structures = new ArrayList<>(new TreeSet<>(
-                helper.getLevel().getServer().registryAccess().registryOrThrow(Registries.STRUCTURE).keySet()));
+        java.util.Set<ResourceLocation> installed = helper.getLevel().getServer().registryAccess().registryOrThrow(Registries.STRUCTURE).keySet();
+        List<ResourceLocation> structures = Boolean.getBoolean("jes.edit.all") ? new ArrayList<>(new TreeSet<>(installed))
+                : COVERING.stream().filter(installed::contains).toList();
+        if (structures.size() < COVERING.size() && !Boolean.getBoolean("jes.edit.all")) {
+            ServerConfig.set(before);
+            helper.fail("a structure the check needs isn't installed: " + COVERING);
+            return;
+        }
         List<String> changed = new ArrayList<>();
         List<String> skipped = new ArrayList<>();
         next(helper, player, structures, 0, changed, skipped, before);

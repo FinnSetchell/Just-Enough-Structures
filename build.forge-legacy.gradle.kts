@@ -112,6 +112,8 @@ legacyForge {
             systemProperty("forge.enabledGameTestNamespaces", "$modId,${modId}_gametest")
             // -Pperf also captures every installed structure and times it, into build/gametest/perf.csv.
             systemProperty("jes.perf", hasProperty("perf").toString())
+            // -Pedit_all loads every installed structure into an edit plot, not only the few the check needs.
+            systemProperty("jes.edit.all", hasProperty("edit_all").toString())
             // The mod's own debug log, in build/gametest/logs.
             systemProperty("justenoughstructures.debug", "true")
             // FTB Quests is in every run here, so its tests aren't skipped.
