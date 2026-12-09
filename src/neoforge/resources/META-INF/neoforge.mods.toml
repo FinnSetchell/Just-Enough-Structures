@@ -5,7 +5,9 @@ issueTrackerURL = "https://github.com/FinnSetchell/Just-Enough-Structures/issues
 
 [[mods]]
 modId = "${mod_id}"
-version = "${version}"
+# Written as Modrinth writes this build's version, so the game's update check against its feed matches.
+version = "${version}-neoforge-${mc_build}"
+updateJSONURL = "https://api.modrinth.com/updates/just-enough-structures/forge_updates.json?neoforge=only"
 displayName = "${mod_name}"
 authors = "${mod_author}"
 description = '''${description}'''

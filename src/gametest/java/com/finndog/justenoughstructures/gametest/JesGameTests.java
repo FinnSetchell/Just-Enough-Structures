@@ -807,6 +807,33 @@ public final class JesGameTests {
         OverrideTests.typedFunctionsStay(helper);
     }
 
+    /**
+     * On Forge and NeoForge, JES asks Modrinth's update feed for new versions, and its version is
+     * written the way the feed writes this build's (1.3.0-forge-1.20.1), as the game compares the two.
+     */
+    @GameTest(template = EMPTY_STRUCTURE)
+    public void versionMatchesUpdateFeed(GameTestHelper helper) {
+        //? if >=26.1 {
+        /*String game = net.minecraft.SharedConstants.getCurrentVersion().name();
+        *///?} else {
+        String game = net.minecraft.SharedConstants.getCurrentVersion().getName();
+        //?}
+        String feed = "https://api.modrinth.com/updates/just-enough-structures/forge_updates.json";
+        //? if forge {
+        /*matchesFeed(helper, net.minecraftforge.fml.ModList.get().getModContainerById(JustEnoughStructures.MOD_ID).orElseThrow().getModInfo().getUpdateURL(), feed, "forge", game);
+        *///?}
+        //? if neoforge {
+        /*matchesFeed(helper, net.neoforged.fml.ModList.get().getModContainerById(JustEnoughStructures.MOD_ID).orElseThrow().getModInfo().getUpdateURL(), feed + "?neoforge=only", "neoforge", game);
+        *///?}
+        helper.succeed();
+    }
+
+    private static void matchesFeed(GameTestHelper helper, java.util.Optional<java.net.URL> url, String feed, String loader, String game) {
+        helper.assertTrue(url.map(u -> u.toString().equals(feed)).orElse(false), "JES's update feed is " + url + ", not " + feed);
+        String version = JustEnoughStructures.modVersions().get(JustEnoughStructures.MOD_ID);
+        helper.assertTrue(version != null && version.endsWith("-" + loader + "-" + game), "JES's version " + version + " isn't written as Modrinth's for " + loader + " " + game);
+    }
+
     // Reloads the server's datapacks twice, so it runs on its own rather than alongside other tests.
     @GameTest(template = EMPTY_STRUCTURE, batch = "loot_override_reload", timeoutTicks = 1200)
     public void editsApplyOnReload(GameTestHelper helper) {

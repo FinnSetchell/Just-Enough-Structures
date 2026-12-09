@@ -228,6 +228,7 @@ tasks {
     processResources {
         val props = mapOf(
             "version" to version.toString(),
+            "mc_build" to prop("mod.mc_build"),
             "mod_id" to modId,
             "mod_name" to modName,
             "description" to modDescription,
