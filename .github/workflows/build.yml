@@ -37,6 +37,7 @@ jobs:
           :26.1.2-fabric:runGameTest :26.1.2-neoforge:runGameTest :26.1.2-forge:runGameTest
           :26.2-fabric:runGameTest :26.2-neoforge:runGameTest :26.2-forge:runGameTest
           :26.3-fabric:runGameTest :26.3-neoforge:runGameTest :26.3-forge:runGameTest
+          :26.4-fabric:runGameTest :26.4-neoforge:runGameTest
 
       - name: Upload jars
         uses: actions/upload-artifact@v4
@@ -88,6 +89,7 @@ jobs:
           :26.1.2-fabric:runGameTest :26.1.2-neoforge:runGameTest
           :26.2-fabric:runGameTest :26.2-neoforge:runGameTest
           :26.3-fabric:runGameTest :26.3-neoforge:runGameTest
+          :26.4-fabric:runGameTest :26.4-neoforge:runGameTest
 
       # With each server's log, where C2ME's own lines show it started.
       - name: Upload game test report
