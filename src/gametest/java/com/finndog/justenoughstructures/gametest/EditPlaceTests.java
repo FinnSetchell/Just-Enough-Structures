@@ -483,8 +483,14 @@ public final class EditPlaceTests {
     }
 
     private static List<String> suggestions(MinecraftServer server, CommandSourceStack source, String typed) {
+        //? if >=26.4 {
+        /*// From 26.4 the server works out a player's suggestions on a tree of its own, as asked for here.
+        return server.getCommands().suggestionBox().parse(typed, new net.minecraft.commands.ServerPlayerSuggestionContext(source.getPlayer()))
+                .computeSuggestions().join().getList().stream().map(Suggestion::getText).toList();
+        *///?} else {
         CommandDispatcher<CommandSourceStack> dispatcher = server.getCommands().getDispatcher();
         return dispatcher.getCompletionSuggestions(dispatcher.parse(typed, source)).join().getList().stream().map(Suggestion::getText).toList();
+        //?}
     }
 
     /**
