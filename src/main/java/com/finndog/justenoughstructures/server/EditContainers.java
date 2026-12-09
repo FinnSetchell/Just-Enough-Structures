@@ -2,14 +2,17 @@ package com.finndog.justenoughstructures.server;
 
 import com.finndog.justenoughstructures.Nbt;
 import com.finndog.justenoughstructures.Players;
+import com.finndog.justenoughstructures.capture.TrialSpawners;
 import com.finndog.justenoughstructures.mixin.StructureTemplateAccessor;
 import com.finndog.justenoughstructures.network.Blobs;
 import com.finndog.justenoughstructures.network.Codecs;
 import com.finndog.justenoughstructures.network.JesNetwork;
 import com.finndog.justenoughstructures.overrides.ContainerPatches;
+import com.finndog.justenoughstructures.overrides.SpawnerPatches;
 import java.util.List;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.game.ClientboundSetActionBarTextPacket;
@@ -17,6 +20,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.packs.resources.ResourceManager;
 import net.minecraft.world.Container;
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate;
 
@@ -44,7 +48,15 @@ public final class EditContainers {
         }
         Codecs.EditContainer container = at(level, pos);
         if (container == null) {
-            return false;
+            // A spawner shows the browser's popup in a game that has JES; in one without, it's used as ever.
+            Codecs.EditSpawner spawner = spawnerAt(level, pos);
+            if (spawner == null || !JesNetwork.canSend(player, JesNetwork.EDIT_SPAWNER)) {
+                return false;
+            }
+            FriendlyByteBuf buf = Blobs.buffer(level.registryAccess());
+            Codecs.writeEditSpawner(buf, spawner);
+            JesNetwork.send(player, JesNetwork.EDIT_SPAWNER, buf);
+            return true;
         }
         if (JesNetwork.canSend(player, JesNetwork.EDIT_CONTAINER)) {
             FriendlyByteBuf buf = Blobs.buffer(level.registryAccess());
@@ -83,6 +95,31 @@ public final class EditContainers {
         int size = level.getBlockEntity(pos) instanceof Container c ? c.getContainerSize() : 1;
         return new Codecs.EditContainer(pos.immutable(), template, spot.local(), BuiltInRegistries.BLOCK.getKey(info.state().getBlock()),
                 table, patch != null ? patch.original() : null, !table.equals(loaded), size);
+    }
+
+    /**
+     * The spawner or trial spawner at {@code pos} in an edit plot, as the browser describes the
+     * template's, or null if the spot's template has none there or the block there isn't the
+     * template's any more.
+     */
+    public static Codecs.EditSpawner spawnerAt(ServerLevel level, BlockPos pos) {
+        PlacedStructure placed = EditSessions.placedAt(pos);
+        PlacedStructure.Change spot = placed == null ? null : placed.spotAt(pos);
+        if (spot == null) {
+            return null;
+        }
+        PlacedStructure.Piece piece = spot.piece();
+        StructureTemplate.StructureBlockInfo info = templateBlock(level.getServer(), piece, spot.local());
+        if (info == null || !SpawnerPatches.isSpawner(info) || !level.getBlockState(pos).is(info.state().getBlock())) {
+            return null;
+        }
+        ResourceLocation template = piece.template().id();
+        ResourceManager resources = level.getServer().getResourceManager();
+        CompoundTag tag = info.nbt() == null ? new CompoundTag() : info.nbt().copy();
+        TrialSpawners.describe(tag, resources);
+        SpawnerPatches.Patch patch = SpawnerPatches.find(template, spot.local());
+        return new Codecs.EditSpawner(pos.immutable(), template, spot.local(), SpawnerPatches.blockOf(info), tag,
+                SpawnerPatches.mobOf(info, resources), SpawnerPatches.othersOf(info, resources), patch != null ? patch.original() : null);
     }
 
     /** The block at a spot of a piece's template as it's loaded now, so after a /reload with the switches saved before it. */

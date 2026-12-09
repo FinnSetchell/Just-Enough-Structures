@@ -3,6 +3,7 @@ package com.finndog.justenoughstructures.client;
 import com.finndog.justenoughstructures.client.render.EditBar;
 import com.finndog.justenoughstructures.client.render.EditOutlines;
 import com.finndog.justenoughstructures.client.screen.EditContainerScreen;
+import com.finndog.justenoughstructures.client.screen.EditSpawnerScreen;
 import com.finndog.justenoughstructures.loot.LootOdds;
 import com.finndog.justenoughstructures.network.Blobs;
 import com.finndog.justenoughstructures.network.Codecs;
@@ -69,6 +70,10 @@ public final class ClientPackets {
             client.execute(() -> EditBar.set(client, bar));
         });
 
+        on(JesNetwork.EDIT_SPAWNER, (client, buf) -> {
+            Codecs.EditSpawner spawner = Codecs.readEditSpawner(buf);
+            client.execute(() -> EditSpawnerScreen.open(client, spawner));
+        });
         on(JesNetwork.EDIT_CONTAINER, (client, buf) -> {
             Codecs.EditContainer container = Codecs.readEditContainer(buf);
             client.execute(() -> EditContainerScreen.open(client, container));

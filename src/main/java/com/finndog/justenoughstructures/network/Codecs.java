@@ -1072,6 +1072,40 @@ public final class Codecs {
         buf.writeVarInt(container.size());
     }
 
+    /**
+     * A spawner or trial spawner right-clicked in an edit plot: where it is, its template and spot,
+     * its block, its data as the browser describes it, its likeliest mob and how many others, and
+     * what it made before a Pack tools switch, if it was switched.
+     */
+    public record EditSpawner(BlockPos pos, ResourceLocation template, BlockPos spot, ResourceLocation block, CompoundTag tag,
+                              String mob, int others, String patchedFrom) {
+    }
+
+    public static void writeEditSpawner(FriendlyByteBuf buf, EditSpawner spawner) {
+        buf.writeBlockPos(spawner.pos());
+        buf.writeResourceLocation(spawner.template());
+        buf.writeBlockPos(spawner.spot());
+        buf.writeResourceLocation(spawner.block());
+        buf.writeNbt(spawner.tag());
+        buf.writeUtf(spawner.mob());
+        buf.writeVarInt(spawner.others());
+        buf.writeBoolean(spawner.patchedFrom() != null);
+        if (spawner.patchedFrom() != null) {
+            buf.writeUtf(spawner.patchedFrom());
+        }
+    }
+
+    public static EditSpawner readEditSpawner(FriendlyByteBuf buf) {
+        BlockPos pos = buf.readBlockPos();
+        ResourceLocation template = buf.readResourceLocation();
+        BlockPos spot = buf.readBlockPos();
+        ResourceLocation block = buf.readResourceLocation();
+        CompoundTag tag = readAnySizeNbt(buf);
+        String mob = buf.readUtf();
+        int others = buf.readVarInt();
+        return new EditSpawner(pos, template, spot, block, tag, mob, others, buf.readBoolean() ? buf.readUtf() : null);
+    }
+
     public static EditContainer readEditContainer(FriendlyByteBuf buf) {
         BlockPos pos = buf.readBlockPos();
         ResourceLocation template = buf.readResourceLocation();

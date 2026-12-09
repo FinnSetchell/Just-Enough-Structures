@@ -95,7 +95,7 @@ public final class TrialSpawners {
     }
 
     /** Puts the mobs, normal and ominous, and the loot on a trial spawner's tag. Anything else is left as it is. */
-    static void describe(CompoundTag tag, ResourceManager resources) {
+    public static void describe(CompoundTag tag, ResourceManager resources) {
         if (!Nbt.string(tag, "id").equals(ID)) {
             return;
         }

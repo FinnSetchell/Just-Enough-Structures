@@ -9,9 +9,11 @@ import com.finndog.justenoughstructures.network.Codecs;
 import com.finndog.justenoughstructures.network.JesNetwork;
 import com.finndog.justenoughstructures.overrides.ContainerPatches;
 import com.finndog.justenoughstructures.overrides.LootOverrides;
+import com.finndog.justenoughstructures.overrides.SpawnerPatches;
 import com.finndog.justenoughstructures.server.EditContainers;
 import com.finndog.justenoughstructures.server.EditPlots;
 import com.finndog.justenoughstructures.server.EditSessions;
+import com.finndog.justenoughstructures.server.JesServer;
 import com.finndog.justenoughstructures.server.PlacedStructure;
 import com.finndog.justenoughstructures.server.ServerConfig;
 import java.io.IOException;
@@ -24,6 +26,7 @@ import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -188,6 +191,108 @@ public final class EditContainerTests {
                 throw e;
             } finally {
                 after.run();
+            }
+        });
+    }
+
+    /** Its treasure room's lava basin has a magma cube spawner in its template. */
+    private static final ResourceLocation BASTION = Ids.parse("bastion_remnant");
+    /** Placings of the bastion to try for one with its treasure room, which a quarter of them have. */
+    private static final int MOST_PLACINGS = 40;
+
+    /**
+     * Using a spawner in the plot sends its template spot and what it spawns to the player's game,
+     * as the browser describes it, and leaves the spawner as it was; a change made through Pack tools
+     * for the spot it sent lands in the spawner switches, and shows what it spawned before.
+     */
+    public static void editSpawnersShowTheBrowsersPopup(GameTestHelper helper) {
+        ServerConfig.Settings before = ServerConfig.get();
+        ServerConfig.set(packToolsFor(0));
+        try {
+            LootOverrides.setFolder(Files.createTempDirectory("jes-edit-spawners"));
+        } catch (IOException e) {
+            throw new AssertionError("couldn't make a temporary folder", e);
+        }
+        SpawnerPatches.reloaded();
+        ServerPlayer player = TestPlayers.mock(helper);
+        player.setGameMode(GameType.CREATIVE);
+        List<Codecs.EditSpawner> sent = new ArrayList<>();
+        JesNetwork.ServerSender senderBefore = JesNetwork.serverSender();
+        BiPredicate<ServerPlayer, ResourceLocation> canSendBefore = JesNetwork.serverCanSend();
+        JesNetwork.setServerSender((target, channel, buf) -> {
+            if (target != player) {
+                senderBefore.send(target, channel, buf);
+            } else if (channel.equals(JesNetwork.EDIT_SPAWNER)) {
+                sent.add(Codecs.readEditSpawner(buf));
+            }
+        });
+        JesNetwork.setServerCanSend((target, channel) -> target == player || canSendBefore.test(target, channel));
+        Runnable after = () -> {
+            EditSessions.leave(player);
+            JesNetwork.setServerSender(senderBefore);
+            JesNetwork.setServerCanSend(canSendBefore);
+            LootOverrides.setFolder(null);
+            SpawnerPatches.load();
+            ServerConfig.set(before);
+        };
+        EditSessions.Result entered = EditSessions.enter(player, BASTION);
+        if (!entered.done()) {
+            after.run();
+            helper.fail("editing " + BASTION + " was refused: " + entered.message().getString());
+            return;
+        }
+        ServerLevel level = EditPlots.level(helper.getLevel().getServer());
+        String[] failed = {null};
+        int[] placings = {1};
+        boolean[] done = {false};
+        helper.succeedWhen(() -> {
+            helper.assertTrue(failed[0] == null, String.valueOf(failed[0]));
+            if (done[0]) {
+                return;
+            }
+            PlacedStructure placed = EditSessions.placed(BASTION);
+            helper.assertTrue(placed != null, BASTION + " isn't placed yet");
+            try {
+                BlockPos world = null;
+                StructureTemplate.StructureBlockInfo info = null;
+                PlacedStructure.Piece piece = null;
+                for (PlacedStructure.Piece each : placed.pieces()) {
+                    for (StructureTemplate.StructureBlockInfo block : PlacedStructure.blocks(each)) {
+                        if (world == null && SpawnerPatches.isSpawner(block)) {
+                            world = StructureTemplate.calculateRelativePosition(each.settings(), block.pos()).offset(each.offset());
+                            info = block;
+                            piece = each;
+                        }
+                    }
+                }
+                if (world == null || !level.getBlockState(world).is(info.state().getBlock())) {
+                    helper.assertTrue(placings[0] < MOST_PLACINGS, BASTION + " had no spawner in " + MOST_PLACINGS + " placings");
+                    placings[0]++;
+                    EditSessions.reroll(player, null);
+                    throw new IllegalStateException(BASTION + " isn't placed again yet");
+                }
+                use(player, level, world, ItemStack.EMPTY);
+                helper.assertTrue(sent.size() == 1, sent.size() + " spawners were sent for one right-click on " + world.toShortString());
+                Codecs.EditSpawner shown = sent.get(0);
+                helper.assertTrue(shown.template().equals(piece.template().id()) && shown.spot().equals(info.pos())
+                                && shown.mob().equals(SpawnerPatches.mobOf(info.nbt())) && Nbt.hasCompound(shown.tag(), "SpawnData") && shown.patchedFrom() == null,
+                        "sent " + shown + ", not " + piece.template().id() + " " + info.pos().toShortString());
+                helper.assertTrue(level.getBlockState(world).is(info.state().getBlock()), "the spawner at " + world.toShortString() + " changed");
+
+                Component changed = JesServer.patchSpawner(player, shown.template(), shown.spot(), "minecraft:husk", null);
+                SpawnerPatches.Patch patch = SpawnerPatches.find(shown.template(), shown.spot());
+                helper.assertTrue(patch != null && "minecraft:husk".equals(patch.mob()), "changing the sent spawner in Pack tools saved " + patch + ": " + changed.getString());
+                use(player, level, world, ItemStack.EMPTY);
+                helper.assertTrue(sent.size() == 2 && shown.mob().equals(sent.get(1).patchedFrom()),
+                        "the changed spawner was sent as " + (sent.size() == 2 ? sent.get(1) : "nothing"));
+                done[0] = true;
+                after.run();
+            } catch (IllegalStateException e) {
+                throw e;
+            } catch (RuntimeException e) {
+                failed[0] = String.valueOf(e.getMessage());
+                after.run();
+                throw e;
             }
         });
     }

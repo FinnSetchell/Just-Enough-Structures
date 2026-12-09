@@ -1585,6 +1585,12 @@ public final class JesGameTests {
         EditControlsTests.editRerollLaysOutWithTheSeed(helper);
     }
 
+    // Places the bastion again until it has its treasure room, so it gets time for many placings.
+    @GameTest(template = EMPTY_STRUCTURE, batch = "edit_spawners", timeoutTicks = 6000)
+    public void editSpawnersShowTheBrowsersPopup(GameTestHelper helper) {
+        EditContainerTests.editSpawnersShowTheBrowsersPopup(helper);
+    }
+
     @GameTest(template = EMPTY_STRUCTURE, batch = "edit_containers", timeoutTicks = 1200)
     public void editLootContainersShowJesLootInstead(GameTestHelper helper) {
         EditContainerTests.editLootContainersShowJesLootInstead(helper);
