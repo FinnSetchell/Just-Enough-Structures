@@ -1538,6 +1538,12 @@ public final class JesGameTests {
         EditContainerTests.editOtherBlocksAreLeftToTheGame(helper);
     }
 
+    // Lays out the bastion, which can take a while on a cold server.
+    @GameTest(template = EMPTY_STRUCTURE, batch = "edit_fresh", timeoutTicks = 2400)
+    public void editPlotsStartWithNothingUnsaved(GameTestHelper helper) {
+        EditPlaceTests.editPlotsStartWithNothingUnsaved(helper);
+    }
+
     @GameTest(template = EMPTY_STRUCTURE, batch = "edit_help")
     public void editHelpButtonsRunEditCommands(GameTestHelper helper) {
         EditControlsTests.editHelpButtonsRunEditCommands(helper);

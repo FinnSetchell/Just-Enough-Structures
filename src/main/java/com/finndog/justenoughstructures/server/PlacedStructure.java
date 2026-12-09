@@ -258,8 +258,9 @@ public final class PlacedStructure {
     }
 
     /**
-     * Compares the plot with what was placed. A spot belongs to the last template whose box holds it;
-     * a structure void there means the template leaves it empty. Changes outside every template's box,
+     * Compares the plot with what was placed. A spot belongs to the last template that fills it, as
+     * placing leaves it, or else to the last whose box holds it, with a structure void there for the
+     * template leaving it empty. Changes outside every template's box,
      * in a piece built by code, or to a jigsaw block while they're locked are only counted.
      */
     public Changes changes(ServerLevel level, boolean jigsawsUnlocked) {
@@ -330,6 +331,7 @@ public final class PlacedStructure {
             return spots;
         }
         Long2ObjectOpenHashMap<Change> owned = new Long2ObjectOpenHashMap<>();
+        LongOpenHashSet filled = new LongOpenHashSet();
         BlockState voidBlock = Blocks.STRUCTURE_VOID.defaultBlockState();
         for (Piece piece : pieces) {
             StructurePlaceSettings settings = piece.settings();
@@ -344,9 +346,17 @@ public final class PlacedStructure {
                     continue;
                 }
                 BlockState template = palette.get(local);
+                long key = world.asLong();
+                // As placed: a later template leaving a spot empty doesn't take it from an earlier one that fills it.
+                if (template == null && filled.contains(key)) {
+                    continue;
+                }
+                if (template != null) {
+                    filled.add(key);
+                }
                 BlockState expected = template == null ? voidBlock : template.mirror(settings.getMirror()).rotate(settings.getRotation());
                 // An entry for every spot, changed or not, so a later piece's unchanged spot hides an earlier one's.
-                owned.put(world.asLong(), new Change(piece, world.immutable(), local.immutable(), expected, null));
+                owned.put(key, new Change(piece, world.immutable(), local.immutable(), expected, null));
             }
         }
         spots = owned;

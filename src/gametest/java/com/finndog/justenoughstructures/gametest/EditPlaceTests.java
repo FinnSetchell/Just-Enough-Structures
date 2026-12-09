@@ -119,6 +119,70 @@ public final class EditPlaceTests {
         });
     }
 
+    /** Built from many templates, some of which reach down to where its floor goes. */
+    private static final ResourceLocation BASTION = Ids.parse("bastion_remnant");
+
+    /**
+     * A structure just placed has nothing unsaved: every spot holds what its template put there, and a
+     * save with no edits writes nothing. Each unsaved spot is named with what it holds and what it should.
+     */
+    public static void editPlotsStartWithNothingUnsaved(GameTestHelper helper) {
+        ServerConfig.Settings before = ServerConfig.get();
+        ServerConfig.set(packToolsFor(0));
+        try {
+            LootOverrides.setFolder(Files.createTempDirectory("jes-edit-fresh"));
+        } catch (IOException e) {
+            throw new AssertionError("couldn't make a temporary folder", e);
+        }
+        BlockPatches.reloaded();
+        ServerPlayer player = TestPlayers.mock(helper);
+        player.setGameMode(GameType.CREATIVE);
+        Runnable after = () -> {
+            EditSessions.leave(player);
+            LootOverrides.setFolder(null);
+            BlockPatches.load();
+            ServerConfig.set(before);
+        };
+        EditSessions.Result entered = EditSessions.enter(player, BASTION);
+        if (!entered.done()) {
+            after.run();
+            helper.fail("editing " + BASTION + " was refused: " + entered.message().getString());
+            return;
+        }
+        ServerLevel level = EditPlots.level(helper.getLevel().getServer());
+        String[] failed = {null};
+        helper.succeedWhen(() -> {
+            helper.assertTrue(failed[0] == null, String.valueOf(failed[0]));
+            PlacedStructure placed = EditSessions.placed(BASTION);
+            helper.assertTrue(placed != null, BASTION + " isn't placed yet");
+            try {
+                List<PlacedStructure.Change> unsaved = placed.changes(level, false).inPieces();
+                if (!unsaved.isEmpty()) {
+                    List<String> named = new ArrayList<>();
+                    for (PlacedStructure.Change change : unsaved.subList(0, Math.min(4, unsaved.size()))) {
+                        BlockState expected = null;
+                        for (StructureTemplate.StructureBlockInfo info : PlacedStructure.blocks(change.piece())) {
+                            if (info.pos().equals(change.local())) {
+                                expected = info.state();
+                            }
+                        }
+                        named.add(change.world().toShortString() + " in " + change.piece().template().id() + " at " + change.local().toShortString()
+                                + " holds " + level.getBlockState(change.world()) + ", its template " + (expected == null ? "nothing (a void)" : expected));
+                    }
+                    helper.fail(unsaved.size() + " spots are unsaved right after placing " + BASTION + ": " + String.join("; ", named));
+                }
+                EditSessions.Saved saved = EditSessions.save(player);
+                helper.assertTrue(!saved.done() && BlockPatches.all().isEmpty(),
+                        "a save with nothing edited wrote " + BlockPatches.all().size() + " changes: " + saved.message().getString());
+            } catch (RuntimeException e) {
+                failed[0] = String.valueOf(e.getMessage());
+                throw e;
+            } finally {
+                after.run();
+            }
+        });
+    }
+
     /**
      * Saving an edit plot: a block changed inside a piece and a spot emptied with a structure void are
      * saved to the piece's template spot; a block changed outside the pieces and one on a locked jigsaw
