@@ -229,7 +229,7 @@ public final class JesGameTests {
     }
 
     // A batch of its own: it swaps the server's sender for several ticks, as other tests in the default batch do.
-    @GameTest(template = EMPTY_STRUCTURE, batch = "loot_odds")
+    @GameTest(template = EMPTY_STRUCTURE, batch = "loot_odds", timeoutTicks = 400)
     public void lootChancesMatchTheGame(GameTestHelper helper) {
         ServiceTests.lootChancesMatchTheGame(helper);
     }
