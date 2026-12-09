@@ -2,7 +2,9 @@ package com.finndog.justenoughstructures.loot;
 
 import com.finndog.justenoughstructures.JesLog;
 import java.lang.reflect.Field;
-import java.lang.reflect.Method;
+import java.lang.invoke.MethodHandle;
+import java.lang.invoke.MethodHandles;
+import java.lang.invoke.MethodType;
 import java.lang.reflect.Modifier;
 import java.util.Arrays;
 import java.util.Comparator;
@@ -31,7 +33,7 @@ public final class RemovedItems {
             new String[]{"elocindev.item_obliterator.neoforge", "utils.Utils"});
 
     /** Its check of an item's id, and its main class's field that holds its config. */
-    private record Mod(Method check, Field config) {
+    private record Mod(MethodHandle check, Field config) {
     }
 
     /** What the check said of each item, for one config: it goes through every entry, and a regex is slow. */
@@ -103,8 +105,8 @@ public final class RemovedItems {
 
     private static boolean ask(ResourceLocation id) {
         try {
-            return Boolean.TRUE.equals(MOD.check().invoke(null, id.toString()));
-        } catch (ReflectiveOperationException | RuntimeException | LinkageError e) {
+            return (boolean) MOD.check().invokeExact(id.toString());
+        } catch (Throwable e) {
             JesLog.warnOnce("removed-items", "Couldn't ask Item Obliterator whether it removes {}, so JES lists the items it removes from chests", id, e);
             return false;
         }
@@ -127,7 +129,9 @@ public final class RemovedItems {
                 continue;
             }
             try {
-                Method isDisabled = check.getMethod("isDisabled", String.class);
+                // By its exact type: getMethod loads every public method's parameter types, and its
+                // Fabric jars also have isDisabled(EmiStack), which throws when EMI isn't there.
+                MethodHandle isDisabled = MethodHandles.publicLookup().findStatic(check, "isDisabled", MethodType.methodType(boolean.class, String.class));
                 Field config = null;
                 try {
                     config = Class.forName(place[0] + ".ItemObliterator", false, RemovedItems.class.getClassLoader()).getField("Config");

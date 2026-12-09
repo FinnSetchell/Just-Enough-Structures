@@ -7,7 +7,8 @@ import elocindev.item_obliterator.fabric_quilt.ItemObliterator;
  * is in the same place in its Fabric and Quilt jars, 2.3.0 for 1.20.1 and 3.1.1 for 1.21.1 (read with
  * javap, 21 November 2026); its Forge and NeoForge jars have it as forge.utils.Utils and
  * neoforge.utils.Utils. Like the real one without its hash sets: an exact id, "!" before a regex, and
- * "//" before a comment.
+ * "//" before a comment. Like the real one too, it has an EMI overload on the builds that have EMI,
+ * so asking for its methods without EMI in the game throws.
  */
 public class Utils {
     public static boolean isDisabled(String id) {
@@ -24,4 +25,10 @@ public class Utils {
         }
         return false;
     }
+
+    //? if emi {
+    public static boolean isDisabled(dev.emi.emi.api.stack.EmiStack stack) {
+        return false;
+    }
+    //?}
 }
