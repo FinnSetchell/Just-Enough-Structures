@@ -815,13 +815,26 @@ public final class EditPlaceTests {
         });
     }
 
+    /**
+     * Runs {@code then} once {@code at} ticks its entities. The chunk and its entities load on other
+     * threads, in real time, while game test servers on 26.1 and later run ticks as fast as they can, so
+     * a test's whole timeout can pass in under a second. Each tick spent waiting is held to
+     * {@link #WAIT_MILLIS}, so the wait is real time on every build.
+     */
     private static void whenTicking(GameTestHelper helper, ServerLevel level, BlockPos at, Runnable then) {
         if (level.isPositionEntityTicking(at)) {
             then.run();
-        } else {
-            helper.runAfterDelay(1, () -> whenTicking(helper, level, at, then));
+            return;
         }
+        try {
+            Thread.sleep(WAIT_MILLIS);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+        helper.runAfterDelay(1, () -> whenTicking(helper, level, at, then));
     }
+
+    private static final long WAIT_MILLIS = 50;
 
     private static void check(GameTestHelper helper, ServerLevel level, ServerPlayer player, ResourceLocation structure, PlacedStructure placed,
                               boolean jigsaws, boolean hasVoids) {
