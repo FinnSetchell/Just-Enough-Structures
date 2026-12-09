@@ -82,17 +82,10 @@ final class FoundInCategory implements IRecipeCategory<FoundInRecipe> {
 
     @Override
     public void setRecipe(IRecipeLayoutBuilder builder, FoundInRecipe recipe, IFocusGroup focuses) {
-        //? if >=26.1 {
-        /*// From JEI 20 addItemStack is marked for removal in favour of add.
-        builder.addSlot(RecipeIngredientRole.OUTPUT, FoundInRow.ITEM_X, FoundInRow.ITEM_Y)
-                .addIngredients(VanillaTypes.ITEM_STACK, recipe.stacks(FoundIn.registries()))
-                .setBackground(slot, -1, -1);
-        *///?} else {
         // Several stacks, each potion or named book the structure gives, which JEI shows each in turn.
         builder.addSlot(RecipeIngredientRole.OUTPUT, FoundInRow.ITEM_X, FoundInRow.ITEM_Y)
                 .addIngredients(VanillaTypes.ITEM_STACK, recipe.stacks(FoundIn.registries()))
                 .setBackground(slot, -1, -1);
-        //?}
     }
 
     @Override
