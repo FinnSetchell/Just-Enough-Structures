@@ -322,3 +322,41 @@ deps.emi = ""
 deps.rei = ""
 deps.explorers_compass = ""
 deps.ftbquests = ""
+
+# ------------------------------------------------------------------ 26.4 (Java 25, unobfuscated)
+["26.4"]
+mod.java = "25"
+
+# Fabric API for 26.4 needs Fabric Loader 0.20. Loom 1.17 can't read 26.4's LWJGL version, so this
+# node alone takes a later Loom, which needs Gradle 9.8.
+[fabric."26.4"]
+loomx.loom_version = "1.19.7"
+mod.mc_build = "26.4"
+mod.mc_compat = "~26.4"
+mod.fabric_loader_dep = ">=0.20.0"
+deps.fabric_loader = "0.20.1"
+deps.fabric_api = "0.169.3+26.4"
+deps.modmenu = "22.0.0-rc.1"
+deps.cloth_config = "26.4.162"
+# None of JEI, EMI, REI, Explorer's Compass and FTB Quests has a build for 26.4.
+deps.jei = ""
+deps.jei_runtime = ""
+deps.jei_config = ""
+deps.emi = ""
+deps.rei = ""
+deps.explorers_compass = ""
+deps.ftbquests = ""
+
+# NeoForge's 26.4 builds are still betas.
+[neoforge."26.4"]
+mod.mc_build = "26.4"
+mod.mc_compat = "[26.4,26.5)"
+deps.neoforge_version = "26.4.0.0-beta"
+deps.neoforge_min = "26.4.0.0-beta"
+deps.cloth_config = "26.4.162"
+# None of JEI, EMI, REI, Explorer's Compass and FTB Quests has a build for 26.4.
+deps.jei = ""
+deps.emi = ""
+deps.rei = ""
+deps.explorers_compass = ""
+deps.ftbquests = ""
