@@ -58,12 +58,15 @@ public final class JesEmiPlugin implements EmiPlugin {
     };
 
     /**
-     * How long EMI's load waits for an index that's on its way, or the first one the server is still
-     * making. Reading every pool's pieces takes 20 seconds or more in a big modpack, and reloading EMI
-     * there takes longer still, so waiting beats loading twice, even past the 10 seconds after which
-     * EMI says on screen that loading is taking a while.
+     * How long EMI's load waits for an index that's on its way, and for the first one once the server
+     * has said it's making it. Reading every pool's pieces takes 20 seconds or more in a big modpack,
+     * 37 with the dev runs' 714 structures, and reloading EMI there takes longer still, so waiting
+     * beats loading twice, even past the 10 seconds after which EMI says on screen that loading is
+     * taking a while. The longer wait only follows the server's word, so one that never answers is
+     * waited for 30 seconds at most.
      */
     private static final long INDEX_WAIT_MS = 30_000;
+    private static final long FIRST_INDEX_WAIT_MS = 180_000;
 
     // The index EMI last loaded with, and the one it was last asked to reload for, until that load
     // starts. Asking again before then would make EMI restart the load.
@@ -98,7 +101,7 @@ public final class JesEmiPlugin implements EmiPlugin {
                 tableRows = 0;
                 return;
             }
-            LootIndex index = ClientRequests.awaitIndex(INDEX_WAIT_MS);
+            LootIndex index = ClientRequests.awaitIndex(INDEX_WAIT_MS, FIRST_INDEX_WAIT_MS);
             INDEX.showing(index);
             // Waiting rows only come with a load: reloading EMI for them would take longer than many
             // indexes take to arrive.

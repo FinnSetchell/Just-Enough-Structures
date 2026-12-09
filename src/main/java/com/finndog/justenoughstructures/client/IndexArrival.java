@@ -12,6 +12,8 @@ import com.finndog.justenoughstructures.loot.LootIndex;
 public final class IndexArrival {
     private volatile LootIndex index;
     private volatile boolean coming;
+    /** Whether the server has said it's making its first index, which in a big modpack takes a minute or more. */
+    private volatile boolean making;
 
     /** Called when the index is requested. */
     public void asked() {
@@ -26,23 +28,38 @@ public final class IndexArrival {
      */
     public void building() {
         coming = false;
+        making = false;
     }
 
     /** Called when the server's build failed, so nothing more comes until it reloads. */
     public void failed() {
         coming = false;
+        making = false;
+    }
+
+    /**
+     * Called when the server reports it's making its first index, with none out yet. A load waiting
+     * for it then waits longer, as the server has answered and the index will come.
+     */
+    public void making() {
+        if (index == null) {
+            coming = true;
+            making = true;
+        }
     }
 
     /** Called when an index arrives, early or finished. */
     public void arrived(LootIndex arrived) {
         index = arrived;
         coming = false;
+        making = false;
     }
 
     /** Clears the index on leaving a server, or when the server reloads and the old index is out of date. */
     public void forget() {
         index = null;
         coming = false;
+        making = false;
     }
 
     /** The index if it's here, or null. */
@@ -56,8 +73,17 @@ public final class IndexArrival {
      * index arrives on.
      */
     public LootIndex await(long millis) {
-        long until = System.nanoTime() + millis * 1_000_000L;
-        while (index == null && coming && System.nanoTime() < until) {
+        return await(millis, millis);
+    }
+
+    /**
+     * The same, but waiting up to {@code makingMillis} instead while the server says it's making its
+     * first index. {@code millis} still bounds the wait for a server that hasn't said so, which may be
+     * one that never answers.
+     */
+    public LootIndex await(long millis, long makingMillis) {
+        long started = System.nanoTime();
+        while (index == null && coming && System.nanoTime() - started < (making ? makingMillis : millis) * 1_000_000L) {
             try {
                 Thread.sleep(10);
             } catch (InterruptedException e) {

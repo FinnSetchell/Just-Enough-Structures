@@ -1194,6 +1194,11 @@ public final class JesGameTests {
     }
 
     @GameTest(template = EMPTY_STRUCTURE)
+    public void firstIndexBeingMadeIsWaitedForLonger(GameTestHelper helper) {
+        IndexArrivalTests.firstIndexBeingMadeIsWaitedForLonger(helper);
+    }
+
+    @GameTest(template = EMPTY_STRUCTURE)
     public void indexThatIsntComingIsntWaitedFor(GameTestHelper helper) {
         IndexArrivalTests.indexThatIsntComingIsntWaitedFor(helper);
     }

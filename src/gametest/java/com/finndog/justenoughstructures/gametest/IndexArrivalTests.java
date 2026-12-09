@@ -38,6 +38,28 @@ public final class IndexArrivalTests {
         helper.succeed();
     }
 
+    /**
+     * A first index the server says it's making is waited for past the usual limit, as in a big pack
+     * it takes longer than that to make. One the server hasn't spoken of still isn't.
+     */
+    public static void firstIndexBeingMadeIsWaitedForLonger(GameTestHelper helper) {
+        LootIndex index = new LootIndex(Map.of(), Map.of());
+        IndexArrival unsaid = new IndexArrival();
+        unsaid.asked();
+        later(() -> unsaid.arrived(index));
+        helper.assertTrue(unsaid.await(20, 10_000) == null, "an index the server hadn't spoken of was waited for past the usual limit");
+
+        IndexArrival making = new IndexArrival();
+        making.asked();
+        making.making();
+        later(() -> making.arrived(index));
+        long started = System.nanoTime();
+        LootIndex got = making.await(20, 10_000);
+        helper.assertTrue(got == index, "a first index the server said it was making wasn't waited for past the usual limit");
+        helper.assertTrue(millisSince(started) < SOON, "a first index that arrived after 150 ms was handed over after " + millisSince(started));
+        helper.succeed();
+    }
+
     public static void indexThatIsntComingIsntWaitedFor(GameTestHelper helper) {
         LootIndex index = new LootIndex(Map.of(), Map.of());
         IndexArrival arrival = new IndexArrival();

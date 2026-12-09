@@ -441,11 +441,11 @@ public final class ClientRequests {
 
     /**
      * For a recipe viewer loading on another thread: returns the loot index, waiting up to
-     * {@code millis} for one that's been requested and is on its way. On the client thread, where the
-     * index arrives, it never waits.
+     * {@code millis} for one that's been requested and is on its way, or {@code makingMillis} once the
+     * server has said it's making the first. On the client thread, where the index arrives, it never waits.
      */
-    public static LootIndex awaitIndex(long millis) {
-        return Minecraft.getInstance().isSameThread() ? ARRIVAL.now() : ARRIVAL.await(millis);
+    public static LootIndex awaitIndex(long millis, long makingMillis) {
+        return Minecraft.getInstance().isSameThread() ? ARRIVAL.now() : ARRIVAL.await(millis, makingMillis);
     }
 
     /** Whether the latest index is an early one, with the finished one still to come. False with a server too old to say. */
@@ -605,7 +605,9 @@ public final class ClientRequests {
         indexFailed = failed;
         if (failed) {
             ARRIVAL.failed();
-        } else if (total > 0 && done < total && !firstComing) {
+        } else if (firstComing) {
+            ARRIVAL.making();
+        } else if (total > 0 && done < total) {
             ARRIVAL.building();
         }
         if (stopped) {
