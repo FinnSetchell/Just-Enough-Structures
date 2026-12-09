@@ -423,12 +423,28 @@ public final class Gui {
 
     /** Draws a widget that a screen draws itself, not through its list of widgets. */
     public static void render(GuiGraphics g, Renderable widget, int mouseX, int mouseY, float partialTick) {
-        //? if >=26.1 {
+        //? if >=26.4 {
+        /*atMouse(g, mouseX, mouseY, () -> widget.extractRenderState(g));
+        *///?} else if >=26.1 {
         /*widget.extractRenderState(g, mouseX, mouseY, partialTick);
         *///?} else {
         widget.render(g, mouseX, mouseY, partialTick);
         //?}
     }
+
+    //? if >=26.4 {
+    /*/^*
+     * Runs {@code draw}, which from 26.4 reads the mouse from {@code g}. A mouse at -1, -1 is hidden, as
+     * screens hide it from what's behind a popup.
+     ^/
+    static void atMouse(GuiGraphics g, int mouseX, int mouseY, Runnable draw) {
+        if (mouseX == -1 && mouseY == -1) {
+            g.extractWithoutMouse(draw);
+        } else {
+            draw.run();
+        }
+    }
+    *///?}
 
     /** Passes a click on to a widget that a screen handles itself. */
     public static boolean click(GuiEventListener widget, double mouseX, double mouseY, int button) {

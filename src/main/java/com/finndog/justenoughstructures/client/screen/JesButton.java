@@ -19,13 +19,20 @@ abstract class JesButton extends Button {
         super(x, y, width, height, message, onPress, DEFAULT_NARRATION);
     }
 
-    //? if >=26.1 {
+    //? if >=26.4 {
+    /*@Override
+    protected final void extractContents(GuiGraphics g) {
+        renderWidget(g, g.mouseX(), g.mouseY(), g.partialTicks());
+    }
+    *///?} else if >=26.1 {
     /*@Override
     protected final void extractContents(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
         renderWidget(g, mouseX, mouseY, partialTick);
     }
+    *///?}
 
-    protected void renderWidget(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
+    //? if >=26.1 {
+    /*protected void renderWidget(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
         extractDefaultSprite(g);
         renderString(g, Minecraft.getInstance().font, (active ? 0xFFFFFF : 0xA0A0A0) | Mth.ceil(alpha * 255) << 24);
     }

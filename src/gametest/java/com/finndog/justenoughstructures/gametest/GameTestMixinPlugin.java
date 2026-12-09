@@ -34,6 +34,9 @@ public class GameTestMixinPlugin implements IMixinConfigPlugin {
         //? if forge && >=26.1 {
         /*// Forge from 26.1 leaves registering the tests to the mod.
         return List.of("ForgeRegistryLoadTaskMixin");
+        *///?} else if >=26.4 {
+        /*// From 26.4 the game keeps no command tree to look at, so the tests keep the one JES registers in.
+        return List.of("KeptCommandsMixin");
         *///?} else {
         return null;
         //?}

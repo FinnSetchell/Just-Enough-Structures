@@ -24,7 +24,9 @@ import java.util.stream.Stream;
 import net.minecraft.Util;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
+//? if <26.4 {
 import net.minecraft.client.renderer.texture.DynamicTexture;
+//?}
 import net.minecraft.resources.ResourceLocation;
 //? if >=26.1 {
 /*import com.mojang.blaze3d.buffers.GpuBuffer;

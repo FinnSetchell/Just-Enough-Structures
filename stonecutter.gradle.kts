@@ -122,9 +122,13 @@ stonecutter parameters {
         // getStructureManager became getStructureTemplateManager. Only on these nodes, as elsewhere
         // Stonecutter would run the rules backwards.
         if (current.parsed >= "26.3") string(true) {
+            // 26.4 moved RenderPipeline and VertexFormat back, and takes a compiled pipeline for a step of
+            // a render pass.
+            val before264 = current.parsed < "26.4"
+            val subpass = if (before264) "" else ", net.minecraft.client.renderer.RenderPassLayouts.COLOR_DEPTH.subpass(0)"
             replace("import com.mojang.blaze3d.buffers.GpuBuffer;", "import com.mojang.renderpearl.api.buffers.GpuBuffer;")
             replace("import com.mojang.blaze3d.buffers.GpuBufferSlice;", "import com.mojang.renderpearl.api.buffers.GpuBufferSlice;")
-            replace("import com.mojang.blaze3d.pipeline.RenderPipeline;", "import com.mojang.renderpearl.api.pipeline.RenderPipeline;")
+            if (before264) replace("import com.mojang.blaze3d.pipeline.RenderPipeline;", "import com.mojang.renderpearl.api.pipeline.RenderPipeline;")
             replace("import com.mojang.blaze3d.pipeline.BlendFunction;", "import com.mojang.renderpearl.api.pipeline.BlendFunction;")
             replace("import com.mojang.blaze3d.pipeline.ColorTargetState;", "import com.mojang.renderpearl.api.pipeline.ColorTargetState;")
             replace("import com.mojang.blaze3d.pipeline.DepthStencilState;", "import com.mojang.renderpearl.api.pipeline.DepthStencilState;")
@@ -135,7 +139,7 @@ stonecutter parameters {
             replace("import com.mojang.blaze3d.systems.GpuDevice;", "import com.mojang.renderpearl.api.device.GpuDevice;")
             replace("import com.mojang.blaze3d.textures.", "import com.mojang.renderpearl.api.textures.")
             replace("import com.mojang.blaze3d.GpuFormat;", "import com.mojang.renderpearl.api.GpuFormat;")
-            replace("import com.mojang.blaze3d.vertex.VertexFormat;", "import com.mojang.renderpearl.api.vertex.VertexFormat;")
+            if (before264) replace("import com.mojang.blaze3d.vertex.VertexFormat;", "import com.mojang.renderpearl.api.vertex.VertexFormat;")
             replace(".withBindGroupLayout(BindGroupLayouts.MATRICES_PROJECTION)",
                     ".withBindGroupLayout(BindGroupLayouts.PROJECTION).withBindGroupLayout(BindGroupLayouts.DYNAMIC_TRANSFORMS)")
             replace("import org.lwjgl.glfw.GLFW;", "import com.mojang.blaze3d.platform.InputConstants;")
@@ -150,15 +154,81 @@ stonecutter parameters {
             replace("VanillaRegistries.createLookup()", "VanillaRegistries.createWorldLookup()")
             // A pass takes a pipeline once it's compiled, and textures as uniforms. A key event names the
             // key's code rather than its scancode, and whether a key is down needs no window.
-            replace("pass.setPipeline(seen ? FACES_SEEN : FACES_THROUGH)", "pass.setPipeline(RenderSystem.getCompiledPipeline(seen ? FACES_SEEN : FACES_THROUGH))")
-            replace("pass.setPipeline(seen ? EDGES_SEEN : EDGES_THROUGH)", "pass.setPipeline(RenderSystem.getCompiledPipeline(seen ? EDGES_SEEN : EDGES_THROUGH))")
-            replace("pass.setPipeline(pipeline(layer))", "pass.setPipeline(RenderSystem.getCompiledPipeline(pipeline(layer)))")
+            replace("pass.setPipeline(seen ? FACES_SEEN : FACES_THROUGH)", "pass.setPipeline(RenderSystem.getCompiledPipeline(seen ? FACES_SEEN : FACES_THROUGH$subpass))")
+            replace("pass.setPipeline(seen ? EDGES_SEEN : EDGES_THROUGH)", "pass.setPipeline(RenderSystem.getCompiledPipeline(seen ? EDGES_SEEN : EDGES_THROUGH$subpass))")
+            replace("pass.setPipeline(pipeline(layer))", "pass.setPipeline(RenderSystem.getCompiledPipeline(pipeline(layer)$subpass))")
             replace("pass.bindTexture(", "pass.setUniform(")
             replace("event.scancode()", "event.keycode()")
             replace("InputConstants.isKeyDown(window, ", "InputConstants.isKeyDown(")
             replace("packs.get(0).open()", "packs.get(0).open().findFirst().orElseThrow()")
             // A test names the dimension it runs in.
             replace("new TestData<>(holder, Ids.parse(test.structure())", "new TestData<>(holder, net.minecraft.world.level.Level.OVERWORLD, Ids.parse(test.structure())")
+        }
+
+        // 26.4 names the layout of a render pass, and textures are handles. Chunk sections have a packed
+        // vertex format of their own, so the preview builds its meshes in BlockMesh. Widgets hide their
+        // visible flag, screens and widgets read the mouse from the graphics (see the bridges in
+        // BackdropScreen, JesButton and Gui), and a few classes moved or lost an argument. Only on these
+        // nodes, as elsewhere Stonecutter would run the rules backwards.
+        if (current.parsed >= "26.4") string(true) {
+            val layout = "net.minecraft.client.renderer.RenderPassLayouts.COLOR_DEPTH, color,"
+            replace("\"Just Enough Structures preview\", color,", "\"Just Enough Structures preview\", $layout")
+            replace("\"Just Enough Structures highlight\", color,", "\"Just Enough Structures highlight\", $layout")
+            replace("getTexture(TextureAtlas.LOCATION_BLOCKS).getTextureView()", "getTexture(TextureAtlas.LOCATION_BLOCKS).textureView()")
+            replace("import net.minecraft.client.renderer.RenderPipelines;", "import net.minecraft.client.renderer.pipeline.RenderPipelines;")
+            replace("RenderPipelines.GUI_TEXTURED", "net.minecraft.client.gui.GuiPipeline.TEXTURED")
+            replace("RenderPipelines.SOLID_BLOCK", "BlockMesh.SOLID")
+            replace("RenderPipelines.CUTOUT_BLOCK", "BlockMesh.CUTOUT")
+            replace("RenderPipelines.TRANSLUCENT_BLOCK", "BlockMesh.TRANSLUCENT")
+            replace("begin(started, quad.materialInfo().layer()).putBlockBakedQuad(qx, qy, qz, quad, instance)",
+                    "BlockMesh.put(begin(started, quad.materialInfo().layer()), qx, qy, qz, quad, instance)")
+            replace("begin(started, ChunkSectionLayer.SOLID).putBlockBakedQuad(qx, qy, qz, quad, instance)",
+                    "BlockMesh.put(begin(started, ChunkSectionLayer.SOLID), qx, qy, qz, quad, instance)")
+            replace("layer -> new OffsetConsumer(begin(started, layer)).at(fx, y, fz)", "BlockMesh.fluid(layer -> begin(started, layer), fx, y, fz)")
+            replace("built = e.getValue().build();", "built = BlockMesh.of(e.getValue().build());")
+            replace("VertexSorting.byDistance(eye.x(), eye.y(), eye.z())) : null;", "VertexSorting.byDistance(eye.x(), eye.y(), eye.z()), ChunkSectionLayer.TRANSLUCENT) : null;")
+            replace("l.vertexFormat()", "com.mojang.blaze3d.vertex.DefaultVertexFormat.BLOCK")
+            replace("DynamicTexture", "ThumbnailTexture")
+            replace("encoder.copyTextureToBuffer(source, buffer, 0L, () -> {", "encoder.copyTextureToBuffer(source, buffer, 0L, 0);\n        RenderSystem.queueFencedTask(() -> {")
+            replace("}, 0);", "});")
+            replace("SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1.0F)", "SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK)")
+            replace("minecraft.mouseHandler.xpos() * width / minecraft.getWindow().getScreenWidth()", "minecraft.mouseHandler.getScaledXPos(minecraft.getWindow())")
+            replace("minecraft.mouseHandler.ypos() * height / minecraft.getWindow().getScreenHeight()", "minecraft.mouseHandler.getScaledYPos(minecraft.getWindow())")
+            replace("mc.mouseHandler.xpos()", "mc.mouseHandler.getScaledXPos(mc.getWindow())")
+            replace("mc.mouseHandler.ypos()", "mc.mouseHandler.getScaledYPos(mc.getWindow())")
+            replace(".map(FormattedText::getString)", ".map(text -> text.getString(Integer.MAX_VALUE))")
+            replace("line -> line.getString().strip()", "line -> line.getString(Integer.MAX_VALUE).strip()")
+            replace("Item bucket = block.defaultBlockState().getFluidState().getType().getBucket();",
+                    "Item bucket = net.minecraft.core.registries.BuiltInRegistries.ITEM.getValue(block.defaultBlockState().getFluidState().getType().getBucket());")
+            replace("isHoveredOrFocused()", "(isHovered() || isFocused())")
+            replace("import net.minecraft.commands.SharedSuggestionProvider;", "import net.minecraft.commands.suggestions.SuggestionContext;")
+            replace("SharedSuggestionProvider.suggestResource(", "SuggestionContext.suggestResource(")
+            replace("Blobs.buffer(source.registryAccess())", "Blobs.buffer(source.getServer().registryAccess())")
+            replace("RegistryAccess registries = ((RegistryFriendlyByteBuf) buf).registryAccess();",
+                    "net.minecraft.core.HolderGetter.Provider registries = ((RegistryFriendlyByteBuf) buf).registries();")
+            replace("import net.minecraft.world.level.NoiseColumn;", "import net.minecraft.world.level.levelgen.NoiseColumn;")
+            replace("public int getBaseHeight(int x, int z,", "public int getFirstFreeHeight(int x, int z,")
+            replace("RandomState.create(Regs.getter(", "RandomState.createForTesting(Regs.getter(")
+            replace("seed, chunk, 0, level, b -> true)", "seed, chunk, level, b -> true)")
+            replace("place).isValid();", "place) != null;")
+            replace("if (!start.isValid()) {", "if (start == null) {")
+            // In the game tests: Fabric's screen and HUD hooks read the mouse from the graphics too, the
+            // test mod keeps the command tree, a template is copied by loading it, and a fluid fails a quad.
+            replace("(s, graphics, mouseX, mouseY, partial) -> run.afterScreen(graphics)", "(s, graphics) -> run.afterScreen(graphics)")
+            replace("(graphics, delta) -> run.afterHud(graphics)", "graphics -> run.afterHud(graphics)")
+            replace("server.getCommands().getDispatcher()", "com.finndog.justenoughstructures.gametest.KeptCommands.dispatcher")
+            replace("StructureTemplate copy = new StructureTemplate();", "StructureTemplate copy;")
+            replace("copy.load(Regs.getter(BuiltInRegistries.BLOCK), ", "copy = StructureTemplate.load(Regs.getter(BuiltInRegistries.BLOCK), ")
+            replace("FaultyFluids.tesselate(output.getBuilder(ChunkSectionLayer.TRANSLUCENT));", "FaultyFluids.tesselate(output);")
+            replace("chestPrev.visible = chestNext.visible = steps;", "chestPrev.setVisible(steps);\n        chestNext.setVisible(steps);")
+        }
+        if (current.parsed >= "26.4") regex(true) {
+            // A widget's visible flag is set and read through methods. The chained one above is left alone.
+            replace("""([\w.]+)\.visible = (?!=)(?![^;]*\.visible = )([^;]+);""", "$1.setVisible($2);", "^$", "")
+            replace("""\.visible\b(?!\s*=[^=])(?!\s*\()""", ".isVisible()", "^$", "")
+            // A key event says whether it's a key held down repeating, which these never are.
+            // Only the closing bracket is matched, as other rules change what's inside.
+            replace("""(?<=new KeyEvent\([^()]{1,200})\)""", ", false)", "^$", "")
         }
 
         // Fabric API for 26.1 took the game's own names for these.

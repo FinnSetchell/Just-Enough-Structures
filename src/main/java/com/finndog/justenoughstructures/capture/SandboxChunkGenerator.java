@@ -96,7 +96,13 @@ final class SandboxChunkGenerator extends ChunkGenerator {
         return column.length;
     }
 
-    //? if >=26.3 {
+    //? if >=26.4 {
+    /*@Override
+    public CompletableFuture<ChunkAccess> buildTerrain(ChunkAccess chunk, Blender blender, RandomState randomState, StructureManager structureManager,
+                                                       WorldGenRegion carverBiomeRegion, Set<Holder<Biome>> possibleBiomes) {
+        return CompletableFuture.completedFuture(chunk);
+    }
+    *///?} else if >=26.3 {
     /*@Override
     public CompletableFuture<ChunkAccess> buildTerrain(ChunkAccess chunk, Blender blender, RandomState randomState, StructureManager structureManager,
                                                        BiomeManager biomeManager, WorldGenRegion carverBiomeRegion, Set<Holder<Biome>> possibleBiomes) {
@@ -140,10 +146,27 @@ final class SandboxChunkGenerator extends ChunkGenerator {
     @Override
     public NoiseColumn getBaseColumn(int x, int z, LevelHeightAccessor level, RandomState randomState) {
         StructureCapture.tick();
+        //? if >=26.4 {
+        /*// From 26.4 a column holds only which blocks are solid, and its fluids, as the flat world's does.
+        NoiseColumn out = new NoiseColumn(minY, column.length);
+        for (int i = 0; i < column.length; i++) {
+            if (column[i].getBlock() instanceof net.minecraft.world.level.block.LiquidBlock) {
+                out.setFluid(minY + i, column[i]);
+            } else if (!column[i].isAir()) {
+                out.setSolid(minY + i);
+            }
+        }
+        return out;
+        *///?} else {
         return new NoiseColumn(minY, column.clone());
+        //?}
     }
 
-    //? if >=26.3 {
+    //? if >=26.4 {
+    /*@Override
+    public void addDebugScreenInfo(java.util.function.BiConsumer<String, String> addFact, RandomState randomState, BlockPos pos, SamplerContext samplerContext) {
+    }
+    *///?} else if >=26.3 {
     /*@Override
     public void addDebugScreenInfo(List<String> lines, RandomState randomState, BlockPos pos, SamplerContext samplerContext) {
     }
