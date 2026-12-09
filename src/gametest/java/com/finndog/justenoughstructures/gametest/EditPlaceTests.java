@@ -771,7 +771,7 @@ public final class EditPlaceTests {
                     if (floor == null) {
                         failed[0] = "the outpost has no floor with room for a mob";
                         putAway.run();
-                        return;
+                        helper.fail(failed[0]);
                     }
                     int unsavedBefore = placed.unsaved(level, false);
                     Zombie zombie = new Zombie(level);
@@ -781,18 +781,18 @@ public final class EditPlaceTests {
                     if (zombie.isRemoved() || !zombie.isNoAi() || !zombie.isInvulnerable()) {
                         failed[0] = "a mob added in the plot wasn't let in frozen";
                         putAway.run();
-                        return;
+                        helper.fail(failed[0]);
                     }
                     if (placed.unsaved(level, false) != unsavedBefore + 1) {
                         failed[0] = "a mob added in the plot counts " + (placed.unsaved(level, false) - unsavedBefore) + " unsaved changes, not 1";
                         putAway.run();
-                        return;
+                        helper.fail(failed[0]);
                     }
                     EditSessions.Saved saved = EditSessions.save(player);
                     if (!saved.done()) {
                         failed[0] = "the save failed: " + saved.message().getString();
                         putAway.run();
-                        return;
+                        helper.fail(failed[0]);
                     }
                     EditSessions.leave(player);
                     reloadsBefore[0] = JesServer.reloads();
@@ -808,14 +808,14 @@ public final class EditPlaceTests {
                     if (!kept) {
                         failed[0] = "after /reload " + id + " has no saved zombie";
                         putAway.run();
-                        return;
+                        helper.fail(failed[0]);
                     }
                     ServerConfig.set(packToolsFor(0));
                     EditSessions.Result again = EditSessions.enter(player, OUTPOST);
                     if (!again.done()) {
                         failed[0] = "editing " + OUTPOST + " again was refused: " + again.message().getString();
                         putAway.run();
-                        return;
+                        helper.fail(failed[0]);
                     }
                     phase[0] = 2;
                 }
