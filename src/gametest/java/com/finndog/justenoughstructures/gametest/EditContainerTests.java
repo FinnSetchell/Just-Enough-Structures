@@ -258,25 +258,29 @@ public final class EditContainerTests {
             }
             PlacedStructure placed = EditSessions.placed(BASTION);
             helper.assertTrue(placed != null, BASTION + " isn't placed yet");
-            try {
-                BlockPos world = null;
-                StructureTemplate.StructureBlockInfo info = null;
-                PlacedStructure.Piece piece = null;
-                for (PlacedStructure.Piece each : placed.pieces()) {
-                    for (StructureTemplate.StructureBlockInfo block : PlacedStructure.blocks(each)) {
-                        if (world == null && SpawnerPatches.isSpawner(block)) {
-                            world = StructureTemplate.calculateRelativePosition(each.settings(), block.pos()).offset(each.offset());
-                            info = block;
-                            piece = each;
-                        }
+            BlockPos world = null;
+            StructureTemplate.StructureBlockInfo info = null;
+            PlacedStructure.Piece piece = null;
+            for (PlacedStructure.Piece each : placed.pieces()) {
+                for (StructureTemplate.StructureBlockInfo block : PlacedStructure.blocks(each)) {
+                    if (world == null && SpawnerPatches.isSpawner(block)) {
+                        world = StructureTemplate.calculateRelativePosition(each.settings(), block.pos()).offset(each.offset());
+                        info = block;
+                        piece = each;
                     }
                 }
-                if (world == null || !level.getBlockState(world).is(info.state().getBlock())) {
-                    helper.assertTrue(placings[0] < MOST_PLACINGS, BASTION + " had no spawner in " + MOST_PLACINGS + " placings");
+            }
+            if (world == null || !level.getBlockState(world).is(info.state().getBlock())) {
+                if (placings[0] >= MOST_PLACINGS) {
+                    failed[0] = BASTION + " had no spawner in " + MOST_PLACINGS + " placings";
+                    after.run();
+                } else {
                     placings[0]++;
                     EditSessions.reroll(player, null);
-                    throw new IllegalStateException(BASTION + " isn't placed again yet");
                 }
+                helper.assertTrue(false, BASTION + " isn't placed again yet");
+            }
+            try {
                 use(player, level, world, ItemStack.EMPTY);
                 helper.assertTrue(sent.size() == 1, sent.size() + " spawners were sent for one right-click on " + world.toShortString());
                 Codecs.EditSpawner shown = sent.get(0);
@@ -293,8 +297,6 @@ public final class EditContainerTests {
                         "the changed spawner was sent as " + (sent.size() == 2 ? sent.get(1) : "nothing"));
                 done[0] = true;
                 after.run();
-            } catch (IllegalStateException e) {
-                throw e;
             } catch (RuntimeException e) {
                 failed[0] = String.valueOf(e.getMessage());
                 after.run();
@@ -358,7 +360,8 @@ public final class EditContainerTests {
             }
             helper.assertTrue(reload.isDone(), "still reloading");
             try {
-                StructureTemplate template = server.getStructureManager().get(VAULT_ROOM).orElseThrow();
+                StructureTemplate template = server.getStructureManager().get(VAULT_ROOM).orElse(null);
+                helper.assertTrue(template != null, VAULT_ROOM + " is gone after /reload");
                 StructureTemplate.StructureBlockInfo now = vaultIn(template);
                 helper.assertTrue(now != null && ContainerPatches.tableOf(now).equals(VAULT_TABLE.toString()),
                         "after /reload the template's vault has " + (now == null ? "gone" : ContainerPatches.tableOf(now)));
