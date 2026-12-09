@@ -1,7 +1,7 @@
 plugins {
     // From 1.20.5 Forge runs on the official names the source is written in, so its jar needs no
-    // reobfuscation, and ForgeGradle 7 builds it.
-    id("net.minecraftforge.gradle") version "[7.0.29,8.0)"
+    // reobfuscation, and ForgeGradle 7 builds it. Pinned to the release the tests use.
+    id("net.minecraftforge.gradle") version "7.0.41"
     // Forge 1.21.1 doesn't ship MixinExtras, which the mixins use, so the jar carries it.
     id("net.minecraftforge.jarjar") version "0.2.3"
     id("minecraft-mutex")

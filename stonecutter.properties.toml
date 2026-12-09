@@ -5,8 +5,9 @@
 # mod.mc_build is the Minecraft version a node compiles against and mod.mc_compat is the range the
 # jar declares, in the loader's own syntax.
 
-# Loom for the obfuscated versions, applied by dev.kikugie.loom-back-compat.
-loomx.loom_version = "1.17-SNAPSHOT"
+# Loom for the obfuscated versions, applied by dev.kikugie.loom-back-compat. Pinned to the release the tests
+# use, so a release builds with the same tools.
+loomx.loom_version = "1.17.21"
 
 # ------------------------------------------------------------------ 1.20.1 (Java 17)
 ["1.20.1"]
