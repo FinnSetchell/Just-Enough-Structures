@@ -37,8 +37,14 @@ public final class JesCommands {
                 .then(Commands.literal("open")
                         .executes(context -> open(context.getSource(), null))
                         .then(Commands.argument("structure", ResourceLocationArgument.id())
+                                //? if >=26.4 {
+                                /*// From 26.4 a suggestion must be one of the game's kinds: this one asks the server.
+                                .suggests(net.minecraft.commands.suggestions.SuggestionProviders.serverOnly((server, context, builder) ->
+                                        SuggestionContext.suggestResource(visible(server), builder)))
+                                *///?} else {
                                 .suggests((context, builder) -> SharedSuggestionProvider.suggestResource(
                                         visible(context.getSource().getServer()), builder))
+                                //?}
                                 .executes(context -> open(context.getSource(), ResourceLocationArgument.getId(context, "structure")))))
                 .then(Commands.literal("reload")
                         //? if <26.4 {
