@@ -33,6 +33,7 @@ targets:
       - { mc: "26.1.2", from: "26.1", java: 25 }
       - { mc: "26.2", java: 25 }
       - { mc: "26.3", java: 25 }
+      - { mc: "26.4", java: 25 }
     dependencies:
       - { modrinth: P7dR8mSH, curseforge: fabric-api, type: required }
       - { modrinth: u6dRKJwZ, curseforge: jei, type: optional }
@@ -70,6 +71,7 @@ targets:
       - { mc: "26.1.2", java: 25 }
       - { mc: "26.2", java: 25 }
       - { mc: "26.3", java: 25 }
+      - { mc: "26.4", java: 25 }
     dependencies:
       - { modrinth: u6dRKJwZ, curseforge: jei, type: optional }
       - { modrinth: fRiHVvU7, curseforge: emi, type: optional }
