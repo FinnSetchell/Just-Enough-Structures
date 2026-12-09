@@ -1,7 +1,7 @@
 /**
  * The test mod's mixin config as a real game gets it, one line at a time. Of its mixins, only the
  * ones a scripted run in a real game uses: the two that stop it taking the real cursor (the game's
- * grab and the fly camera's), and the four broken-mod and click-counting ones, which do nothing until
+ * grab and the fly camera's), and the five broken-mod and click-counting ones, which do nothing until
  * a check arms them. The rest are only for the game tests. So is the config's plugin, which adds more
  * of them on Forge, so a real game gets one that only notes which mixins were applied.
  *
@@ -35,7 +35,7 @@ class RealGameMixins {
     private companion object {
         val KEPT = setOf(
             "FlyInputMixin", "LeaveTheMouseMixin",
-            "FaultyDrawsMixin", "ThrowingNamesMixin", "ThrowingShapesMixin", "UiClicksMixin",
+            "FaultyDrawsMixin", "FaultyFluidsMixin", "ThrowingNamesMixin", "ThrowingShapesMixin", "UiClicksMixin",
         )
     }
 }
