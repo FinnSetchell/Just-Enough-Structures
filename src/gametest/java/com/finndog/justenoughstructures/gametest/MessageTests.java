@@ -4,6 +4,7 @@ import static com.finndog.justenoughstructures.gametest.TestSupport.key;
 import static com.finndog.justenoughstructures.gametest.TestSupport.packToolsFor;
 
 import com.finndog.justenoughstructures.Ids;
+import com.finndog.justenoughstructures.client.screen.StructureNames;
 import com.finndog.justenoughstructures.loot.LootIndex;
 import com.finndog.justenoughstructures.loot.LootOdds;
 import com.finndog.justenoughstructures.network.Blobs;
@@ -419,6 +420,46 @@ public final class MessageTests {
             @Override
             public boolean has(String key) {
                 return !key.equals(missing) && language.has(key);
+            }
+
+            @Override
+            public boolean isDefaultRightToLeft() {
+                return language.isDefaultRightToLeft();
+            }
+
+            @Override
+            public FormattedCharSequence getVisualOrder(FormattedText text) {
+                return language.getVisualOrder(text);
+            }
+        };
+    }
+
+    /** Item search knows an item by its name in the game's language now, not the one it was first looked up in. */
+    public static void itemSearchFollowsTheLanguage(GameTestHelper helper) {
+        Language language = Language.getInstance();
+        ResourceLocation diamond = Ids.parse("diamond");
+        try {
+            StructureNames.searchName(diamond);
+            Language.inject(renaming(language, "item.minecraft.diamond", "Zafiro"));
+            String name = StructureNames.searchName(diamond);
+            helper.assertTrue(name.equals("zafiro"), "item search still knows the diamond as \"" + name + "\" after the language changed");
+        } finally {
+            Language.inject(language);
+        }
+        helper.succeed();
+    }
+
+    /** The game's lines, with {@code key} reading {@code name}. */
+    private static Language renaming(Language language, String key, String name) {
+        return new Language() {
+            @Override
+            public String getOrDefault(String line, String fallback) {
+                return line.equals(key) ? name : language.getOrDefault(line, fallback);
+            }
+
+            @Override
+            public boolean has(String line) {
+                return line.equals(key) || language.has(line);
             }
 
             @Override

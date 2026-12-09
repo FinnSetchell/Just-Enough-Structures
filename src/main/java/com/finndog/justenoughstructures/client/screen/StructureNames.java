@@ -7,6 +7,7 @@ import com.finndog.justenoughstructures.Regs;
 import com.finndog.justenoughstructures.client.render.RenderFailures;
 import com.finndog.justenoughstructures.overrides.StructureNameFiles;
 import java.util.HashMap;
+import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import net.minecraft.client.Minecraft;
@@ -30,6 +31,8 @@ import net.minecraft.world.item.alchemy.Potion;
 public final class StructureNames {
     /** Cached names, since sorting the list asks for each one many times. Cleared when the language or the Pack tools names change. */
     private static final Map<ResourceLocation, String> STRUCTURES = new ConcurrentHashMap<>();
+    /** Items' names in lower case, for item search. */
+    private static final Map<ResourceLocation, String> SEARCH_NAMES = new ConcurrentHashMap<>();
     private static Language namedIn;
     /** Structure names saved in Pack tools on the server, by language and then lang key, or null from a server that sends none. */
     private static volatile Map<String, Map<String, String>> given;
@@ -45,14 +48,26 @@ public final class StructureNames {
      * translation if a mod provides {@code structure.<namespace>.<path>}, otherwise the id tidied up.
      */
     public static String structure(ResourceLocation id) {
+        forgetOldNames();
+        return STRUCTURES.computeIfAbsent(id, StructureNames::name);
+    }
+
+    /** An item's name in lower case, as item search matches it, in the game's current language. */
+    public static String searchName(ResourceLocation item) {
+        forgetOldNames();
+        return SEARCH_NAMES.computeIfAbsent(item, id -> item(Regs.value(BuiltInRegistries.ITEM, id)).getString().toLowerCase(Locale.ROOT));
+    }
+
+    /** Drops the cached names once the language or Pack tools' names have changed since they were cached. */
+    private static void forgetOldNames() {
         Language language = Language.getInstance();
         int changes = givenChanges;
         if (language != namedIn || changes != namedWith) {
             STRUCTURES.clear();
+            SEARCH_NAMES.clear();
             namedIn = language;
             namedWith = changes;
         }
-        return STRUCTURES.computeIfAbsent(id, StructureNames::name);
     }
 
     private static String name(ResourceLocation id) {

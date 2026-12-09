@@ -1184,6 +1184,11 @@ public final class JesGameTests {
     }
 
     @GameTest(template = EMPTY_STRUCTURE)
+    public void itemSearchFollowsTheLanguage(GameTestHelper helper) {
+        MessageTests.itemSearchFollowsTheLanguage(helper);
+    }
+
+    @GameTest(template = EMPTY_STRUCTURE)
     public void indexOnItsWayIsWaitedFor(GameTestHelper helper) {
         IndexArrivalTests.indexOnItsWayIsWaitedFor(helper);
     }

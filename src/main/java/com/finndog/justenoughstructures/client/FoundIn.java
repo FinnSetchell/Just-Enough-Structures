@@ -32,7 +32,6 @@ public final class FoundIn {
     private static Map<ResourceLocation, Set<ResourceLocation>> placedByItem = Map.of();
     private static LootIndex index;
     private static Map<ResourceLocation, Set<ResourceLocation>> byTable = Map.of();
-    private static final Map<ResourceLocation, String> NAMES = new HashMap<>();
     /** Below this a chance reads 0.0% to one decimal place. */
     private static final double READS_AS_NOTHING = 0.0005;
     private static int changes;
@@ -257,6 +256,6 @@ public final class FoundIn {
     }
 
     private static String name(ResourceLocation item) {
-        return NAMES.computeIfAbsent(item, id -> StructureNames.item(Regs.value(BuiltInRegistries.ITEM, id)).getString().toLowerCase(Locale.ROOT));
+        return StructureNames.searchName(item);
     }
 }
