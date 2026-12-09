@@ -361,6 +361,7 @@
   "screen.justenoughstructures.tools.more": "More",
   "screen.justenoughstructures.tools.more_hint": "Its odds and where it's used",
   "screen.justenoughstructures.container.changed_from": "Changed from %s",
+  "screen.justenoughstructures.container.waiting_reload": "Switched in Pack tools. Used from the next /reload",
   "screen.justenoughstructures.tools.changed_from_next": "Changed from %s, from the next /reload",
   "screen.justenoughstructures.container.undo": "Undo",
   "screen.justenoughstructures.container.undo_hint": "From the next /reload",

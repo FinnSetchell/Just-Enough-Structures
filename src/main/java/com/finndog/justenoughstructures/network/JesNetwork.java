@@ -55,6 +55,8 @@ public final class JesNetwork {
     public static final ResourceLocation EDIT_BOXES = channel("edit_boxes");
     /** What the bar along the top shows while a player edits a structure, or nothing when they stop. */
     public static final ResourceLocation EDIT_BAR = channel("edit_bar");
+    /** A loot container right-clicked in an edit plot, for the player's game to show instead of opening it. */
+    public static final ResourceLocation EDIT_CONTAINER = channel("edit_container");
 
     /**
      * Never used for sending. Its name has no protocol number, so every JES version shares it. NeoForge
@@ -64,7 +66,7 @@ public final class JesNetwork {
 
     /** Every channel the server sends on, for loaders that register each one up front, on both sides. */
     public static final List<ResourceLocation> CLIENTBOUND = List.of(TRANSFER, LOOT, ODDS, INDEX_PROGRESS, LOCATE, SETTINGS, EDIT_REPLY,
-            OVERRIDES, OPEN_BROWSER, EDIT_BOXES, EDIT_BAR);
+            OVERRIDES, OPEN_BROWSER, EDIT_BOXES, EDIT_BAR, EDIT_CONTAINER);
 
     public static final int KIND_CATALOG = 0;
     public static final int KIND_CAPTURE = 1;

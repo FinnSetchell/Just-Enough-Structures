@@ -1049,6 +1049,39 @@ public final class Codecs {
         return new EditBar(structure, seed, unsaved, readNullableId(buf), buf.readInt(), buf.readBoolean());
     }
 
+    /**
+     * A loot container right-clicked in an edit plot: where it is, its template and spot there, its
+     * block, the table it shows, the table it had before a switch (or null), whether that table only
+     * applies from the next /reload, and how many slots it has.
+     */
+    public record EditContainer(BlockPos pos, ResourceLocation template, BlockPos spot, ResourceLocation block, String table,
+                                String patchedFrom, boolean waiting, int size) {
+    }
+
+    public static void writeEditContainer(FriendlyByteBuf buf, EditContainer container) {
+        buf.writeBlockPos(container.pos());
+        buf.writeResourceLocation(container.template());
+        buf.writeBlockPos(container.spot());
+        buf.writeResourceLocation(container.block());
+        buf.writeUtf(container.table());
+        buf.writeBoolean(container.patchedFrom() != null);
+        if (container.patchedFrom() != null) {
+            buf.writeUtf(container.patchedFrom());
+        }
+        buf.writeBoolean(container.waiting());
+        buf.writeVarInt(container.size());
+    }
+
+    public static EditContainer readEditContainer(FriendlyByteBuf buf) {
+        BlockPos pos = buf.readBlockPos();
+        ResourceLocation template = buf.readResourceLocation();
+        BlockPos spot = buf.readBlockPos();
+        ResourceLocation block = buf.readResourceLocation();
+        String table = buf.readUtf();
+        String patchedFrom = buf.readBoolean() ? buf.readUtf() : null;
+        return new EditContainer(pos, template, spot, block, table, patchedFrom, buf.readBoolean(), buf.readVarInt());
+    }
+
     // ------------------------------------------------------------------ helpers
 
     // FriendlyByteBuf's list and map helpers are gone from 26.3. These write the same format: a

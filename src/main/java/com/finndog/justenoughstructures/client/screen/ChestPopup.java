@@ -66,6 +66,8 @@ final class ChestPopup {
     /** What a container like this is called in text: "chest", "suspicious sand", or "container". */
     final String kind;
     View view;
+    /** Whether its table was switched in Pack tools and is only used from the next /reload. */
+    boolean waiting;
     /** Whether this player sees Pack tools: the marks on edited tables and what a changed container was. */
     final boolean packTools = ClientRequests.showsPackTools();
     long seed;
@@ -186,7 +188,9 @@ final class ChestPopup {
     private List<FormattedCharSequence> noteLines(Font font) {
         String changedFrom = container == null || container.source() == null ? null : container.source().patchedFrom();
         Component note;
-        if (packTools && changedFrom != null && !overview()) {
+        if (packTools && waiting) {
+            note = Component.translatable("screen.justenoughstructures.container.waiting_reload");
+        } else if (packTools && changedFrom != null && !overview()) {
             note = Component.translatable("screen.justenoughstructures.container.changed_from", StructureNames.lootTable(changedFrom));
         } else if (overview() && table == null) {
             note = Component.translatable("screen.justenoughstructures.popup_pick_saved");
