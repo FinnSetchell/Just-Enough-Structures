@@ -823,8 +823,11 @@ public final class EditPlaceTests {
                     PlacedStructure placed = EditSessions.placed(OUTPOST);
                     helper.assertTrue(placed != null, OUTPOST + " isn't placed again yet");
                     List<Zombie> zombies = level.getEntitiesOfClass(Zombie.class, AABB.of(placed.area()), zombie -> "Kept".equals(zombie.getName().getString()));
-                    if (zombies.size() != 1 || !zombies.get(0).isNoAi()) {
-                        failed[0] = "placed again after /reload, " + OUTPOST + " has " + zombies.size() + " saved zombies" + (zombies.isEmpty() ? "" : ", frozen " + zombies.get(0).isNoAi());
+                    // The zombie is in the template, so every piece placed from it has one.
+                    long copies = placed.pieces().stream().filter(piece -> piece.template().id().equals(ground[0].piece().template().id())).count();
+                    if (zombies.size() != copies || !zombies.stream().allMatch(Zombie::isNoAi)) {
+                        failed[0] = "placed again after /reload, " + OUTPOST + " has " + zombies.size() + " saved zombies in " + copies
+                                + " pieces of " + ground[0].piece().template().id() + ", all frozen " + zombies.stream().allMatch(Zombie::isNoAi);
                     } else if (placed.unsaved(level, false) != 0) {
                         failed[0] = "placed again after /reload, " + OUTPOST + " has " + placed.unsaved(level, false) + " unsaved changes";
                     } else {
