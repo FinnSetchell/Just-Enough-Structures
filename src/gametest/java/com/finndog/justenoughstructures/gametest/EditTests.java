@@ -296,6 +296,13 @@ public final class EditTests {
     /** Checks the player is in their structure's plot in creative, with their things as they had them. */
     private static void assertInside(GameTestHelper helper, ServerPlayer player, ResourceLocation structure, EditSessions.Result entered, Had had) {
         helper.assertTrue(entered.done(), "editing was refused: " + entered.message().getString());
+        // Said with the message for coming in, not with others such as a refused move's.
+        boolean cameIn = entered.message().getContents() instanceof net.minecraft.network.chat.contents.TranslatableContents message
+                && message.getKey().equals("commands.justenoughstructures.edit.entered");
+        helper.assertTrue(!cameIn || entered.message().getSiblings().stream().anyMatch(line -> line.getContents() instanceof net.minecraft.network.chat.contents.TranslatableContents said
+                        && said.getKey().equals("commands.justenoughstructures.edit.experimental") && line.getStyle().getColor() != null
+                        && line.getStyle().getColor().equals(net.minecraft.network.chat.TextColor.fromLegacyFormat(net.minecraft.ChatFormatting.GOLD))),
+                "entering didn't say in gold that editing is experimental: " + entered.message().getString());
         ServerLevel edit = EditPlots.level(Players.server(player));
         helper.assertTrue(Players.level(player) == edit, "the player isn't in the edit dimension");
         helper.assertTrue(EditPlots.plotAt(player.getX()) == EditSessions.plot(structure),

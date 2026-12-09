@@ -176,8 +176,11 @@ public final class EditSessions {
         } else if (newPlot) {
             startPlacing(server, structure, plot);
         }
+        // Said once as the structure loads, on a line of its own in the game's warning colour.
         return new Result(true, Component.translatableWithFallback(KEYS + "entered",
-                "Editing %s in creative, in a separate dimension. Type /jes edit leave to go back as you were", structure.toString()));
+                "Editing %s in creative, in a separate dimension. Type /jes edit leave to go back as you were", structure.toString())
+                .append("\n").append(Component.translatableWithFallback(KEYS + "experimental", "This is experimental, so you may run into bugs")
+                        .withStyle(ChatFormatting.GOLD)));
     }
 
     /** {@code /jes edit leave}. */
