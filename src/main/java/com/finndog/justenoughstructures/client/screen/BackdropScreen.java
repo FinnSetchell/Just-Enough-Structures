@@ -83,7 +83,24 @@ abstract class BackdropScreen extends Screen {
         //?}
     }
 
-    //? if >=26.1 {
+    //? if >=26.4 {
+    /*// Screen puts the blurred menu background down under the screen, which would blur what the screen
+    // shows of the world. backdrop() does the background instead.
+    @Override
+    public void extractBackground(GuiGraphics g) {
+        minecraft.gui.extractDeferredSubtitles();
+    }
+
+    @Override
+    public final void extractRenderState(GuiGraphics g) {
+        render(g, g.mouseX(), g.mouseY(), g.partialTicks());
+    }
+
+    // Draws the screen. On its own it draws the widgets.
+    public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
+        Gui.atMouse(g, mouseX, mouseY, () -> super.extractRenderState(g));
+    }
+    *///?} else if >=26.1 {
     /*// Screen puts the blurred menu background down under the screen, which would blur what the screen
     // shows of the world. backdrop() does the background instead.
     @Override
@@ -100,7 +117,10 @@ abstract class BackdropScreen extends Screen {
     public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
         super.extractRenderState(g, mouseX, mouseY, partialTick);
     }
+    *///?}
 
+    //? if >=26.1 {
+    /*
     // The click being handled, so a click passed on unchanged keeps what else it says, like the keys held.
     private MouseButtonEvent click;
     private boolean doubleClick;

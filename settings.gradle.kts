@@ -40,6 +40,8 @@ stonecutter {
         match("26.1.2", "fabric", "neoforge", "forge")
         match("26.2", "fabric", "neoforge", "forge")
         match("26.3", "fabric", "neoforge", "forge")
+        // Forge has no build for 26.4 yet.
+        match("26.4", "fabric", "neoforge")
 
         vcsVersion = "1.20.1-fabric"
     }

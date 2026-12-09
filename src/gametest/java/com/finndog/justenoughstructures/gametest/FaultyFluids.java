@@ -43,4 +43,21 @@ public final class FaultyFluids {
         //?}
         throw new IllegalStateException("a fluid renderer that fails part way through a vertex, standing in for another mod's");
     }
+
+    //? if >=26.4 {
+    /*/^*
+     * From 26.4 a fluid hands over whole quads, so this one fails part way through a quad: its first
+     * corner goes in, and the next has no position.
+     ^/
+    public static void tesselate(net.minecraft.client.renderer.block.FluidRenderer.Output output) {
+        if (!active()) {
+            return;
+        }
+        failures++;
+        output.put(net.minecraft.client.renderer.chunk.ChunkSectionLayer.TRANSLUCENT, 0f, 0f, 0f,
+                new net.minecraft.client.resources.model.geometry.BakedQuad(new org.joml.Vector3f(), null, null, null, 0L, 0L, 0L, 0L,
+                        net.minecraft.core.Direction.UP, null), -1, 255, 0);
+        throw new IllegalStateException("a fluid renderer that fails part way through a quad, standing in for another mod's");
+    }
+    *///?}
 }

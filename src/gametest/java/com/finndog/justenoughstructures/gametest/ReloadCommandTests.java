@@ -540,7 +540,18 @@ public final class ReloadCommandTests {
         CommandNode<CommandSourceStack> reload = server.getCommands().getDispatcher().getRoot().getChild("jes").getChild("reload");
         helper.assertTrue(reload != null, "there's no /jes reload");
         CommandSourceStack player = TestPlayers.mock(helper).createCommandSourceStack();
+        //? if >=26.4 {
+        /*// From 26.4 the command itself turns them away.
+        int result;
+        try {
+            result = KeptCommands.dispatcher.execute("jes reload loot", player);
+        } catch (com.mojang.brigadier.exceptions.CommandSyntaxException e) {
+            result = 0;
+        }
+        helper.assertTrue(result == 0, "a player who can't use Pack tools can use /jes reload");
+        *///?} else {
         helper.assertFalse(reload.canUse(player), "a player who can't use Pack tools can use /jes reload");
+        //?}
         helper.assertTrue(reload.canUse(server.createCommandSourceStack()), "the server console can't use /jes reload");
         helper.succeed();
     }

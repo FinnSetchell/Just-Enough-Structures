@@ -44,11 +44,19 @@ public final class JesCommands {
                 .then(Commands.literal("open")
                         .executes(context -> open(context.getSource(), null))
                         .then(Commands.argument("structure", ResourceLocationArgument.id())
+                                //? if >=26.4 {
+                                /*// From 26.4 a suggestion must be one of the game's kinds: this one asks the server.
+                                .suggests(net.minecraft.commands.suggestions.SuggestionProviders.serverOnly((server, context, builder) ->
+                                        SuggestionContext.suggestResource(visible(server), builder)))
+                                *///?} else {
                                 .suggests((context, builder) -> SharedSuggestionProvider.suggestResource(
                                         visible(context.getSource().getServer()), builder))
+                                //?}
                                 .executes(context -> open(context.getSource(), ResourceLocationArgument.getId(context, "structure")))))
                 .then(Commands.literal("reload")
+                        //? if <26.4 {
                         .requires(JesCommands::mayReload)
+                        //?}
                         .executes(context -> reload(context.getSource(), true))
                         .then(Commands.literal("loot")
                                 .executes(context -> reload(context.getSource(), false))))
@@ -153,6 +161,14 @@ public final class JesCommands {
 
     // The text has an English fallback as well, as a player without JES has no lang file for it.
     private static int reload(CommandSourceStack source, boolean everything) {
+        //? if >=26.4 {
+        /*// From 26.4 a command's own rule must be one the game can send to players, which this isn't, so
+        // it's checked here, with the game's answer for a command someone may not use.
+        if (!mayReload(source)) {
+            source.sendFailure(Component.translatable("commands.help.failed"));
+            return 0;
+        }
+        *///?}
         if (everything) {
             // First, so a change in it that waits for a /reload is refused below like Pack tools' own.
             JesServer.readSettings(source.getServer());

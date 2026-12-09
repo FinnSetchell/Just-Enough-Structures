@@ -612,7 +612,12 @@ public final class CaptureTests {
             LoadedPieces.leaveLoaded(0);
             LoadedPieces.during(server, () -> null);
             Optional<StructureTemplate> now = loaded.get(piece);
+            //? if >=26.4 {
+            /*// From 26.4 the structure block stores a new piece in the old one's place.
+            if (problem == null && (now == null || now.isEmpty() || now.get() == asLoaded || !new Vec3i(1, 1, 1).equals(now.get().getSize()))) {
+            *///?} else {
             if (problem == null && (now == null || now.orElse(null) != asLoaded || !new Vec3i(1, 1, 1).equals(asLoaded.getSize()))) {
+            //?}
                 problem = "a piece a structure block had saved over in memory was forgotten";
             }
         } finally {

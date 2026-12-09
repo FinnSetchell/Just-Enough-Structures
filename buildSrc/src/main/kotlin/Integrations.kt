@@ -13,4 +13,11 @@ fun integrationsToLeaveOut(has: (String) -> Boolean): List<String> = buildList {
     if (!has("ftbquests")) addAll(listOf("**/compat/ftbquests/**", "**/FtbQuests*.java"))
     if (!has("modmenu") || !has("cloth_config")) add("**/fabric/JesModMenu.java")
     if (!has("modmenu")) add("**/fabric/FabricConfigScreens.java")
+    // Fabric's dev screenshot scenarios that drive JEI, REI or both.
+    if (!has("jei")) add("**/gametest/fabric/JeiScenario.java")
+    if (!has("rei")) add("**/gametest/fabric/ViewerScenario.java")
+    if (!has("jei") || !has("rei")) {
+        addAll(listOf("**/gametest/fabric/WaitingScenario.java", "**/gametest/fabric/ChestLootTabsScenario.java",
+                "**/gametest/fabric/CommandOnlyViewersScenario.java"))
+    }
 }

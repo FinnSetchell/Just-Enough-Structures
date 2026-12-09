@@ -47,7 +47,12 @@ import net.minecraft.world.entity.player.Player;
  */
 @Mixin(ServerLevel.class)
 public abstract class ServerLevelGuardMixin extends Level {
-    //? if >=26.1 {
+    //? if >=26.4 {
+    /*protected ServerLevelGuardMixin(WritableLevelData data, ResourceKey<Level> dimension, RegistryAccess registries, Holder<DimensionType> type,
+                                    boolean client, int maxChainedNeighborUpdates) {
+        super(data, dimension, registries, type, client, maxChainedNeighborUpdates);
+    }
+    *///?} else if >=26.1 {
     /*protected ServerLevelGuardMixin(WritableLevelData data, ResourceKey<Level> dimension, RegistryAccess registries, Holder<DimensionType> type,
                                     boolean client, boolean debug, long seed, int maxChainedNeighborUpdates) {
         super(data, dimension, registries, type, client, debug, seed, maxChainedNeighborUpdates);

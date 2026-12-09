@@ -19,6 +19,11 @@
 - Chests list every kind of potion and enchanted book they can give
 - Lots of small fixes to loot chances and Pack tools
 
+## [1.3.1] - 2026-12-09
+
+### Added
+- Supports Minecraft 26.4 on Fabric and NeoForge
+
 ## [1.3.0] - 2026-11-27
 
 ### Added

@@ -43,6 +43,11 @@ public final class LootTypes {
         *///?} else if >=26.1 {
         /*out.add("minecraft:villager_trade");
         *///?}
+        //? if >=26.4 {
+        /*// 26.4 split the command type in two.
+        out.remove("minecraft:command");
+        out.addAll(List.of("minecraft:command_predicate", "minecraft:command_modifier"));
+        *///?}
         out.add("minecraft:empty");
         return List.copyOf(out);
     }
