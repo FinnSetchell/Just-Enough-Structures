@@ -646,9 +646,13 @@ public final class Gallery {
     /**
      * Whether every loot table in the structure has its odds, which the Loot tab says "Rolling..." until.
      * It goes through them as the tab does, in the same order, and stops at the same one, so it only
-     * asks for odds the tab has asked for.
+     * asks for odds the tab has asked for. And whether the finished loot index has reached the client,
+     * or the server has said none is coming: the tab draws "In other layouts" from it.
      */
     private static boolean oddsIn(StructureSnapshot snapshot) {
+        if (!ClientRequests.indexFailed() && (!ClientRequests.indexReady() || ClientRequests.indexFilling())) {
+            return false;
+        }
         for (String table : snapshot.containers().stream().map(StructureSnapshot.Container::lootTable).filter(t -> t != null).distinct().toList()) {
             ResourceLocation id = ResourceLocation.tryParse(table);
             if (id != null && !ClientRequests.odds(id).isDone()) {
