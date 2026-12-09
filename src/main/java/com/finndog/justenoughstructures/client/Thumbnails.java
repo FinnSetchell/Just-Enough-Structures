@@ -351,6 +351,18 @@ public final class Thumbnails {
         later[1]++;
     }
 
+    /** Drops the structure's picture from memory, so the list draws it, or reads it from disk, again. Test hook for the scripted scenarios. */
+    public static void forget(ResourceLocation id) {
+        DynamicTexture texture = CACHE.remove(id);
+        if (texture != null) {
+            retire(texture);
+        }
+        STALE.remove(id);
+        NOT_SAVED.remove(id);
+        FAILED.remove(id);
+        LATER.remove(id);
+    }
+
     public static void clear() {
         CACHE.values().forEach(DynamicTexture::close);
         CACHE.clear();

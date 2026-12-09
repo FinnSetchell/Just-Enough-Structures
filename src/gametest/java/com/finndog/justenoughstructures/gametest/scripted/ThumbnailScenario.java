@@ -50,8 +50,10 @@ final class ThumbnailScenario {
             throw new UnsupportedOperationException("needs the game's Programmer Art pack");
         }
         Path folder = Thumbnails.savedIn(IGLOO);
-        // Pictures saved by an earlier run would be found instead of drawn.
+        // Pictures saved by an earlier run would be found instead of drawn, and one an earlier check drew
+        // is still in memory, so it wouldn't be drawn or saved again.
         delete(folder);
+        Thumbnails.forget(IGLOO);
         Map<Path, Long> firstSaved = new HashMap<>();
         Object[] before = {null};
         Set<ResourceLocation> pictured = new HashSet<>();
