@@ -89,7 +89,12 @@ public final class JesCommands {
                                 .requires(JesCommands::mayEdit)
                                 //?}
                                 .executes(gated(context -> reply(context.getSource(), EditSessions.reroll(context.getSource().getPlayerOrException(), null))))
+                                //? if >=26.4 {
+                                /*// From 26.4 an argument must be one of the game's own kinds.
+                                .then(Commands.argument("seed", net.minecraft.commands.arguments.LongArgument.longArg())
+                                *///?} else {
                                 .then(Commands.argument("seed", LongArgumentType.longArg())
+                                //?}
                                         .executes(gated(context -> reply(context.getSource(),
                                                 EditSessions.reroll(context.getSource().getPlayerOrException(), LongArgumentType.getLong(context, "seed")))))))
                         .then(Commands.literal("boxes")
