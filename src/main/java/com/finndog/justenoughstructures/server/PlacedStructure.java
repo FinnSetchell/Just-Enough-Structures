@@ -320,6 +320,11 @@ public final class PlacedStructure {
      * Every spot in the pieces: the template that fills it last owns it, and holds what that template
      * has there, a structure void where it leaves the spot empty. Spots in code-built pieces are left out.
      */
+    /** The template spot that owns a spot in the plot, with what it holds as placed, or null for one outside every template piece. */
+    public Change spotAt(BlockPos world) {
+        return spots().get(world.asLong());
+    }
+
     private Long2ObjectOpenHashMap<Change> spots() {
         if (spots != null) {
             return spots;

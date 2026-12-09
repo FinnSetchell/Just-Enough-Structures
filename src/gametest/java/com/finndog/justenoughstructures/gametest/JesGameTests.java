@@ -1528,6 +1528,16 @@ public final class JesGameTests {
         EditControlsTests.editRerollLaysOutWithTheSeed(helper);
     }
 
+    @GameTest(template = EMPTY_STRUCTURE, batch = "edit_containers", timeoutTicks = 1200)
+    public void editLootContainersShowJesLootInstead(GameTestHelper helper) {
+        EditContainerTests.editLootContainersShowJesLootInstead(helper);
+    }
+
+    @GameTest(template = EMPTY_STRUCTURE, batch = "edit_containers_other", timeoutTicks = 1200)
+    public void editOtherBlocksAreLeftToTheGame(GameTestHelper helper) {
+        EditContainerTests.editOtherBlocksAreLeftToTheGame(helper);
+    }
+
     @GameTest(template = EMPTY_STRUCTURE, batch = "edit_help")
     public void editHelpButtonsRunEditCommands(GameTestHelper helper) {
         EditControlsTests.editHelpButtonsRunEditCommands(helper);

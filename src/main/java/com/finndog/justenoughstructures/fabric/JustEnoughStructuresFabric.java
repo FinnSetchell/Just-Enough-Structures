@@ -5,7 +5,9 @@ import com.finndog.justenoughstructures.JustEnoughStructures;
 import com.finndog.justenoughstructures.compat.explorerscompass.ExplorersCompassSearch;
 //?}
 import com.finndog.justenoughstructures.server.EditMobs;
+import com.finndog.justenoughstructures.server.EditContainers;
 import com.finndog.justenoughstructures.server.EditSessions;
+import net.minecraft.server.level.ServerPlayer;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerEntityEvents;
 import com.finndog.justenoughstructures.server.JesCommands;
 import com.finndog.justenoughstructures.server.JesServer;
@@ -55,6 +57,10 @@ public final class JustEnoughStructuresFabric implements ModInitializer {
                 //?}
             }
         });
+        // A loot container in an edit plot shows its loot in JES instead of being opened and rolled.
+        net.fabricmc.fabric.api.event.player.UseBlockCallback.EVENT.register((player, level, hand, hit) ->
+                player instanceof ServerPlayer serverPlayer && EditContainers.used(serverPlayer, hit.getBlockPos())
+                        ? net.minecraft.world.InteractionResult.SUCCESS : net.minecraft.world.InteractionResult.PASS);
         ServerPlayerEvents.AFTER_RESPAWN.register((oldPlayer, newPlayer, alive) -> EditSessions.respawned(newPlayer));
         //? if >=26.1 {
         /*ServerEntityLevelChangeEvents.AFTER_PLAYER_CHANGE_LEVEL.register((player, origin, destination) ->

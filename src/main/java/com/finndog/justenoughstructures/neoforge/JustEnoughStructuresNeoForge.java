@@ -6,6 +6,7 @@ import com.finndog.justenoughstructures.catalog.StructureInfo;
 import com.finndog.justenoughstructures.compat.explorerscompass.ExplorersCompassSearch;
 //?}
 import com.finndog.justenoughstructures.server.EditMobs;
+import com.finndog.justenoughstructures.server.EditContainers;
 import com.finndog.justenoughstructures.server.EditSessions;
 import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
 import com.finndog.justenoughstructures.server.JesCommands;
@@ -64,6 +65,13 @@ public final class JustEnoughStructuresNeoForge {
         });
         NeoForge.EVENT_BUS.addListener((EntityJoinLevelEvent event) -> {
             if (!EditMobs.joining(event.getEntity(), event.getLevel())) {
+                event.setCanceled(true);
+            }
+        });
+        // A loot container in an edit plot shows its loot in JES instead of being opened and rolled.
+        NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.event.entity.player.PlayerInteractEvent.RightClickBlock event) -> {
+            if (event.getEntity() instanceof ServerPlayer player && EditContainers.used(player, event.getPos())) {
+                event.setCancellationResult(net.minecraft.world.InteractionResult.SUCCESS);
                 event.setCanceled(true);
             }
         });

@@ -805,6 +805,16 @@ public final class EditSessions {
         }
     }
 
+    /** The structure placed in a plot whose area holds {@code pos}, or null if none does. */
+    public static PlacedStructure placedAt(BlockPos pos) {
+        for (Plot plot : PLOTS.values()) {
+            if (plot.placed != null && plot.placed.area().isInside(pos)) {
+                return plot.placed;
+            }
+        }
+        return null;
+    }
+
     /** The structure placed in the plot of a structure being edited, or null if none is yet. For tests and the commands. */
     public static PlacedStructure placed(ResourceLocation structure) {
         Plot plot = PLOTS.get(structure);
