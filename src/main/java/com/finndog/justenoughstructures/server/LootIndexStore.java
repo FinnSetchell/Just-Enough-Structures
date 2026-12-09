@@ -272,11 +272,8 @@ public final class LootIndexStore {
                     if (updated == null) {
                         return;
                     }
-                    // Each table is written out once for its hash. Rolls kept under the hash of JES 1.1.0
-                    // and earlier are moved to the hash now and saved below, so updating doesn't roll every
-                    // table again.
+                    // Each table is written out once for its hash.
                     Map<ResourceLocation, String> hashes = LootIndex.hashes(server, updated);
-                    updated = LootIndex.rehashed(server, updated, hashes);
                     updatedIndex = LootIndex.of(server, updated, hashes);
                     unrolled = LootIndex.unrolled(updated, hashes);
                     if (updated != saved || goingOn) {

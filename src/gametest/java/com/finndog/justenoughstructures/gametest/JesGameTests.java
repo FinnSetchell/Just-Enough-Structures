@@ -275,10 +275,6 @@ public final class JesGameTests {
         TableHashTests.tableHashIgnoresKeyOrder(helper);
     }
 
-    @GameTest(template = EMPTY_STRUCTURE)
-    public void rollsKeptUnderTheOldHashAreKept(GameTestHelper helper) {
-        TableHashTests.rollsKeptUnderTheOldHashAreKept(helper);
-    }
 
     // Reloads the server's datapacks, so it runs on its own rather than alongside other tests.
     @GameTest(template = EMPTY_STRUCTURE, batch = "table_hash_reload", timeoutTicks = 1200)

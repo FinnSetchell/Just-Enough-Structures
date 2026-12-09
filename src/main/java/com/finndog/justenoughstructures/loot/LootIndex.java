@@ -397,27 +397,6 @@ public record LootIndex(Map<ResourceLocation, Set<ResourceLocation>> tablesByStr
     }
 
     /**
-     * The scan with each kept roll that was saved under its table's hash as JES 1.1.0 and earlier
-     * made it ({@link #oldTableHash}) moved to the table's hash now, so a player who updates keeps the
-     * rolls instead of rolling every table again. A roll kept under neither is left as it is, and
-     * rolled again. The same scan if nothing moved.
-     */
-    public static StructureScan rehashed(MinecraftServer server, StructureScan scan, Map<ResourceLocation, String> hashes) {
-        Map<ResourceLocation, StructureScan.Rolled> moved = new TreeMap<>();
-        JesLog.quietly(() -> scan.rolled().forEach((table, kept) -> {
-            String now = hashes.get(table);
-            if (now != null && !kept.hash().equals(now) && kept.hash().equals(oldTableHash(server, table))) {
-                moved.put(table, new StructureScan.Rolled(now, kept.items()));
-            }
-        }));
-        if (moved.isEmpty()) {
-            return scan;
-        }
-        JesLog.debug("Kept the rolls of {} loot tables saved under the hash from before tables were hashed with their keys in order", moved.size());
-        return scan.withRolled(moved);
-    }
-
-    /**
      * The index with these items, which rolls found, added to what each of its tables can give, and to
      * what each table Loot Integrations rolls one of them into can give (see {@link #of}).
      */
@@ -980,19 +959,6 @@ public record LootIndex(Map<ResourceLocation, Set<ResourceLocation>> tablesByStr
         try {
             JsonElement json = json(server, tableId);
             return json == null ? "" : hashOf(json);
-        } catch (RuntimeException e) {
-            return "";
-        }
-    }
-
-    /**
-     * The hash rolls were kept under in JES 1.1.0 and earlier: of the table as the game writes it
-     * out, keys in the game's order. Only for keeping rolls saved under it, by {@link #rehashed}.
-     */
-    public static String oldTableHash(MinecraftServer server, ResourceLocation tableId) {
-        try {
-            JsonElement json = json(server, tableId);
-            return json == null ? "" : Hashing.murmur3_128().hashString(json.toString(), StandardCharsets.UTF_8).toString();
         } catch (RuntimeException e) {
             return "";
         }

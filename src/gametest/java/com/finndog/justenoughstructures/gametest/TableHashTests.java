@@ -3,18 +3,11 @@ package com.finndog.justenoughstructures.gametest;
 import com.finndog.justenoughstructures.Ids;
 import com.finndog.justenoughstructures.JustEnoughStructures;
 import com.finndog.justenoughstructures.loot.LootIndex;
-import com.finndog.justenoughstructures.loot.StructureScan;
-import com.finndog.justenoughstructures.server.LootIndexStore;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonParser;
-import java.io.IOException;
-import java.io.UncheckedIOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.TreeMap;
 import java.util.concurrent.CompletableFuture;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -60,45 +53,12 @@ public final class TableHashTests {
     }
 
     /**
-     * A saved scan whose roll of a table was kept under the hash JES 1.1.0 and earlier made keeps that
-     * roll once read back: it's moved to the hash now, its items still count, and the table isn't
-     * rolled again. A roll kept under neither hash is left alone, and rolled again.
-     */
-    public static void rollsKeptUnderTheOldHashAreKept(GameTestHelper helper) {
-        MinecraftServer server = helper.getLevel().getServer();
-        ResourceLocation structure = Ids.parse("justenoughstructures_gametest:hash_test");
-        ResourceLocation extra = Ids.parse("minecraft:apple");
-        String now = LootIndex.tableHash(server, TABLE);
-        String old = LootIndex.oldTableHash(server, TABLE);
-        helper.assertFalse(now.isEmpty() || old.isEmpty(), TABLE + " isn't loaded");
-        helper.assertFalse(now.equals(old), "the hash now and the old one are the same, so this shows nothing");
-        StructureScan saved = saveAndRead(new StructureScan(Map.of(structure, Set.of(TABLE)), Map.of(), Map.of(), Set.of(), Map.of(),
-                Map.of(TABLE, new StructureScan.Rolled(old, Set.of(extra)))));
-        Map<ResourceLocation, String> hashes = LootIndex.hashes(server, saved);
-        StructureScan moved = LootIndex.rehashed(server, saved, hashes);
-        StructureScan.Rolled kept = moved.rolled().get(TABLE);
-        helper.assertTrue(kept != null && kept.hash().equals(now), "the roll kept under the old hash wasn't moved to the hash now: " + kept);
-        helper.assertTrue(kept.items().equals(Set.of(extra)), "the roll's items were lost: " + kept.items());
-        helper.assertTrue(LootIndex.unrolled(moved, hashes).isEmpty(), "the table is rolled again: " + LootIndex.unrolled(moved, hashes));
-        Set<ResourceLocation> items = LootIndex.of(server, moved, hashes).itemsByTable().get(TABLE);
-        helper.assertTrue(items != null && items.contains(extra), "the kept roll's items aren't in the index: " + items);
-        helper.assertTrue(LootIndex.rehashed(server, moved, hashes) == moved, "a scan already under the hash now was changed again");
-        StructureScan stale = new StructureScan(Map.of(structure, Set.of(TABLE)), Map.of(), Map.of(), Set.of(), Map.of(),
-                Map.of(TABLE, new StructureScan.Rolled("not a hash of it", Set.of(extra))));
-        helper.assertTrue(LootIndex.rehashed(server, stale, hashes) == stale, "a roll kept under neither hash was moved");
-        helper.assertTrue(LootIndex.unrolled(stale, hashes).containsKey(TABLE), "a roll kept under neither hash isn't rolled again");
-        JustEnoughStructures.LOGGER.info("In the test of rolls kept under the old hash: {} moved to {}", old, now);
-        helper.succeed();
-    }
-
-    /**
      * Every loot table the server has loaded hashes the same after a /reload that changes nothing, so
-     * the index's check after it rolls nothing again. Tables whose hash from before 1.2.0 changed are
-     * logged too, to show what the keys-in-order hash covers.
+     * the index's check after it rolls nothing again.
      */
     public static void tableHashesSurviveAReload(GameTestHelper helper) {
         MinecraftServer server = helper.getLevel().getServer();
-        Map<ResourceLocation, String[]> before = allHashes(server);
+        Map<ResourceLocation, String> before = allHashes(server);
         CompletableFuture<Void> reload = TestSupport.reload(server);
         List<String> changed = new ArrayList<>();
         boolean[] checked = new boolean[1];
@@ -106,55 +66,28 @@ public final class TableHashTests {
             helper.assertTrue(reload.isDone(), "still reloading");
             if (!checked[0]) {
                 checked[0] = true;
-                Map<ResourceLocation, String[]> after = allHashes(server);
-                List<ResourceLocation> oldChanged = new ArrayList<>();
-                before.forEach((table, hashes) -> {
-                    String[] now = after.get(table);
+                Map<ResourceLocation, String> after = allHashes(server);
+                before.forEach((table, hash) -> {
+                    String now = after.get(table);
                     if (now == null) {
                         changed.add(table + " (gone)");
-                    } else {
-                        if (!hashes[0].equals(now[0])) {
-                            changed.add(table.toString());
-                        }
-                        if (!hashes[1].equals(now[1])) {
-                            oldChanged.add(table);
-                        }
+                    } else if (!hash.equals(now)) {
+                        changed.add(table.toString());
                     }
                 });
-                JustEnoughStructures.LOGGER.info("In the test of hashes over a /reload: {} tables, {} hash differently now, {} would have with the hash from before 1.2.0 {}",
-                        before.size(), changed.size(), oldChanged.size(), oldChanged.size() <= 20 ? oldChanged : "");
+                JustEnoughStructures.LOGGER.info("In the test of hashes over a /reload: {} tables, {} hash differently now", before.size(), changed.size());
             }
             helper.assertTrue(changed.isEmpty(), changed.size() + " loot tables hash differently after a /reload: "
                     + (changed.size() <= 20 ? changed : changed.subList(0, 20) + " and more"));
         });
     }
 
-    /** Each loaded table's hash now and its hash from before 1.2.0. */
-    private static Map<ResourceLocation, String[]> allHashes(MinecraftServer server) {
-        Map<ResourceLocation, String[]> out = new TreeMap<>();
+    /** Each loaded table's hash. */
+    private static Map<ResourceLocation, String> allHashes(MinecraftServer server) {
+        Map<ResourceLocation, String> out = new TreeMap<>();
         for (ResourceLocation table : LootIndex.tableIds(server)) {
-            out.put(table, new String[]{LootIndex.tableHash(server, table), LootIndex.oldTableHash(server, table)});
+            out.put(table, LootIndex.tableHash(server, table));
         }
         return out;
-    }
-
-    /** The scan as written to disk and read back, as the index saves it. */
-    private static StructureScan saveAndRead(StructureScan scan) {
-        try {
-            Path dir = Files.createTempDirectory("jes-hash-test");
-            try {
-                LootIndexStore.write(dir, "test", scan);
-                StructureScan read = LootIndexStore.read(dir, "test");
-                if (read == null) {
-                    throw new IllegalStateException("the saved scan couldn't be read back");
-                }
-                return read;
-            } finally {
-                Files.deleteIfExists(dir.resolve("test.bin"));
-                Files.deleteIfExists(dir);
-            }
-        } catch (IOException e) {
-            throw new UncheckedIOException(e);
-        }
     }
 }
