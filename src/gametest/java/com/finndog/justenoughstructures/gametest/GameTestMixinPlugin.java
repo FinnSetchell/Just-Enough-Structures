@@ -33,7 +33,9 @@ public class GameTestMixinPlugin implements IMixinConfigPlugin {
     public List<String> getMixins() {
         //? if forge && >=26.1 {
         /*// Forge from 26.1 leaves registering the tests to the mod.
-        return List.of("ForgeRegistryLoadTaskMixin");
+        return List.of("ForgeRegistryLoadTaskMixin", "ForgeLoadWarningsMixin");
+        *///?} else if forge {
+        /*return List.of("ForgeLoadWarningsMixin");
         *///?} else {
         return null;
         //?}
