@@ -1544,6 +1544,12 @@ public final class JesGameTests {
         EditPlaceTests.editPlotsStartWithNothingUnsaved(helper);
     }
 
+    // Places every structure in turn, each given up to a minute.
+    @GameTest(template = EMPTY_STRUCTURE, batch = "edit_all_clean", timeoutTicks = 60000)
+    public void editEveryStructureStartsClean(GameTestHelper helper) {
+        EditCleanTests.editEveryStructureStartsClean(helper);
+    }
+
     @GameTest(template = EMPTY_STRUCTURE, batch = "edit_help")
     public void editHelpButtonsRunEditCommands(GameTestHelper helper) {
         EditControlsTests.editHelpButtonsRunEditCommands(helper);
