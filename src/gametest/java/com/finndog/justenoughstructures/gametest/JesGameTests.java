@@ -1201,6 +1201,11 @@ public final class JesGameTests {
     }
 
     @GameTest(template = EMPTY_STRUCTURE)
+    public void locateWaitsAreForgottenOnceOver(GameTestHelper helper) {
+        MessageTests.locateWaitsAreForgottenOnceOver(helper);
+    }
+
+    @GameTest(template = EMPTY_STRUCTURE)
     public void locatesWaitBelowOperatorLevel(GameTestHelper helper) {
         MessageTests.locatesWaitBelowOperatorLevel(helper);
     }

@@ -1177,7 +1177,7 @@ public final class JesServer {
     private static final long LOCATE_COOLDOWN_MILLIS = 10_000L;
     /** The permission level operators have, who aren't kept waiting. */
     private static final int OPERATOR_LEVEL = 2;
-    /** When each player below operator level last started a locate. Server thread only. */
+    /** When each player below operator level last started a locate, while they still have to wait. Server thread only. */
     private static final Map<UUID, Long> LAST_LOCATE = new HashMap<>();
 
     /**
@@ -1220,6 +1220,8 @@ public final class JesServer {
             return null;
         }
         long now = Util.getMillis();
+        // Waits that are over are dropped, so players who have left aren't kept.
+        LAST_LOCATE.values().removeIf(started -> now - started >= LOCATE_COOLDOWN_MILLIS);
         Long last = LAST_LOCATE.get(player.getUUID());
         if (last != null && now - last < LOCATE_COOLDOWN_MILLIS) {
             long seconds = (LOCATE_COOLDOWN_MILLIS - (now - last) + 999) / 1000;
@@ -1228,6 +1230,16 @@ public final class JesServer {
         }
         LAST_LOCATE.put(player.getUUID(), now);
         return null;
+    }
+
+    /** Whether the player's wait between locates is kept. Test hook. */
+    public static boolean keepsLocateWait(ServerPlayer player) {
+        return LAST_LOCATE.containsKey(player.getUUID());
+    }
+
+    /** Moves the start of the player's wait between locates back by {@code millis}, as if it began that much earlier. Test hook. */
+    public static void backdateLocateWait(ServerPlayer player, long millis) {
+        LAST_LOCATE.computeIfPresent(player.getUUID(), (uuid, started) -> started - millis);
     }
 
     /** Forgets when players last located, so a test starts with none waiting. */

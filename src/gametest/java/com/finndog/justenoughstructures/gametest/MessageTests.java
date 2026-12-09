@@ -376,6 +376,27 @@ public final class MessageTests {
         helper.succeed();
     }
 
+    /** A player's wait between locates is forgotten once it's over, so players who have left aren't kept for ever. */
+    public static void locateWaitsAreForgottenOnceOver(GameTestHelper helper) {
+        ServerPlayer first = TestPlayers.mock(helper);
+        ServerPlayer second = TestPlayers.mock(helper);
+        ResourceLocation igloo = Ids.parse("igloo");
+        ServerConfig.Settings before = ServerConfig.get();
+        try {
+            ServerConfig.set(new ServerConfig.Settings(Set.of(), Set.of(), 0, 2, true, ServerConfig.PackTools.level(4)));
+            locate(helper, first, 41, igloo);
+            helper.assertTrue(JesServer.keepsLocateWait(first), "a locate didn't start the player's wait");
+            // As if the first player had located 11 s ago, and the wait of 10 s were over.
+            JesServer.backdateLocateWait(first, 11_000);
+            locate(helper, second, 42, igloo);
+            helper.assertFalse(JesServer.keepsLocateWait(first), "a player's wait was kept after it was over");
+        } finally {
+            ServerConfig.set(before);
+            JesServer.forgetLocateTimes();
+        }
+        helper.succeed();
+    }
+
     /**
      * The wait between locates is newer than JES 1.2.0, whose players can join a server with this
      * version. Their lang file has no line for it, so the reply brings its English text along, and
