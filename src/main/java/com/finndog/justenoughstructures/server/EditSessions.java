@@ -222,6 +222,7 @@ public final class EditSessions {
         }
         MinecraftServer server = Players.server(player);
         ServerLevel level = EditPlots.level(server);
+        copyChanges(level, Integer.MAX_VALUE);
         PlacedStructure.Changes changes = plot.placed.changes(level, plot.jigsawsUnlocked);
         List<Component> warnings = new ArrayList<>();
         warn(warnings, changes.outside(), "ignored_outside", "%s blocks are outside the structure's bounds and will be ignored");
@@ -323,7 +324,9 @@ public final class EditSessions {
         if (plot.placed == null) {
             return new Result(true, Component.translatableWithFallback(KEYS + "status_placing", "You're editing %s. It's still being placed", structure));
         }
-        PlacedStructure.Changes changes = plot.placed.changes(EditPlots.level(Players.server(player)), plot.jigsawsUnlocked);
+        ServerLevel level = EditPlots.level(Players.server(player));
+        copyChanges(level, Integer.MAX_VALUE);
+        PlacedStructure.Changes changes = plot.placed.changes(level, plot.jigsawsUnlocked);
         Component jigsaws = plot.jigsawsUnlocked
                 ? Component.translatableWithFallback(KEYS + "jigsaws_state_unlocked", "unlocked")
                 : Component.translatableWithFallback(KEYS + "jigsaws_state_locked", "locked");
@@ -364,6 +367,7 @@ public final class EditSessions {
             return failed("not_placed_yet", "The structure isn't placed yet. Try again in a moment");
         }
         ServerLevel level = EditPlots.level(server);
+        copyChanges(level, Integer.MAX_VALUE);
         int unsaved = plot.placed.unsaved(level, plot.jigsawsUnlocked);
         if (unsaved > 0) {
             return failed("reroll_unsaved", "%s changes aren't saved. Type /jes edit save or /jes edit discard before rerolling", unsaved);
@@ -503,7 +507,7 @@ public final class EditSessions {
         }
         ServerLevel level = EditPlots.level(ticking);
         if (level != null) {
-            copyChanges(level);
+            copyChanges(level, COPY_WRITES);
             catchFalling(ticking, level);
             for (Map.Entry<ResourceLocation, Plot> plot : List.copyOf(PLOTS.entrySet())) {
                 if (plot.getValue().waiting != null && !plot.getValue().closed) {
@@ -787,14 +791,16 @@ public final class EditSessions {
     }
 
     /**
-     * Copies each block changed in a plot since the last tick into the other copies of its piece, oldest
-     * first, until {@link #COPY_WRITES} blocks are written; the rest wait for the next tick.
+     * Copies each block changed in a plot since it last ran into the other copies of its piece, oldest
+     * first, until {@code most} blocks are written; the rest wait. Each tick runs it with {@link #COPY_WRITES},
+     * and a command that counts or saves changes runs it to the end first, so it sees a change made
+     * earlier in the same tick.
      */
-    private static void copyChanges(ServerLevel level) {
+    private static void copyChanges(ServerLevel level, int most) {
         long start = System.nanoTime();
         int taken = 0;
         int written = 0;
-        while (written < COPY_WRITES) {
+        while (written < most) {
             long key = EditCopies.next();
             if (key == Long.MIN_VALUE) {
                 break;

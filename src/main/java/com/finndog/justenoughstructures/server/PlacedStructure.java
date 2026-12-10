@@ -77,6 +77,11 @@ public final class PlacedStructure {
     private final Map<ResourceLocation, Integer> colours;
     /** Every spot inside a template's box, with the piece that owns it and what it held as placed. Worked out when first wanted. */
     private Long2ObjectOpenHashMap<Change> spots;
+    /**
+     * The spots in the pieces that hold something other than they should, kept up to date from each
+     * change noted in the plot and found again by every full look ({@link #changes}).
+     */
+    private final LongOpenHashSet differing = new LongOpenHashSet();
     /** The pieces of each template and palette, for copying a change into all of them. Worked out when first wanted. */
     private Map<String, List<Piece>> copies;
 
@@ -288,12 +293,15 @@ public final class PlacedStructure {
         Long2ObjectOpenHashMap<Change> owned = spots();
         int jigsaws = 0;
         List<Change> out = new ArrayList<>();
+        // A full look: what differs is found again here, in case a change went unnoted.
+        differing.clear();
         for (Change spot : owned.values()) {
             BlockState here = level.getBlockState(spot.world());
             BlockState expected = expected(spot);
             if (here.equals(expected)) {
                 continue;
             }
+            differing.add(spot.world().asLong());
             if (lockedJigsaw(here, expected, jigsawsUnlocked)) {
                 jigsaws++;
                 continue;
@@ -322,11 +330,14 @@ public final class PlacedStructure {
 
     /**
      * How many changes a save would keep, for the bar shown while editing: each template spot changed
-     * counts once, however many copies show it.
+     * counts once, however many copies show it. Read from the spots noted as differing, so it doesn't
+     * look at every spot in the plot.
      */
     public int unsaved(ServerLevel level, boolean jigsawsUnlocked) {
         Set<Spot> changed = new HashSet<>();
-        for (Change spot : spots().values()) {
+        Long2ObjectOpenHashMap<Change> owned = spots();
+        for (long key : differing) {
+            Change spot = owned.get(key);
             BlockState here = level.getBlockState(spot.world());
             BlockState expected = expected(spot);
             if (!here.equals(expected) && !lockedJigsaw(here, expected, jigsawsUnlocked)) {
@@ -358,7 +369,7 @@ public final class PlacedStructure {
     /**
      * A block at {@code world} was changed: copies it into every other copy of the piece that owns the
      * spot (same template and palette), turned and mirrored as that copy is, with its block entity's
-     * data. A copy where another piece owns the spot, or the
+     * data, and notes which spots now differ. A copy where another piece owns the spot, or the
      * structure's code built it, is left alone, as is a change to a jigsaw block while they're locked,
      * which a save leaves out too. Gives back how many blocks were written. Server thread only.
      */
@@ -368,6 +379,7 @@ public final class PlacedStructure {
             return 0;
         }
         BlockState here = level.getBlockState(world);
+        note(spot, here);
         if (lockedJigsaw(here, expected(spot), jigsawsUnlocked)) {
             return 0;
         }
@@ -394,8 +406,18 @@ public final class PlacedStructure {
                 });
                 written++;
             }
+            note(there, level.getBlockState(at));
         }
         return written;
+    }
+
+    /** Notes whether a spot now holds something other than it should. */
+    private void note(Change spot, BlockState here) {
+        if (here.equals(expected(spot))) {
+            differing.remove(spot.world().asLong());
+        } else {
+            differing.add(spot.world().asLong());
+        }
     }
 
     /** What a spot should hold: what was last saved there, or else what it was placed with. */
@@ -568,6 +590,7 @@ public final class PlacedStructure {
     public void saved(ServerLevel level, List<Change> changes) {
         for (Change change : changes) {
             saved.put(change.world().asLong(), level.getBlockState(change.world()));
+            differing.remove(change.world().asLong());
         }
     }
 
