@@ -48,6 +48,7 @@ import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.Difficulty;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ItemStack;
@@ -920,14 +921,17 @@ public final class EditPlaceTests {
 
     /**
      * A mob the structure brings as it's placed, or a player adds, stays, frozen: no AI, can't be hurt,
-     * silent. One the dimension adds as it ticks, as a spawner adds its mobs, is turned away (on Fabric,
-     * removed on the next tick).
+     * silent, and isn't despawned, even on Peaceful. One the dimension adds as it ticks, as a spawner
+     * adds its mobs, is turned away (on Fabric, removed on the next tick).
      */
     public static void editMobsAreFrozenAndOthersTurnedAway(GameTestHelper helper) {
         ServerLevel level = EditPlots.level(helper.getLevel().getServer());
         BlockPos at = EditPlots.middle(60);
         // Held as a plot's chunks are, and filled once they tick, as plots are.
         level.setChunkForced(at.getX() >> 4, at.getZ() >> 4, true);
+        // Peaceful takes monsters out of every other level on their next tick.
+        Difficulty difficulty = level.getDifficulty();
+        level.getServer().setDifficulty(Difficulty.PEACEFUL, true);
         whenTicking(helper, level, at, () -> {
             Zombie placed = new Zombie(level);
             placed.setPos(at.getX() + 0.5, at.getY(), at.getZ() + 0.5);
@@ -963,6 +967,7 @@ public final class EditPlaceTests {
                     spawned.discard();
                     reloaded.discard();
                     level.setChunkForced(at.getX() >> 4, at.getZ() >> 4, false);
+                    level.getServer().setDifficulty(difficulty, true);
                 }
                 helper.succeed();
             });
