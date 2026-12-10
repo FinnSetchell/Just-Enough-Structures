@@ -1532,6 +1532,11 @@ public final class JesGameTests {
         EditCopyTests.editOverlapsAreNotCopied(helper);
     }
 
+    @GameTest(template = EMPTY_STRUCTURE, batch = "edit_copy_cost", timeoutTicks = 2400)
+    public void editCopyCost(GameTestHelper helper) {
+        EditCopyTests.editCopyCost(helper);
+    }
+
     @GameTest(template = EMPTY_STRUCTURE, batch = "edit_save", timeoutTicks = 1200)
     public void editSavesOnlyChangesInsideThePieces(GameTestHelper helper) {
         EditPlaceTests.editSavesOnlyChangesInsideThePieces(helper);

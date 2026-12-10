@@ -6,6 +6,7 @@ import com.finndog.justenoughstructures.Ids;
 import com.finndog.justenoughstructures.JustEnoughStructures;
 import com.finndog.justenoughstructures.overrides.BlockPatches;
 import com.finndog.justenoughstructures.overrides.LootOverrides;
+import com.finndog.justenoughstructures.server.EditCopies;
 import com.finndog.justenoughstructures.server.EditPlots;
 import com.finndog.justenoughstructures.server.EditSessions;
 import com.finndog.justenoughstructures.server.PlacedStructure;
@@ -259,6 +260,200 @@ public final class EditCopyTests {
             }
         }
         return best;
+    }
+
+    /** Single edits made for the cost, a few each tick, as a player building fast would. */
+    private static final int EDITS = 200;
+    private static final int EDITS_PER_TICK = 20;
+    /** Calls of the change hook timed off the edit dimension, where it only checks the dimension. */
+    private static final int HOOK_CALLS = 2_000_000;
+
+    /**
+     * What live copy costs, measured in the bastion: the change hook off the edit dimension (every block
+     * set in every level pays it), single edits a few a tick, and one fill of a whole copy of the piece
+     * with the most copies in one tick, which is spread over ticks. Written to the log; fails only if
+     * the fill isn't copied within 100 ticks or a single edit takes over 5 ms on average.
+     */
+    public static void editCopyCost(GameTestHelper helper) {
+        ServerConfig.Settings before = ServerConfig.get();
+        ServerConfig.set(packToolsFor(0));
+        try {
+            LootOverrides.setFolder(Files.createTempDirectory("jes-edit-copy-cost"));
+        } catch (IOException e) {
+            throw new AssertionError("couldn't make a temporary folder", e);
+        }
+        BlockPatches.reloaded();
+        ServerPlayer player = TestPlayers.mock(helper);
+        player.setGameMode(GameType.CREATIVE);
+        Runnable after = () -> {
+            EditSessions.leave(player);
+            LootOverrides.setFolder(null);
+            BlockPatches.load();
+            ServerConfig.set(before);
+        };
+        EditSessions.Result entered = EditSessions.enter(player, BASTION);
+        if (!entered.done()) {
+            after.run();
+            helper.fail("editing " + BASTION + " was refused: " + entered.message().getString());
+            return;
+        }
+        ServerLevel level = EditPlots.level(helper.getLevel().getServer());
+        String[] failed = {null};
+        int[] phase = {0};
+        List<BlockPos> singles = new ArrayList<>();
+        List<BlockPos> fill = new ArrayList<>();
+        int[] next = {0};
+        long[] single = new long[4];
+        long[] filled = new long[4];
+        int[] fillTicks = {0};
+        String[] fillPiece = {""};
+        double[] hookNanos = {0};
+        int[] fillChanged = {0};
+        helper.succeedWhen(() -> {
+            helper.assertTrue(failed[0] == null, String.valueOf(failed[0]));
+            PlacedStructure placed = placedInRealTime(BASTION);
+            helper.assertTrue(placed != null, BASTION + " isn't placed yet");
+            try {
+                long[] cost = EditCopies.cost();
+                switch (phase[0]) {
+                    case 0 -> {
+                        hookNanos[0] = hook(helper.getLevel());
+                        spots(placed, singles, fill, fillPiece);
+                        helper.assertTrue(singles.size() >= EDITS / 2 && !fill.isEmpty(), "the bastion has too few spots in pieces with copies: "
+                                + singles.size() + " and a fill of " + fill.size());
+                        phase[0] = 1;
+                    }
+                    case 1 -> {
+                        add(single, cost);
+                        for (int i = 0; i < EDITS_PER_TICK && next[0] < singles.size(); i++) {
+                            level.setBlock(singles.get(next[0]++), Blocks.GOLD_BLOCK.defaultBlockState(), FLAGS);
+                        }
+                        if (next[0] >= singles.size()) {
+                            phase[0] = 2;
+                        }
+                    }
+                    case 2 -> {
+                        add(single, cost);
+                        // Only blocks that change are noted, so only those are waited for.
+                        for (BlockPos pos : fill) {
+                            if (level.setBlock(pos, Blocks.STONE.defaultBlockState(), FLAGS)) {
+                                fillChanged[0]++;
+                            }
+                        }
+                        phase[0] = 3;
+                    }
+                    default -> {
+                        if (cost[0] > 0) {
+                            fillTicks[0]++;
+                        }
+                        add(filled, cost);
+                        helper.assertTrue(fillTicks[0] < 100, "the fill of " + fillChanged[0] + " blocks wasn't copied in 100 ticks: " + filled[0] + " taken");
+                        if (filled[0] < fillChanged[0]) {
+                            throw new IllegalStateException("waiting");
+                        }
+                        double perEdit = single[2] / 1000.0 / Math.max(1, single[0]);
+                        JustEnoughStructures.LOGGER.info(String.format(java.util.Locale.ROOT,
+                                "Live copy cost: change hook %.1f ns a call off the edit dimension; %d single edits wrote %d blocks, %.1f us an edit, "
+                                        + "%.2f us a block written, most %.2f ms in a tick; a fill of %d blocks in %s wrote %d blocks over %d ticks, %.2f ms in all, "
+                                        + "%.2f us a block written, most %.2f ms in a tick",
+                                hookNanos[0], single[0], single[1], perEdit, single[2] / 1000.0 / Math.max(1, single[1]), single[3] / 1e6,
+                                fillChanged[0], fillPiece[0], filled[1], fillTicks[0], filled[2] / 1e6, filled[2] / 1000.0 / Math.max(1, filled[1]), filled[3] / 1e6));
+                        helper.assertTrue(perEdit < 5000, "a single edit took " + perEdit + " us to copy on average");
+                        phase[0] = 4;
+                        after.run();
+                    }
+                }
+            } catch (IllegalStateException e) {
+                throw new RuntimeException("waiting for the fill to be copied");
+            } catch (RuntimeException e) {
+                failed[0] = String.valueOf(e.getMessage());
+                after.run();
+                throw e;
+            }
+            helper.assertTrue(phase[0] == 4, "measuring");
+        });
+    }
+
+    private static void add(long[] total, long[] cost) {
+        total[0] += cost[0];
+        total[1] += cost[1];
+        total[2] += cost[2];
+        total[3] = Math.max(total[3], cost[3]);
+    }
+
+    /** The change hook's own time, in nanoseconds a call, in a level that isn't the edit dimension. */
+    private static double hook(ServerLevel other) {
+        BlockPos pos = BlockPos.ZERO;
+        for (int i = 0; i < HOOK_CALLS / 10; i++) {
+            EditCopies.changed(other, pos);
+        }
+        long start = System.nanoTime();
+        for (int i = 0; i < HOOK_CALLS; i++) {
+            EditCopies.changed(other, pos);
+        }
+        return (System.nanoTime() - start) / (double) HOOK_CALLS;
+    }
+
+    /**
+     * Spots for the cost: up to {@link #EDITS} single spots in the first copy of pieces that have
+     * copies, spread over the templates, and every spot the first copy of the piece with the most copies owns, for the fill.
+     */
+    private static void spots(PlacedStructure placed, List<BlockPos> singles, List<BlockPos> fill, String[] fillPiece) {
+        Map<String, List<PlacedStructure.Piece>> groups = new LinkedHashMap<>();
+        for (PlacedStructure.Piece piece : placed.pieces()) {
+            groups.computeIfAbsent(piece.template().id() + "#" + piece.palette(), key -> new ArrayList<>()).add(piece);
+        }
+        List<PlacedStructure.Piece> most = null;
+        List<List<BlockPos>> perGroup = new ArrayList<>();
+        for (List<PlacedStructure.Piece> copies : groups.values()) {
+            if (copies.size() < 2) {
+                continue;
+            }
+            PlacedStructure.Piece first = copies.get(0);
+            List<BlockPos> owned = new ArrayList<>();
+            for (StructureTemplate.StructureBlockInfo info : PlacedStructure.blocks(first)) {
+                if (info.state().isAir() || info.state().is(Blocks.JIGSAW) || info.state().hasBlockEntity()) {
+                    continue;
+                }
+                BlockPos world = StructureTemplate.calculateRelativePosition(first.settings(), info.pos()).offset(first.offset());
+                PlacedStructure.Change spot = placed.spotAt(world);
+                if (spot != null && spot.piece() == first) {
+                    owned.add(world);
+                }
+            }
+            perGroup.add(owned);
+            if (most == null || copies.size() * (long) owned.size() > most.size() * (long) fillOf(placed, most).size()) {
+                most = copies;
+            }
+        }
+        // Single spots round-robin over the templates, so the cost covers many pieces, then the fill from the biggest.
+        for (int i = 0; singles.size() < EDITS && perGroup.stream().anyMatch(list -> !list.isEmpty()); i++) {
+            List<BlockPos> list = perGroup.get(i % perGroup.size());
+            if (!list.isEmpty()) {
+                singles.add(list.remove(list.size() - 1));
+            }
+        }
+        if (most != null) {
+            fill.addAll(fillOf(placed, most));
+            fill.removeAll(singles);
+            fillPiece[0] = most.get(0).template().id() + " (" + most.size() + " copies)";
+        }
+    }
+
+    private static List<BlockPos> fillOf(PlacedStructure placed, List<PlacedStructure.Piece> copies) {
+        PlacedStructure.Piece first = copies.get(0);
+        List<BlockPos> owned = new ArrayList<>();
+        for (StructureTemplate.StructureBlockInfo info : PlacedStructure.blocks(first)) {
+            if (info.state().is(Blocks.JIGSAW) || info.state().hasBlockEntity()) {
+                continue;
+            }
+            BlockPos world = StructureTemplate.calculateRelativePosition(first.settings(), info.pos()).offset(first.offset());
+            PlacedStructure.Change spot = placed.spotAt(world);
+            if (spot != null && spot.piece() == first) {
+                owned.add(world);
+            }
+        }
+        return owned;
     }
 
     private static Rotation inverse(Rotation rotation) {
