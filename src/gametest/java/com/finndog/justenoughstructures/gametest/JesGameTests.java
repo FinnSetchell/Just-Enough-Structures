@@ -1640,6 +1640,16 @@ public final class JesGameTests {
         EditCleanTests.editEveryStructureStartsClean(helper);
     }
 
+    @GameTest(template = EMPTY_STRUCTURE, batch = "edit_grid", timeoutTicks = 1200)
+    public void editGridShowsEveryPiece(GameTestHelper helper) {
+        EditGridTests.editGridShowsEveryPiece(helper);
+    }
+
+    @GameTest(template = EMPTY_STRUCTURE, batch = "edit_grid_copy", timeoutTicks = 1200)
+    public void editGridEditsReachAssembledCopies(GameTestHelper helper) {
+        EditGridTests.editGridEditsReachAssembledCopies(helper);
+    }
+
     @GameTest(template = EMPTY_STRUCTURE, batch = "edit_voids", timeoutTicks = 1200)
     public void editVoidsViewIsSent(GameTestHelper helper) {
         EditVoidsTests.editVoidsViewIsSent(helper);

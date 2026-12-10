@@ -3,6 +3,8 @@ package com.finndog.justenoughstructures.server;
 import com.finndog.justenoughstructures.Ids;
 import com.finndog.justenoughstructures.JesLog;
 import com.finndog.justenoughstructures.Threads;
+import com.finndog.justenoughstructures.capture.EditLayout;
+import com.finndog.justenoughstructures.capture.LoadedPieces;
 import com.finndog.justenoughstructures.capture.StructureCapture;
 import com.finndog.justenoughstructures.overrides.BlockPatches;
 import com.finndog.justenoughstructures.overrides.MobPatches;
@@ -32,6 +34,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.UUID;
 import java.util.concurrent.ExecutorService;
 import net.minecraft.core.BlockPos;
@@ -48,6 +51,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate;
 import net.minecraft.world.level.storage.LevelResource;
 //? if >=1.21 {
 /*import net.minecraft.nbt.NbtAccounter;
@@ -308,7 +312,7 @@ public final class EditSessions {
             return failed("not_placed_yet", "The structure isn't placed yet. Try again in a moment");
         }
         ServerLevel level = EditPlots.level(Players.server(player));
-        PlacedStructure again = PlacedStructure.in(plot.index, plot.placed.layout());
+        PlacedStructure again = plot.placed.again();
         plot.placed = null;
         EditPlots.clear(level, plot.index);
         lay(level, plot, again);
@@ -780,7 +784,27 @@ public final class EditSessions {
                     "%s couldn't be placed here: %s", structure.toString(), why));
             return;
         }
-        lay(level, plot, PlacedStructure.in(plot.index, capture.layout()));
+        lay(level, plot, PlacedStructure.in(plot.index, capture.layout(), gridTemplates(server, structure, capture.layout())));
+    }
+
+    /**
+     * The templates for the grid beside a structure: every one its pools can place, as the loot index
+     * found them, and every one this layout placed, which is all there is before the index is ready.
+     */
+    private static Map<ResourceLocation, StructureTemplate> gridTemplates(MinecraftServer server, ResourceLocation structure, EditLayout layout) {
+        Map<ResourceLocation, StructureTemplate> templates = new TreeMap<>();
+        for (EditLayout.Template template : layout.templates()) {
+            templates.putIfAbsent(template.id(), template.template());
+        }
+        LoadedPieces.during(server, () -> {
+            for (ResourceLocation id : LootIndexStore.templates(structure)) {
+                if (!templates.containsKey(id)) {
+                    server.getStructureManager().get(id).ifPresent(template -> templates.put(id, template));
+                }
+            }
+            return null;
+        });
+        return templates;
     }
 
     /** Holds the chunks under {@code placed} and has it placed once they tick. */
@@ -800,12 +824,14 @@ public final class EditSessions {
             return;
         }
         plot.waiting = null;
+        long started = System.nanoTime();
         EditMobs.placing(() -> placed.place(level));
+        long millis = (System.nanoTime() - started) / 1_000_000;
         placed.mobsSettled(level);
         plot.placed = placed;
         plot.recount = true;
-        JustEnoughStructures.LOGGER.info("Placed {} in structure edit plot {}: {} template piece(s), {} built by code",
-                structure, plot.index, placed.pieces().size(), placed.codeBuilt().size());
+        JustEnoughStructures.LOGGER.info("Placed {} in structure edit plot {}: {} template piece(s), {} built by code, {} grid cell(s), {} left out of the grid, in {} ms",
+                structure, plot.index, placed.pieces().size() - placed.grid().size(), placed.codeBuilt().size(), placed.grid().size(), placed.leftOut(), millis);
         for (UUID id : plot.players) {
             ServerPlayer player = server.getPlayerList().getPlayer(id);
             if (player != null && Players.level(player) == level) {
@@ -814,6 +840,10 @@ public final class EditSessions {
         }
         tellPlot(server, plot, Component.translatableWithFallback(KEYS + "placed",
                 "%s is placed. Its pieces are as their templates are, with structure voids where a piece leaves the ground as it is", structure.toString()));
+        if (placed.leftOut() > 0) {
+            tellPlot(server, plot, Component.translatableWithFallback(KEYS + "grid_left_out",
+                    "%s pieces didn't fit in the grid and are left out", placed.leftOut()).withStyle(ChatFormatting.YELLOW));
+        }
     }
 
     private static void toArrival(ServerPlayer player, ServerLevel level, PlacedStructure placed) {

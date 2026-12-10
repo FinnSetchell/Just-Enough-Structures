@@ -880,6 +880,14 @@ public final class LootIndexStore {
         }));
     }
 
+    /**
+     * The templates a structure's pieces can be, as the last scan found them: none before there's a scan
+     * or for a structure not built from pools. Server thread only.
+     */
+    public static Set<ResourceLocation> templates(ResourceLocation structure) {
+        return scan == null ? Set.of() : scan.templates().getOrDefault(structure, Set.of());
+    }
+
     /** The index without the structures the server hides, and without loot tables only they use. */
     public static LootIndex visible(LootIndex full) {
         Map<ResourceLocation, Set<ResourceLocation>> tables = new TreeMap<>();

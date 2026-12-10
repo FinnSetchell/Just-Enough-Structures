@@ -48,10 +48,18 @@ import net.minecraft.world.phys.Vec3;
  * where the top of the ground the preview built it on was; around the templates is what the structure's code built itself, as the preview had it.
  * Laid out with the preview's own seed, so it's the same structure the preview shows, moved to the
  * middle of the plot.
+ *
+ * <p>East of it is the grid: every template the structure can use, once for each palette, unturned, in
+ * rows sorted by id. A grid cell is one more copy of its template, so an edit in it reaches the
+ * structure's copies and the other way round.
  */
 public final class PlacedStructure {
     /** How far past the structure its floor reaches. */
     private static final int GROUND_MARGIN = 8;
+    /** How far east of the structure the grid starts, the space between its cells, and how long a row of it runs. */
+    private static final int GRID_GAP = 16;
+    private static final int CELL_GAP = 4;
+    private static final int ROW_LENGTH = 256;
     /** No shape updates: a block placed next to another must not change it, so each piece shows its template exactly, as real generation does. */
     private static final int FLAGS = Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE;
     public static final int CODE_BUILT_COLOUR = 0x9A9A9A;
@@ -82,53 +90,142 @@ public final class PlacedStructure {
      * change noted in the plot and found again by every full look ({@link #changes}).
      */
     private final LongOpenHashSet differing = new LongOpenHashSet();
+    /** The templates the grid shows, by id, and the plot it has to fit in, to lay it out the same way again. */
+    private final Map<ResourceLocation, StructureTemplate> gridTemplates;
+    private final BoundingBox plot;
+    private final List<Piece> grid;
+    /** Grid cells left out as they'd reach past the plot. */
+    private final int leftOut;
     /** The pieces of each template and palette, for copying a change into all of them. Worked out when first wanted. */
     private Map<String, List<Piece>> copies;
 
-    /** One template as placed in the plot, with the palette it shows. */
-    public record Piece(EditLayout.Template template, BlockPos offset, int palette, BoundingBox box) {
+    /**
+     * One template as placed in the plot, with the palette it shows, and the seed of the random that
+     * picks that palette as the game picks one.
+     */
+    public record Piece(EditLayout.Template template, BlockPos offset, int palette, BoundingBox box, long seed) {
         public StructurePlaceSettings settings() {
             return template.settings();
         }
     }
 
-    private PlacedStructure(EditLayout layout, int dx, int dz) {
+    private PlacedStructure(EditLayout layout, int dx, int dz, Map<ResourceLocation, StructureTemplate> gridTemplates, BoundingBox plot) {
         this.layout = layout;
         this.dx = dx;
         this.dz = dz;
+        this.gridTemplates = gridTemplates;
+        this.plot = plot;
         List<Piece> out = new ArrayList<>();
         for (EditLayout.Template template : layout.templates()) {
             BlockPos offset = template.offset().offset(dx, 0, dz);
             int palettes = ((StructureTemplateAccessor) template.template()).justenoughstructures$palettes().size();
-            int palette = palettes <= 1 ? 0 : paletteRandom(template).nextInt(palettes);
-            out.add(new Piece(template, offset, palette, template.box().moved(dx, 0, dz)));
+            long seed = Mth.getSeed(template.offset());
+            int palette = palettes <= 1 ? 0 : RandomSource.create(seed).nextInt(palettes);
+            out.add(new Piece(template, offset, palette, template.box().moved(dx, 0, dz), seed));
         }
-        this.pieces = List.copyOf(out);
         this.codeBuilt = layout.codeBuilt().stream().map(box -> box.moved(dx, 0, dz)).toList();
         StructureSnapshot snapshot = layout.snapshot();
         BlockPos min = snapshot.origin().offset(dx, 0, dz);
         BoundingBox all = new BoundingBox(min.getX(), min.getY(), min.getZ(),
                 min.getX() + snapshot.size().getX() - 1, min.getY() + snapshot.size().getY() - 1, min.getZ() + snapshot.size().getZ() - 1);
-        for (Piece piece : pieces) {
+        for (Piece piece : out) {
             all.encapsulate(piece.box());
         }
+        int[] left = {0};
+        this.grid = layOutGrid(all, left);
+        this.leftOut = left[0];
+        for (Piece cell : grid) {
+            all.encapsulate(cell.box());
+        }
+        out.addAll(grid);
+        this.pieces = List.copyOf(out);
         this.area = all.inflatedBy(GROUND_MARGIN);
         this.colours = colours(pieces.stream().map(piece -> piece.template().id()).toList());
     }
 
-    /** The layout moved so its middle is over the middle of plot {@code index}, a whole number of chunks from where it was laid out. */
-    public static PlacedStructure in(int index, EditLayout layout) {
+    /**
+     * The layout moved so its middle is over the middle of plot {@code index}, a whole number of chunks
+     * from where it was laid out, with a grid of {@code gridTemplates} beside it.
+     */
+    public static PlacedStructure in(int index, EditLayout layout, Map<ResourceLocation, StructureTemplate> gridTemplates) {
         StructureSnapshot snapshot = layout.snapshot();
         BlockPos middle = EditPlots.middle(index);
         int centreX = snapshot.origin().getX() + snapshot.size().getX() / 2;
         int centreZ = snapshot.origin().getZ() + snapshot.size().getZ() / 2;
         int dx = Math.round((middle.getX() - centreX) / 16.0F) * 16;
         int dz = Math.round((middle.getZ() - centreZ) / 16.0F) * 16;
-        return new PlacedStructure(layout, dx, dz);
+        BoundingBox plot = new BoundingBox(middle.getX() - EditPlots.HALF, Integer.MIN_VALUE, middle.getZ() - EditPlots.HALF,
+                middle.getX() + EditPlots.HALF - 1, Integer.MAX_VALUE, middle.getZ() + EditPlots.HALF - 1);
+        return new PlacedStructure(layout, dx, dz, gridTemplates, plot);
     }
 
+    /** The same layout and grid, to place again as they were. */
+    public PlacedStructure again() {
+        return new PlacedStructure(layout, dx, dz, gridTemplates, plot);
+    }
+
+    /** Every piece: the structure's own, in the order they were placed, then the grid's cells. */
     public List<Piece> pieces() {
         return pieces;
+    }
+
+    /** The grid's cells, in id order, each palette of a template after the one before. */
+    public List<Piece> grid() {
+        return grid;
+    }
+
+    /** How many grid cells were left out as they'd reach past the plot. */
+    public int leftOut() {
+        return leftOut;
+    }
+
+    /**
+     * Lays out the grid in rows running east from {@link #GRID_GAP} blocks past {@code assembled}, each
+     * row south of the last, on the ground the structure stands on. {@code left} gets how many cells
+     * were left out as they'd reach past the plot.
+     */
+    private List<Piece> layOutGrid(BoundingBox assembled, int[] left) {
+        List<Piece> cells = new ArrayList<>();
+        int startX = assembled.maxX() + 1 + GRID_GAP;
+        int x = startX;
+        int z = assembled.minZ();
+        int rowDepth = 0;
+        int y = groundY();
+        for (Map.Entry<ResourceLocation, StructureTemplate> entry : gridTemplates.entrySet()) {
+            StructureTemplate template = entry.getValue();
+            net.minecraft.core.Vec3i size = template.getSize();
+            int palettes = ((StructureTemplateAccessor) template).justenoughstructures$palettes().size();
+            if (size.getX() <= 0 || size.getY() <= 0 || size.getZ() <= 0 || palettes == 0) {
+                continue;
+            }
+            for (int palette = 0; palette < palettes; palette++) {
+                if (x > startX && x + size.getX() > startX + ROW_LENGTH) {
+                    x = startX;
+                    z += rowDepth + CELL_GAP;
+                    rowDepth = 0;
+                }
+                BlockPos at = new BlockPos(x, y, z);
+                x += size.getX() + CELL_GAP;
+                rowDepth = Math.max(rowDepth, size.getZ());
+                EditLayout.Template cell = new EditLayout.Template(entry.getKey(), template, at.offset(-dx, 0, -dz), Rotation.NONE, Mirror.NONE, BlockPos.ZERO);
+                BoundingBox box = cell.box().moved(dx, 0, dz);
+                if (box.minX() < plot.minX() || box.maxX() > plot.maxX() || box.minZ() < plot.minZ() || box.maxZ() > plot.maxZ()) {
+                    left[0]++;
+                    continue;
+                }
+                cells.add(new Piece(cell, at, palette, box, paletteSeed(palette, palettes)));
+            }
+        }
+        return List.copyOf(cells);
+    }
+
+    /** A seed whose random picks {@code palette} of {@code palettes} first, as placing a template picks its palette. */
+    private static long paletteSeed(int palette, int palettes) {
+        long seed = 0;
+        while (palettes > 1 && RandomSource.create(seed).nextInt(palettes) != palette) {
+            seed++;
+        }
+        return seed;
     }
 
     public List<BoundingBox> codeBuilt() {
@@ -227,9 +324,14 @@ public final class PlacedStructure {
     /** Where a player arrives: just outside the structure's north side, halfway along, facing it. */
     public BlockPos arrival() {
         BlockPos min = layout.snapshot().origin().offset(dx, 0, dz);
+        return new BlockPos(min.getX() + layout.snapshot().size().getX() / 2, groundY() + 1, area.minZ() + GROUND_MARGIN / 2);
+    }
+
+    /** The height the structure stands at: the top of the preview's ground, or the structure's bottom if it's higher or there's none. */
+    private int groundY() {
+        int bottom = layout.snapshot().origin().getY();
         int surface = layout.snapshot().terrain().surface();
-        int y = Math.max(min.getY(), surface == Integer.MIN_VALUE ? min.getY() : surface) + 1;
-        return new BlockPos(min.getX() + layout.snapshot().size().getX() / 2, y, area.minZ() + GROUND_MARGIN / 2);
+        return Math.max(bottom, surface == Integer.MIN_VALUE ? bottom : surface);
     }
 
     /** Places the structure, without noting its blocks as changes. Server thread only; the plot's chunks are already held. */
@@ -245,11 +347,11 @@ public final class PlacedStructure {
             //? if >=1.21 {
             /*StructurePlaceSettings settings = piece.settings()
                     .setLiquidSettings(net.minecraft.world.level.levelgen.structure.templatesystem.LiquidSettings.IGNORE_WATERLOGGING)
-                    .setKnownShape(true).setRandom(paletteRandom(piece.template()));
+                    .setKnownShape(true).setRandom(RandomSource.create(piece.seed()));
             *///?} else {
-            StructurePlaceSettings settings = piece.settings().setKeepLiquids(false).setKnownShape(true).setRandom(paletteRandom(piece.template()));
+            StructurePlaceSettings settings = piece.settings().setKeepLiquids(false).setKnownShape(true).setRandom(RandomSource.create(piece.seed()));
             //?}
-            piece.template().template().placeInWorld(level, piece.offset(), piece.offset(), settings, paletteRandom(piece.template()), FLAGS);
+            piece.template().template().placeInWorld(level, piece.offset(), piece.offset(), settings, RandomSource.create(piece.seed()), FLAGS);
             for (StructureTemplate.StructureBlockInfo info : blocks(piece)) {
                 covered.add(StructureTemplate.calculateRelativePosition(piece.settings(), info.pos()).offset(piece.offset()).asLong());
             }
@@ -714,8 +816,4 @@ public final class PlacedStructure {
         }
     }
 
-    /** The palette a template shows: chosen as the game chooses it where the preview placed the template. */
-    private static RandomSource paletteRandom(EditLayout.Template template) {
-        return RandomSource.create(Mth.getSeed(template.offset()));
-    }
 }
