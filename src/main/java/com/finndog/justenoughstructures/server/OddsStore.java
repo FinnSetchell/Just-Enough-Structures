@@ -30,8 +30,8 @@ import net.minecraft.server.MinecraftServer;
  * Loot tables' odds kept on disk, so a start or a /reload doesn't roll them again: the odds players ask
  * for come back at once, and the loot index's rolls use them instead of rolling.
  *
- * <p>Each table's odds are kept under its hash ({@link LootIndex#tableHash}), so a table that changed is
- * rolled again. They're in a file named after everything else a roll depends on: the game and every
+ * <p>Each table's odds are kept under its hash ({@link LootIndex#tableHash}), with the tables it nests
+ * and the item tags it gives, so a table that changed, or whose nested tables or tags did, is rolled again. They're in a file named after everything else a roll depends on: the game and every
  * mod's version, the files of loot modifiers and of Loot Integrations, which change what a table
  * gives as it's rolled, and Item Obliterator's config, which takes items out ({@link RemovedItems}).
  * Other mods' configs can change rolls too and aren't in it. Structure and pool files aren't in it

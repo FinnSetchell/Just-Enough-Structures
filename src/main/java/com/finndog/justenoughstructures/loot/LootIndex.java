@@ -389,8 +389,10 @@ public record LootIndex(Map<ResourceLocation, Set<ResourceLocation>> tablesByStr
     public static Map<ResourceLocation, String> hashes(MinecraftServer server, StructureScan scan) {
         return JesLog.quietly(() -> {
             Map<ResourceLocation, String> out = new TreeMap<>();
+            // Shared, so a table nested in many is written out once.
+            Map<ResourceLocation, String> done = new HashMap<>();
             for (ResourceLocation table : scan.usedTables()) {
-                out.put(table, tableHash(server, table));
+                out.put(table, tableHash(server, table, done, new HashSet<>()));
             }
             return out;
         });
@@ -954,14 +956,104 @@ public record LootIndex(Map<ResourceLocation, Set<ResourceLocation>> tablesByStr
      * every object's keys in order ({@link #hashOf}). Known limit: copy_state keeps its block
      * properties in a set, written out as an array in the set's order, which can also change between
      * starts. It needs a block state, so chest loot, which the index rolls, doesn't use it.
+     *
+     * <p>A table names the tables it nests and the item tags it gives without what's in them, so what
+     * they hold now goes into the hash as well: each nested table's own hash and each tag's items. A
+     * table that pulls in neither hashes as the table alone.
      */
     public static String tableHash(MinecraftServer server, ResourceLocation tableId) {
+        return tableHash(server, tableId, new HashMap<>(), new HashSet<>());
+    }
+
+    /** {@link #tableHash}, with the hashes worked out so far in {@code done}, and the tables being hashed, which a loop leads back to, in {@code open}. */
+    private static String tableHash(MinecraftServer server, ResourceLocation tableId, Map<ResourceLocation, String> done, Set<ResourceLocation> open) {
+        String known = done.get(tableId);
+        if (known != null) {
+            return known;
+        }
+        String hash;
         try {
             JsonElement json = json(server, tableId);
-            return json == null ? "" : hashOf(json);
+            if (json == null) {
+                hash = "";
+            } else {
+                open.add(tableId);
+                StringBuilder pulledIn = new StringBuilder();
+                pulledIn(server, json, pulledIn, done, open);
+                open.remove(tableId);
+                hash = pulledIn.isEmpty() ? hashOf(json) : Hashing.murmur3_128().hashString(hashOf(json) + pulledIn, StandardCharsets.UTF_8).toString();
+            }
         } catch (RuntimeException e) {
-            return "";
+            hash = "";
         }
+        done.put(tableId, hash);
+        return hash;
+    }
+
+    /** Adds what each table nested in {@code json}, and each item tag it gives, holds now to {@code out}, in the table's order. */
+    private static void pulledIn(MinecraftServer server, JsonElement json, StringBuilder out, Map<ResourceLocation, String> done, Set<ResourceLocation> open) {
+        if (json instanceof JsonArray array) {
+            array.forEach(e -> pulledIn(server, e, out, done, open));
+            return;
+        }
+        if (!(json instanceof JsonObject object)) {
+            return;
+        }
+        String type = typeOf(object);
+        ResourceLocation name = named(object, type);
+        if (name != null && isNestedTable(type)) {
+            // A table within itself is named alone, as the game won't roll it.
+            out.append("|table ").append(name).append('=').append(open.contains(name) ? "" : tableHash(server, name, done, open));
+        } else if (name != null && isTag(type)) {
+            out.append("|tag ").append(name).append('=');
+            new TreeSet<>(tagItems(name)).forEach(item -> out.append(item).append(','));
+        }
+        for (Map.Entry<String, JsonElement> e : object.entrySet()) {
+            pulledIn(server, e.getValue(), out, done, open);
+        }
+    }
+
+    private static String typeOf(JsonObject object) {
+        return object.has("type") && object.get("type").isJsonPrimitive() ? object.get("type").getAsString() : "";
+    }
+
+    private static boolean isNestedTable(String type) {
+        return type.equals("minecraft:loot_table") || type.equals("loot_table");
+    }
+
+    private static boolean isTag(String type) {
+        return type.equals("minecraft:tag") || type.equals("tag");
+    }
+
+    /**
+     * What an entry names, in any build's shape: an item entry's item, a nested table's id, or a tag
+     * entry's tag. From 1.20.5 a nested table is under value, as its id or the table itself, and from
+     * 26.3 a tag entry's tag is under items, with a "#". Null for none, or for a table given whole.
+     */
+    private static ResourceLocation named(JsonObject object, String type) {
+        ResourceLocation name = idAt(object, "name");
+        if (name == null && isNestedTable(type)) {
+            name = idAt(object, "value");
+        }
+        if (name == null && isTag(type) && object.has("items")) {
+            JsonElement items = object.get("items");
+            for (JsonElement item : items instanceof JsonArray list ? list : List.of(items)) {
+                String id = item.isJsonPrimitive() ? item.getAsString() : "";
+                if (id.startsWith("#")) {
+                    return ResourceLocation.tryParse(id.substring(1));
+                }
+            }
+        }
+        return name;
+    }
+
+    /** The items in an item tag as it's loaded now. */
+    private static List<ResourceLocation> tagItems(ResourceLocation tag) {
+        List<ResourceLocation> out = new ArrayList<>();
+        for (Holder<Item> item : BuiltInRegistries.ITEM.getTagOrEmpty(TagKey.create(Registries.ITEM, tag))) {
+            item.unwrapKey().ifPresent(key -> out.add(Ids.of(key)));
+        }
+        return out;
     }
 
     /**
@@ -1013,21 +1105,16 @@ public record LootIndex(Map<ResourceLocation, Set<ResourceLocation>> tablesByStr
         if (!(json instanceof JsonObject object)) {
             return;
         }
-        String type = object.has("type") && object.get("type").isJsonPrimitive() ? object.get("type").getAsString() : "";
-        ResourceLocation name = idAt(object, "name");
-        // From 1.20.5 a table within a table is under value: its id, or the table itself, walked below.
-        if (name == null && (type.equals("minecraft:loot_table") || type.equals("loot_table"))) {
-            name = idAt(object, "value");
-        }
-        // From 26.3 a tag entry's tag is under items, with a "#". Without one it's an item, and there can be a list of those.
-        if (name == null && (type.equals("minecraft:tag") || type.equals("tag")) && object.has("items")) {
+        String type = typeOf(object);
+        // A table given whole within a table is walked below.
+        ResourceLocation name = named(object, type);
+        // From 26.3 a tag entry's items without a "#" are items, and there can be a list of those.
+        if (idAt(object, "name") == null && isTag(type) && object.has("items")) {
             JsonElement items = object.get("items");
             for (JsonElement item : items instanceof JsonArray list ? list : List.of(items)) {
                 String id = item.isJsonPrimitive() ? item.getAsString() : "";
-                ResourceLocation parsed = ResourceLocation.tryParse(id.startsWith("#") ? id.substring(1) : id);
-                if (parsed != null && id.startsWith("#")) {
-                    name = parsed;
-                } else if (parsed != null) {
+                ResourceLocation parsed = id.startsWith("#") ? null : ResourceLocation.tryParse(id);
+                if (parsed != null) {
                     out.add(parsed);
                 }
             }
@@ -1055,11 +1142,7 @@ public record LootIndex(Map<ResourceLocation, Set<ResourceLocation>> tablesByStr
                         out.add(name);
                     }
                 }
-                case "minecraft:tag", "tag" -> {
-                    for (Holder<Item> item : BuiltInRegistries.ITEM.getTagOrEmpty(TagKey.create(Registries.ITEM, name))) {
-                        item.unwrapKey().ifPresent(key -> out.add(Ids.of(key)));
-                    }
-                }
+                case "minecraft:tag", "tag" -> out.addAll(tagItems(name));
                 case "minecraft:loot_table", "loot_table" -> out.addAll(itemsIn(server, name, seen));
                 default -> {
                 }
