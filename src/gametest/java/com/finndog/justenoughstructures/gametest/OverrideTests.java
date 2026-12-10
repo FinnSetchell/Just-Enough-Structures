@@ -937,6 +937,34 @@ public final class OverrideTests {
         });
     }
 
+    /**
+     * Quick edits in the loot editor send a draft each, and the editor only shows the newest: earlier
+     * drafts from the same player are answered as skipped without being rolled, and the newest is rolled.
+     */
+    public static void olderDraftsAreSkipped(GameTestHelper helper) {
+        ServerPlayer player = TestPlayers.mock(helper);
+        ServerConfig.Settings before = ServerConfig.get();
+        List<AtomicReference<JesServer.DraftOdds>> drafts = List.of(new AtomicReference<>(), new AtomicReference<>(), new AtomicReference<>());
+        try {
+            ServerConfig.set(packToolsFor(0));
+            for (AtomicReference<JesServer.DraftOdds> draft : drafts) {
+                JesServer.draftOdds(player, IGLOO, DIAMONDS_ONLY, draft::set);
+            }
+        } finally {
+            ServerConfig.set(before);
+        }
+        helper.succeedWhen(() -> {
+            helper.assertTrue(drafts.stream().allMatch(draft -> draft.get() != null), "the drafts haven't all been answered");
+            for (int i = 0; i < drafts.size() - 1; i++) {
+                JesServer.DraftOdds older = drafts.get(i).get();
+                helper.assertTrue(older.odds() == null && older.problem() != null && key(older.problem()).endsWith("superseded"),
+                        "draft " + (i + 1) + " of 3 was rolled though a newer one came: " + (older.odds() == null ? "no odds" : older.odds().rolls() + " rolls"));
+            }
+            LootOdds newest = drafts.get(drafts.size() - 1).get().odds();
+            helper.assertTrue(newest != null && newest.rolls() > 0, "the newest draft wasn't rolled: " + drafts.get(drafts.size() - 1).get().problem());
+        });
+    }
+
     /** After /reload the game really uses the edit, and after removing it and another /reload, the original again. */
     public static void editsApplyOnReload(GameTestHelper helper) {
         MinecraftServer server = helper.getLevel().getServer();

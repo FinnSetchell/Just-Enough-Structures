@@ -93,6 +93,8 @@ public final class JesServer {
     private static final ExecutorService PICTURES = Threads.single("Just Enough Structures pictures");
     /** Each player's newest preview, so ones they've already moved on from stop. */
     private static final Map<UUID, Integer> LATEST_PREVIEW = new ConcurrentHashMap<>();
+    /** Each player's newest loot editor draft being rolled, so ones the editor has already moved on from stop. */
+    private static final Map<UUID, Object> LATEST_DRAFT = new ConcurrentHashMap<>();
     private static volatile Capturer capturer = JesServer::capture;
 
     private static final AtomicInteger TRANSFER_IDS = new AtomicInteger();
@@ -379,6 +381,7 @@ public final class JesServer {
         Uploads.forget(id);
         RequestLimits.forget(id);
         LATEST_PREVIEW.remove(id);
+        LATEST_DRAFT.remove(id);
         BROWSING.remove(id);
         QUEUED.remove(id);
         LootIndexStore.left(id);
@@ -403,6 +406,7 @@ public final class JesServer {
         SavedPreviews.stop();
         BROWSING.clear();
         LATEST_PREVIEW.clear();
+        LATEST_DRAFT.clear();
         QUEUED.clear();
         LOCATING.clear();
     }
@@ -504,7 +508,10 @@ public final class JesServer {
     public record DraftOdds(Component problem, LootOdds odds) {
     }
 
-    /** Rolls an edit that isn't saved yet, so the editor can show what it would give. */
+    /**
+     * Rolls an edit that isn't saved yet, so the editor can show what it would give. The editor only
+     * shows its newest, so a player's earlier draft still rolling stops there, answered as skipped.
+     */
     public static void draftOdds(ServerPlayer player, ResourceLocation id, String json, Consumer<DraftOdds> reply) {
         if (!canEdit(player)) {
             reply.accept(new DraftOdds(Component.translatable("screen.justenoughstructures.override.no_permission"), null));
@@ -516,7 +523,12 @@ public final class JesServer {
             return;
         }
         LootRolls.Roller roller = new LootRolls.Roller(LootRolls.level(Players.server(player)), id, LootOverrides.parse(json), ODDS_ROLLS, id.hashCode());
-        rollInSlices(Players.server(player), roller, ODDS_BUDGET_NANOS, (odds, keep) -> reply.accept(new DraftOdds(null, odds)));
+        UUID playerId = player.getUUID();
+        Object draft = new Object();
+        LATEST_DRAFT.put(playerId, draft);
+        BooleanSupplier superseded = () -> LATEST_DRAFT.get(playerId) != draft;
+        rollInSlices(Players.server(player), roller, ODDS_BUDGET_NANOS, superseded, (odds, keep) -> reply.accept(superseded.getAsBoolean()
+                ? new DraftOdds(Component.translatable("screen.justenoughstructures.error.superseded"), null) : new DraftOdds(null, odds)));
     }
 
     /** One roll of an edit that isn't saved yet, or nothing if it can't be rolled. */
@@ -1118,7 +1130,7 @@ public final class JesServer {
         List<Consumer<LootOdds>> these = new ArrayList<>(List.of(reply));
         ROLLING.put(table, these);
         LootRolls.Roller roller = new LootRolls.Roller(LootRolls.level(server), table, loot, ODDS_ROLLS, table.hashCode());
-        rollInSlices(server, roller, ODDS_BUDGET_NANOS, (rolled, keep) -> {
+        rollInSlices(server, roller, ODDS_BUDGET_NANOS, () -> false, (rolled, keep) -> {
             LootOdds odds = loaded ? LootMath.withWorkedOutChances(server, rolled) : rolled;
             JesLog.debug("Answered the odds of {} with new rolls: {} rows from {} rolls{}", table, odds.rows().size(), odds.rolls(),
                     ROLLING.get(table) == these ? "" : ", from before a reload, so not kept");
@@ -1141,14 +1153,20 @@ public final class JesServer {
      * rolls as a player is waiting, so a table that's slow to roll can't hold the server up. With
      * {@code budget} of rolling used up it stops at the odds so far. The roller leaves out a roll that
      * throws and goes on, so anything thrown here is JES's own fault: the odds so far are still the
-     * answer, but {@code done} is told they're not to be kept, as they stop short.
+     * answer, but {@code done} is told they're not to be kept, as they stop short. Once {@code stop}
+     * says so it stops at once, and {@code done} is told the same way.
      */
-    private static void rollInSlices(MinecraftServer server, LootRolls.Roller roller, long budget, BiConsumer<LootOdds, Boolean> done) {
+    private static void rollInSlices(MinecraftServer server, LootRolls.Roller roller, long budget, BooleanSupplier stop,
+                                     BiConsumer<LootOdds, Boolean> done) {
         SpareTime.addWaitedFor(server, new SpareTime.Job() {
             private long left = budget;
 
             @Override
             public boolean work(long nanos) {
+                if (stop.getAsBoolean()) {
+                    done.accept(roller.odds(), false);
+                    return true;
+                }
                 long started = System.nanoTime();
                 boolean finished;
                 boolean broke = false;

@@ -817,6 +817,11 @@ public final class JesGameTests {
     }
 
     @GameTest(template = EMPTY_STRUCTURE)
+    public void olderDraftsAreSkipped(GameTestHelper helper) {
+        OverrideTests.olderDraftsAreSkipped(helper);
+    }
+
+    @GameTest(template = EMPTY_STRUCTURE)
     public void editorShapeRoundTrips(GameTestHelper helper) {
         OverrideTests.editorShapeRoundTrips(helper);
     }
