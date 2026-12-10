@@ -45,7 +45,7 @@ public final class TrialSpawners {
     /** On a trial spawner's block entity in a snapshot: the loot tables it can drop from. */
     public static final String LOOT_TAG = "jes:trial_loot";
     public static final ResourceLocation BLOCK = Ids.of("minecraft", "trial_spawner");
-    private static final String ID = "minecraft:trial_spawner";
+    public static final String ID = "minecraft:trial_spawner";
     private static final String NORMAL = "normal_config";
     private static final String OMINOUS = "ominous_config";
     /** The game's default loot tables, for a config that names none. */

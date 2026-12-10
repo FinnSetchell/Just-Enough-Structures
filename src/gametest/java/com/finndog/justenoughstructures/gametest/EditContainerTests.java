@@ -4,6 +4,7 @@ import static com.finndog.justenoughstructures.gametest.TestSupport.packToolsFor
 
 import com.finndog.justenoughstructures.Ids;
 import com.finndog.justenoughstructures.Nbt;
+import com.finndog.justenoughstructures.capture.TrialSpawners;
 import com.finndog.justenoughstructures.Players;
 import com.finndog.justenoughstructures.mixin.StructureTemplateAccessor;
 import com.finndog.justenoughstructures.mixin.StructureTemplateManagerAccessor;
@@ -318,6 +319,33 @@ public final class EditContainerTests {
     /** The trial chambers' vault room; from 1.21 only. */
     private static final ResourceLocation VAULT_ROOM = Ids.parse("trial_chambers/reward/vault");
     private static final ResourceLocation VAULT_TABLE = Ids.parse("chests/simple_dungeon");
+
+    /**
+     * A trial spawner in a plot shows the mobs its template spawns, as the browser does: the template's
+     * block data has no block entity id for the browser's description to go by. Before 1.21 there are
+     * no trial spawners, so there's nothing to test.
+     */
+    public static void editTrialSpawnersShowTheirMobs(GameTestHelper helper) {
+        MinecraftServer server = helper.getLevel().getServer();
+        StructureTemplate template = server.getStructureManager().get(TRIAL_ZOMBIE).orElse(null);
+        if (template == null) {
+            helper.succeed();
+            return;
+        }
+        StructureTemplate.StructureBlockInfo spawner = null;
+        for (StructureTemplate.StructureBlockInfo info : ((StructureTemplateAccessor) template).justenoughstructures$palettes().get(0).blocks()) {
+            if (SpawnerPatches.isSpawner(info)) {
+                spawner = info;
+            }
+        }
+        helper.assertTrue(spawner != null, TRIAL_ZOMBIE + " has no spawner");
+        CompoundTag tag = EditContainers.spawnerTag(spawner, server.getResourceManager());
+        helper.assertTrue(String.valueOf(tag.get(TrialSpawners.TAG)).contains("minecraft:zombie"),
+                TRIAL_ZOMBIE + "'s spawner was shown spawning " + tag.get(TrialSpawners.TAG));
+        helper.succeed();
+    }
+
+    private static final ResourceLocation TRIAL_ZOMBIE = Ids.parse("trial_chambers/spawner/melee/zombie");
 
     /**
      * A Pack tools switch on a trial chambers vault is saved with the container switches and, after

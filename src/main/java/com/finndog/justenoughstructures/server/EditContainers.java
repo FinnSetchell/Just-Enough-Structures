@@ -115,11 +115,24 @@ public final class EditContainers {
         }
         ResourceLocation template = piece.template().id();
         ResourceManager resources = level.getServer().getResourceManager();
-        CompoundTag tag = info.nbt() == null ? new CompoundTag() : info.nbt().copy();
-        TrialSpawners.describe(tag, resources);
+        CompoundTag tag = spawnerTag(info, resources);
         SpawnerPatches.Patch patch = SpawnerPatches.find(template, spot.local());
         return new Codecs.EditSpawner(pos.immutable(), template, spot.local(), SpawnerPatches.blockOf(info), tag,
                 SpawnerPatches.mobOf(info, resources), SpawnerPatches.othersOf(info, resources), patch != null ? patch.original() : null);
+    }
+
+    /**
+     * A template spawner's data as the browser's popup reads it. A template's block data has no block
+     * entity id, which the browser's, saved from the world, has, so a trial spawner's is added here for
+     * its mobs to be described. Public for the game tests.
+     */
+    public static CompoundTag spawnerTag(StructureTemplate.StructureBlockInfo info, ResourceManager resources) {
+        CompoundTag tag = info.nbt() == null ? new CompoundTag() : info.nbt().copy();
+        if (SpawnerPatches.blockOf(info).toString().equals(TrialSpawners.ID)) {
+            tag.putString("id", TrialSpawners.ID);
+        }
+        TrialSpawners.describe(tag, resources);
+        return tag;
     }
 
     /** The block at a spot of a piece's template as it's loaded now, so after a /reload with the switches saved before it. */

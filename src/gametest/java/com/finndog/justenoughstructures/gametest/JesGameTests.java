@@ -1597,6 +1597,11 @@ public final class JesGameTests {
         EditContainerTests.editSpawnersShowTheBrowsersPopup(helper);
     }
 
+    @GameTest(template = EMPTY_STRUCTURE, batch = "edit_containers", timeoutTicks = 100)
+    public void editTrialSpawnersShowTheirMobs(GameTestHelper helper) {
+        EditContainerTests.editTrialSpawnersShowTheirMobs(helper);
+    }
+
     @GameTest(template = EMPTY_STRUCTURE, batch = "edit_containers", timeoutTicks = 1200)
     public void editLootContainersShowJesLootInstead(GameTestHelper helper) {
         EditContainerTests.editLootContainersShowJesLootInstead(helper);
