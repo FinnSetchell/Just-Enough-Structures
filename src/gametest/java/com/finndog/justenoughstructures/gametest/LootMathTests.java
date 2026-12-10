@@ -67,6 +67,9 @@ public final class LootMathTests {
         *///?}
         List<String> wrong = new ArrayList<>();
         int checked = 0;
+        // Its carrot only comes killed by a player, which a chest never is: listed, the table's conditions weren't read.
+        helper.assertFalse(LootMath.of(server, WORKED_OUT).items().containsKey(Ids.parse("carrot")),
+                WORKED_OUT + " gives a carrot worked out, so the game left its conditions out: it isn't in this build's shape");
         for (ResourceLocation table : tables) {
             LootMath.Result math = LootMath.of(server, table);
             if (!math.exact()) {
