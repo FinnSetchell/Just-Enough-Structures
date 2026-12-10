@@ -17,7 +17,9 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
@@ -47,7 +49,12 @@ public final class KeptOddsTests {
     private static final ResourceLocation WITH_KINDS = Ids.parse("chests/ancient_city");
     /** The test mod's table of an apple, which only this test edits. */
     private static final ResourceLocation EDITED = Ids.parse("justenoughstructures_gametest:chests/edited_on_reload");
-    private static final String DIAMONDS_ONLY = "{\"type\": \"minecraft:chest\", \"pools\": [{\"rolls\": 1, \"entries\": "
+    /** The test mod's table of an apple, nested in {@link #NESTS_A_TABLE}, which only that test edits. */
+    private static final ResourceLocation NESTED = Ids.parse("justenoughstructures_gametest:chests/nested_inner");
+    private static final ResourceLocation NESTS_A_TABLE = Ids.parse("justenoughstructures_gametest:chests/nests_a_table");
+    /** Gives the test mod's tag of an apple, which only that test changes. */
+    private static final ResourceLocation NESTS_A_TAG = Ids.parse("justenoughstructures_gametest:chests/nests_a_tag");
+    private static final String DIAMONDS_ONLY ="{\"type\": \"minecraft:chest\", \"pools\": [{\"rolls\": 1, \"entries\": "
             + "[{\"type\": \"minecraft:item\", \"name\": \"minecraft:diamond\"}]}]}";
 
     private KeptOddsTests() {
@@ -507,6 +514,93 @@ public final class KeptOddsTests {
             JesNetwork.setServerSender(before);
             JesServer.left(player);
         }
+    }
+
+    /**
+     * Kept odds go with what a table pulls in as well as with the table itself: a table it nests, and
+     * the items in a tag it gives. Both tables here are unchanged by the /reload, while the nested
+     * table and the tag are made to give a diamond instead of an apple. Asked for once the kept odds
+     * are read again after it, they have to come out as a diamond, not as the apple kept from before.
+     */
+    public static void keptOddsFollowNestedTablesAndTags(GameTestHelper helper) {
+        MinecraftServer server = helper.getLevel().getServer();
+        List<ResourceLocation> tables = List.of(NESTS_A_TABLE, NESTS_A_TAG);
+        Path dir;
+        try {
+            dir = Files.createTempDirectory("jes-kept-odds-nested");
+        } catch (IOException e) {
+            throw new AssertionError("couldn't make a temporary folder", e);
+        }
+        LootOverrides.setFolder(dir);
+        List<Path> tagFiles = List.of("items", "item").stream()
+                .map(folder -> dir.resolve("data/justenoughstructures_gametest/tags").resolve(folder).resolve("kept_odds.json")).toList();
+        Map<ResourceLocation, LootOdds> before = new ConcurrentHashMap<>();
+        Map<ResourceLocation, LootOdds> after = new ConcurrentHashMap<>();
+        AtomicBoolean askedBefore = new AtomicBoolean();
+        AtomicBoolean askedAfter = new AtomicBoolean();
+        AtomicReference<CompletableFuture<Void>> edited = new AtomicReference<>();
+        AtomicReference<CompletableFuture<Void>> undone = new AtomicReference<>();
+        helper.succeedWhen(() -> {
+            if (!askedBefore.get()) {
+                // Odds asked for before then aren't kept.
+                helper.assertTrue(OddsStore.isReady(), "the kept odds aren't ready yet");
+                askedBefore.set(true);
+                for (ResourceLocation table : tables) {
+                    JesServer.forgetOdds(table);
+                    JesServer.odds(server, table, LootRolls.table(server, table), odds -> before.put(table, odds));
+                }
+            }
+            helper.assertTrue(before.size() == tables.size(), "the odds of " + tables + " haven't all been rolled yet");
+            if (edited.get() == null) {
+                for (ResourceLocation table : tables) {
+                    helper.assertTrue(only(before.get(table), Items.APPLE), "before the edit " + table + " gave " + rows(before.get(table)));
+                    helper.assertTrue(OddsStore.forPlayers(server, table) != null, "the odds of " + table + " weren't kept, so this shows nothing");
+                }
+                LootOverrides.save(server.getResourceManager(), NESTED, DIAMONDS_ONLY);
+                try {
+                    for (Path file : tagFiles) {
+                        Files.createDirectories(file.getParent());
+                        Files.writeString(file, "{\"replace\": true, \"values\": [\"minecraft:diamond\"]}");
+                    }
+                } catch (IOException e) {
+                    throw new AssertionError("couldn't write the tag", e);
+                }
+                edited.set(TestSupport.reload(server).thenRun(() -> JesServer.reload(server)));
+            }
+            helper.assertTrue(edited.get().isDone(), "still reloading with the edits");
+            if (!askedAfter.get()) {
+                helper.assertTrue(OddsStore.isReady(), "the kept odds haven't been read again since the /reload");
+                askedAfter.set(true);
+                for (ResourceLocation table : tables) {
+                    JesServer.odds(server, table, LootRolls.table(server, table), odds -> after.put(table, odds));
+                }
+            }
+            helper.assertTrue(after.size() == tables.size(), "the odds of " + tables + " after the edits haven't all come yet");
+            if (undone.get() == null) {
+                LootOverrides.remove(NESTED);
+                try {
+                    for (Path file : tagFiles) {
+                        Files.deleteIfExists(file);
+                    }
+                } catch (IOException e) {
+                    throw new AssertionError("couldn't delete the tag", e);
+                }
+                undone.set(TestSupport.reload(server));
+            }
+            helper.assertTrue(undone.get().isDone(), "still reloading without the edits");
+            LootOverrides.setFolder(null);
+            JustEnoughStructures.LOGGER.info("In the test of kept odds of tables that pull in others: {} gave {} and then {}, {} gave {} and then {}",
+                    NESTS_A_TABLE, rows(before.get(NESTS_A_TABLE)), rows(after.get(NESTS_A_TABLE)),
+                    NESTS_A_TAG, rows(before.get(NESTS_A_TAG)), rows(after.get(NESTS_A_TAG)));
+            helper.assertTrue(gives(after.get(NESTS_A_TABLE), Items.DIAMOND), "after the table it nests was changed to diamonds, " + NESTS_A_TABLE
+                    + " was answered with " + rows(after.get(NESTS_A_TABLE)) + ", the odds kept from before");
+            helper.assertTrue(gives(after.get(NESTS_A_TAG), Items.DIAMOND), "after its tag was changed to a diamond, " + NESTS_A_TAG
+                    + " was answered with " + rows(after.get(NESTS_A_TAG)) + ", the odds kept from before");
+        });
+    }
+
+    private static boolean gives(LootOdds odds, Item item) {
+        return odds.rows().stream().anyMatch(row -> row.example().is(item));
     }
 
     private static boolean only(LootOdds odds, Item item) {

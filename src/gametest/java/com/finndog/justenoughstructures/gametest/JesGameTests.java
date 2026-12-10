@@ -428,6 +428,12 @@ public final class JesGameTests {
         KeptOddsTests.keptOddsOfAnEditedTableAreNotAnswered(helper);
     }
 
+    // Reloads the server's datapacks twice, with a table and a tag changed, so it runs on its own.
+    @GameTest(template = EMPTY_STRUCTURE, batch = "kept_odds_nested", timeoutTicks = 1200)
+    public void keptOddsFollowNestedTablesAndTags(GameTestHelper helper) {
+        KeptOddsTests.keptOddsFollowNestedTablesAndTags(helper);
+    }
+
     @GameTest(template = EMPTY_STRUCTURE)
     public void rareLootIsNeverShownAsNothing(GameTestHelper helper) {
         ChanceTextTests.rareLootIsNeverShownAsNothing(helper);

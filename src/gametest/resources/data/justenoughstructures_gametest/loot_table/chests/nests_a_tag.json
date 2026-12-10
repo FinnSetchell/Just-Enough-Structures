@@ -1,0 +1,16 @@
+{
+  "type": "minecraft:chest",
+  "pools": [
+    {
+      "rolls": 1,
+      "entries": [
+        {
+          "type": "minecraft:tag",
+          "name": "justenoughstructures_gametest:kept_odds",
+          "items": "#justenoughstructures_gametest:kept_odds",
+          "expand": false
+        }
+      ]
+    }
+  ]
+}
