@@ -257,6 +257,16 @@ public final class EditContainerTests {
                 return;
             }
             PlacedStructure placed = EditSessions.placed(BASTION);
+            if (placed == null) {
+                // Each placing takes real time, while game test servers can run ticks as fast as they
+                // can, so the whole timeout could pass in a few seconds. Each tick spent waiting is held
+                // to a twentieth of a second, so the wait is real time on every build.
+                try {
+                    Thread.sleep(50);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                }
+            }
             helper.assertTrue(placed != null, BASTION + " isn't placed yet");
             BlockPos world = null;
             StructureTemplate.StructureBlockInfo info = null;
