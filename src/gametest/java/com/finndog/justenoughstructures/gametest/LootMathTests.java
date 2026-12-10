@@ -3,14 +3,19 @@ package com.finndog.justenoughstructures.gametest;
 import com.finndog.justenoughstructures.Ids;
 import com.finndog.justenoughstructures.JustEnoughStructures;
 import com.finndog.justenoughstructures.loot.LootIndex;
+import com.finndog.justenoughstructures.loot.LootIntegrations;
 import com.finndog.justenoughstructures.loot.LootMath;
+import com.finndog.justenoughstructures.loot.LootModifiers;
 import com.finndog.justenoughstructures.loot.LootOdds;
 import com.finndog.justenoughstructures.loot.LootRolls;
 import com.finndog.justenoughstructures.server.LootHooks;
+import com.finndog.justenoughstructures.server.LootIndexStore;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.atomic.AtomicReference;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.resources.ResourceLocation;
@@ -32,6 +37,8 @@ public final class LootMathTests {
     private static final ResourceLocation EXACT = Ids.parse("justenoughstructures_gametest:chests/exact");
     private static final ResourceLocation EXACT_FUNCTIONS = Ids.parse("justenoughstructures_gametest:chests/exact_functions");
     private static final ResourceLocation EXACT_REFERENCE = Ids.parse("justenoughstructures_gametest:chests/exact_reference");
+    /** The test mod's table of a porkchop smelted, which can't be worked out, as nothing tells what smelting gives. */
+    private static final ResourceLocation NOT_WORKED_OUT = Ids.parse("justenoughstructures_gametest:chests/not_worked_out");
     private static final double EXACTLY = 1e-9;
     private static final int ROLLS = 3000;
     private static final double UNLIKELY = 1e-6;
@@ -203,10 +210,36 @@ public final class LootMathTests {
     }
 
     /**
+     * The loot index's roll step, with no mod's code said to change a table but one: a table whose first
+     * rolls fit what it gives worked out is rolled no further, one that can't be worked out is rolled in
+     * full after its first rolls, and the one named is rolled in full from the start. Given its hooks, so
+     * this runs on every build whatever the test game's mods do: from 26.1 the test mod listens to
+     * Fabric's drops event, which makes every table count as changed.
+     */
+    public static void indexRollsInFullOnlyWhatItCantWorkOut(GameTestHelper helper) {
+        MinecraftServer server = helper.getLevel().getServer();
+        LootHooks.Found hooks = new LootHooks.Found(Set.of(WORKED_OUT), false, LootIntegrations.Listing.NONE, LootModifiers.Listing.NONE);
+        AtomicReference<Map<ResourceLocation, Boolean>> inFull = new AtomicReference<>();
+        LootIndexStore.rollAsTheIndexDoes(server, Set.of(EXACT, NOT_WORKED_OUT, WORKED_OUT), hooks, inFull::set);
+        helper.succeedWhen(() -> {
+            Map<ResourceLocation, Boolean> rolled = inFull.get();
+            helper.assertTrue(rolled != null, "the tables haven't all been rolled yet");
+            helper.assertTrue(Boolean.FALSE.equals(rolled.get(EXACT)), EXACT + "'s first rolls fit what it gives, yet it was " + how(rolled.get(EXACT)));
+            helper.assertTrue(Boolean.TRUE.equals(rolled.get(NOT_WORKED_OUT)), NOT_WORKED_OUT + " can't be worked out, yet it was " + how(rolled.get(NOT_WORKED_OUT)));
+            helper.assertTrue(Boolean.TRUE.equals(rolled.get(WORKED_OUT)), WORKED_OUT + " is named as changed by mod code, yet it was " + how(rolled.get(WORKED_OUT)));
+        });
+    }
+
+    private static String how(Boolean inFull) {
+        return inFull == null ? "not rolled" : inFull ? "rolled in full" : "stopped after its first rolls";
+    }
+
+    /**
      * With no mod in the game that changes loot as it's rolled, nothing is named on Fabric, where Porting
      * Lib's and Loot Integrations' lists are read. From 26.1 the test mod listens to Fabric's drops event,
-     * which can change any table. On Forge and NeoForge the test mod's ice-box loot modifier names its
-     * table only in its code, so any table may be changed, and every table is rolled in full.
+     * which can change any table; looked at again with no listener, no table is. On Forge and NeoForge the
+     * test mod's ice-box loot modifier names its table only in its code, so any table may be changed, and
+     * every table is rolled in full.
      */
     public static void lootHooksFoundInModsLists(GameTestHelper helper) {
         LootHooks.Found found = LootHooks.find(helper.getLevel().getServer());
@@ -215,6 +248,8 @@ public final class LootMathTests {
         //?}
         //? if fabric && >=26.1 {
         /*helper.assertTrue(found.anyTable(), "the test mod listens to Fabric's drops event, yet no table was said to be changed as it's rolled");
+        LootHooks.Found unheard = withoutDropsListeners(() -> LootHooks.find(helper.getLevel().getServer()));
+        helper.assertFalse(unheard.anyTable(), "with nothing listening to Fabric's drops event, any table was said to be changed as it's rolled");
         *///?} else if fabric {
         helper.assertFalse(found.anyTable(), "with no loot-changing mod, any table was said to be changed as it's rolled");
         //?} else {
@@ -222,4 +257,34 @@ public final class LootMathTests {
         *///?}
         helper.succeed();
     }
+
+    //? if fabric && >=26.1 {
+    /*/^* Runs {@code then} with Fabric's drops event's listeners out of its list, as if none had listened, and puts them back. ^/
+    private static <T> T withoutDropsListeners(java.util.function.Supplier<T> then) {
+        Object event = net.fabricmc.fabric.api.loot.v3.LootTableEvents.MODIFY_DROPS;
+        try {
+            java.lang.reflect.Field handlers = null;
+            for (Class<?> c = event.getClass(); c != null && handlers == null; c = c.getSuperclass()) {
+                for (java.lang.reflect.Field f : c.getDeclaredFields()) {
+                    if (f.getName().equals("handlers")) {
+                        handlers = f;
+                    }
+                }
+            }
+            if (handlers == null) {
+                throw new AssertionError("Fabric's drops event has no list of listeners to empty");
+            }
+            handlers.setAccessible(true);
+            Object listening = handlers.get(event);
+            handlers.set(event, java.lang.reflect.Array.newInstance(listening.getClass().getComponentType(), 0));
+            try {
+                return then.get();
+            } finally {
+                handlers.set(event, listening);
+            }
+        } catch (IllegalAccessException e) {
+            throw new AssertionError("couldn't empty the drops event's list of listeners", e);
+        }
+    }
+    *///?}
 }

@@ -559,6 +559,20 @@ public final class LootIndexStore {
     }
 
     /**
+     * Rolls these tables as the loot index does, in the server's spare time, with {@code hooks} for what
+     * other mods' code changes as tables are rolled and without odds kept from before, then hands
+     * {@code done} each table rolled and whether it was rolled in full rather than stopped after its
+     * first rolls. Test hook. Server thread only.
+     */
+    public static void rollAsTheIndexDoes(MinecraftServer server, Set<ResourceLocation> tables, LootHooks.Found hooks,
+                                          Consumer<Map<ResourceLocation, Boolean>> done) {
+        TableRolls[] job = new TableRolls[1];
+        job[0] = new TableRolls(server, tables, new LootIndex(Map.of(), Map.of()), hooks, false, () -> !server.isRunning(),
+                seen -> done.accept(job[0].inFull));
+        SpareTime.add(server, job[0]);
+    }
+
+    /**
      * Rolls loot tables on the server thread in the time its ticks leave over ({@link SpareTime}),
      * then hands {@code done} the items each one gave. Loot modifiers and other mods' loot code run in
      * the rolls as they do when a chest is filled, and some of them touch the world, so the rolls can't
@@ -576,6 +590,10 @@ public final class LootIndexStore {
         /** What the index lists each table gives before these rolls. */
         private final Map<ResourceLocation, Set<ResourceLocation>> read;
         private final long started = System.nanoTime();
+        /** Whether odds kept from an earlier start are used instead of rolling. */
+        private final boolean reuseKept;
+        /** Each table rolled, and whether it was rolled in full rather than stopped after its first rolls. */
+        private final Map<ResourceLocation, Boolean> inFull = new TreeMap<>();
         private int stoppedEarly;
         private int reused;
         private ResourceLocation table;
@@ -588,8 +606,14 @@ public final class LootIndexStore {
 
         TableRolls(MinecraftServer server, Set<ResourceLocation> tables, LootIndex read, BooleanSupplier stale,
                    Consumer<Map<ResourceLocation, Set<ResourceLocation>>> done) {
+            this(server, tables, read, LootHooks.find(server), true, stale, done);
+        }
+
+        TableRolls(MinecraftServer server, Set<ResourceLocation> tables, LootIndex read, LootHooks.Found hooks, boolean reuseKept,
+                   BooleanSupplier stale, Consumer<Map<ResourceLocation, Set<ResourceLocation>>> done) {
             this.server = server;
-            this.hooks = LootHooks.find(server);
+            this.hooks = hooks;
+            this.reuseKept = reuseKept;
             this.read = read.itemsByTable();
             // Tables Loot Integrations adds to go last, after the tables it rolls into them (givesOnlyListed).
             List<ResourceLocation> ordered = new ArrayList<>(tables);
@@ -646,7 +670,7 @@ public final class LootIndexStore {
                 boolean broke = false;
                 try {
                     if (roller == null) {
-                        LootOdds kept = OddsStore.any(server, table);
+                        LootOdds kept = reuseKept ? OddsStore.any(server, table) : null;
                         if (kept != null) {
                             // Rolled before, as it is now, on an earlier start: those rolls are used again.
                             reused++;
@@ -694,6 +718,7 @@ public final class LootIndexStore {
                             JesServer.keepOdds(checked.odds());
                         }
                         OddsStore.keep(server, forPlayers ? checked.odds() : odds, forPlayers);
+                        inFull.put(table, !first);
                         rolls += odds.rolls();
                         seen.put(table, itemsOf(odds));
                     }

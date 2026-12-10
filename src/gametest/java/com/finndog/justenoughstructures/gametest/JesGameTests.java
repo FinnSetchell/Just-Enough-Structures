@@ -312,6 +312,11 @@ public final class JesGameTests {
         SafeFilesTests.writesAtOnceToOneFileStayWhole(helper);
     }
 
+    @GameTest(template = EMPTY_STRUCTURE, timeoutTicks = 400)
+    public void indexRollsInFullOnlyWhatItCantWorkOut(GameTestHelper helper) {
+        LootMathTests.indexRollsInFullOnlyWhatItCantWorkOut(helper);
+    }
+
     @GameTest(template = EMPTY_STRUCTURE)
     public void workedOutChancesAreExact(GameTestHelper helper) {
         LootMathTests.workedOutChancesAreExact(helper);

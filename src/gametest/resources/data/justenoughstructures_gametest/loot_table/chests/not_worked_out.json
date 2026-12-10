@@ -1,0 +1,26 @@
+{
+  "type": "minecraft:chest",
+  "pools": [
+    {
+      "rolls": 1,
+      "entries": [
+        {
+          "type": "minecraft:item",
+          "name": "minecraft:porkchop",
+          "functions": [
+            {
+              "function": "minecraft:furnace_smelt",
+              "type": "minecraft:furnace_smelt"
+            }
+          ],
+          "modifier": [
+            {
+              "function": "minecraft:furnace_smelt",
+              "type": "minecraft:furnace_smelt"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
