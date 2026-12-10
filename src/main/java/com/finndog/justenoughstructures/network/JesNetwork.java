@@ -53,6 +53,8 @@ public final class JesNetwork {
     public static final ResourceLocation TOOLS_ACTION = channel("tools_action");
     /** The outlines of the pieces in the edit plot a player is in, or none when they leave it. */
     public static final ResourceLocation EDIT_BOXES = channel("edit_boxes");
+    /** Whether the structure voids in the edit plot a player is in are drawn, and whether clicks stop at them. */
+    public static final ResourceLocation EDIT_VOIDS = channel("edit_voids");
     /** What the bar along the top shows while a player edits a structure, or nothing when they stop. */
     public static final ResourceLocation EDIT_BAR = channel("edit_bar");
     /** A loot container right-clicked in an edit plot, for the player's game to show instead of opening it. */
@@ -68,7 +70,7 @@ public final class JesNetwork {
 
     /** Every channel the server sends on, for loaders that register each one up front, on both sides. */
     public static final List<ResourceLocation> CLIENTBOUND = List.of(TRANSFER, LOOT, ODDS, INDEX_PROGRESS, LOCATE, SETTINGS, EDIT_REPLY,
-            OVERRIDES, OPEN_BROWSER, EDIT_BOXES, EDIT_BAR, EDIT_CONTAINER, EDIT_SPAWNER);
+            OVERRIDES, OPEN_BROWSER, EDIT_BOXES, EDIT_VOIDS, EDIT_BAR, EDIT_CONTAINER, EDIT_SPAWNER);
 
     public static final int KIND_CATALOG = 0;
     public static final int KIND_CAPTURE = 1;

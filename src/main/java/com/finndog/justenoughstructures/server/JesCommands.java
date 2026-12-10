@@ -31,7 +31,7 @@ import net.minecraft.server.level.ServerPlayer;
  *
  * <p>{@code /jes edit load <structure>} and {@code /jes edit leave}: edit a structure in the edit
  * dimension, and go back. {@code /jes edit save}, {@code discard}, {@code status} and
- * {@code jigsaws unlock|lock}, {@code reroll [seed]} and {@code boxes on|off} work on the structure
+ * {@code jigsaws unlock|lock}, {@code reroll [seed]}, {@code boxes on|off} and {@code voids show|hide|hitbox on|off} work on the structure
  * being edited, and {@code help} shows them all as chat buttons ({@link EditHelp}). For those who can
  * use Pack tools. See {@link EditSessions}.
  */
@@ -105,6 +105,19 @@ public final class JesCommands {
                                         .executes(gated(context -> reply(context.getSource(), EditSessions.boxes(context.getSource().getPlayerOrException(), true)))))
                                 .then(Commands.literal("off")
                                         .executes(gated(context -> reply(context.getSource(), EditSessions.boxes(context.getSource().getPlayerOrException(), false))))))
+                        .then(Commands.literal("voids")
+                                //? if <26.4 {
+                                .requires(JesCommands::mayEdit)
+                                //?}
+                                .then(Commands.literal("show")
+                                        .executes(gated(context -> reply(context.getSource(), EditSessions.showVoids(context.getSource().getPlayerOrException(), true)))))
+                                .then(Commands.literal("hide")
+                                        .executes(gated(context -> reply(context.getSource(), EditSessions.showVoids(context.getSource().getPlayerOrException(), false)))))
+                                .then(Commands.literal("hitbox")
+                                        .then(Commands.literal("on")
+                                                .executes(gated(context -> reply(context.getSource(), EditSessions.voidHitbox(context.getSource().getPlayerOrException(), true)))))
+                                        .then(Commands.literal("off")
+                                                .executes(gated(context -> reply(context.getSource(), EditSessions.voidHitbox(context.getSource().getPlayerOrException(), false)))))))
                         .then(Commands.literal("jigsaws")
                                 //? if <26.4 {
                                 .requires(JesCommands::mayEdit)

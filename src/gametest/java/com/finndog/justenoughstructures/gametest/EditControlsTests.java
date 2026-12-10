@@ -71,7 +71,8 @@ public final class EditControlsTests {
             List<Click> clicks = clicks(EditHelp.lines(player));
             List<String> commands = clicks.stream().filter(click -> !click.suggest()).map(Click::command).toList();
             helper.assertTrue(commands.containsAll(List.of("/jes edit save", "/jes edit discard", "/jes edit status", "/jes edit reroll",
-                    "/jes edit boxes off", "/jes edit jigsaws unlock", "/jes edit leave")), "the help is missing buttons: " + commands);
+                    "/jes edit boxes off", "/jes edit voids hide", "/jes edit voids hitbox on", "/jes edit jigsaws unlock", "/jes edit leave")),
+                    "the help is missing buttons: " + commands);
             for (Click click : clicks) {
                 helper.assertTrue(click.command().startsWith("/jes edit "), "a help button runs something else: " + click.command());
                 String typed = click.command().substring(1).trim();
@@ -84,9 +85,12 @@ public final class EditControlsTests {
 
             EditSessions.boxes(player, false);
             EditSessions.jigsaws(player, true);
+            EditSessions.showVoids(player, false);
+            EditSessions.voidHitbox(player, true);
             List<String> switched = clicks(EditHelp.lines(player)).stream().map(Click::command).toList();
-            helper.assertTrue(switched.contains("/jes edit boxes on") && switched.contains("/jes edit jigsaws lock")
-                            && !switched.contains("/jes edit boxes off") && !switched.contains("/jes edit jigsaws unlock"),
+            helper.assertTrue(switched.containsAll(List.of("/jes edit boxes on", "/jes edit jigsaws lock", "/jes edit voids show", "/jes edit voids hitbox off"))
+                            && !switched.contains("/jes edit boxes off") && !switched.contains("/jes edit jigsaws unlock")
+                            && !switched.contains("/jes edit voids hide") && !switched.contains("/jes edit voids hitbox on"),
                     "the toggles don't show the way they'd switch now: " + switched);
 
             List<Click> hint = clicks(List.of(EditHelp.hint()));

@@ -1,5 +1,6 @@
 package com.finndog.justenoughstructures.server;
 
+import com.finndog.justenoughstructures.network.Codecs;
 import java.util.List;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.ClickEvent;
@@ -30,6 +31,7 @@ public final class EditHelp {
         }
         boolean boxes = EditSessions.boxesShown(player);
         boolean jigsaws = EditSessions.jigsawsUnlocked(player);
+        Codecs.EditVoids voids = EditSessions.voids(player);
         return List.of(
                 Component.translatableWithFallback(KEYS + "title", "Editing %s. Click a button, or hover over one to see what it does:",
                         structure.toString()),
@@ -41,6 +43,12 @@ public final class EditHelp {
                 row(boxes
                                 ? button("boxes_off", "Hide outlines", "boxes_off_hover", "Hides the outline around each piece", "/jes edit boxes off", false)
                                 : button("boxes_on", "Show outlines", "boxes_on_hover", "Shows the outline around each piece, in its template's colour", "/jes edit boxes on", false),
+                        voids.shown()
+                                ? button("voids_hide", "Hide voids", "voids_hide_hover", "Stops drawing the structure voids", "/jes edit voids hide", false)
+                                : button("voids_show", "Show voids", "voids_show_hover", "Draws the structure voids near you as small red boxes", "/jes edit voids show", false),
+                        voids.clickable()
+                                ? button("voids_through", "Click through voids", "voids_through_hover", "Clicks go through structure voids to the block behind", "/jes edit voids hitbox off", false)
+                                : button("voids_click", "Click voids", "voids_click_hover", "Clicks stop at structure voids, so you can break them", "/jes edit voids hitbox on", false),
                         jigsaws
                                 ? button("jigsaws_lock", "Lock jigsaws", "jigsaws_lock_hover", "Saves leave out changes to jigsaw blocks again", "/jes edit jigsaws lock", false)
                                 : button("jigsaws_unlock", "Unlock jigsaws", "jigsaws_unlock_hover", "Lets saves keep changes to jigsaw blocks, which decide how the pieces join", "/jes edit jigsaws unlock", false),

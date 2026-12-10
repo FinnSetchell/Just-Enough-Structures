@@ -9,6 +9,7 @@
     "EditCopyMixin",
     "EditDespawnMixin",
     "EditTicksMixin",
+    "EditVoidsMixin",
     "C2meRandomMixin",
     "EntityTypeMixin",
     "ExplorationMapFunctionMixin",

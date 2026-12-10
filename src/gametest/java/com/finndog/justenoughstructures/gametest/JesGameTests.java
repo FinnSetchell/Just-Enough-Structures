@@ -1640,6 +1640,16 @@ public final class JesGameTests {
         EditCleanTests.editEveryStructureStartsClean(helper);
     }
 
+    @GameTest(template = EMPTY_STRUCTURE, batch = "edit_voids", timeoutTicks = 1200)
+    public void editVoidsViewIsSent(GameTestHelper helper) {
+        EditVoidsTests.editVoidsViewIsSent(helper);
+    }
+
+    @GameTest(template = EMPTY_STRUCTURE, batch = "edit_void_clicks")
+    public void voidsClickThroughWhenOff(GameTestHelper helper) {
+        EditVoidsTests.voidsClickThroughWhenOff(helper);
+    }
+
     @GameTest(template = EMPTY_STRUCTURE, batch = "edit_help")
     public void editHelpButtonsRunEditCommands(GameTestHelper helper) {
         EditControlsTests.editHelpButtonsRunEditCommands(helper);

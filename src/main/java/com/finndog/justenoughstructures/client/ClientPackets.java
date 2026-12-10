@@ -65,6 +65,11 @@ public final class ClientPackets {
             client.execute(() -> EditOutlines.set(client, boxes));
         });
 
+        on(JesNetwork.EDIT_VOIDS, (client, buf) -> {
+            Codecs.EditVoids voids = Codecs.readEditVoids(buf);
+            client.execute(() -> EditOutlines.setVoids(client, voids));
+        });
+
         on(JesNetwork.EDIT_BAR, (client, buf) -> {
             Codecs.EditBar bar = Codecs.readEditBar(buf);
             client.execute(() -> EditBar.set(client, bar));

@@ -1018,6 +1018,23 @@ public final class Codecs {
     }
 
     /**
+     * How the structure voids in an edit plot are for a player: drawn as small boxes or not, and whether
+     * clicks stop at them. {@link #NONE}, sent as they stop editing, is how the game itself has them.
+     */
+    public record EditVoids(boolean shown, boolean clickable) {
+        public static final EditVoids NONE = new EditVoids(false, true);
+    }
+
+    public static void writeEditVoids(FriendlyByteBuf buf, EditVoids voids) {
+        buf.writeBoolean(voids.shown());
+        buf.writeBoolean(voids.clickable());
+    }
+
+    public static EditVoids readEditVoids(FriendlyByteBuf buf) {
+        return new EditVoids(buf.readBoolean(), buf.readBoolean());
+    }
+
+    /**
      * What the bar along the top of the screen shows while editing: the structure and the seed it was
      * laid out with, how many changes a save would keep (-1 while it's still being placed), and the
      * piece the player is in, as its template and outline colour (0xRRGGBB). A piece built by code has

@@ -96,6 +96,10 @@ public final class EditSessions {
     private static final Set<UUID> TOLD_STUCK = new HashSet<>();
     /** Players editing who've hidden the piece outlines. */
     private static final Set<UUID> BOXES_HIDDEN = new HashSet<>();
+    /** Players editing who've hidden the structure voids. */
+    private static final Set<UUID> VOIDS_HIDDEN = new HashSet<>();
+    /** Players editing who've made clicks stop at structure voids. */
+    private static final Set<UUID> VOIDS_CLICKABLE = new HashSet<>();
     /** What each player editing was last sent for the bar along the top, so it's only sent when it changes. */
     private static final Map<UUID, Codecs.EditBar> BARS = new HashMap<>();
     private static int ticks;
@@ -408,6 +412,40 @@ public final class EditSessions {
         return new Result(true, Component.translatableWithFallback(KEYS + "boxes_hidden", "The pieces' outlines are hidden. Type /jes edit boxes on to show them"));
     }
 
+    /** {@code /jes edit voids show|hide}: draws the structure voids near the player as small boxes, or doesn't, for this player. */
+    public static Result showVoids(ServerPlayer player, boolean shown) {
+        use(Players.server(player));
+        if (!editing(player)) {
+            return failed("not_editing", "You're not editing a structure");
+        }
+        if (shown) {
+            VOIDS_HIDDEN.remove(player.getUUID());
+        } else {
+            VOIDS_HIDDEN.add(player.getUUID());
+        }
+        sendVoids(player, voids(player));
+        return shown
+                ? new Result(true, Component.translatableWithFallback(KEYS + "voids_shown", "Structure voids are shown"))
+                : new Result(true, Component.translatableWithFallback(KEYS + "voids_hidden", "Structure voids are hidden"));
+    }
+
+    /** {@code /jes edit voids hitbox on|off}: whether clicks stop at structure voids, for this player. */
+    public static Result voidHitbox(ServerPlayer player, boolean on) {
+        use(Players.server(player));
+        if (!editing(player)) {
+            return failed("not_editing", "You're not editing a structure");
+        }
+        if (on) {
+            VOIDS_CLICKABLE.add(player.getUUID());
+        } else {
+            VOIDS_CLICKABLE.remove(player.getUUID());
+        }
+        sendVoids(player, voids(player));
+        return on
+                ? new Result(true, Component.translatableWithFallback(KEYS + "voids_clickable", "Clicks stop at structure voids"))
+                : new Result(true, Component.translatableWithFallback(KEYS + "voids_through", "Clicks go through structure voids"));
+    }
+
     private static void warn(List<Component> warnings, int count, String key, String fallback) {
         if (count > 0) {
             warnings.add(Component.translatableWithFallback(KEYS + key, fallback, count).withStyle(ChatFormatting.YELLOW));
@@ -493,6 +531,8 @@ public final class EditSessions {
         RECORDS.clear();
         TOLD_STUCK.clear();
         BOXES_HIDDEN.clear();
+        VOIDS_HIDDEN.clear();
+        VOIDS_CLICKABLE.clear();
         BARS.clear();
     }
 
@@ -607,6 +647,8 @@ public final class EditSessions {
         PLOTS.clear();
         TOLD_STUCK.clear();
         BOXES_HIDDEN.clear();
+        VOIDS_HIDDEN.clear();
+        VOIDS_CLICKABLE.clear();
         BARS.clear();
         keepFile = false;
     }
@@ -684,6 +726,9 @@ public final class EditSessions {
         write();
         sendOutlines(player, List.of());
         BOXES_HIDDEN.remove(player.getUUID());
+        VOIDS_HIDDEN.remove(player.getUUID());
+        VOIDS_CLICKABLE.remove(player.getUUID());
+        sendVoids(player, Codecs.EditVoids.NONE);
         sendBar(player, Codecs.EditBar.NONE);
         BARS.remove(player.getUUID());
         JustEnoughStructures.LOGGER.info("{} stopped editing {}", player.getScoreboardName(), record.structure());
@@ -779,6 +824,20 @@ public final class EditSessions {
             player.onUpdateAbilities();
         }
         sendOutlines(player, BOXES_HIDDEN.contains(player.getUUID()) ? List.of() : placed.outlines());
+        sendVoids(player, voids(player));
+    }
+
+    /** How the player has the structure voids. */
+    public static Codecs.EditVoids voids(ServerPlayer player) {
+        return new Codecs.EditVoids(!VOIDS_HIDDEN.contains(player.getUUID()), VOIDS_CLICKABLE.contains(player.getUUID()));
+    }
+
+    private static void sendVoids(ServerPlayer player, Codecs.EditVoids voids) {
+        if (!player.hasDisconnected() && JesNetwork.canSend(player, JesNetwork.EDIT_VOIDS)) {
+            FriendlyByteBuf buf = Blobs.buffer(Players.level(player).registryAccess());
+            Codecs.writeEditVoids(buf, voids);
+            JesNetwork.send(player, JesNetwork.EDIT_VOIDS, buf);
+        }
     }
 
     /** Shows the player the outlines of the plot's pieces, or with none, takes them away. */
@@ -953,6 +1012,8 @@ public final class EditSessions {
         PLOTS.clear();
         TOLD_STUCK.clear();
         BOXES_HIDDEN.clear();
+        VOIDS_HIDDEN.clear();
+        VOIDS_CLICKABLE.clear();
         BARS.clear();
         keepFile = false;
         CompoundTag file = read(current);
