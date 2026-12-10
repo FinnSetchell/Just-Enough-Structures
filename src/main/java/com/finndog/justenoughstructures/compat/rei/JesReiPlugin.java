@@ -87,29 +87,32 @@ public class JesReiPlugin implements REIClientPlugin {
         return REIRuntime.getInstance().isOverlayVisible();
     }
 
+    /** The Found in rows REI is given for a looked-up stack, or for the tab opened on its own. */
+    private static final DynamicDisplayGenerator<FoundInDisplay> ROWS = new DynamicDisplayGenerator<>() {
+        @Override
+        public Optional<List<FoundInDisplay>> getRecipeFor(EntryStack<?> entry) {
+            if (ChestLootTabs.showsOwn() && entry.getValue() instanceof ItemStack stack) {
+                // The rows that give that potion or named book, as EMI and JEI match them.
+                List<FoundInDisplay> found = byItem.getOrDefault(stack.getItem(), List.of()).stream().filter(d -> d.recipe().gives(stack)).toList();
+                if (!found.isEmpty()) {
+                    return Optional.of(found);
+                }
+                if (waitingFor(stack)) {
+                    return Optional.of(List.of(new FoundInDisplay(FoundInRecipe.waiting(new ItemStack(stack.getItem())))));
+                }
+            }
+            return Optional.empty();
+        }
+
+        @Override
+        public Optional<List<FoundInDisplay>> generate(ViewSearchBuilder builder) {
+            return ChestLootTabs.showsOwn() && builder.getCategories().contains(FOUND_IN) ? Optional.of(all) : Optional.empty();
+        }
+    };
+
     @Override
     public void registerDisplays(DisplayRegistry registry) {
-        registry.registerDisplayGenerator(FOUND_IN, new DynamicDisplayGenerator<FoundInDisplay>() {
-            @Override
-            public Optional<List<FoundInDisplay>> getRecipeFor(EntryStack<?> entry) {
-                if (ChestLootTabs.showsOwn() && entry.getValue() instanceof ItemStack stack) {
-                    // The rows that give that potion or named book, as EMI and JEI match them.
-                    List<FoundInDisplay> found = byItem.getOrDefault(stack.getItem(), List.of()).stream().filter(d -> d.recipe().gives(stack)).toList();
-                    if (!found.isEmpty()) {
-                        return Optional.of(found);
-                    }
-                    if (waitingFor(stack)) {
-                        return Optional.of(List.of(new FoundInDisplay(FoundInRecipe.waiting(new ItemStack(stack.getItem())))));
-                    }
-                }
-                return Optional.empty();
-            }
-
-            @Override
-            public Optional<List<FoundInDisplay>> generate(ViewSearchBuilder builder) {
-                return ChestLootTabs.showsOwn() && builder.getCategories().contains(FOUND_IN) ? Optional.of(all) : Optional.empty();
-            }
-        });
+        registry.registerDisplayGenerator(FOUND_IN, ROWS);
     }
 
     /** Client thread only: listens for every index, including one that has already arrived. */
@@ -162,9 +165,9 @@ public class JesReiPlugin implements REIClientPlugin {
         return latest != null && !ClientRequests.indexFilling() && latest.equals(INDEX.shown());
     }
 
-    /** How many Found in structures rows REI is given for a looked-up stack. Test hook for the scripted scenarios. */
+    /** How many Found in structures rows REI is given for a looked-up stack, from what REI asks. Test hook for the scripted scenarios. */
     public static long foundInFor(ItemStack stack) {
-        return byItem.getOrDefault(stack.getItem(), List.of()).stream().filter(d -> d.recipe().gives(stack)).count();
+        return ROWS.getRecipeFor(EntryStacks.of(stack)).orElse(List.of()).stream().filter(d -> !d.recipe().isWaiting()).count();
     }
 
     /** Opens REI on how to get an item, at the structures it's found in. Test hook for the scripted scenarios. */
