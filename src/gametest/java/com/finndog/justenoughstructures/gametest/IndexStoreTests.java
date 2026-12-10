@@ -765,12 +765,17 @@ public final class IndexStoreTests {
         *///?}
     }
 
+    /** How many structures the build in {@link #aCutShortBuildIsKept} generates before it's cut. */
+    private static final int CUT_AT = 6;
+
     /**
      * A build cut short, here by a /reload once its early index is out and a few structures are
      * generated, keeps what it had done: the next start finds it, sends it as an early index, and
      * generates only the structures still to do, not every one again. The index it finishes lists what
      * a build from nothing does, which is made first to compare with. The build keeps what it has done
-     * after every structure here, not once a minute, so the cut always finds some of it kept.
+     * after every structure here, not once a minute, so the cut always finds some of it kept. The start
+     * goes on from the last of those, not the first: it generates only about what was left when the
+     * build was cut.
      */
     public static void aCutShortBuildIsKept(GameTestHelper helper) {
         MinecraftServer server = helper.getLevel().getServer();
@@ -796,6 +801,7 @@ public final class IndexStoreTests {
         });
         long keptEvery = LootIndex.keepSoFarEvery(0);
         int[] from = new int[1];
+        int[] cutAt = new int[1];
         LootIndex[] fromNothing = new LootIndex[1];
         CompletableFuture<?>[] savedAll = new CompletableFuture<?>[1];
         boolean[] logged = new boolean[1];
@@ -838,10 +844,11 @@ public final class IndexStoreTests {
                 helper.assertTrue(early || finished(sent, from[0]) == null,
                         "the second build sent a finished index and no early one, so it found an index saved after the first was deleted");
                 helper.assertTrue(early, "the second build hasn't sent its early index yet");
-                if (generatedBeforeCut.get() < 3) {
+                if (generatedBeforeCut.get() < CUT_AT) {
                     pace.keep();
                 }
-                helper.assertTrue(generatedBeforeCut.get() >= 3, "the second build has generated " + generatedBeforeCut.get() + " structures so far, not 3");
+                helper.assertTrue(generatedBeforeCut.get() >= CUT_AT, "the second build has generated " + generatedBeforeCut.get() + " structures so far, not " + CUT_AT);
+                cutAt[0] = generatedBeforeCut.get();
                 from[0] = sent.size();
                 stage.set(3);
                 // As a /reload does: the build under way stops, and what's saved is looked for.
@@ -861,11 +868,16 @@ public final class IndexStoreTests {
                 // Otherwise the mock player would be sent every index after this test, which NeoForge refuses to do.
                 JesServer.left(player);
                 // The game's summary of a failed test leaves out the reason on some versions.
-                JustEnoughStructures.LOGGER.info("In the test of a cut-short build: after the cut {} of {} structures were generated, {} early index was sent first, "
-                                + "and the finished index {} the one built from nothing", generatedAfterCut.get(), structures, earlyAgain ? "an" : "no",
+                JustEnoughStructures.LOGGER.info("In the test of a cut-short build: cut after {} structures, after the cut {} of {} were generated, {} early index was sent first, "
+                                + "and the finished index {} the one built from nothing", cutAt[0], generatedAfterCut.get(), structures, earlyAgain ? "an" : "no",
                         resumed.equals(fromNothing[0]) ? "matches" : "differs from");
             }
-            helper.assertTrue(generatedAfterCut.get() < structures, "after the cut " + generatedAfterCut.get() + " of " + structures + " structures were generated");
+            // The last structure before the cut may not be kept yet, and the build may finish one more
+            // as it stops, so two more than were left is allowed. Going on from the first checkpoint
+            // would generate all but one.
+            int left = structures - cutAt[0];
+            helper.assertTrue(generatedAfterCut.get() <= left + 2, "after the cut " + generatedAfterCut.get() + " of " + structures
+                    + " structures were generated, though only " + left + " were left, so the start didn't go on from the last kept");
             helper.assertTrue(earlyAgain, "the start after the cut sent no early index of what was kept");
             helper.assertTrue(resumed.tablesByStructure().equals(fromNothing[0].tablesByStructure()),
                     "after the cut the index has the loot tables of " + resumed.tablesByStructure().size() + " structures, not the same as the "
