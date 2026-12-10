@@ -54,6 +54,14 @@ public record PackToolsState(ServerConfig.Settings settings, Set<String> pending
         return "spawner:" + template + "@" + pos.getX() + "," + pos.getY() + "," + pos.getZ();
     }
 
+    public static String blockKey(ResourceLocation template, int palette, BlockPos pos) {
+        return "block:" + template + "#" + palette + "@" + pos.getX() + "," + pos.getY() + "," + pos.getZ();
+    }
+
+    public static String mobKey(ResourceLocation template, ResourceLocation type, double x, double y, double z) {
+        return "mob:" + template + "@" + type + "@" + String.format(java.util.Locale.ROOT, "%.2f,%.2f,%.2f", x, y, z);
+    }
+
     /** How many changes are waiting for a /reload. */
     public int waiting() {
         return pending.size();

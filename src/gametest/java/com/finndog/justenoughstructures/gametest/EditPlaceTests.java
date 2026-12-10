@@ -21,6 +21,8 @@ import java.nio.file.Path;
 import com.finndog.justenoughstructures.mixin.StructureTemplateAccessor;
 import com.finndog.justenoughstructures.mixin.StructureTemplateManagerAccessor;
 import com.finndog.justenoughstructures.server.JesServer;
+import com.finndog.justenoughstructures.server.PackToolsState;
+import com.finndog.justenoughstructures.server.PackToolsServer;
 import com.finndog.justenoughstructures.server.LootIndexStore;
 import java.util.ArrayList;
 import java.util.List;
@@ -934,6 +936,87 @@ public final class EditPlaceTests {
                     }
                 }
                 check(problems.isEmpty(), String.join("; ", problems));
+                putAway.run();
+            } catch (IllegalStateException e) {
+                failed[0] = e.getMessage();
+                putAway.run();
+                helper.assertTrue(false, failed[0]);
+            }
+        });
+    }
+
+    /**
+     * A block and a mob saved from an edit plot wait for a /reload, so Pack tools says so and offers
+     * the Reload button, as it does for its own changes.
+     */
+    public static void editSavesWaitForReload(GameTestHelper helper) {
+        MinecraftServer server = helper.getLevel().getServer();
+        ServerConfig.Settings before = ServerConfig.get();
+        ServerConfig.set(packToolsFor(0));
+        try {
+            LootOverrides.setFolder(Files.createTempDirectory("jes-edit-waiting"));
+        } catch (IOException e) {
+            throw new AssertionError("couldn't make a temporary folder", e);
+        }
+        BlockPatches.reloaded();
+        MobPatches.reloaded();
+        PackToolsServer.reloaded();
+        ServerPlayer player = TestPlayers.mock(helper);
+        player.setGameMode(GameType.CREATIVE);
+        ServerLevel level = EditPlots.level(server);
+        String[] failed = {null};
+        boolean[] done = {false};
+        Runnable putAway = () -> {
+            EditSessions.leave(player);
+            LootOverrides.setFolder(null);
+            BlockPatches.reloaded();
+            MobPatches.reloaded();
+            PackToolsServer.reloaded();
+            ServerConfig.set(before);
+            done[0] = true;
+        };
+        EditSessions.Result entered = EditSessions.enter(player, OUTPOST);
+        if (!entered.done()) {
+            failed[0] = "editing " + OUTPOST + " was refused: " + entered.message().getString();
+            putAway.run();
+        }
+        helper.succeedWhen(() -> {
+            helper.assertTrue(failed[0] == null, String.valueOf(failed[0]));
+            if (done[0]) {
+                return;
+            }
+            PlacedStructure placed = EditSessions.placed(OUTPOST);
+            helper.assertTrue(placed != null, OUTPOST + " isn't placed yet");
+            try {
+                BlockPos solid = null;
+                Spot gold = null;
+                BlockPos floor = null;
+                for (Map.Entry<Long, Spot> entry : owned(placed).entrySet()) {
+                    BlockState expected = entry.getValue().expected();
+                    BlockPos pos = BlockPos.of(entry.getKey());
+                    if (solid == null && !expected.isAir() && !expected.is(Blocks.JIGSAW) && !expected.hasBlockEntity()
+                            && expected.isCollisionShapeFullBlock(level, pos)) {
+                        solid = pos;
+                        gold = entry.getValue();
+                    }
+                    if (floor == null && expected.isCollisionShapeFullBlock(level, pos) && level.getBlockState(pos.above()).isAir()
+                            && level.getBlockState(pos.above(2)).isAir() && entry.getValue().piece() == placed.pieceAt(pos.above())) {
+                        floor = pos;
+                    }
+                }
+                check(solid != null && floor != null, "the outpost has no solid block to change or no floor with room for a mob");
+                check(!PackToolsServer.anyWaiting(), "something waits for a /reload before anything was saved: " + PackToolsServer.state(server).pending());
+                level.setBlock(solid, Blocks.GOLD_BLOCK.defaultBlockState(), Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE);
+                Zombie zombie = new Zombie(level);
+                zombie.setPos(floor.getX() + 0.5, floor.getY() + 1, floor.getZ() + 0.5);
+                level.addFreshEntity(zombie);
+                EditSessions.Saved saved = EditSessions.save(player);
+                check(saved.done(), "the save failed: " + saved.message().getString());
+                Set<String> pending = PackToolsServer.state(server).pending();
+                String block = PackToolsState.blockKey(gold.piece().template().id(), gold.piece().palette(), gold.local());
+                check(pending.contains(block), "the saved block isn't waiting for a /reload in Pack tools as " + block + ": " + pending);
+                check(pending.stream().anyMatch(key -> key.startsWith("mob:")), "the saved mob isn't waiting for a /reload in Pack tools: " + pending);
+                check(pending.size() == 2, "two changes saved show as " + pending.size() + " waiting: " + pending);
                 putAway.run();
             } catch (IllegalStateException e) {
                 failed[0] = e.getMessage();

@@ -1598,6 +1598,11 @@ public final class JesGameTests {
         EditPlaceTests.editSavedMobsKeepTheirOwnFlags(helper);
     }
 
+    @GameTest(template = EMPTY_STRUCTURE, batch = "edit_saves_waiting", timeoutTicks = 1200)
+    public void editSavesWaitForReload(GameTestHelper helper) {
+        EditPlaceTests.editSavesWaitForReload(helper);
+    }
+
     // Reloads the server's datapacks, so it runs on its own rather than alongside other tests.
     @GameTest(template = EMPTY_STRUCTURE, batch = "edit_mobs_saved", timeoutTicks = 2400)
     public void editSavedMobsShowAfterReload(GameTestHelper helper) {

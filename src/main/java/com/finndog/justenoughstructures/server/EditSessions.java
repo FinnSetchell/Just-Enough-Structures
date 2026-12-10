@@ -281,6 +281,9 @@ public final class EditSessions {
                 savedAs.put(PlacedStructure.Spot.of(change), change.block());
             }
             plot.placed.saved(level, group.stream().filter(change -> Objects.equals(savedAs.get(PlacedStructure.Spot.of(change)), change.block())).toList());
+            for (PlacedStructure.Change change : kept) {
+                PackToolsServer.waiting(PackToolsState.blockKey(id, piece.palette(), change.local()));
+            }
             count += kept.size();
         }
         // One save per template, as mobs aren't kept by palette.
@@ -293,6 +296,9 @@ public final class EditSessions {
             Outcome outcome = MobPatches.save(entry.getKey(), entry.getValue());
             if (!outcome.done()) {
                 return new Saved(false, outcome.message(), warnings);
+            }
+            for (MobPatches.Edit edit : entry.getValue()) {
+                PackToolsServer.waiting(PackToolsState.mobKey(entry.getKey(), edit.type(), edit.at().x(), edit.at().y(), edit.at().z()));
             }
         }
         plot.placed.mobsSettled(level);
