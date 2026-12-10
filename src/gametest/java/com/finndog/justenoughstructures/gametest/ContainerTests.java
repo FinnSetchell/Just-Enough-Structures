@@ -9,6 +9,7 @@ import static com.finndog.justenoughstructures.gametest.TestSupport.packToolsFor
 import static com.finndog.justenoughstructures.gametest.TestSupport.reload;
 
 import com.finndog.justenoughstructures.Ids;
+import com.finndog.justenoughstructures.JustEnoughStructures;
 import com.finndog.justenoughstructures.Nbt;
 import com.finndog.justenoughstructures.capture.StructureSnapshot;
 import com.finndog.justenoughstructures.loot.LootIndex;
@@ -16,6 +17,7 @@ import com.finndog.justenoughstructures.loot.StructureScan;
 import com.finndog.justenoughstructures.overrides.ContainerPatches;
 import com.finndog.justenoughstructures.overrides.LootOverrides;
 import com.finndog.justenoughstructures.server.JesServer;
+import com.finndog.justenoughstructures.server.PackToolsServer;
 import com.finndog.justenoughstructures.server.ServerConfig;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
@@ -223,6 +225,48 @@ public final class ContainerTests {
             helper.assertTrue(IGLOO.toString().equals(tableAt(on, chest.pos())), "the kept change wasn't used once turned back on");
         } finally {
             ServerConfig.set(before);
+            leaveFolder();
+        }
+        helper.succeed();
+    }
+
+    /**
+     * Turning container changes off from Pack tools' Rules waits for a /reload, as the screen says:
+     * until then templates still load with the changes, as those loaded before did, and from it, without.
+     */
+    public static void turningChangesOffWaitsForTheReload(GameTestHelper helper) {
+        MinecraftServer server = helper.getLevel().getServer();
+        StructureTemplate tower = server.getStructureManager().get(TOWER).orElse(null);
+        helper.assertTrue(tower != null, "the watchtower template didn't load");
+        StructureTemplate.StructureBlockInfo chest = firstContainer(tower);
+        helper.assertTrue(chest != null, "the watchtower has no container with a loot table");
+        String original = Nbt.string(chest.nbt(), "LootTable");
+        ResourceLocation block = BuiltInRegistries.BLOCK.getKey(chest.state().getBlock());
+        ServerConfig.Settings before = ServerConfig.get();
+        Path configRoot = JustEnoughStructures.configDir().getParent();
+        PackToolsServer.reloaded();
+        freshFolder();
+        try {
+            JustEnoughStructures.setConfigDir(Files.createTempDirectory("jes-rules-wait"));
+            ServerConfig.set(packToolsFor(0, true));
+            ContainerPatches.save(new ContainerPatches.Patch(TOWER, chest.pos(), block, original, IGLOO));
+            PackToolsServer.saveRules(server, packToolsFor(0, false));
+            helper.assertFalse(ServerConfig.get().containerChanges(), "the Rules screen's change wasn't saved");
+            StructureTemplate waiting = copy(tower);
+            ContainerPatches.apply(TOWER, waiting);
+            helper.assertTrue(IGLOO.toString().equals(tableAt(waiting, chest.pos())),
+                    "a template loaded before the /reload went without the changes the earlier ones loaded with");
+
+            PackToolsServer.reloaded();
+            StructureTemplate reloaded = copy(tower);
+            ContainerPatches.apply(TOWER, reloaded);
+            helper.assertTrue(original.equals(tableAt(reloaded, chest.pos())), "a change was still used after the /reload that turned them off");
+        } catch (IOException e) {
+            throw new AssertionError("couldn't make the test's folder", e);
+        } finally {
+            JustEnoughStructures.setConfigDir(configRoot);
+            ServerConfig.set(before);
+            PackToolsServer.reloaded();
             leaveFolder();
         }
         helper.succeed();

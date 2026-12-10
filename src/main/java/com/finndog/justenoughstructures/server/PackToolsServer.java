@@ -39,6 +39,8 @@ import net.minecraft.resources.ResourceKey;
 public final class PackToolsServer {
     /** Changes saved since the last /reload, which only apply from the next one. */
     private static final Set<String> PENDING = ConcurrentHashMap.newKeySet();
+    /** Whether changed containers and spawners are used, as it was at the last /reload, while a change to it waits for the next; else null. */
+    private static volatile Boolean containerChangesKept;
 
     private PackToolsServer() {
     }
@@ -56,6 +58,16 @@ public final class PackToolsServer {
     /** After a /reload, or when the server starts, everything saved is in use. */
     public static void reloaded() {
         PENDING.clear();
+        containerChangesKept = null;
+    }
+
+    /**
+     * Whether changed containers and spawners are in use: the server's setting, or while a change to it
+     * waits for a /reload, what it was before, as the templates loaded until then were loaded with that.
+     */
+    public static boolean containerChangesInUse() {
+        Boolean kept = containerChangesKept;
+        return kept != null ? kept : ServerConfig.get().containerChanges();
     }
 
     public static PackToolsState state(MinecraftServer server) {
@@ -127,7 +139,9 @@ public final class PackToolsServer {
             if (PENDING.contains(PackToolsState.RULES)) {
                 // Switched back before a /reload: nothing's waiting any more.
                 PENDING.remove(PackToolsState.RULES);
+                containerChangesKept = null;
             } else {
+                containerChangesKept = before.containerChanges();
                 PENDING.add(PackToolsState.RULES);
             }
         }

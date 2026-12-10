@@ -2,7 +2,7 @@ package com.finndog.justenoughstructures.overrides;
 
 import com.finndog.justenoughstructures.JesLog;
 import com.finndog.justenoughstructures.JustEnoughStructures;
-import com.finndog.justenoughstructures.server.ServerConfig;
+import com.finndog.justenoughstructures.server.PackToolsServer;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import java.io.IOException;
@@ -60,9 +60,12 @@ final class PatchStore<P extends PatchStore.Spot> {
         this.toJson = toJson;
     }
 
-    /** The patches in use by template, or none while structure changes are turned off in the server's settings. */
+    /**
+     * The patches in use by template, or none while structure changes are turned off in the server's
+     * settings; a change to that setting is only used from the next /reload.
+     */
     Map<ResourceLocation, List<P>> patches() {
-        if (!ServerConfig.get().containerChanges()) {
+        if (!PackToolsServer.containerChangesInUse()) {
             return Map.of();
         }
         Map<ResourceLocation, List<P>> loaded = byTemplate;

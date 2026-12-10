@@ -277,7 +277,7 @@ public final class SavedPreviews {
         try {
             Hasher hasher = Hashing.sha256().newHasher();
             hasher.putString(FORMAT + "|" + JesNetwork.PROTOCOL + "|" + fingerprint + "|" + world + "|"
-                    + settings.showLootLocations() + "|" + settings.containerChanges() + "|" + String.join(",", secret) + "|", StandardCharsets.UTF_8);
+                    + settings.showLootLocations() + "|" + PackToolsServer.containerChangesInUse() + "|" + String.join(",", secret) + "|", StandardCharsets.UTF_8);
             for (String changes : List.of("blocks.json", "containers.json", "spawners.json")) {
                 Path file = LootOverrides.folder().resolve(changes);
                 hasher.putString(changes, StandardCharsets.UTF_8);

@@ -1134,6 +1134,11 @@ public final class JesGameTests {
     }
 
     @GameTest(template = EMPTY_STRUCTURE)
+    public void turningChangesOffWaitsForTheReload(GameTestHelper helper) {
+        ContainerTests.turningChangesOffWaitsForTheReload(helper);
+    }
+
+    @GameTest(template = EMPTY_STRUCTURE)
     public void newerPatchFilesAreLeftAlone(GameTestHelper helper) {
         ContainerTests.newerFilesAreLeftAlone(helper);
     }
