@@ -128,6 +128,8 @@ public final class EditSessions {
         /** How many changes a save would keep, as last counted for the bar, and whether to count again at the next update. */
         int unsaved;
         boolean recount;
+        /** Changes not saved when it was rerolled, to put back into the next placing. Server thread only. */
+        List<PlacedStructure.Change> carried = List.of();
         /** Set when the plot is let go, so a placement still being worked out for it is dropped. Read off the server thread. */
         volatile boolean closed;
 
@@ -360,8 +362,9 @@ public final class EditSessions {
 
     /**
      * {@code /jes edit reroll [seed]}: lays the structure out again with another seed, or the one given,
-     * and places it again, for everyone editing it. Refused while a save would keep changes, so none are
-     * lost without a word; a save or discard comes first.
+     * and places it again, for everyone editing it. Block changes not saved come with it, put into the
+     * grid and copied from there into the new layout. Refused while mobs added or taken out aren't saved,
+     * as those can't come along; a save or discard comes first.
      */
     public static Result reroll(ServerPlayer player, Long wanted) {
         MinecraftServer server = Players.server(player);
@@ -376,10 +379,11 @@ public final class EditSessions {
         }
         ServerLevel level = EditPlots.level(server);
         copyChanges(level, Integer.MAX_VALUE);
-        int unsaved = plot.placed.unsaved(level, plot.jigsawsUnlocked);
-        if (unsaved > 0) {
-            return failed("reroll_unsaved", "%s changes aren't saved. Type /jes edit save or /jes edit discard before rerolling", unsaved);
+        int mobs = plot.placed.mobChanges(level).size();
+        if (mobs > 0) {
+            return failed("reroll_unsaved_mobs", "%s changes to mobs aren't saved. Type /jes edit save or /jes edit discard before rerolling", mobs);
         }
+        plot.carried = PlacedStructure.distinct(plot.placed.changes(level, plot.jigsawsUnlocked).inPieces());
         plot.seed = wanted != null ? wanted : java.util.concurrent.ThreadLocalRandom.current().nextLong();
         plot.placed = null;
         plot.unsaved = 0;
@@ -830,6 +834,11 @@ public final class EditSessions {
         placed.mobsSettled(level);
         plot.placed = placed;
         plot.recount = true;
+        if (!plot.carried.isEmpty()) {
+            int carried = placed.carry(level, plot.carried);
+            JustEnoughStructures.LOGGER.info("Put {} of {} change(s) not saved back into {}'s new layout", carried, plot.carried.size(), structure);
+            plot.carried = List.of();
+        }
         JustEnoughStructures.LOGGER.info("Placed {} in structure edit plot {}: {} template piece(s), {} built by code, {} grid cell(s), {} left out of the grid, in {} ms",
                 structure, plot.index, placed.pieces().size() - placed.grid().size(), placed.codeBuilt().size(), placed.grid().size(), placed.leftOut(), millis);
         for (UUID id : plot.players) {

@@ -105,9 +105,9 @@ public final class EditControlsTests {
     }
 
     /**
-     * {@code /jes edit reroll [seed]}: refused while a save would keep changes; otherwise the structure
-     * is placed again laid out with the seed given, the same layout each time for the same seed and
-     * another than the first; with no seed given, another seed is picked.
+     * {@code /jes edit reroll [seed]}: the structure is placed again laid out with the seed given, the
+     * same layout each time for the same seed and another than the first, with a block changed and not
+     * saved put back in its template's grid cell; with no seed given, another seed is picked.
      */
     public static void editRerollLaysOutWithTheSeed(GameTestHelper helper) {
         ServerConfig.Settings before = ServerConfig.get();
@@ -129,6 +129,7 @@ public final class EditControlsTests {
         String[] failed = {null};
         int[] phase = {0};
         List<List<String>> layouts = new ArrayList<>();
+        PlacedStructure.Change[] changed = {null};
         helper.succeedWhen(() -> {
             helper.assertTrue(failed[0] == null, String.valueOf(failed[0]));
             PlacedStructure placed = EditSessions.placed(OUTPOST);
@@ -139,14 +140,8 @@ public final class EditControlsTests {
                             "the first placing isn't laid out with the preview's first seed but " + EditSessions.seed(OUTPOST));
                     layouts.add(layout(placed));
                     BlockPos solid = solidSpot(level, placed);
-                    BlockState was = level.getBlockState(solid);
+                    changed[0] = placed.spotAt(solid);
                     level.setBlock(solid, Blocks.GOLD_BLOCK.defaultBlockState(), FLAGS);
-                    EditSessions.Result refused = EditSessions.reroll(player, 42L);
-                    check(!refused.done() && key(refused.message()).equals("commands.justenoughstructures.edit.reroll_unsaved")
-                                    && "1".equals(String.valueOf(((TranslatableContents) refused.message().getContents()).getArgs()[0])),
-                            "rerolling with a change not saved wasn't refused for it: " + refused.message().getString());
-                    check(EditSessions.placed(OUTPOST) == placed, "a refused reroll took the structure away");
-                    level.setBlock(solid, was, FLAGS);
                     // Through the command, so its seed argument is checked as well.
                     server.getCommands().performPrefixedCommand(player.createCommandSourceStack(), "jes edit reroll 42");
                     check(EditSessions.placed(OUTPOST) == null && Objects.equals(EditSessions.seed(OUTPOST), 42L),
@@ -155,6 +150,13 @@ public final class EditControlsTests {
                     helper.assertTrue(false, "waiting for the reroll with seed 42");
                 }
                 if (phase[0] == 1) {
+                    PlacedStructure.Piece cell = placed.grid().stream()
+                            .filter(each -> each.template().id().equals(changed[0].piece().template().id()) && each.palette() == changed[0].piece().palette())
+                            .findFirst().orElse(null);
+                    check(cell != null, "the grid has no cell for " + changed[0].piece().template().id() + " palette " + changed[0].piece().palette());
+                    BlockState carried = level.getBlockState(cell.offset().offset(changed[0].local()));
+                    check(carried.is(Blocks.GOLD_BLOCK), "the gold not saved before the reroll isn't in the grid's " + changed[0].piece().template().id()
+                            + " at " + changed[0].local().toShortString() + " but " + carried);
                     layouts.add(layout(placed));
                     EditSessions.Result again = EditSessions.reroll(player, 42L);
                     check(again.done(), "rerolling again was refused: " + again.message().getString());
@@ -292,8 +294,9 @@ public final class EditControlsTests {
     }
 
     /** Each piece's template, place and turn, in order. */
+    /** The structure's own pieces, not the grid's, which stays the same. */
     private static List<String> layout(PlacedStructure placed) {
-        return placed.pieces().stream()
+        return placed.pieces().subList(0, placed.pieces().size() - placed.grid().size()).stream()
                 .map(piece -> piece.template().id() + "@" + piece.offset().toShortString() + "/" + piece.settings().getRotation())
                 .toList();
     }

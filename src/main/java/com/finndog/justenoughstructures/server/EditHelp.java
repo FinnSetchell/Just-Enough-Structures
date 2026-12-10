@@ -38,7 +38,7 @@ public final class EditHelp {
                 row(button("save", "Save", "save_hover", "Keeps the changed blocks, to use from the next /reload", "/jes edit save", false),
                         button("discard", "Discard", "discard_hover", "Throws away the changes not saved and places the structure again", "/jes edit discard", false),
                         button("status", "Status", "status_hover", "Says how many changed blocks a save would keep and leave out", "/jes edit status", false),
-                        button("reroll", "Reroll", "reroll_hover", "Places the structure again with another layout. Save or discard your changes first", "/jes edit reroll", false),
+                        button("reroll", "Reroll", "reroll_hover", "Places the structure again with another layout", "/jes edit reroll", false),
                         button("seed", "Seed...", "seed_hover", "Puts the reroll command in the chat box, to type the seed to lay it out with", "/jes edit reroll ", true)),
                 row(boxes
                                 ? button("boxes_off", "Hide outlines", "boxes_off_hover", "Hides the outline around each piece", "/jes edit boxes off", false)

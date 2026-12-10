@@ -219,6 +219,33 @@ public final class PlacedStructure {
         return List.copyOf(cells);
     }
 
+    /**
+     * Puts changes made in an earlier placing of the structure into this one's grid cells, one for each
+     * template spot, as a save would keep them. Not quietly: live copy takes each on to the structure's
+     * copies. A change to a template the grid hasn't got is dropped. Returns how many were put back.
+     */
+    public int carry(ServerLevel level, List<Change> changes) {
+        Map<String, Piece> cells = new HashMap<>();
+        for (Piece cell : grid) {
+            cells.put(copyKey(cell), cell);
+        }
+        int carried = 0;
+        for (Change change : changes) {
+            Piece cell = cells.get(copyKey(change.piece()));
+            if (cell == null) {
+                continue;
+            }
+            // A grid cell is unturned, so the block goes in as the template has it.
+            BlockPos at = cell.offset().offset(change.local());
+            level.setBlock(at, change.block() == null ? Blocks.STRUCTURE_VOID.defaultBlockState() : change.block(), FLAGS);
+            if (change.nbt() != null) {
+                putBlockEntity(level, at, change.nbt());
+            }
+            carried++;
+        }
+        return carried;
+    }
+
     /** A seed whose random picks {@code palette} of {@code palettes} first, as placing a template picks its palette. */
     private static long paletteSeed(int palette, int palettes) {
         long seed = 0;
