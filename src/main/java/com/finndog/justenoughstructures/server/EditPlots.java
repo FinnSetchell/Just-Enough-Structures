@@ -26,7 +26,8 @@ import net.minecraft.world.phys.AABB;
  * EditWeatherMixin), so the sky never darkens while editing. One plot per
  * structure being edited, {@link #SPACING} blocks apart along x, so the biggest structure JES shows
  * ({@link StructureSnapshot#MAX_SIZE} blocks across) never reaches the next. While a plot is in use its
- * middle chunks are kept loaded the way /forceload does it, and it is emptied when the last player leaves.
+ * middle chunks, and any others changed, are kept loaded the way /forceload does it, and it is emptied
+ * when the last player leaves.
  */
 public final class EditPlots {
     public static final ResourceKey<Level> LEVEL = ResourceKey.create(Registries.DIMENSION, JustEnoughStructures.id("structure_edit"));
@@ -59,6 +60,11 @@ public final class EditPlots {
         return Math.floorDiv((int) Math.floor(x) + HALF, SPACING);
     }
 
+    /** Whether chunk row {@code chunkZ} is inside the plots, which all lie along z = 0. */
+    static boolean inPlot(int chunkZ) {
+        return chunkZ >= -HALF >> 4 && chunkZ <= (HALF - 1) >> 4;
+    }
+
     /** Empties the plot and lets all its chunks go, when no one is editing in it any more. */
     static void release(ServerLevel level, int index) {
         clear(level, index);
@@ -76,7 +82,7 @@ public final class EditPlots {
             // Packed as the game packs a chunk's place: x in the low half, z in the high.
             int x = (int) chunk;
             int z = (int) (chunk >>> 32);
-            if (x >= fromChunk && x <= toChunk && z >= -HALF >> 4 && z <= (HALF - 1) >> 4) {
+            if (x >= fromChunk && x <= toChunk && inPlot(z)) {
                 level.setChunkForced(x, z, false);
             }
         }
@@ -118,7 +124,8 @@ public final class EditPlots {
     /**
      * Empties the plot: every block in its held chunks and any others loaded becomes air, containers
      * emptied first so nothing spills, and every entity there but players is removed. Chunks further
-     * out that aren't loaded are left as they are. Not noted as changes for live copy.
+     * out that aren't loaded are left as they are: EditSessions keeps every chunk changed while the plot
+     * is in use loaded until it's released. Not noted as changes for live copy.
      */
     static void clear(ServerLevel level, int index) {
         EditCopies.quietly(() -> clearAll(level, index));

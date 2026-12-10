@@ -391,6 +391,43 @@ public final class EditTests {
     }
 
     /**
+     * A block built far out in a plot, in a chunk that unloads once nobody is near, is gone when the plot
+     * is let go: the chunk is kept loaded while the plot is in use, so the release empties it.
+     */
+    public static void releasedPlotsAreEmptiedFarOut(GameTestHelper helper) {
+        MinecraftServer server = helper.getLevel().getServer();
+        ServerConfig.Settings before = ServerConfig.get();
+        ServerConfig.set(packToolsFor(0));
+        ServerPlayer player = survivor(helper, 0);
+        assertInside(helper, player, IGLOO, EditSessions.enter(player, IGLOO), had(player));
+        ServerLevel edit = EditPlots.level(server);
+        BlockPos built = EditPlots.middle(EditSessions.plot(IGLOO)).offset(600, 0, 600);
+        edit.setBlock(built, Blocks.STONE.defaultBlockState(), 3);
+        helper.runAfterDelay(UNLOAD_TICKS, () -> {
+            boolean loaded = edit.getChunkSource().getChunkNow(built.getX() >> 4, built.getZ() >> 4) != null;
+            EditSessions.leave(player);
+            ServerConfig.set(before);
+            boolean emptied = edit.getBlockState(built).isAir();
+            JustEnoughStructures.LOGGER.info("In the far-out plot test: the chunk was {} when the plot was let go, and is {} after",
+                    loaded ? "loaded" : "unloaded", emptied ? "empty" : "still built on");
+            edit.setBlock(built, Blocks.AIR.defaultBlockState(), 3);
+            helper.assertTrue(emptied, "a block built far out in a plot was still there after the plot was let go (its chunk was "
+                    + (loaded ? "loaded" : "unloaded") + ")");
+            //? if >=26.1 {
+            /*it.unimi.dsi.fastutil.longs.LongSet forced = edit.getForceLoadedChunks();
+            *///?} else {
+            it.unimi.dsi.fastutil.longs.LongSet forced = edit.getForcedChunks();
+            //?}
+            helper.assertTrue(!forced.contains((built.getX() >> 4 & 0xFFFFFFFFL) | (long) (built.getZ() >> 4) << 32),
+                    "a chunk built in far out in a plot is still held after the plot was let go");
+            helper.succeed();
+        });
+    }
+
+    /** How long a chunk nobody holds is given to unload. */
+    private static final int UNLOAD_TICKS = 100;
+
+    /**
      * A server that stops while players are editing sends them back first; one that stopped without
      * doing so (a crash) sends them back when they join, from what's saved in the world's folder. A
      * player found inside with nothing saved goes to the world spawn in the server's game mode.

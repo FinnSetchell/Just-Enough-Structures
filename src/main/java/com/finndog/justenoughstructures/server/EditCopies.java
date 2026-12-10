@@ -1,6 +1,7 @@
 package com.finndog.justenoughstructures.server;
 
 import it.unimi.dsi.fastutil.longs.LongLinkedOpenHashSet;
+import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.Level;
@@ -15,6 +16,8 @@ import net.minecraft.world.level.Level;
 public final class EditCopies {
     /** Where blocks changed since the last tick, in the order they changed. */
     private static final LongLinkedOpenHashSet CHANGED = new LongLinkedOpenHashSet();
+    /** The chunks those blocks are in, packed as the game packs a chunk's place, for EditSessions to keep loaded. */
+    private static final LongOpenHashSet CHUNKS = new LongOpenHashSet();
     private static boolean quiet;
     /** What the copying has cost since it was last read, for the game tests: changes taken, blocks written, nanoseconds. */
     private static long edits;
@@ -32,6 +35,7 @@ public final class EditCopies {
         }
         synchronized (CHANGED) {
             CHANGED.add(pos.asLong());
+            CHUNKS.add((pos.getX() >> 4 & 0xFFFFFFFFL) | (long) (pos.getZ() >> 4) << 32);
         }
     }
 
@@ -53,10 +57,20 @@ public final class EditCopies {
         }
     }
 
+    /** Takes the chunks changed since this was last called, packed with x in the low half and z in the high. */
+    static long[] chunks() {
+        synchronized (CHANGED) {
+            long[] chunks = CHUNKS.toLongArray();
+            CHUNKS.clear();
+            return chunks;
+        }
+    }
+
     /** Forgets every change noted, as when nobody is editing or the server starts. */
     static void forget() {
         synchronized (CHANGED) {
             CHANGED.clear();
+            CHUNKS.clear();
         }
     }
 

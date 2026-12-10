@@ -559,6 +559,7 @@ public final class EditSessions {
         }
         ServerLevel level = EditPlots.level(ticking);
         if (level != null) {
+            holdChanged(level);
             copyChanges(level, COPY_WRITES);
             catchFalling(ticking, level);
             for (Map.Entry<ResourceLocation, Plot> plot : List.copyOf(PLOTS.entrySet())) {
@@ -890,6 +891,21 @@ public final class EditSessions {
             FriendlyByteBuf buf = Blobs.buffer(Players.level(player).registryAccess());
             Messages.writeEditBoxes(buf, outlines);
             JesNetwork.send(player, JesNetwork.EDIT_BOXES, buf);
+        }
+    }
+
+    /**
+     * Keeps each chunk of a plot in use that had a block changed since the last tick loaded until the
+     * plot is let go, so it's emptied then too: chunks further out are only emptied if they're loaded.
+     */
+    private static void holdChanged(ServerLevel level) {
+        for (long chunk : EditCopies.chunks()) {
+            int x = (int) chunk;
+            int z = (int) (chunk >>> 32);
+            int index = EditPlots.plotAt(x << 4);
+            if (EditPlots.inPlot(z) && PLOTS.values().stream().anyMatch(plot -> plot.index == index)) {
+                level.setChunkForced(x, z, true);
+            }
         }
     }
 

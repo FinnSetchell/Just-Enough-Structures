@@ -1741,6 +1741,11 @@ public final class JesGameTests {
         EditTests.sameStructureSharesAPlot(helper);
     }
 
+    @GameTest(template = EMPTY_STRUCTURE, batch = "edit_far", timeoutTicks = 300)
+    public void releasedPlotsAreEmptiedFarOut(GameTestHelper helper) {
+        EditTests.releasedPlotsAreEmptiedFarOut(helper);
+    }
+
     @GameTest(template = EMPTY_STRUCTURE, batch = "edit_restart")
     public void restartsSendPlayersBack(GameTestHelper helper) {
         EditTests.restartsSendPlayersBack(helper);
