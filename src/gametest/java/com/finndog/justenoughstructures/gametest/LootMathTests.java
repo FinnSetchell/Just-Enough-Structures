@@ -39,7 +39,11 @@ public final class LootMathTests {
     private static final ResourceLocation EXACT_REFERENCE = Ids.parse("justenoughstructures_gametest:chests/exact_reference");
     /** The test mod's table of a porkchop smelted, which can't be worked out, as nothing tells what smelting gives. */
     private static final ResourceLocation NOT_WORKED_OUT = Ids.parse("justenoughstructures_gametest:chests/not_worked_out");
-    private static final double EXACTLY = 1e-9;
+    /**
+     * The game keeps a chance such as 0.3 as a float, 0.300000012, and rolls with that, so answers are
+     * exact to a float's precision.
+     */
+    private static final double EXACTLY = 1e-6;
     private static final int ROLLS = 3000;
     private static final double UNLIKELY = 1e-6;
 
@@ -62,7 +66,7 @@ public final class LootMathTests {
         tables.add(WORKED_OUT);
         // The exact tables' answers are the game's too.
         tables.add(EXACT);
-        //? if >=1.21 {
+        //? if >=26.1 {
         /*tables.add(EXACT_FUNCTIONS);
         *///?}
         List<String> wrong = new ArrayList<>();
@@ -109,8 +113,8 @@ public final class LootMathTests {
      * Chances worked out exactly, to {@link #EXACTLY}, from the test mod's small tables, each pool of
      * which gives its own items, so each answer can be worked out by hand: weights, alternatives with a
      * chance, a count from -1 to 2, binomial rolls, a count limited, tags given whole and expanded, any_of,
-     * all_of, inverted, table_bonus without a tool, and a pool that only sometimes rolls. From 1.21 also
-     * set_item, discard and sequence. Every build's shape of table is loaded, so a table the game reads
+     * all_of, inverted, table_bonus without a tool, and a pool that only sometimes rolls. From 26.1 also
+     * set_item, discard and sequence: 1.21.1 has no discard, so it can't load that table. Every build's shape of table is loaded, so a table the game reads
      * differently from how it's written, as 26.3 does, fails here too.
      */
     public static void workedOutChancesAreExact(GameTestHelper helper) {
@@ -139,7 +143,7 @@ public final class LootMathTests {
         // the pool's own chance (iron), the tag's empty, the pool's own chance (tag whole), any_of's,
         // all_of's, inverted's and table_bonus's.
         expectEmpty(wrong, EXACT, exact, 0.5 * 0.35 * 0.5 * 0.25 * 0.5 * 0.5 * 0.5 * 0.25 * 0.8 * 0.25 * 0.7);
-        //? if >=1.21 {
+        //? if >=26.1 {
         /*LootMath.Result functions = LootMath.of(server, EXACT_FUNCTIONS);
         expect(wrong, EXACT_FUNCTIONS, functions, "carrot", 1, 1, 1, 1);
         expect(wrong, EXACT_FUNCTIONS, functions, "bread", 0.6, 0.6, 1, 1);
@@ -153,13 +157,20 @@ public final class LootMathTests {
 
     //? if >=1.21 {
     /*/^*
-     * A condition given as a predicate's id, as tables can from 1.21, can't be worked out from the
-     * table: the table is left to rolls, not worked out as if the condition always passed.
+     * A condition given as a predicate's id, as tables can on later versions, is worked out as the
+     * predicate it names, or the table is left to rolls: never worked out as if it always passed. A
+     * version that doesn't take an id there doesn't load the table, which then gives nothing.
      ^/
-    public static void conditionsNamedByIdAreLeftToRolls(GameTestHelper helper) {
+    public static void conditionsNamedByIdAreRightOrLeftToRolls(GameTestHelper helper) {
         LootMath.Result math = LootMath.of(helper.getLevel().getServer(), EXACT_REFERENCE);
-        helper.assertFalse(math.exact(), EXACT_REFERENCE + "'s diamond, under a predicate named by its id that passes half the time, was worked out as coming "
-                + (math.items().containsKey(Ids.parse("diamond")) ? math.items().get(Ids.parse("diamond")).chance() : 0) + " of the time");
+        LootMath.Stat diamond = math.items().get(Ids.parse("diamond"));
+        if (math.exact() && diamond == null && Math.abs(math.empty() - 1) <= EXACTLY) {
+            JustEnoughStructures.LOGGER.info("In the test of conditions named by id: this version didn't load {}", EXACT_REFERENCE);
+        } else {
+            helper.assertTrue(!math.exact() || diamond != null && Math.abs(diamond.chance() - 0.5) <= EXACTLY, EXACT_REFERENCE
+                    + "'s diamond, under a predicate named by its id that passes half the time, was worked out as coming "
+                    + (diamond == null ? 0 : diamond.chance()) + " of the time");
+        }
         helper.succeed();
     }
     *///?}

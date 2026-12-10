@@ -324,8 +324,8 @@ public final class JesGameTests {
 
     //? if >=1.21 {
     /*@GameTest(template = EMPTY_STRUCTURE)
-    public void conditionsNamedByIdAreLeftToRolls(GameTestHelper helper) {
-        LootMathTests.conditionsNamedByIdAreLeftToRolls(helper);
+    public void conditionsNamedByIdAreRightOrLeftToRolls(GameTestHelper helper) {
+        LootMathTests.conditionsNamedByIdAreRightOrLeftToRolls(helper);
     }
     *///?}
 
