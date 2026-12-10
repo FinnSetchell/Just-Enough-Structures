@@ -1,0 +1,118 @@
+{
+  "type": "minecraft:chest",
+  "pools": [
+    {
+      "rolls": 1,
+      "entries": [
+        {
+          "type": "minecraft:item",
+          "name": "minecraft:apple",
+          "functions": [
+            {
+              "function": "minecraft:set_item",
+              "type": "minecraft:set_item",
+              "item": "minecraft:carrot"
+            }
+          ],
+          "modifier": [
+            {
+              "function": "minecraft:set_item",
+              "type": "minecraft:set_item",
+              "item": "minecraft:carrot"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "rolls": 1,
+      "entries": [
+        {
+          "type": "minecraft:item",
+          "name": "minecraft:bread",
+          "functions": [
+            {
+              "function": "minecraft:discard",
+              "type": "minecraft:discard",
+              "conditions": [
+                {
+                  "condition": "minecraft:random_chance",
+                  "type": "minecraft:random_chance",
+                  "chance": 0.4
+                }
+              ],
+              "condition": {
+                "condition": "minecraft:random_chance",
+                "type": "minecraft:random_chance",
+                "chance": 0.4
+              }
+            }
+          ],
+          "modifier": [
+            {
+              "function": "minecraft:discard",
+              "type": "minecraft:discard",
+              "conditions": [
+                {
+                  "condition": "minecraft:random_chance",
+                  "type": "minecraft:random_chance",
+                  "chance": 0.4
+                }
+              ],
+              "condition": {
+                "condition": "minecraft:random_chance",
+                "type": "minecraft:random_chance",
+                "chance": 0.4
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "rolls": 1,
+      "entries": [
+        {
+          "type": "minecraft:item",
+          "name": "minecraft:cookie",
+          "functions": [
+            {
+              "function": "minecraft:sequence",
+              "type": "minecraft:sequence",
+              "functions": [
+                {
+                  "function": "minecraft:set_count",
+                  "type": "minecraft:set_count",
+                  "count": 2
+                },
+                {
+                  "function": "minecraft:set_item",
+                  "type": "minecraft:set_item",
+                  "item": "minecraft:emerald"
+                }
+              ]
+            }
+          ],
+          "modifier": [
+            {
+              "function": "minecraft:sequence",
+              "type": "minecraft:sequence",
+              "functions": [
+                {
+                  "function": "minecraft:set_count",
+                  "type": "minecraft:set_count",
+                  "count": 2
+                },
+                {
+                  "function": "minecraft:set_item",
+                  "type": "minecraft:set_item",
+                  "item": "minecraft:emerald"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

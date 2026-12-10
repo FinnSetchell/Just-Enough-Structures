@@ -313,6 +313,18 @@ public final class JesGameTests {
     }
 
     @GameTest(template = EMPTY_STRUCTURE)
+    public void workedOutChancesAreExact(GameTestHelper helper) {
+        LootMathTests.workedOutChancesAreExact(helper);
+    }
+
+    //? if >=1.21 {
+    /*@GameTest(template = EMPTY_STRUCTURE)
+    public void conditionsNamedByIdAreLeftToRolls(GameTestHelper helper) {
+        LootMathTests.conditionsNamedByIdAreLeftToRolls(helper);
+    }
+    *///?}
+
+    @GameTest(template = EMPTY_STRUCTURE)
     public void lootHooksFoundInModsLists(GameTestHelper helper) {
         LootMathTests.lootHooksFoundInModsLists(helper);
     }

@@ -28,6 +28,11 @@ import net.minecraft.world.item.Items;
  */
 public final class LootMathTests {
     private static final ResourceLocation WORKED_OUT = Ids.parse("justenoughstructures_gametest:chests/worked_out");
+    /** The test mod's small tables whose chances are known exactly. */
+    private static final ResourceLocation EXACT = Ids.parse("justenoughstructures_gametest:chests/exact");
+    private static final ResourceLocation EXACT_FUNCTIONS = Ids.parse("justenoughstructures_gametest:chests/exact_functions");
+    private static final ResourceLocation EXACT_REFERENCE = Ids.parse("justenoughstructures_gametest:chests/exact_reference");
+    private static final double EXACTLY = 1e-9;
     private static final int ROLLS = 3000;
     private static final double UNLIKELY = 1e-6;
 
@@ -48,6 +53,11 @@ public final class LootMathTests {
         helper.assertTrue(tables.size() > 30, "only " + tables.size() + " vanilla chest tables are loaded");
         helper.assertTrue(LootRolls.exists(LootRolls.level(server), WORKED_OUT), WORKED_OUT + " isn't loaded");
         tables.add(WORKED_OUT);
+        // The exact tables' answers are the game's too.
+        tables.add(EXACT);
+        //? if >=1.21 {
+        /*tables.add(EXACT_FUNCTIONS);
+        *///?}
         List<String> wrong = new ArrayList<>();
         int checked = 0;
         for (ResourceLocation table : tables) {
@@ -83,6 +93,91 @@ public final class LootMathTests {
         JustEnoughStructures.LOGGER.info("Worked out {} tables' chances and checked {} items against {} rolls each", tables.size(), checked, ROLLS);
         helper.assertTrue(wrong.isEmpty(), wrong.size() + " wrong: " + String.join("; ", wrong.subList(0, Math.min(8, wrong.size()))));
         helper.succeed();
+    }
+
+    /**
+     * Chances worked out exactly, to {@link #EXACTLY}, from the test mod's small tables, each pool of
+     * which gives its own items, so each answer can be worked out by hand: weights, alternatives with a
+     * chance, a count from -1 to 2, binomial rolls, a count limited, tags given whole and expanded, any_of,
+     * all_of, inverted, table_bonus without a tool, and a pool that only sometimes rolls. From 1.21 also
+     * set_item, discard and sequence. Every build's shape of table is loaded, so a table the game reads
+     * differently from how it's written, as 26.3 does, fails here too.
+     */
+    public static void workedOutChancesAreExact(GameTestHelper helper) {
+        MinecraftServer server = helper.getLevel().getServer();
+        List<String> wrong = new ArrayList<>();
+        LootMath.Result exact = LootMath.of(server, EXACT);
+        expect(wrong, EXACT, exact, "apple", 0.125, 0.125, 1, 1);
+        expect(wrong, EXACT, exact, "carrot", 0.375, 0.375, 1, 1);
+        expect(wrong, EXACT, exact, "diamond", 0.3, 0.3, 1, 1);
+        expect(wrong, EXACT, exact, "emerald", 0.35, 0.35, 1, 1);
+        // A count of -1 or 0 gives nothing, so 1 and 2 come a quarter of the time each.
+        expect(wrong, EXACT, exact, "bread", 0.5, 0.75, 1, 2);
+        // Rolled 0, 1 or 2 times, a quarter, a half and a quarter of the time.
+        expect(wrong, EXACT, exact, "gold_ingot", 0.75, 1, 1, 2);
+        expect(wrong, EXACT, exact, "iron_ingot", 0.5, 1.5, 3, 3);
+        expect(wrong, EXACT, exact, "cookie", 0.25, 0.25, 1, 1);
+        expect(wrong, EXACT, exact, "cake", 0.25, 0.25, 1, 1);
+        expect(wrong, EXACT, exact, "stick", 0.5, 0.5, 1, 1);
+        expect(wrong, EXACT, exact, "string", 0.5, 0.5, 1, 1);
+        expect(wrong, EXACT, exact, "coal", 0.75, 0.75, 1, 1);
+        expect(wrong, EXACT, exact, "charcoal", 0.2, 0.2, 1, 1);
+        expect(wrong, EXACT, exact, "flint", 0.75, 0.75, 1, 1);
+        expect(wrong, EXACT, exact, "feather", 0.3, 0.3, 1, 1);
+        expectOnly(wrong, EXACT, exact, 15);
+        // Each pool's chance of nothing: the weights' empty, the alternatives', the count's, the binomial's,
+        // the pool's own chance (iron), the tag's empty, the pool's own chance (tag whole), any_of's,
+        // all_of's, inverted's and table_bonus's.
+        expectEmpty(wrong, EXACT, exact, 0.5 * 0.35 * 0.5 * 0.25 * 0.5 * 0.5 * 0.5 * 0.25 * 0.8 * 0.25 * 0.7);
+        //? if >=1.21 {
+        /*LootMath.Result functions = LootMath.of(server, EXACT_FUNCTIONS);
+        expect(wrong, EXACT_FUNCTIONS, functions, "carrot", 1, 1, 1, 1);
+        expect(wrong, EXACT_FUNCTIONS, functions, "bread", 0.6, 0.6, 1, 1);
+        expect(wrong, EXACT_FUNCTIONS, functions, "emerald", 1, 2, 2, 2);
+        expectOnly(wrong, EXACT_FUNCTIONS, functions, 3);
+        expectEmpty(wrong, EXACT_FUNCTIONS, functions, 0);
+        *///?}
+        helper.assertTrue(wrong.isEmpty(), wrong.size() + " wrong: " + String.join("; ", wrong));
+        helper.succeed();
+    }
+
+    //? if >=1.21 {
+    /*/^*
+     * A condition given as a predicate's id, as tables can from 1.21, can't be worked out from the
+     * table: the table is left to rolls, not worked out as if the condition always passed.
+     ^/
+    public static void conditionsNamedByIdAreLeftToRolls(GameTestHelper helper) {
+        LootMath.Result math = LootMath.of(helper.getLevel().getServer(), EXACT_REFERENCE);
+        helper.assertFalse(math.exact(), EXACT_REFERENCE + "'s diamond, under a predicate named by its id that passes half the time, was worked out as coming "
+                + (math.items().containsKey(Ids.parse("diamond")) ? math.items().get(Ids.parse("diamond")).chance() : 0) + " of the time");
+        helper.succeed();
+    }
+    *///?}
+
+    private static void expect(List<String> wrong, ResourceLocation table, LootMath.Result math, String item, double chance, double mean, int min, int max) {
+        if (!math.exact()) {
+            wrong.add(table + " has parts that can't be worked out: " + math.unknown());
+            return;
+        }
+        LootMath.Stat stat = math.items().get(Ids.parse(item));
+        if (stat == null) {
+            wrong.add(table + " gives no " + item + " worked out");
+        } else if (Math.abs(stat.chance() - chance) > EXACTLY || Math.abs(stat.mean() - mean) > EXACTLY || stat.min() != min || stat.max() != max) {
+            wrong.add(String.format("%s gives %s %.9f of the time, %.9f on average, %d to %d, not %.9f, %.9f, %d to %d", table, item,
+                    stat.chance(), stat.mean(), stat.min(), stat.max(), chance, mean, min, max));
+        }
+    }
+
+    private static void expectOnly(List<String> wrong, ResourceLocation table, LootMath.Result math, int items) {
+        if (math.items().size() != items) {
+            wrong.add(table + " gives " + math.items().keySet() + " worked out, not " + items + " items");
+        }
+    }
+
+    private static void expectEmpty(List<String> wrong, ResourceLocation table, LootMath.Result math, double empty) {
+        if (Math.abs(math.empty() - empty) > EXACTLY) {
+            wrong.add(String.format("%s gives nothing %.9f of the time, not %.9f", table, math.empty(), empty));
+        }
     }
 
     /**
