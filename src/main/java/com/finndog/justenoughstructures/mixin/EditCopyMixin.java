@@ -4,22 +4,30 @@ import com.finndog.justenoughstructures.server.EditCopies;
 import com.llamalad7.mixinextras.injector.ModifyReturnValue;
 import com.llamalad7.mixinextras.sugar.Local;
 import net.minecraft.core.BlockPos;
-import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.chunk.LevelChunk;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 
 /**
- * Notes each block changed in the structure edit dimension, for live copy. Every block set in a level
- * goes through this setBlock (the three-argument one calls it), from 1.20.1 to 26.4; ServerLevel
- * doesn't override it. Elsewhere it costs one dimension check.
+ * Notes each block changed in the structure edit dimension, for live copy. Every block set in a loaded
+ * chunk goes through LevelChunk.setBlockState: the level's setBlock calls it, and so do building mods
+ * such as WorldEdit, which write to the chunk without the level's setBlock. It gives back the block
+ * that was there, or null when nothing changed. Elsewhere it costs one dimension check.
  */
-@Mixin(Level.class)
+@Mixin(LevelChunk.class)
 abstract class EditCopyMixin {
-    @ModifyReturnValue(method = "setBlock(Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/block/state/BlockState;II)Z", at = @At("RETURN"))
-    private boolean justenoughstructures$noteEditChange(boolean changed, @Local(argsOnly = true) BlockPos pos) {
-        if (changed) {
-            EditCopies.changed((Level) (Object) this, pos);
+    //? if >=26.1 {
+    /*@ModifyReturnValue(method = "setBlockState(Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/block/state/BlockState;I)Lnet/minecraft/world/level/block/state/BlockState;",
+            at = @At("RETURN"))
+    *///?} else {
+    @ModifyReturnValue(method = "setBlockState(Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/block/state/BlockState;Z)Lnet/minecraft/world/level/block/state/BlockState;",
+            at = @At("RETURN"))
+    //?}
+    private BlockState justenoughstructures$noteEditChange(BlockState before, @Local(argsOnly = true) BlockPos pos) {
+        if (before != null) {
+            EditCopies.changed(((LevelChunk) (Object) this).getLevel(), pos);
         }
-        return changed;
+        return before;
     }
 }

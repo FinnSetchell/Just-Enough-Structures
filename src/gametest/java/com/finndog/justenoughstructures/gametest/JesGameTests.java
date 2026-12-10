@@ -1543,6 +1543,12 @@ public final class JesGameTests {
         EditCopyTests.editChangesShowInEveryCopy(helper);
     }
 
+    // Lays out a village, which can take a while on a cold server.
+    @GameTest(template = EMPTY_STRUCTURE, batch = "edit_copy_chunk", timeoutTicks = 1200)
+    public void editChunkWritesShowInEveryCopy(GameTestHelper helper) {
+        EditCopyTests.editChunkWritesShowInEveryCopy(helper);
+    }
+
     @GameTest(template = EMPTY_STRUCTURE, batch = "edit_copy_overlap", timeoutTicks = 1200)
     public void editOverlapsAreNotCopied(GameTestHelper helper) {
         EditCopyTests.editOverlapsAreNotCopied(helper);

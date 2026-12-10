@@ -62,7 +62,15 @@ public final class EditCopyTests {
      * the bar counts it once, a save keeps one change, and a second save finds nothing new.
      */
     public static void editChangesShowInEveryCopy(GameTestHelper helper) {
-        copies(helper, VILLAGE, false);
+        copies(helper, VILLAGE, false, false);
+    }
+
+    /**
+     * The same, with the stair written straight into the chunk, as WorldEdit and other building mods do
+     * for //set and //paste, without the level's setBlock.
+     */
+    public static void editChunkWritesShowInEveryCopy(GameTestHelper helper) {
+        copies(helper, VILLAGE, false, true);
     }
 
     /**
@@ -70,7 +78,7 @@ public final class EditCopyTests {
      * copy where another piece fills that spot keeps that piece's block.
      */
     public static void editOverlapsAreNotCopied(GameTestHelper helper) {
-        copies(helper, BASTION, true);
+        copies(helper, BASTION, true, false);
     }
 
     /**
@@ -91,7 +99,7 @@ public final class EditCopyTests {
         return placed;
     }
 
-    private static void copies(GameTestHelper helper, ResourceLocation structure, boolean overlap) {
+    private static void copies(GameTestHelper helper, ResourceLocation structure, boolean overlap, boolean inChunk) {
         ServerConfig.Settings before = ServerConfig.get();
         ServerConfig.set(packToolsFor(0));
         try {
@@ -142,7 +150,16 @@ public final class EditCopyTests {
                 hidden[0] = t.notOwned().isEmpty() ? null : level.getBlockState(t.notOwned().get(0));
                 // A stair facing north, straight: every turn and mirror gives it another facing.
                 set[0] = Blocks.OAK_STAIRS.defaultBlockState().setValue(StairBlock.FACING, Direction.NORTH);
-                level.setBlock(t.owned().get(0), set[0], FLAGS);
+                if (inChunk) {
+                    BlockPos at = t.owned().get(0);
+                    //? if >=26.1 {
+                    /*level.getChunkAt(at).setBlockState(at, set[0], 0);
+                    *///?} else {
+                    level.getChunkAt(at).setBlockState(at, set[0], false);
+                    //?}
+                } else {
+                    level.setBlock(t.owned().get(0), set[0], FLAGS);
+                }
                 editedAt[0] = level.getGameTime();
                 JustEnoughStructures.LOGGER.info("Live copy test: set {} in {} at {} ({} copies own the spot, rotations {}, {} don't)",
                         set[0], t.edited().template().id(), t.local().toShortString(), t.owning().size(),
