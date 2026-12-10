@@ -1,5 +1,12 @@
 package com.finndog.justenoughstructures.server;
 
+import com.finndog.justenoughstructures.JustEnoughStructures;
+import java.util.List;
+import java.util.Set;
+import java.util.function.Predicate;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.StringTag;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.level.Level;
@@ -15,6 +22,16 @@ import net.minecraft.world.level.Level;
  * their chunks are.
  */
 public final class EditMobs {
+    /** The tag on a frozen mob, and the start of the tags noting the flags it had of its own. */
+    private static final String FROZEN = JustEnoughStructures.MOD_ID + ".frozen";
+    private static final String OWN = JustEnoughStructures.MOD_ID + ".own.";
+    //? if >=26.3 {
+    /*private static final List<Flag> FLAGS = List.of(new Flag("NoAI", Mob::isNoAi), new Flag("Invulnerable", Mob::isPermanentlyInvulnerable),
+            new Flag("Silent", Mob::isSilent), new Flag("PersistenceRequired", Mob::isPersistenceRequired));
+    *///?} else {
+    private static final List<Flag> FLAGS = List.of(new Flag("NoAI", Mob::isNoAi), new Flag("Invulnerable", Mob::isInvulnerable),
+            new Flag("Silent", Mob::isSilent), new Flag("PersistenceRequired", Mob::isPersistenceRequired));
+    //?}
     /** Set while JES places a structure in a plot, so the mobs it brings are let in. */
     private static boolean placing;
     /** Set while the edit dimension ticks its blocks and entities, from EditTicksMixin. */
@@ -53,7 +70,18 @@ public final class EditMobs {
         return true;
     }
 
+    /**
+     * Freezes a mob in the edit dimension: no AI, can't be hurt, silent and never despawning. The first
+     * time, the mob's own values are noted in its tags, so a save can give them back ({@link #ownFlags}).
+     */
     public static void freeze(Mob mob) {
+        if (mob.addTag(FROZEN)) {
+            for (Flag flag : FLAGS) {
+                if (flag.has().test(mob)) {
+                    mob.addTag(OWN + flag.key());
+                }
+            }
+        }
         mob.setNoAi(true);
         //? if >=26.3 {
         /*mob.setPermanentlyInvulnerable(true);
@@ -62,5 +90,42 @@ public final class EditMobs {
         //?}
         mob.setSilent(true);
         mob.setPersistenceRequired();
+    }
+
+    /**
+     * Gives a frozen mob's saved data back the NoAI, Invulnerable, Silent and PersistenceRequired it had
+     * before it was frozen, and leaves JES's tags out of it. Data of a mob never frozen is left alone.
+     */
+    public static void ownFlags(Mob mob, CompoundTag data) {
+        //? if >=26.1 {
+        /*Set<String> tags = mob.entityTags();
+        *///?} else {
+        Set<String> tags = mob.getTags();
+        //?}
+        if (!tags.contains(FROZEN)) {
+            return;
+        }
+        for (Flag flag : FLAGS) {
+            if (tags.contains(OWN + flag.key())) {
+                data.putBoolean(flag.key(), true);
+            } else {
+                data.remove(flag.key());
+            }
+        }
+        ListTag kept = new ListTag();
+        for (String tag : tags) {
+            if (!tag.startsWith(JustEnoughStructures.MOD_ID + ".")) {
+                kept.add(StringTag.valueOf(tag));
+            }
+        }
+        if (kept.isEmpty()) {
+            data.remove("Tags");
+        } else {
+            data.put("Tags", kept);
+        }
+    }
+
+    /** A flag freezing sets, by its key in a mob's saved data, and how to read the mob's own value. */
+    private record Flag(String key, Predicate<Mob> has) {
     }
 }

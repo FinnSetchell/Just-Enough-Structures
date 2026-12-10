@@ -714,7 +714,7 @@ public final class PlacedStructure {
     /**
      * The mob's data as a template keeps it: facing as in the template, and without what's only true of
      * this one mob or put on it in the plot (its id, place, movement, riders, leash, memories, timers and
-     * the freezing).
+     * the freezing, in place of which it gets back its own flags).
      */
     private static CompoundTag mobData(Mob mob, StructurePlaceSettings settings) {
         //? if >=26.1 {
@@ -726,9 +726,10 @@ public final class PlacedStructure {
         CompoundTag tag = mob.saveWithoutId(new CompoundTag());
         //?}
         for (String key : List.of("UUID", "Pos", "Motion", "Passengers", "Leash", "leash", "Brain", "FallDistance", "fall_distance", "Fire", "Air",
-                "HurtTime", "HurtByTimestamp", "DeathTime", "PortalCooldown", "OnGround", "NoAI", "Invulnerable", "Silent")) {
+                "HurtTime", "HurtByTimestamp", "DeathTime", "PortalCooldown", "OnGround")) {
             tag.remove(key);
         }
+        EditMobs.ownFlags(mob, tag);
         // Back through the piece's rotation, then its mirror, as placing turns the mob the other way.
         float yaw = mob.getYRot() + switch (settings.getRotation()) {
             case CLOCKWISE_90 -> 270;

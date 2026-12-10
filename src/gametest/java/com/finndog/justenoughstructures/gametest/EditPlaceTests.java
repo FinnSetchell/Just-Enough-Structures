@@ -37,6 +37,7 @@ import java.util.Set;
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.suggestion.Suggestion;
 import net.minecraft.core.BlockPos;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.server.MinecraftServer;
 //? if >=26.1 {
@@ -49,13 +50,16 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.Difficulty;
+import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 //? if >=26.1 {
-/*import net.minecraft.world.entity.monster.zombie.Zombie;
+/*import net.minecraft.world.entity.monster.skeleton.Skeleton;
+import net.minecraft.world.entity.monster.zombie.Zombie;
 *///?} else {
+import net.minecraft.world.entity.monster.Skeleton;
 import net.minecraft.world.entity.monster.Zombie;
 //?}
 import net.minecraft.world.level.GameType;
@@ -822,6 +826,115 @@ public final class EditPlaceTests {
                     check(unsaved == 0, "after a reroll " + unsaved + " changes count as unsaved");
                     putAway.run();
                 }
+            } catch (IllegalStateException e) {
+                failed[0] = e.getMessage();
+                putAway.run();
+                helper.assertTrue(false, failed[0]);
+            }
+        });
+    }
+
+    /**
+     * A mob saved from an edit plot keeps its own NoAI, Silent, Invulnerable and PersistenceRequired,
+     * not the ones the plot freezes it with: a zombie added with NoAI, Silent and a tag of its own
+     * keeps all three, a skeleton added plain is saved with none of the four and no tags.
+     */
+    public static void editSavedMobsKeepTheirOwnFlags(GameTestHelper helper) {
+        MinecraftServer server = helper.getLevel().getServer();
+        ServerConfig.Settings before = ServerConfig.get();
+        ServerConfig.set(packToolsFor(0));
+        try {
+            LootOverrides.setFolder(Files.createTempDirectory("jes-edit-flags"));
+        } catch (IOException e) {
+            throw new AssertionError("couldn't make a temporary folder", e);
+        }
+        BlockPatches.reloaded();
+        MobPatches.reloaded();
+        ServerPlayer player = TestPlayers.mock(helper);
+        player.setGameMode(GameType.CREATIVE);
+        ServerLevel level = EditPlots.level(server);
+        String[] failed = {null};
+        boolean[] done = {false};
+        Runnable putAway = () -> {
+            EditSessions.leave(player);
+            LootOverrides.setFolder(null);
+            BlockPatches.reloaded();
+            MobPatches.reloaded();
+            ServerConfig.set(before);
+            done[0] = true;
+        };
+        EditSessions.Result entered = EditSessions.enter(player, OUTPOST);
+        if (!entered.done()) {
+            failed[0] = "editing " + OUTPOST + " was refused: " + entered.message().getString();
+            putAway.run();
+        }
+        helper.succeedWhen(() -> {
+            helper.assertTrue(failed[0] == null, String.valueOf(failed[0]));
+            if (done[0]) {
+                return;
+            }
+            PlacedStructure placed = EditSessions.placed(OUTPOST);
+            helper.assertTrue(placed != null, OUTPOST + " isn't placed yet");
+            try {
+                BlockPos floor = null;
+                for (Map.Entry<Long, Spot> entry : owned(placed).entrySet()) {
+                    BlockPos pos = BlockPos.of(entry.getKey());
+                    if (floor == null && entry.getValue().expected().isCollisionShapeFullBlock(level, pos) && level.getBlockState(pos.above()).isAir()
+                            && level.getBlockState(pos.above(2)).isAir() && entry.getValue().piece() == placed.pieceAt(pos.above())) {
+                        floor = pos;
+                    }
+                }
+                check(floor != null, "the outpost has no floor with room for a mob");
+                Zombie own = new Zombie(level);
+                own.setNoAi(true);
+                own.setSilent(true);
+                own.addTag("kept_tag");
+                own.setPos(floor.getX() + 0.5, floor.getY() + 1, floor.getZ() + 0.5);
+                level.addFreshEntity(own);
+                //? if >=26.2 {
+                /*Skeleton plain = new Skeleton(net.minecraft.world.entity.EntityTypes.SKELETON, level);
+                *///?} else {
+                Skeleton plain = new Skeleton(EntityType.SKELETON, level);
+                //?}
+                plain.setPos(floor.getX() + 0.5, floor.getY() + 1, floor.getZ() + 0.5);
+                level.addFreshEntity(plain);
+                check(!own.isRemoved() && !plain.isRemoved() && plain.isNoAi() && plain.isSilent(), "the mobs added in the plot weren't let in frozen");
+                EditSessions.Saved saved = EditSessions.save(player);
+                check(saved.done(), "the save failed: " + saved.message().getString());
+                Map<String, CompoundTag> kept = new HashMap<>();
+                for (MobPatches.Patch patch : MobPatches.all()) {
+                    kept.put(patch.type().getPath(), patch.nbt());
+                }
+                check(kept.containsKey("zombie") && kept.containsKey("skeleton"), "the save didn't keep both mobs: " + kept.keySet());
+                List<String> problems = new ArrayList<>();
+                for (String key : List.of("NoAI", "Silent")) {
+                    if (!"1b".equals(String.valueOf(kept.get("zombie").get(key)))) {
+                        problems.add("the zombie's own " + key + " was saved as " + kept.get("zombie").get(key));
+                    }
+                }
+                for (String key : List.of("Invulnerable", "PersistenceRequired")) {
+                    if (kept.get("zombie").contains(key) && !"0b".equals(String.valueOf(kept.get("zombie").get(key)))) {
+                        problems.add("the zombie was saved with the plot's " + key);
+                    }
+                }
+                for (String key : List.of("NoAI", "Silent", "Invulnerable", "PersistenceRequired")) {
+                    if (kept.get("skeleton").contains(key) && !"0b".equals(String.valueOf(kept.get("skeleton").get(key)))) {
+                        problems.add("the skeleton was saved with the plot's " + key);
+                    }
+                }
+                if (!String.valueOf(kept.get("zombie").get("Tags")).contains("kept_tag")) {
+                    problems.add("the zombie's own tag was saved as " + kept.get("zombie").get("Tags"));
+                }
+                if (kept.get("skeleton").contains("Tags")) {
+                    problems.add("the skeleton was saved with tags: " + kept.get("skeleton").get("Tags"));
+                }
+                for (Map.Entry<String, CompoundTag> mob : kept.entrySet()) {
+                    if (String.valueOf(mob.getValue().get("Tags")).contains("justenoughstructures")) {
+                        problems.add("the " + mob.getKey() + " was saved with JES's own tags: " + mob.getValue().get("Tags"));
+                    }
+                }
+                check(problems.isEmpty(), String.join("; ", problems));
+                putAway.run();
             } catch (IllegalStateException e) {
                 failed[0] = e.getMessage();
                 putAway.run();
