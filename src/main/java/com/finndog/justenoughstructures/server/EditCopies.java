@@ -1,0 +1,82 @@
+package com.finndog.justenoughstructures.server;
+
+import it.unimi.dsi.fastutil.longs.LongLinkedOpenHashSet;
+import net.minecraft.core.BlockPos;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.level.Level;
+
+/**
+ * The blocks changed in the structure edit dimension, noted as they change (from EditCopyMixin, on
+ * Level.setBlock) so that each one can be copied into the other copies of its piece at the end of the
+ * tick, and the count of unsaved changes kept without reading every spot again. Every change counts:
+ * a player's building, commands and other mods' tools alike. JES's own writes there (placing, clearing
+ * and the copying itself) are made quietly and not noted.
+ */
+public final class EditCopies {
+    /** Where blocks changed since the last tick, in the order they changed. */
+    private static final LongLinkedOpenHashSet CHANGED = new LongLinkedOpenHashSet();
+    private static boolean quiet;
+    /** What the copying has cost since it was last read, for the game tests: changes taken, blocks written, nanoseconds. */
+    private static long edits;
+    private static long writes;
+    private static long nanos;
+    private static long most;
+
+    private EditCopies() {
+    }
+
+    /** A block was changed in {@code level}: noted if that's the edit dimension on the server. Called for every block set in every level. */
+    public static void changed(Level level, BlockPos pos) {
+        if (!level.dimension().equals(EditPlots.LEVEL) || quiet || !(level instanceof ServerLevel)) {
+            return;
+        }
+        synchronized (CHANGED) {
+            CHANGED.add(pos.asLong());
+        }
+    }
+
+    /** Runs {@code write} without noting the blocks it changes. Server thread only. */
+    public static void quietly(Runnable write) {
+        boolean was = quiet;
+        quiet = true;
+        try {
+            write.run();
+        } finally {
+            quiet = was;
+        }
+    }
+
+    /** Takes the next changed spot, oldest first, or {@link Long#MIN_VALUE} if none is left. */
+    static long next() {
+        synchronized (CHANGED) {
+            return CHANGED.isEmpty() ? Long.MIN_VALUE : CHANGED.removeFirstLong();
+        }
+    }
+
+    /** Forgets every change noted, as when nobody is editing or the server starts. */
+    static void forget() {
+        synchronized (CHANGED) {
+            CHANGED.clear();
+        }
+    }
+
+    static void measured(int taken, int written, long took) {
+        edits += taken;
+        writes += written;
+        nanos += took;
+        most = Math.max(most, took);
+    }
+
+    /**
+     * What copying has cost since the last call: changes taken, blocks written, nanoseconds spent, and
+     * the most nanoseconds spent in one tick. For the game tests.
+     */
+    public static long[] cost() {
+        long[] cost = {edits, writes, nanos, most};
+        edits = 0;
+        writes = 0;
+        nanos = 0;
+        most = 0;
+        return cost;
+    }
+}

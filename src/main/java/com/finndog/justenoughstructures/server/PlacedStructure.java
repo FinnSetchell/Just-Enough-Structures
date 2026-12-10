@@ -77,6 +77,8 @@ public final class PlacedStructure {
     private final Map<ResourceLocation, Integer> colours;
     /** Every spot inside a template's box, with the piece that owns it and what it held as placed. Worked out when first wanted. */
     private Long2ObjectOpenHashMap<Change> spots;
+    /** The pieces of each template and palette, for copying a change into all of them. Worked out when first wanted. */
+    private Map<String, List<Piece>> copies;
 
     /** One template as placed in the plot, with the palette it shows. */
     public record Piece(EditLayout.Template template, BlockPos offset, int palette, BoundingBox box) {
@@ -225,8 +227,12 @@ public final class PlacedStructure {
         return new BlockPos(min.getX() + layout.snapshot().size().getX() / 2, y, area.minZ() + GROUND_MARGIN / 2);
     }
 
-    /** Places the structure. Server thread only; the plot's chunks are already held. */
+    /** Places the structure, without noting its blocks as changes. Server thread only; the plot's chunks are already held. */
     public void place(ServerLevel level) {
+        EditCopies.quietly(() -> placeAll(level));
+    }
+
+    private void placeAll(ServerLevel level) {
         ground(level);
         built(level);
         LongOpenHashSet covered = new LongOpenHashSet();
@@ -284,7 +290,7 @@ public final class PlacedStructure {
         List<Change> out = new ArrayList<>();
         for (Change spot : owned.values()) {
             BlockState here = level.getBlockState(spot.world());
-            BlockState expected = saved.getOrDefault(spot.world().asLong(), spot.block());
+            BlockState expected = expected(spot);
             if (here.equals(expected)) {
                 continue;
             }
@@ -292,8 +298,7 @@ public final class PlacedStructure {
                 jigsaws++;
                 continue;
             }
-            StructurePlaceSettings settings = spot.piece().settings();
-            BlockState block = here.is(Blocks.STRUCTURE_VOID) ? null : here.rotate(inverse(settings.getRotation())).mirror(settings.getMirror());
+            BlockState block = inTemplate(spot.piece(), here);
             out.add(new Change(spot.piece(), spot.world(), spot.local(), block, block == null ? null : blockEntity(level, spot.world())));
         }
         int outsideChanges = 0;
@@ -315,17 +320,108 @@ public final class PlacedStructure {
         return new Changes(out, outsideChanges, codeBuiltChanges, jigsaws);
     }
 
-    /** How many changes a save would keep, as {@link #changes} counts them but quicker, for the bar shown while editing. */
+    /**
+     * How many changes a save would keep, for the bar shown while editing: each template spot changed
+     * counts once, however many copies show it.
+     */
     public int unsaved(ServerLevel level, boolean jigsawsUnlocked) {
-        int count = 0;
+        Set<Spot> changed = new HashSet<>();
         for (Change spot : spots().values()) {
             BlockState here = level.getBlockState(spot.world());
-            BlockState expected = saved.getOrDefault(spot.world().asLong(), spot.block());
+            BlockState expected = expected(spot);
             if (!here.equals(expected) && !lockedJigsaw(here, expected, jigsawsUnlocked)) {
-                count++;
+                changed.add(Spot.of(spot));
             }
         }
-        return count + mobChanges(level).size();
+        return changed.size() + mobChanges(level).size();
+    }
+
+    /** A spot of a template, by template, palette and place in it: what a save keeps one change for. */
+    public record Spot(ResourceLocation template, int palette, BlockPos local) {
+        public static Spot of(Change change) {
+            return new Spot(change.piece().template().id(), change.piece().palette(), change.local());
+        }
+    }
+
+    /**
+     * The changes a save keeps: one for each template spot, the first found, as live copy makes every
+     * copy of a spot hold the same.
+     */
+    public static List<Change> distinct(List<Change> changes) {
+        Map<Spot, Change> first = new LinkedHashMap<>();
+        for (Change change : changes) {
+            first.putIfAbsent(Spot.of(change), change);
+        }
+        return new ArrayList<>(first.values());
+    }
+
+    /**
+     * A block at {@code world} was changed: copies it into every other copy of the piece that owns the
+     * spot (same template and palette), turned and mirrored as that copy is, with its block entity's
+     * data. A copy where another piece owns the spot, or the
+     * structure's code built it, is left alone, as is a change to a jigsaw block while they're locked,
+     * which a save leaves out too. Gives back how many blocks were written. Server thread only.
+     */
+    public int changed(ServerLevel level, BlockPos world, boolean jigsawsUnlocked) {
+        Change spot = spotAt(world);
+        if (spot == null) {
+            return 0;
+        }
+        BlockState here = level.getBlockState(world);
+        if (lockedJigsaw(here, expected(spot), jigsawsUnlocked)) {
+            return 0;
+        }
+        BlockState template = inTemplate(spot.piece(), here);
+        CompoundTag data = template == null ? null : blockEntity(level, world);
+        int written = 0;
+        for (Piece copy : copies().get(copyKey(spot.piece()))) {
+            if (copy == spot.piece()) {
+                continue;
+            }
+            BlockPos at = StructureTemplate.calculateRelativePosition(copy.settings(), spot.local()).offset(copy.offset());
+            Change there = spots().get(at.asLong());
+            if (there == null || there.piece() != copy) {
+                continue;
+            }
+            BlockState state = template == null ? Blocks.STRUCTURE_VOID.defaultBlockState()
+                    : template.mirror(copy.settings().getMirror()).rotate(copy.settings().getRotation());
+            if (data != null || !level.getBlockState(at).equals(state)) {
+                EditCopies.quietly(() -> {
+                    level.setBlock(at, state, FLAGS);
+                    if (data != null) {
+                        putBlockEntity(level, at, data);
+                    }
+                });
+                written++;
+            }
+        }
+        return written;
+    }
+
+    /** What a spot should hold: what was last saved there, or else what it was placed with. */
+    private BlockState expected(Change spot) {
+        return saved.getOrDefault(spot.world().asLong(), spot.block());
+    }
+
+    /** A block in the world turned back to the way its piece's template has it, or null for a structure void. */
+    private static BlockState inTemplate(Piece piece, BlockState here) {
+        StructurePlaceSettings settings = piece.settings();
+        return here.is(Blocks.STRUCTURE_VOID) ? null : here.rotate(inverse(settings.getRotation())).mirror(settings.getMirror());
+    }
+
+    private Map<String, List<Piece>> copies() {
+        if (copies == null) {
+            Map<String, List<Piece>> out = new HashMap<>();
+            for (Piece piece : pieces) {
+                out.computeIfAbsent(copyKey(piece), key -> new ArrayList<>()).add(piece);
+            }
+            copies = out;
+        }
+        return copies;
+    }
+
+    private static String copyKey(Piece piece) {
+        return piece.template().id() + "#" + piece.palette();
     }
 
     private static boolean lockedJigsaw(BlockState here, BlockState expected, boolean jigsawsUnlocked) {
@@ -571,22 +667,27 @@ public final class PlacedStructure {
             if (inAnyPiece(at) || !level.isInWorldBounds(at)) {
                 continue;
             }
-            CompoundTag data = tag.copy();
-            data.putInt("x", at.getX());
-            data.putInt("y", at.getY());
-            data.putInt("z", at.getZ());
-            try {
-                //? if >=1.21 {
-                /*BlockEntity blockEntity = BlockEntity.loadStatic(at, level.getBlockState(at), data, level.registryAccess());
-                *///?} else {
-                BlockEntity blockEntity = BlockEntity.loadStatic(at, level.getBlockState(at), data);
-                //?}
-                if (blockEntity != null) {
-                    level.setBlockEntity(blockEntity);
-                }
-            } catch (RuntimeException e) {
-                JesLog.debug("Couldn't put back the block entity at {} in a structure edit plot", at, e);
+            putBlockEntity(level, at, tag);
+        }
+    }
+
+    /** Puts a block entity with {@code tag}'s data (as {@link #blockEntity} gives it, without a place) at {@code at}. */
+    private static void putBlockEntity(ServerLevel level, BlockPos at, CompoundTag tag) {
+        CompoundTag data = tag.copy();
+        data.putInt("x", at.getX());
+        data.putInt("y", at.getY());
+        data.putInt("z", at.getZ());
+        try {
+            //? if >=1.21 {
+            /*BlockEntity blockEntity = BlockEntity.loadStatic(at, level.getBlockState(at), data, level.registryAccess());
+            *///?} else {
+            BlockEntity blockEntity = BlockEntity.loadStatic(at, level.getBlockState(at), data);
+            //?}
+            if (blockEntity != null) {
+                level.setBlockEntity(blockEntity);
             }
+        } catch (RuntimeException e) {
+            JesLog.debug("Couldn't put the block entity at {} in a structure edit plot", at, e);
         }
     }
 

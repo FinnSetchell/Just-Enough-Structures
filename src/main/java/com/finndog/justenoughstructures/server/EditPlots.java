@@ -118,9 +118,13 @@ public final class EditPlots {
     /**
      * Empties the plot: every block in its held chunks and any others loaded becomes air, containers
      * emptied first so nothing spills, and every entity there but players is removed. Chunks further
-     * out that aren't loaded are left as they are.
+     * out that aren't loaded are left as they are. Not noted as changes for live copy.
      */
     static void clear(ServerLevel level, int index) {
+        EditCopies.quietly(() -> clearAll(level, index));
+    }
+
+    private static void clearAll(ServerLevel level, int index) {
         int middleX = middle(index).getX();
         int fromChunk = (middleX - HALF) >> 4;
         int toChunk = (middleX + HALF - 1) >> 4;

@@ -47,6 +47,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.storage.LevelResource;
 //? if >=1.21 {
 /*import net.minecraft.nbt.NbtAccounter;
@@ -76,6 +77,8 @@ public final class EditSessions {
     private static final int CHECK_TICKS = 20;
     /** Ticks between updates of the bar along the top, for the piece each player is in; unsaved changes are counted every {@link #CHECK_TICKS}. */
     private static final int BAR_TICKS = 5;
+    /** Most blocks live copy writes in one tick, so a big fill in a piece with many copies is spread over a few ticks. */
+    private static final int COPY_WRITES = 20_000;
     /** Ticks a laid-out structure waits for its chunks to tick before it's placed anyway. */
     private static final int WAIT_TICKS = 100;
     /** The time in the name of a file moved aside. */
@@ -239,7 +242,9 @@ public final class EditSessions {
             ResourceLocation id = piece.template().id();
             List<BlockPatches.Edit> edits = new ArrayList<>();
             List<BlockPos> putBack = new ArrayList<>();
-            for (PlacedStructure.Change change : group) {
+            // One change for each template spot, however many copies show it.
+            List<PlacedStructure.Change> kept = PlacedStructure.distinct(group);
+            for (PlacedStructure.Change change : kept) {
                 BlockPatches.Patch patch = BlockPatches.find(id, piece.palette(), change.local());
                 if (patch != null && Objects.equals(patch.original(), change.block())) {
                     putBack.add(change.local());
@@ -259,8 +264,13 @@ public final class EditSessions {
                     return new Saved(false, outcome.message(), warnings);
                 }
             }
-            plot.placed.saved(level, group);
-            count += group.size();
+            // Copies that hold something else at a spot, as one changed some way live copy didn't see, stay unsaved.
+            Map<PlacedStructure.Spot, BlockState> savedAs = new HashMap<>();
+            for (PlacedStructure.Change change : kept) {
+                savedAs.put(PlacedStructure.Spot.of(change), change.block());
+            }
+            plot.placed.saved(level, group.stream().filter(change -> Objects.equals(savedAs.get(PlacedStructure.Spot.of(change)), change.block())).toList());
+            count += kept.size();
         }
         // One save per template, as mobs aren't kept by palette.
         Map<ResourceLocation, List<MobPatches.Edit>> mobEdits = new LinkedHashMap<>();
@@ -319,7 +329,7 @@ public final class EditSessions {
                 : Component.translatableWithFallback(KEYS + "jigsaws_state_locked", "locked");
         return new Result(true, Component.translatableWithFallback(KEYS + "status",
                 "You're editing %s. A save would keep %s changes and leave out %s. Jigsaw blocks are %s",
-                structure, changes.inPieces().size() + plot.placed.mobChanges(EditPlots.level(Players.server(player))).size(), changes.outside() + changes.codeBuilt() + changes.jigsaws(), jigsaws));
+                structure, PlacedStructure.distinct(changes.inPieces()).size() + plot.placed.mobChanges(EditPlots.level(Players.server(player))).size(), changes.outside() + changes.codeBuilt() + changes.jigsaws(), jigsaws));
     }
 
     /** {@code /jes edit jigsaws unlock|lock}: whether saves keep changes to jigsaw blocks, for everyone editing the structure. */
@@ -404,6 +414,7 @@ public final class EditSessions {
 
     /** When the server has started: empties and lets go of plots a crash left in use. */
     public static void started(MinecraftServer started) {
+        EditCopies.forget();
         CompoundTag file = load(started);
         ServerLevel level = EditPlots.level(started);
         if (level != null && file != null) {
@@ -487,10 +498,12 @@ public final class EditSessions {
      */
     public static void tick(MinecraftServer ticking) {
         if (ticking != server || RECORDS.isEmpty()) {
+            EditCopies.forget();
             return;
         }
         ServerLevel level = EditPlots.level(ticking);
         if (level != null) {
+            copyChanges(level);
             catchFalling(ticking, level);
             for (Map.Entry<ResourceLocation, Plot> plot : List.copyOf(PLOTS.entrySet())) {
                 if (plot.getValue().waiting != null && !plot.getValue().closed) {
@@ -770,6 +783,34 @@ public final class EditSessions {
             FriendlyByteBuf buf = Blobs.buffer(Players.level(player).registryAccess());
             Codecs.writeEditBoxes(buf, outlines);
             JesNetwork.send(player, JesNetwork.EDIT_BOXES, buf);
+        }
+    }
+
+    /**
+     * Copies each block changed in a plot since the last tick into the other copies of its piece, oldest
+     * first, until {@link #COPY_WRITES} blocks are written; the rest wait for the next tick.
+     */
+    private static void copyChanges(ServerLevel level) {
+        long start = System.nanoTime();
+        int taken = 0;
+        int written = 0;
+        while (written < COPY_WRITES) {
+            long key = EditCopies.next();
+            if (key == Long.MIN_VALUE) {
+                break;
+            }
+            taken++;
+            BlockPos pos = BlockPos.of(key);
+            for (Plot plot : PLOTS.values()) {
+                if (plot.placed != null && plot.placed.area().isInside(pos)) {
+                    written += plot.placed.changed(level, pos, plot.jigsawsUnlocked);
+                    plot.recount = true;
+                    break;
+                }
+            }
+        }
+        if (taken > 0) {
+            EditCopies.measured(taken, written, System.nanoTime() - start);
         }
     }
 

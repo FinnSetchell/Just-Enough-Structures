@@ -1521,6 +1521,17 @@ public final class JesGameTests {
         EditPlaceTests.editPlotsHoldTheOutpostsTemplates(helper);
     }
 
+    // Lays out a village and a bastion, which can take a while on a cold server.
+    @GameTest(template = EMPTY_STRUCTURE, batch = "edit_copy", timeoutTicks = 1200)
+    public void editChangesShowInEveryCopy(GameTestHelper helper) {
+        EditCopyTests.editChangesShowInEveryCopy(helper);
+    }
+
+    @GameTest(template = EMPTY_STRUCTURE, batch = "edit_copy_overlap", timeoutTicks = 1200)
+    public void editOverlapsAreNotCopied(GameTestHelper helper) {
+        EditCopyTests.editOverlapsAreNotCopied(helper);
+    }
+
     @GameTest(template = EMPTY_STRUCTURE, batch = "edit_save", timeoutTicks = 1200)
     public void editSavesOnlyChangesInsideThePieces(GameTestHelper helper) {
         EditPlaceTests.editSavesOnlyChangesInsideThePieces(helper);
