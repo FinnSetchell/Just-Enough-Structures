@@ -713,6 +713,130 @@ public final class EditPlaceTests {
     }
 
     /**
+     * A change saved in an edit plot stays there before any /reload: after /jes edit discard the
+     * structure placed again shows it (a gold block, a structure void, a beehive with its block entity,
+     * and a block put back after its save, which shows as the template has it), and after a reroll
+     * every copy of the gold block's piece does, the grid's too, with nothing counted as unsaved either time. The reroll keeps the seed, so the same pieces
+     * are placed again from their templates whether or not the loot index is ready to fill the grid.
+     */
+    public static void editSavesStayAfterDiscardAndReroll(GameTestHelper helper) {
+        MinecraftServer server = helper.getLevel().getServer();
+        ServerConfig.Settings before = ServerConfig.get();
+        ServerConfig.set(packToolsFor(0));
+        try {
+            LootOverrides.setFolder(Files.createTempDirectory("jes-edit-kept"));
+        } catch (IOException e) {
+            throw new AssertionError("couldn't make a temporary folder", e);
+        }
+        BlockPatches.reloaded();
+        ServerPlayer player = TestPlayers.mock(helper);
+        player.setGameMode(GameType.CREATIVE);
+        ServerLevel level = EditPlots.level(server);
+        String[] failed = {null};
+        int[] phase = {0};
+        Spot[] gold = {null};
+        BlockPos[] at = {null};
+        // The gold block, the structure void, the beehive and the block put back.
+        List<BlockPos> spots = new ArrayList<>();
+        BlockState[] putBack = {null};
+        Runnable putAway = () -> {
+            EditSessions.leave(player);
+            LootOverrides.setFolder(null);
+            BlockPatches.reloaded();
+            ServerConfig.set(before);
+            phase[0] = 3;
+        };
+        EditSessions.Result entered = EditSessions.enter(player, OUTPOST);
+        if (!entered.done()) {
+            failed[0] = "editing " + OUTPOST + " was refused: " + entered.message().getString();
+            putAway.run();
+        }
+        helper.succeedWhen(() -> {
+            helper.assertTrue(failed[0] == null, String.valueOf(failed[0]));
+            PlacedStructure placed = EditSessions.placed(OUTPOST);
+            helper.assertTrue(placed != null, OUTPOST + " isn't placed yet");
+            try {
+                if (phase[0] == 0) {
+                    for (Map.Entry<Long, Spot> entry : owned(placed).entrySet()) {
+                        BlockState expected = entry.getValue().expected();
+                        BlockPos pos = BlockPos.of(entry.getKey());
+                        if (spots.size() < 4 && !expected.isAir()
+                                && !expected.is(Blocks.JIGSAW) && !expected.hasBlockEntity() && expected.isCollisionShapeFullBlock(level, pos)) {
+                            if (spots.isEmpty()) {
+                                at[0] = pos;
+                                gold[0] = entry.getValue();
+                            }
+                            if (spots.size() == 3) {
+                                putBack[0] = expected;
+                            }
+                            spots.add(pos);
+                        }
+                    }
+                    check(spots.size() == 4, "the outpost has fewer than 4 solid blocks to change");
+                    int flags = Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE;
+                    level.setBlock(spots.get(0), Blocks.GOLD_BLOCK.defaultBlockState(), flags);
+                    level.setBlock(spots.get(1), Blocks.STRUCTURE_VOID.defaultBlockState(), flags);
+                    level.setBlock(spots.get(2), Blocks.BEEHIVE.defaultBlockState(), flags);
+                    level.setBlock(spots.get(3), Blocks.GOLD_BLOCK.defaultBlockState(), flags);
+                    EditSessions.Saved saved = EditSessions.save(player);
+                    check(saved.done(), "the save failed: " + saved.message().getString());
+                    level.setBlock(spots.get(3), putBack[0], flags);
+                    EditSessions.Saved back = EditSessions.save(player);
+                    check(back.done(), "saving the block put back failed: " + back.message().getString());
+                    EditSessions.Result discarded = EditSessions.discard(player);
+                    check(discarded.done(), "discarding was refused: " + discarded.message().getString());
+                    phase[0] = 1;
+                    helper.assertTrue(false, "waiting for the structure to be placed again");
+                }
+                if (phase[0] == 1) {
+                    check(level.getBlockState(at[0]).is(Blocks.GOLD_BLOCK), "after /jes edit discard the saved gold block at " + at[0].toShortString()
+                            + " is gone: it holds " + level.getBlockState(at[0]));
+                    check(level.getBlockState(spots.get(1)).is(Blocks.STRUCTURE_VOID), "after /jes edit discard the saved structure void at "
+                            + spots.get(1).toShortString() + " is gone: it holds " + level.getBlockState(spots.get(1)));
+                    check(level.getBlockState(spots.get(2)).is(Blocks.BEEHIVE) && level.getBlockEntity(spots.get(2)) != null,
+                            "after /jes edit discard the saved beehive at " + spots.get(2).toShortString() + " is gone or has no block entity: it holds "
+                                    + level.getBlockState(spots.get(2)));
+                    check(level.getBlockState(spots.get(3)).equals(putBack[0]), "after /jes edit discard the block put back at "
+                            + spots.get(3).toShortString() + " holds " + level.getBlockState(spots.get(3)) + ", not the template's " + putBack[0]);
+                    int unsaved = placed.unsaved(level, false);
+                    check(unsaved == 0, "after /jes edit discard " + unsaved + " changes count as unsaved");
+                    EditSessions.Result rerolled = EditSessions.reroll(player, EditSessions.seed(OUTPOST));
+                    check(rerolled.done(), "rerolling was refused: " + rerolled.message().getString());
+                    phase[0] = 2;
+                    helper.assertTrue(false, "waiting for the reroll");
+                }
+                if (phase[0] == 2) {
+                    int copies = 0;
+                    for (Map.Entry<Long, Spot> entry : owned(placed).entrySet()) {
+                        Spot spot = entry.getValue();
+                        if (spot.piece().template().id().equals(gold[0].piece().template().id()) && spot.piece().palette() == gold[0].piece().palette()
+                                && spot.local().equals(gold[0].local())) {
+                            BlockState there = level.getBlockState(BlockPos.of(entry.getKey()));
+                            check(there.is(Blocks.GOLD_BLOCK), "after a reroll a copy of " + spot.piece().template().id() + " at "
+                                    + BlockPos.of(entry.getKey()).toShortString() + " holds " + there + ", not the saved gold block");
+                            copies++;
+                        }
+                    }
+                    check(copies > 0, "after a reroll no copy of " + gold[0].piece().template().id() + " is placed, the grid's either");
+                    int unsaved = placed.unsaved(level, false);
+                    check(unsaved == 0, "after a reroll " + unsaved + " changes count as unsaved");
+                    putAway.run();
+                }
+            } catch (IllegalStateException e) {
+                failed[0] = e.getMessage();
+                putAway.run();
+                helper.assertTrue(false, failed[0]);
+            }
+        });
+    }
+
+    private static void check(boolean ok, String problem) {
+        if (!ok) {
+            throw new IllegalStateException(problem);
+        }
+    }
+
+    /**
      * A mob a player adds in an edit plot, as with a spawn egg, is let in frozen and counted as
      * unsaved. Saved, it's in the template after /reload and in a copy placed again, frozen; killed
      * there and saved, its saved change is taken back. The test's patches are then put away and the

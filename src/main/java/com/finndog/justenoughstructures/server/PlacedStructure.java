@@ -7,6 +7,7 @@ import com.finndog.justenoughstructures.capture.SandboxTerrain;
 import com.finndog.justenoughstructures.capture.StructureSnapshot;
 import com.finndog.justenoughstructures.mixin.StructureTemplateAccessor;
 import com.finndog.justenoughstructures.network.Codecs;
+import com.finndog.justenoughstructures.overrides.BlockPatches;
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import java.util.ArrayList;
@@ -625,7 +626,38 @@ public final class PlacedStructure {
         return owned;
     }
 
-    /** Remembers that these changes are saved, so they no longer count as changes. */
+    /**
+     * Puts the block changes saved since the templates were loaded, which they only get at the next
+     * /reload, into every copy of their piece, and counts them as unchanged. Without it, a structure
+     * placed again before the /reload would show the mod's own blocks where changes were saved.
+     */
+    public void putSaved(ServerLevel level) {
+        Map<String, List<BlockPatches.Patch>> pending = new HashMap<>();
+        for (Piece piece : pieces) {
+            List<BlockPatches.Patch> patches = pending.computeIfAbsent(copyKey(piece), key -> BlockPatches.pending(piece.template().id(), piece.palette()));
+            StructurePlaceSettings settings = piece.settings();
+            for (BlockPatches.Patch patch : patches) {
+                BlockPos at = StructureTemplate.calculateRelativePosition(settings, patch.pos()).offset(piece.offset());
+                Change there = spots().get(at.asLong());
+                if (there == null || there.piece() != piece) {
+                    continue;
+                }
+                BlockState state = patch.block() == null ? Blocks.STRUCTURE_VOID.defaultBlockState()
+                        : patch.block().mirror(settings.getMirror()).rotate(settings.getRotation());
+                saved.put(at.asLong(), state);
+                if (state.equals(there.block()) && patch.nbt() == null) {
+                    continue;
+                }
+                EditCopies.quietly(() -> {
+                    level.setBlock(at, state, FLAGS);
+                    if (patch.nbt() != null) {
+                        putBlockEntity(level, at, patch.nbt());
+                    }
+                });
+            }
+        }
+    }
+
     /** Remembers the mobs standing in the pieces now, as placed or just saved, to compare later ones with. */
     public void mobsSettled(ServerLevel level) {
         mobs.clear();
@@ -716,6 +748,7 @@ public final class PlacedStructure {
         return tag;
     }
 
+    /** Remembers that these changes are saved, so they no longer count as changes. */
     public void saved(ServerLevel level, List<Change> changes) {
         for (Change change : changes) {
             saved.put(change.world().asLong(), level.getBlockState(change.world()));

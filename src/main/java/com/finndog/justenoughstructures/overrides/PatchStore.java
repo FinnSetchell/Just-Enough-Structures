@@ -206,6 +206,17 @@ final class PatchStore<P extends PatchStore.Spot> {
         return list.isEmpty() ? null : list.get(list.size() - 1);
     }
 
+    /** The last patch undone or replaced at each spot of one palette of a template since the last /reload. */
+    List<P> undone(ResourceLocation template, int palette) {
+        List<P> out = new ArrayList<>();
+        undone.forEach((spot, list) -> {
+            if (spot.get(0).equals(template) && spot.get(1).equals(palette)) {
+                out.add(list.get(list.size() - 1));
+            }
+        });
+        return out;
+    }
+
     /** Every patch undone or replaced at a spot since the last /reload, oldest first. */
     List<P> undone(ResourceLocation template, int palette, BlockPos pos) {
         return undone.getOrDefault(List.of(template, palette, pos), List.of());

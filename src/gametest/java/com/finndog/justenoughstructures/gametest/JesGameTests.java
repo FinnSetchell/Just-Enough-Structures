@@ -1588,6 +1588,11 @@ public final class JesGameTests {
         EditPlaceTests.editSavesShowAfterReload(helper);
     }
 
+    @GameTest(template = EMPTY_STRUCTURE, batch = "edit_saves_kept", timeoutTicks = 1800)
+    public void editSavesStayAfterDiscardAndReroll(GameTestHelper helper) {
+        EditPlaceTests.editSavesStayAfterDiscardAndReroll(helper);
+    }
+
     // Reloads the server's datapacks, so it runs on its own rather than alongside other tests.
     @GameTest(template = EMPTY_STRUCTURE, batch = "edit_mobs_saved", timeoutTicks = 2400)
     public void editSavedMobsShowAfterReload(GameTestHelper helper) {

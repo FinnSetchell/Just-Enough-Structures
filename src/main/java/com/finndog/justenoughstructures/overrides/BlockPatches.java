@@ -14,11 +14,13 @@ import com.mojang.serialization.Dynamic;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.TreeMap;
 import net.minecraft.SharedConstants;
 import net.minecraft.core.BlockPos;
@@ -96,6 +98,29 @@ public final class BlockPatches {
     /** Every patch saved, in the order they were saved, whether or not changes are in use. */
     public static List<Patch> all() {
         return STORE.all();
+    }
+
+    /**
+     * What one palette of a template holds from the next /reload where the template loaded now may
+     * not: each patch in use, and, where a patch was undone since the last /reload and none is in use,
+     * the template's own block, as a patch putting it back. An edit plot places these over the loaded
+     * templates, so a save shows there before the /reload.
+     */
+    public static List<Patch> pending(ResourceLocation template, int palette) {
+        List<Patch> out = new ArrayList<>();
+        Set<BlockPos> inUse = new HashSet<>();
+        for (Patch patch : STORE.patches().getOrDefault(template, List.of())) {
+            if (patch.palette() == palette) {
+                out.add(patch);
+                inUse.add(patch.pos());
+            }
+        }
+        for (Patch undone : STORE.undone(template, palette)) {
+            if (!inUse.contains(undone.pos())) {
+                out.add(new Patch(template, palette, undone.pos(), undone.original(), undone.original(), null));
+            }
+        }
+        return out;
     }
 
     public static Patch find(ResourceLocation template, int palette, BlockPos pos) {

@@ -830,6 +830,7 @@ public final class EditSessions {
         plot.waiting = null;
         long started = System.nanoTime();
         EditMobs.placing(() -> placed.place(level));
+        placed.putSaved(level);
         long millis = (System.nanoTime() - started) / 1_000_000;
         placed.mobsSettled(level);
         plot.placed = placed;
