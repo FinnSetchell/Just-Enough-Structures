@@ -19,6 +19,7 @@ import com.finndog.justenoughstructures.network.JesNetwork;
 import com.finndog.justenoughstructures.overrides.ContainerPatches;
 import com.finndog.justenoughstructures.overrides.LootOverrides;
 import com.finndog.justenoughstructures.server.JesServer;
+import com.finndog.justenoughstructures.server.LootIndexStore;
 import com.finndog.justenoughstructures.server.PackToolsServer;
 import com.finndog.justenoughstructures.server.PackToolsState;
 import com.finndog.justenoughstructures.server.SavedPreviews;
@@ -78,6 +79,41 @@ public final class PackToolsTests {
      * Rules from Pack tools are saved in server.json5 and used straight away, kept to what the file
      * allows. Only using changed containers waits for a /reload, and switching it back undoes that.
      */
+    /**
+     * Every Pack tools patch file changes the structure fingerprint, which keys the saved first views
+     * and the pictures in the list, so a block, container, spawner or mob change from Pack tools or
+     * the edit dimension shows in them after the /reload that puts it in use.
+     */
+    public static void patchFilesChangeTheFingerprint(GameTestHelper helper) {
+        MinecraftServer server = helper.getLevel().getServer();
+        Path dir;
+        try {
+            dir = Files.createTempDirectory("jes-patch-fingerprint");
+        } catch (IOException e) {
+            throw new AssertionError("couldn't make a temporary folder", e);
+        }
+        LootOverrides.setFolder(dir);
+        try {
+            String before = LootIndexStore.fingerprintOf(server);
+            helper.assertTrue(before != null, "the structure fingerprint couldn't be worked out");
+            List<String> unchanged = new ArrayList<>();
+            for (String name : List.of("blocks.json", "containers.json", "spawners.json", "mobs.json")) {
+                Files.writeString(dir.resolve(name), "{\"format\":1,\"patches\":[],\"removed\":[],\"note\":\"" + name + "\"}");
+                String after = LootIndexStore.fingerprintOf(server);
+                if (before.equals(after)) {
+                    unchanged.add(name);
+                }
+                before = after;
+            }
+            helper.assertTrue(unchanged.isEmpty(), "changing " + unchanged + " leaves the structure fingerprint as it was, so pictures keep the old look");
+        } catch (IOException e) {
+            throw new AssertionError("couldn't write a patch file", e);
+        } finally {
+            LootOverrides.setFolder(null);
+        }
+        helper.succeed();
+    }
+
     public static void rulesSaveAndApply(GameTestHelper helper) {
         MinecraftServer server = helper.getLevel().getServer();
         Path configRoot = JustEnoughStructures.configDir().getParent();

@@ -1042,6 +1042,12 @@ public final class JesGameTests {
         SettingsTests.packToolsFollowTheRules(helper);
     }
 
+    // Points Pack tools' files at a folder of its own, so it runs on its own.
+    @GameTest(template = EMPTY_STRUCTURE, batch = "patch_fingerprint")
+    public void patchFilesChangeTheFingerprint(GameTestHelper helper) {
+        PackToolsTests.patchFilesChangeTheFingerprint(helper);
+    }
+
     // These change the server's settings and what's said about the igloo, so they run on their own.
     @GameTest(template = EMPTY_STRUCTURE, batch = "pack_tools")
     public void packToolsRulesSaveAndApply(GameTestHelper helper) {

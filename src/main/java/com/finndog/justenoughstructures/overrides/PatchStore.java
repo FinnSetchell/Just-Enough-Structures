@@ -54,6 +54,9 @@ final class PatchStore<P extends PatchStore.Spot> {
 
     /** {@code parse} returns null for an invalid entry, which is then skipped. */
     PatchStore(String fileName, String kind, Function<JsonElement, P> parse, Function<P, JsonObject> toJson) {
+        if (!LootOverrides.PATCH_FILES.contains(fileName)) {
+            throw new IllegalArgumentException(fileName + " isn't in LootOverrides.PATCH_FILES, so changes to it wouldn't refresh pictures");
+        }
         this.file = new PatchFile(fileName);
         this.kind = kind;
         this.parse = parse;

@@ -17,6 +17,7 @@ import com.finndog.justenoughstructures.loot.LootRolls;
 import com.finndog.justenoughstructures.loot.StructureScan;
 import com.finndog.justenoughstructures.network.Blobs;
 import com.finndog.justenoughstructures.network.Codecs;
+import com.finndog.justenoughstructures.overrides.LootOverrides;
 import com.google.common.hash.HashCode;
 import com.google.common.hash.Hasher;
 import com.google.common.hash.Hashing;
@@ -1004,8 +1005,9 @@ public final class LootIndexStore {
     }
 
     /**
-     * A hash of the game and mod versions and every structure, pool, processor, template and loot
-     * modifier file, in every mod and datapack: what the structure list and its saved first views are
+     * A hash of the game and mod versions, every structure, pool, processor, template and loot
+     * modifier file, in every mod and datapack, and Pack tools' changes to templates: what the
+     * structure list's pictures and its saved first views are
      * kept under, as a structure's picture can change with any of them. Null if the files couldn't be
      * read. The loot index's scan is kept under {@link #packKeyOf} instead, structure by structure.
      */
@@ -1034,6 +1036,8 @@ public final class LootIndexStore {
                     hasher.putString(id + "@" + version + "|", StandardCharsets.UTF_8));
             Map<String, HashCode> files = new HashMap<>();
             hashFiles(hasher, server.getResourceManager(), SOURCES, files);
+            // Pack tools' changes, as read when the templates are, at the start and on each /reload.
+            LootOverrides.hashPatches(hasher);
             if (JesLog.enabled()) {
                 logChanges(files);
             }

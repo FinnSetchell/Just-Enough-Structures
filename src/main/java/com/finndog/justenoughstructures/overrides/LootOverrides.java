@@ -9,6 +9,7 @@ import com.finndog.justenoughstructures.SafeFiles;
 import com.finndog.justenoughstructures.TrailingCommas;
 import com.finndog.justenoughstructures.loot.LootRolls;
 import com.finndog.justenoughstructures.server.JesServer;
+import com.google.common.hash.Hasher;
 import com.google.common.hash.Hashing;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
@@ -98,6 +99,20 @@ public final class LootOverrides {
      * in what the mod has changed since, or null.
      */
     public record View(ResourceLocation id, String current, String original, String base, Status status) {
+    }
+
+    /** Every Pack tools patch file, each changing structures' templates from the next /reload. Each patch store's file is one of these. */
+    public static final List<String> PATCH_FILES = List.of("blocks.json", "containers.json", "spawners.json", "mobs.json");
+
+    /** Hashes the patch files as they are now, missing ones by name only: what templates are changed with from the next /reload. */
+    public static void hashPatches(Hasher hasher) throws IOException {
+        for (String name : PATCH_FILES) {
+            Path file = folder().resolve(name);
+            hasher.putString(name, StandardCharsets.UTF_8);
+            if (Files.exists(file)) {
+                hasher.putBytes(Files.readAllBytes(file));
+            }
+        }
     }
 
     public static Path folder() {
