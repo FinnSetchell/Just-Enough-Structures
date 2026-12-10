@@ -82,6 +82,8 @@ public final class PlacedStructure {
     private final Long2ObjectOpenHashMap<BlockState> saved = new Long2ObjectOpenHashMap<>();
     /** The mobs in the pieces as last placed or saved, by their ids, each as it would be taken out. */
     private final Map<UUID, MobChange> mobs = new HashMap<>();
+    /** The piece that placed each of the structure's own mobs, by their ids, which overlapping boxes don't tell. */
+    private final Map<UUID, Piece> placedBy = new HashMap<>();
     /** Each template's outline colour. */
     private final Map<ResourceLocation, Integer> colours;
     /** Every spot inside a template's box, with the piece that owns it and what it held as placed. Worked out when first wanted. */
@@ -379,7 +381,20 @@ public final class PlacedStructure {
             *///?} else {
             StructurePlaceSettings settings = piece.settings().setKeepLiquids(false).setKnownShape(true).setRandom(RandomSource.create(piece.seed()));
             //?}
+            boolean hasMobs = !((StructureTemplateAccessor) piece.template().template()).justenoughstructures$entities().isEmpty();
+            AABB around = AABB.of(piece.box()).inflate(1);
+            Set<UUID> before = new HashSet<>();
+            if (hasMobs) {
+                level.getEntitiesOfClass(Mob.class, around).forEach(mob -> before.add(mob.getUUID()));
+            }
             piece.template().template().placeInWorld(level, piece.offset(), piece.offset(), settings, RandomSource.create(piece.seed()), FLAGS);
+            if (hasMobs) {
+                for (Mob mob : level.getEntitiesOfClass(Mob.class, around)) {
+                    if (!before.contains(mob.getUUID())) {
+                        placedBy.put(mob.getUUID(), piece);
+                    }
+                }
+            }
             for (StructureTemplate.StructureBlockInfo info : blocks(piece)) {
                 covered.add(StructureTemplate.calculateRelativePosition(piece.settings(), info.pos()).offset(piece.offset()).asLong());
             }
@@ -698,8 +713,12 @@ public final class PlacedStructure {
         return level.getEntitiesOfClass(Mob.class, AABB.of(area), Mob::isAlive);
     }
 
+    /** Where a mob stands in its piece's template: the piece that placed it, or for one added since, the last piece whose box holds it. */
     private MobChange mobSpot(Mob mob, boolean withData) {
-        Piece piece = pieceAt(mob.blockPosition());
+        Piece piece = placedBy.get(mob.getUUID());
+        if (piece == null) {
+            piece = pieceAt(mob.blockPosition());
+        }
         if (piece == null) {
             return null;
         }

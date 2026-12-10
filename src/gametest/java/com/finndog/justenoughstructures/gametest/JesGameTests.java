@@ -1615,6 +1615,12 @@ public final class JesGameTests {
         EditPlaceTests.editSavesWaitForReload(helper);
     }
 
+    // Waits for a /reload and places the outpost twice.
+    @GameTest(template = EMPTY_STRUCTURE, batch = "edit_mob_owner", timeoutTicks = 1800)
+    public void editMobRemovalsGoToTheirOwnPiece(GameTestHelper helper) {
+        EditPlaceTests.editMobRemovalsGoToTheirOwnPiece(helper);
+    }
+
     // Reloads the server's datapacks, so it runs on its own rather than alongside other tests.
     @GameTest(template = EMPTY_STRUCTURE, batch = "edit_mobs_saved", timeoutTicks = 2400)
     public void editSavedMobsShowAfterReload(GameTestHelper helper) {

@@ -71,6 +71,7 @@ import net.minecraft.world.level.levelgen.structure.BoundingBox;
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructurePlaceSettings;
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate;
 import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
 
 /**
  * Editing a structure places it in the plot as its templates are: every spot a template fills holds
@@ -1023,6 +1024,119 @@ public final class EditPlaceTests {
                 putAway.run();
                 helper.assertTrue(false, failed[0]);
             }
+        });
+    }
+
+    /**
+     * A mob taken out of an edit plot is a change to the piece that placed it, at its spot in that
+     * template, even where a later piece's box holds the mob too, as the outpost's two watchtowers
+     * share one box. A zombie is saved into the earlier piece's template at a spot the later piece
+     * covers; after /reload it's placed with that piece, and taking it out is saved onto it.
+     */
+    public static void editMobRemovalsGoToTheirOwnPiece(GameTestHelper helper) {
+        MinecraftServer server = helper.getLevel().getServer();
+        ServerConfig.Settings before = ServerConfig.get();
+        ServerConfig.set(packToolsFor(0));
+        try {
+            LootOverrides.setFolder(Files.createTempDirectory("jes-edit-mob-owner"));
+        } catch (IOException e) {
+            throw new AssertionError("couldn't make a temporary folder", e);
+        }
+        BlockPatches.reloaded();
+        MobPatches.reloaded();
+        ServerPlayer player = TestPlayers.mock(helper);
+        player.setGameMode(GameType.CREATIVE);
+        ServerLevel level = EditPlots.level(server);
+        ResourceLocation zombieType = Ids.parse("zombie");
+        String[] failed = {null};
+        int[] phase = {0};
+        int[] owner = {-1};
+        BlockPos[] spot = {null};
+        Vec3[] local = {null};
+        ResourceLocation[] template = {null};
+        int[] reloadsBefore = {0};
+        List<CompletableFuture<Void>> reloads = new ArrayList<>();
+        Runnable putAway = () -> {
+            EditSessions.leave(player);
+            LootOverrides.setFolder(null);
+            BlockPatches.load();
+            MobPatches.load();
+            ServerConfig.set(before);
+            if (template[0] != null) {
+                ((StructureTemplateManagerAccessor) server.getStructureManager()).justenoughstructures$loaded().remove(template[0]);
+            }
+            JesServer.invalidate();
+            LootIndexStore.refresh(server);
+            phase[0] = 3;
+        };
+        EditSessions.Result entered = EditSessions.enter(player, OUTPOST);
+        if (!entered.done()) {
+            failed[0] = "editing " + OUTPOST + " was refused: " + entered.message().getString();
+            putAway.run();
+        }
+        helper.succeedWhen(() -> {
+            helper.assertTrue(failed[0] == null, String.valueOf(failed[0]));
+            try {
+                if (phase[0] == 0) {
+                    PlacedStructure placed = EditSessions.placed(OUTPOST);
+                    helper.assertTrue(placed != null, OUTPOST + " isn't placed yet");
+                    List<PlacedStructure.Piece> pieces = placed.pieces();
+                    // A spot of one piece that a later piece's box holds too, an empty one if there is.
+                    for (int i = 0; i < pieces.size() && (spot[0] == null || !level.getBlockState(spot[0]).isAir()); i++) {
+                        PlacedStructure.Piece piece = pieces.get(i);
+                        for (StructureTemplate.StructureBlockInfo info : PlacedStructure.blocks(piece)) {
+                            BlockPos world = StructureTemplate.calculateRelativePosition(piece.settings(), info.pos()).offset(piece.offset());
+                            if (placed.pieceAt(world) != piece && placed.pieceAt(world) != null
+                                    && (spot[0] == null || level.getBlockState(world).isAir() && !level.getBlockState(spot[0]).isAir())) {
+                                spot[0] = world;
+                                owner[0] = i;
+                                local[0] = new Vec3(info.pos().getX() + 0.5, info.pos().getY(), info.pos().getZ() + 0.5);
+                                template[0] = piece.template().id();
+                            }
+                        }
+                    }
+                    check(spot[0] != null, "no piece of the outpost has a spot that a later piece's box holds too");
+                    com.finndog.justenoughstructures.overrides.Outcome saved = MobPatches.save(template[0], List.of(new MobPatches.Edit(zombieType, local[0], new CompoundTag())));
+                    check(saved.done(), "saving a zombie into " + template[0] + " failed: " + saved.message().getString());
+                    EditSessions.leave(player);
+                    reloadsBefore[0] = JesServer.reloads();
+                    reloads.add(TestSupport.reload(server));
+                    phase[0] = 1;
+                }
+                if (phase[0] == 1) {
+                    helper.assertTrue(reloads.get(reloads.size() - 1).isDone() && JesServer.reloads() > reloadsBefore[0], "still reloading");
+                    ServerConfig.set(packToolsFor(0));
+                    EditSessions.Result again = EditSessions.enter(player, OUTPOST);
+                    check(again.done(), "editing " + OUTPOST + " again was refused: " + again.message().getString());
+                    phase[0] = 2;
+                }
+                if (phase[0] == 2) {
+                    PlacedStructure placed = EditSessions.placed(OUTPOST);
+                    helper.assertTrue(placed != null, OUTPOST + " isn't placed again yet");
+                    // Laid out with the same seed, so the same pieces in the same order, maybe in another plot.
+                    PlacedStructure.Piece piece = placed.pieces().get(owner[0]);
+                    check(piece.template().id().equals(template[0]), "placed again, the outpost's piece " + owner[0] + " is " + piece.template().id() + ", not " + template[0]);
+                    BlockPos at = StructureTemplate.calculateRelativePosition(piece.settings(), BlockPos.containing(local[0])).offset(piece.offset());
+                    List<Zombie> zombies = level.getEntitiesOfClass(Zombie.class, AABB.of(placed.area()), zombie -> zombie.blockPosition().equals(at));
+                    check(zombies.size() == 1, "placed again after /reload, " + template[0] + " has " + zombies.size() + " saved zombies at " + at.toShortString());
+                    check(placed.pieceAt(at) != piece, "the saved zombie at " + at.toShortString() + " isn't in a later piece's box any more");
+                    check(placed.mobChanges(level).isEmpty(), "right after placing, the outpost's mobs show changes: " + placed.mobChanges(level).size());
+                    zombies.get(0).discard();
+                    List<PlacedStructure.MobChange> changes = placed.mobChanges(level);
+                    check(changes.size() == 1, "taking the zombie out gives " + changes.size() + " mob changes, not 1");
+                    PlacedStructure.MobChange change = changes.get(0);
+                    check(change.nbt() == null && change.type().equals(zombieType), "taking the zombie out isn't a removal of a zombie: " + change);
+                    check(change.piece() == piece && change.local().distanceTo(local[0]) <= MobPatches.NEAR,
+                            "taking out the zombie " + template[0] + " placed is saved onto " + change.piece().template().id() + " at " + change.local()
+                                    + ", not onto " + template[0] + " at " + local[0]);
+                    putAway.run();
+                }
+            } catch (IllegalStateException e) {
+                failed[0] = e.getMessage();
+                putAway.run();
+            }
+            helper.assertTrue(failed[0] == null, String.valueOf(failed[0]));
+            helper.assertTrue(phase[0] == 3, "still running");
         });
     }
 
