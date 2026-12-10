@@ -143,7 +143,7 @@ public abstract class ServerLevelGuardMixin extends Level {
     }
 
     // Every way of adding an entity, players aside, ends up here.
-    @Inject(method = "addEntity", at = @At("HEAD"), cancellable = true, require = 0)
+    @Inject(method = "addEntity", at = @At("HEAD"), cancellable = true)
     private void justenoughstructures$addToSandbox(Entity entity, CallbackInfoReturnable<Boolean> cir) {
         RealWorldGuard.Sandbox sandbox = RealWorldGuard.current();
         if (sandbox != null) {
@@ -152,7 +152,7 @@ public abstract class ServerLevelGuardMixin extends Level {
     }
 
     // From 26.1 these take whoever caused them, a player or not.
-    @Inject(method = "levelEvent", at = @At("HEAD"), cancellable = true, require = 0)
+    @Inject(method = "levelEvent", at = @At("HEAD"), cancellable = true)
     //? if >=26.1 {
     /*private void justenoughstructures$noLevelEvents(Entity source, int type, BlockPos pos, int data, CallbackInfo ci) {
     *///?} else {
@@ -161,12 +161,12 @@ public abstract class ServerLevelGuardMixin extends Level {
         justenoughstructures$noEffect(ci);
     }
 
-    @Inject(method = "globalLevelEvent", at = @At("HEAD"), cancellable = true, require = 0)
+    @Inject(method = "globalLevelEvent", at = @At("HEAD"), cancellable = true)
     private void justenoughstructures$noGlobalEvents(int type, BlockPos pos, int data, CallbackInfo ci) {
         justenoughstructures$noEffect(ci);
     }
 
-    @Inject(method = "gameEvent", at = @At("HEAD"), cancellable = true, require = 0)
+    @Inject(method = "gameEvent", at = @At("HEAD"), cancellable = true)
     //? if >=1.21 {
     /*private void justenoughstructures$noGameEvents(Holder<GameEvent> event, Vec3 at, GameEvent.Context context, CallbackInfo ci) {
     *///?} else {
@@ -175,35 +175,35 @@ public abstract class ServerLevelGuardMixin extends Level {
         justenoughstructures$noEffect(ci);
     }
 
-    @Inject(method = "blockEvent", at = @At("HEAD"), cancellable = true, require = 0)
+    @Inject(method = "blockEvent", at = @At("HEAD"), cancellable = true)
     private void justenoughstructures$noBlockEvents(BlockPos pos, Block block, int type, int data, CallbackInfo ci) {
         justenoughstructures$noEffect(ci);
     }
 
     //? if >=26.1 {
     /*@Inject(method = "playSeededSound(Lnet/minecraft/world/entity/Entity;DDDLnet/minecraft/core/Holder;Lnet/minecraft/sounds/SoundSource;FFJ)V",
-            at = @At("HEAD"), cancellable = true, require = 0)
+            at = @At("HEAD"), cancellable = true)
     private void justenoughstructures$noSounds(Entity except, double x, double y, double z, Holder<SoundEvent> sound, SoundSource source,
                                               float volume, float pitch, long seed, CallbackInfo ci) {
         justenoughstructures$noEffect(ci);
     }
 
     @Inject(method = "playSeededSound(Lnet/minecraft/world/entity/Entity;Lnet/minecraft/world/entity/Entity;Lnet/minecraft/core/Holder;Lnet/minecraft/sounds/SoundSource;FFJ)V",
-            at = @At("HEAD"), cancellable = true, require = 0)
+            at = @At("HEAD"), cancellable = true)
     private void justenoughstructures$noEntitySounds(Entity except, Entity entity, Holder<SoundEvent> sound, SoundSource source,
                                                     float volume, float pitch, long seed, CallbackInfo ci) {
         justenoughstructures$noEffect(ci);
     }
     *///?} else {
     @Inject(method = "playSeededSound(Lnet/minecraft/world/entity/player/Player;DDDLnet/minecraft/core/Holder;Lnet/minecraft/sounds/SoundSource;FFJ)V",
-            at = @At("HEAD"), cancellable = true, require = 0)
+            at = @At("HEAD"), cancellable = true)
     private void justenoughstructures$noSounds(Player player, double x, double y, double z, Holder<SoundEvent> sound, SoundSource source,
                                               float volume, float pitch, long seed, CallbackInfo ci) {
         justenoughstructures$noEffect(ci);
     }
 
     @Inject(method = "playSeededSound(Lnet/minecraft/world/entity/player/Player;Lnet/minecraft/world/entity/Entity;Lnet/minecraft/core/Holder;Lnet/minecraft/sounds/SoundSource;FFJ)V",
-            at = @At("HEAD"), cancellable = true, require = 0)
+            at = @At("HEAD"), cancellable = true)
     private void justenoughstructures$noEntitySounds(Player player, Entity entity, Holder<SoundEvent> sound, SoundSource source,
                                                     float volume, float pitch, long seed, CallbackInfo ci) {
         justenoughstructures$noEffect(ci);
@@ -212,7 +212,7 @@ public abstract class ServerLevelGuardMixin extends Level {
 
     // Both ways of sending particles end up here.
     @Inject(method = "sendParticles(Lnet/minecraft/server/level/ServerPlayer;ZDDDLnet/minecraft/network/protocol/Packet;)Z",
-            at = @At("HEAD"), cancellable = true, require = 0)
+            at = @At("HEAD"), cancellable = true)
     private void justenoughstructures$noParticles(ServerPlayer player, boolean force, double x, double y, double z, Packet<?> packet,
                                                  CallbackInfoReturnable<Boolean> cir) {
         RealWorldGuard.Sandbox sandbox = RealWorldGuard.current();

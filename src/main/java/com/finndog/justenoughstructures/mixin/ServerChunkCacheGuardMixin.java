@@ -41,10 +41,10 @@ public abstract class ServerChunkCacheGuardMixin {
 
     //? if >=1.21 {
     /*@Inject(method = "getChunk(IILnet/minecraft/world/level/chunk/status/ChunkStatus;Z)Lnet/minecraft/world/level/chunk/ChunkAccess;",
-            at = @At("HEAD"), cancellable = true, require = 0)
+            at = @At("HEAD"), cancellable = true)
     *///?} else {
     @Inject(method = "getChunk(IILnet/minecraft/world/level/chunk/ChunkStatus;Z)Lnet/minecraft/world/level/chunk/ChunkAccess;",
-            at = @At("HEAD"), cancellable = true, require = 0)
+            at = @At("HEAD"), cancellable = true)
     //?}
     private void justenoughstructures$sandboxChunk(int chunkX, int chunkZ, ChunkStatus status, boolean load, CallbackInfoReturnable<ChunkAccess> cir) {
         RealWorldGuard.Sandbox sandbox = RealWorldGuard.current();
@@ -53,7 +53,7 @@ public abstract class ServerChunkCacheGuardMixin {
         }
     }
 
-    @Inject(method = "getChunkFuture", at = @At("HEAD"), cancellable = true, require = 0)
+    @Inject(method = "getChunkFuture", at = @At("HEAD"), cancellable = true)
     @SuppressWarnings({"rawtypes", "unchecked"})
     private void justenoughstructures$noChunkFutures(CallbackInfoReturnable<CompletableFuture> cir) {
         RealWorldGuard.Sandbox sandbox = RealWorldGuard.current();
@@ -64,7 +64,7 @@ public abstract class ServerChunkCacheGuardMixin {
     }
 
     /** To a capturing thread, the world's terrain generator is the sandbox's (see {@link RealWorldGuard.Sandbox#generator}). */
-    @ModifyReturnValue(method = "getGenerator", at = @At("RETURN"), require = 0)
+    @ModifyReturnValue(method = "getGenerator", at = @At("RETURN"))
     private ChunkGenerator justenoughstructures$sandboxGenerator(ChunkGenerator real) {
         RealWorldGuard.Sandbox sandbox = RealWorldGuard.current();
         ChunkGenerator own = sandbox != null ? sandbox.generator(level) : null;
@@ -72,7 +72,7 @@ public abstract class ServerChunkCacheGuardMixin {
     }
 
     /** To a capturing thread, only the sandbox's area is loaded. */
-    @ModifyReturnValue(method = "hasChunk", at = @At("RETURN"), require = 0)
+    @ModifyReturnValue(method = "hasChunk", at = @At("RETURN"))
     private boolean justenoughstructures$sandboxHasChunk(boolean loaded, @Local(argsOnly = true, ordinal = 0) int chunkX,
                                                          @Local(argsOnly = true, ordinal = 1) int chunkZ) {
         RealWorldGuard.Sandbox sandbox = RealWorldGuard.current();

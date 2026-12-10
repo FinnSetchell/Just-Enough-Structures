@@ -18,7 +18,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  */
 @Mixin(BlockableEventLoop.class)
 public abstract class BlockableEventLoopGuardMixin {
-    @Inject(method = "execute", at = @At("HEAD"), cancellable = true, require = 0)
+    @Inject(method = "execute", at = @At("HEAD"), cancellable = true)
     private void justenoughstructures$noServerWork(Runnable task, CallbackInfo ci) {
         RealWorldGuard.Sandbox sandbox = RealWorldGuard.current();
         if (sandbox != null && (Object) this instanceof MinecraftServer && !(task instanceof Future<?>)) {

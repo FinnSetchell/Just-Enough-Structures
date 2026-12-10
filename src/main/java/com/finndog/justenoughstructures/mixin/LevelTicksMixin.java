@@ -11,7 +11,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 /** A tick a capturing thread schedules on a real level goes to the sandbox: see {@link RealWorldGuard}. */
 @Mixin(LevelTicks.class)
 public abstract class LevelTicksMixin {
-    @Inject(method = "schedule", at = @At("HEAD"), cancellable = true, require = 0)
+    @Inject(method = "schedule", at = @At("HEAD"), cancellable = true)
     private void justenoughstructures$scheduleInSandbox(ScheduledTick<?> tick, CallbackInfo ci) {
         RealWorldGuard.Sandbox sandbox = RealWorldGuard.current();
         if (sandbox != null) {
