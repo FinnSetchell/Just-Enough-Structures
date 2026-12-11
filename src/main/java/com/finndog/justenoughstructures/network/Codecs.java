@@ -97,7 +97,7 @@ public final class Codecs {
         //?}
     }
 
-    private static CompoundTag readAnySizeNbt(FriendlyByteBuf buf) {
+    static CompoundTag readAnySizeNbt(FriendlyByteBuf buf) {
         //? if >=1.21 {
         /*return (CompoundTag) buf.readNbt(NbtAccounter.unlimitedHeap());
         *///?} else {
@@ -735,7 +735,7 @@ public final class Codecs {
         return new StructureScan(tables, templates, patches, retry, placed, rolled, rolledUnder, parts);
     }
 
-    private static void writeIdMap(FriendlyByteBuf buf, Map<ResourceLocation, Set<ResourceLocation>> map) {
+    static void writeIdMap(FriendlyByteBuf buf, Map<ResourceLocation, Set<ResourceLocation>> map) {
         buf.writeVarInt(map.size());
         for (Map.Entry<ResourceLocation, Set<ResourceLocation>> e : map.entrySet()) {
             buf.writeResourceLocation(e.getKey());
@@ -744,7 +744,7 @@ public final class Codecs {
         }
     }
 
-    private static Map<ResourceLocation, Set<ResourceLocation>> readIdMap(FriendlyByteBuf buf) {
+    static Map<ResourceLocation, Set<ResourceLocation>> readIdMap(FriendlyByteBuf buf) {
         int count = buf.readVarInt();
         Map<ResourceLocation, Set<ResourceLocation>> out = new TreeMap<>();
         for (int i = 0; i < count; i++) {
@@ -1137,14 +1137,14 @@ public final class Codecs {
 
     // FriendlyByteBuf's list and map helpers are gone from 26.3. These write the same format: a
     // count, then each entry.
-    private static <T> void writeList(FriendlyByteBuf buf, Collection<T> list, BiConsumer<FriendlyByteBuf, T> writer) {
+    static <T> void writeList(FriendlyByteBuf buf, Collection<T> list, BiConsumer<FriendlyByteBuf, T> writer) {
         buf.writeVarInt(list.size());
         for (T entry : list) {
             writer.accept(buf, entry);
         }
     }
 
-    private static <T> List<T> readList(FriendlyByteBuf buf, Function<FriendlyByteBuf, T> reader) {
+    static <T> List<T> readList(FriendlyByteBuf buf, Function<FriendlyByteBuf, T> reader) {
         int count = buf.readVarInt();
         List<T> out = new ArrayList<>(Math.min(count, 1024));
         for (int i = 0; i < count; i++) {
@@ -1153,7 +1153,7 @@ public final class Codecs {
         return out;
     }
 
-    private static <K, V> void writeMap(FriendlyByteBuf buf, Map<K, V> map, BiConsumer<FriendlyByteBuf, K> keys, BiConsumer<FriendlyByteBuf, V> values) {
+    static <K, V> void writeMap(FriendlyByteBuf buf, Map<K, V> map, BiConsumer<FriendlyByteBuf, K> keys, BiConsumer<FriendlyByteBuf, V> values) {
         buf.writeVarInt(map.size());
         map.forEach((key, value) -> {
             keys.accept(buf, key);
@@ -1161,7 +1161,7 @@ public final class Codecs {
         });
     }
 
-    private static <K, V> Map<K, V> readMap(FriendlyByteBuf buf, Function<FriendlyByteBuf, K> keys, Function<FriendlyByteBuf, V> values) {
+    static <K, V> Map<K, V> readMap(FriendlyByteBuf buf, Function<FriendlyByteBuf, K> keys, Function<FriendlyByteBuf, V> values) {
         int count = buf.readVarInt();
         Map<K, V> out = new HashMap<>();
         for (int i = 0; i < count; i++) {
@@ -1171,29 +1171,29 @@ public final class Codecs {
         return out;
     }
 
-    private static void writeNullableId(FriendlyByteBuf buf, ResourceLocation id) {
+    static void writeNullableId(FriendlyByteBuf buf, ResourceLocation id) {
         buf.writeBoolean(id != null);
         if (id != null) {
             buf.writeResourceLocation(id);
         }
     }
 
-    private static ResourceLocation readNullableId(FriendlyByteBuf buf) {
+    static ResourceLocation readNullableId(FriendlyByteBuf buf) {
         return buf.readBoolean() ? buf.readResourceLocation() : null;
     }
 
-    private static void writeJson(FriendlyByteBuf buf, JsonObject json) {
+    static void writeJson(FriendlyByteBuf buf, JsonObject json) {
         buf.writeBoolean(json != null);
         if (json != null) {
             buf.writeUtf(json.toString(), MAX_JSON);
         }
     }
 
-    private static JsonObject readJson(FriendlyByteBuf buf) {
+    static JsonObject readJson(FriendlyByteBuf buf) {
         return buf.readBoolean() ? JsonParser.parseString(buf.readUtf(MAX_JSON)).getAsJsonObject() : null;
     }
 
-    private static List<CompoundTag> compounds(ListTag list) {
+    static List<CompoundTag> compounds(ListTag list) {
         List<CompoundTag> out = new ArrayList<>(list.size());
         for (int i = 0; i < list.size(); i++) {
             out.add(Nbt.compound(list, i));
