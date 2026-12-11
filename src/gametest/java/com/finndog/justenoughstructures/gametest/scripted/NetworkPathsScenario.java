@@ -29,7 +29,7 @@ import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemp
 /**
  * The requests and messages no other scenario sends, each once, answered by the server: a spawner
  * change and its undo, keeping and removing a loot table's change, the compass, a reload from Pack
- * tools, /jes open, an edit plot's bar and outlines and a loot chest used in it, and leaving the
+ * tools, a name for a language that isn't one, /jes open, an edit plot's bar and outlines and a loot chest used in it, and leaving the
  * server. Changes are asked for spots and tables that have none, so the server turns them down and
  * nothing is changed. Meant to be the last in a suite, as it ends by forgetting the server.
  */
@@ -52,6 +52,8 @@ final class NetworkPathsScenario {
                     asked.add(PackToolsRequests.tableAction(NO_TABLE, JesNetwork.ACTION_REMOVE));
                     asked.add(ClientRequests.pointCompass(Ids.parse("igloo")));
                     asked.add(PackToolsRequests.reloadServer());
+                    // Turned down in the player's own game, before anything is sent.
+                    asked.add(PackToolsRequests.saveName(Ids.parse("igloo"), "not a language", "Igloo"));
                 }))
                 .then(until(() -> asked.stream().allMatch(CompletableFuture::isDone), WAIT))
                 .then(run(() -> {
