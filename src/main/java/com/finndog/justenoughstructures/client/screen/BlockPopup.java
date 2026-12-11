@@ -36,7 +36,7 @@ final class BlockPopup extends SidePopup {
     }
 
     @Override
-    ItemStack render(GuiGraphics g, Font font, int mouseX, int mouseY) {
+    public ItemStack render(GuiGraphics g, Font font, int mouseX, int mouseY) {
         hoveredTip = null;
         // The chest's frame: its title bar, a row of slots with the block in the first, then its bottom edge.
         Gui.blit(g, TEXTURE, x, y, 0, 0, WIDTH, 17);

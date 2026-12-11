@@ -153,11 +153,11 @@ public class JesScreen extends BackdropScreen implements Nav.Page {
     private CaptureResult result;
     private SnapshotView view;
     private ChestPopup popup;
-    /** A spawner's popup. Only one popup is open at a time, this or {@link #popup}. */
-    private SpawnerPopup spawnerPopup;
-    private MobPopup mobPopup;
-    /** A block's popup, from the Blocks tab, for a kind of block the structure has only a few of. Only one popup is open at a time. */
-    private BlockPopup blockPopup;
+    /**
+     * A spawner's, mob's or block's popup, beside the preview, or null. A block's is from the Blocks
+     * tab, for a kind of block the structure has only a few of. Opening one closes {@link #popup}.
+     */
+    private SidePopup sidePopup;
     private FoundInPopup foundIn;
     /** The player's personal notes on a structure, open over the browser, or null. */
     private NotesPopup notes;
@@ -973,9 +973,7 @@ public class JesScreen extends BackdropScreen implements Nav.Page {
     /** Shows a container, or with {@code all}, every container with its table, {@code container} representing them. */
     private void showContainer(StructureSnapshot.Container container, boolean all) {
         List<StructureSnapshot.Container> same = sameTable(container);
-        spawnerPopup = null;
-        mobPopup = null;
-        blockPopup = null;
+        sidePopup = null;
         ChestPopup previous = popup;
         ChestPopup.View keep = previous != null && previous.container != null ? previous.view : ChestPopup.View.ROLL;
         popup = ChestPopup.forContainer(container, containerTitle(container), containerSize(container),
@@ -1316,30 +1314,45 @@ public class JesScreen extends BackdropScreen implements Nav.Page {
         }
     }
 
-    private void stepContainer(int direction) {
-        if (spawnerPopup != null) {
-            stepSpawner(direction);
-            return;
+    /** The popup's arrows: on to the previous or next container, spawner, mob or block like the one it shows. */
+    private void stepPopup(int direction) {
+        if (sidePopup instanceof SpawnerPopup open) {
+            StructureSnapshot.Spawner next = stepFrom(SpawnerKind.same(result.snapshot(), open.spawner), open.spawner, open.overview(), direction);
+            if (next != null) {
+                showSpawner(next, false);
+                lookAt(next.pos());
+            }
+        } else if (sidePopup instanceof MobPopup open) {
+            Entity next = view == null ? null : stepFrom(sameMobs(open.mob), open.mob, open.overview(), direction);
+            if (next != null) {
+                showMob(next, false);
+                lookAt(next);
+            }
+        } else if (sidePopup instanceof BlockPopup open) {
+            BlockPos next = view == null ? null : stepFrom(sameBlocks(open.state.getBlock()), open.pos, open.overview(), direction);
+            if (next != null) {
+                showBlock(next, false);
+                lookAt(next);
+            }
+        } else if (popup != null && popup.container != null) {
+            StructureSnapshot.Container next = stepFrom(sameTable(popup.container), popup.container, popup.overview(), direction);
+            if (next != null) {
+                showContainer(next, false);
+                lookAt(next.pos());
+            }
         }
-        if (mobPopup != null) {
-            stepMob(direction);
-            return;
+    }
+
+    /**
+     * The one after {@code current} among {@code same}, or before it when {@code direction} is -1, going
+     * round. From the overview the first step goes to the first or the last one. Null when there's no other.
+     */
+    private static <T> T stepFrom(List<T> same, T current, boolean overview, int direction) {
+        if (same.size() <= 1) {
+            return null;
         }
-        if (blockPopup != null) {
-            stepBlock(direction);
-            return;
-        }
-        if (popup == null || popup.container == null) {
-            return;
-        }
-        List<StructureSnapshot.Container> same = sameTable(popup.container);
-        if (same.size() > 1) {
-            // From the overview, the first step goes to the first or the last one.
-            int at = popup.overview() ? (direction > 0 ? -1 : same.size()) : same.indexOf(popup.container);
-            StructureSnapshot.Container next = same.get(Math.floorMod(at + direction, same.size()));
-            showContainer(next, false);
-            lookAt(next.pos());
-        }
+        int at = overview ? (direction > 0 ? -1 : same.size()) : same.indexOf(current);
+        return same.get(Math.floorMod(at + direction, same.size()));
     }
 
     private List<StructureSnapshot.Container> sameTable(StructureSnapshot.Container container) {
@@ -1362,7 +1375,7 @@ public class JesScreen extends BackdropScreen implements Nav.Page {
         }
         Nav.remember();
         showSpawner(spawner, group);
-        if (!spawnerPopup.overview()) {
+        if (!sidePopup.overview()) {
             lookAt(spawner.pos());
         }
     }
@@ -1375,28 +1388,21 @@ public class JesScreen extends BackdropScreen implements Nav.Page {
     /** Shows a spawner, or with {@code all}, every spawner of the same kind, {@code spawner} representing them. */
     private void showSpawner(StructureSnapshot.Spawner spawner, boolean all) {
         List<StructureSnapshot.Spawner> same = SpawnerKind.same(result.snapshot(), spawner);
-        popup = null;
-        mobPopup = null;
-        blockPopup = null;
         BlockPos pos = spawner.pos();
         Component title = view != null ? view.rawState(pos.getX(), pos.getY(), pos.getZ()).getBlock().getName()
                 : Component.translatable("block.minecraft.spawner");
-        spawnerPopup = new SpawnerPopup(spawner, SpawnerKind.tags(result.snapshot()).get(pos), title,
+        SpawnerPopup open = new SpawnerPopup(spawner, SpawnerKind.tags(result.snapshot()).get(pos), title,
                 all && same.size() > 1 ? -1 : same.indexOf(spawner), same.size());
-        spawnerPopup.picking = picking == Picking.SPAWNER;
-        spawnerPopup.placeAt(besideX(SpawnerPopup.WIDTH), height, font);
-        layoutPopupButtons();
+        open.picking = picking == Picking.SPAWNER;
+        showSide(open);
     }
 
-    private void stepSpawner(int direction) {
-        List<StructureSnapshot.Spawner> same = SpawnerKind.same(result.snapshot(), spawnerPopup.spawner);
-        if (same.size() > 1) {
-            // As in stepContainer.
-            int at = spawnerPopup.overview() ? (direction > 0 ? -1 : same.size()) : same.indexOf(spawnerPopup.spawner);
-            StructureSnapshot.Spawner next = same.get(Math.floorMod(at + direction, same.size()));
-            showSpawner(next, false);
-            lookAt(next.pos());
-        }
+    /** Opens a spawner's, mob's or block's popup beside the preview, in place of any other popup. */
+    private void showSide(SidePopup open) {
+        popup = null;
+        sidePopup = open;
+        open.placeAt(besideX(SidePopup.WIDTH), height, font);
+        layoutPopupButtons();
     }
 
     private void spawnerAction(SpawnerPopup open, SpawnerPopup.Action action) {
@@ -1417,7 +1423,7 @@ public class JesScreen extends BackdropScreen implements Nav.Page {
         }
         Nav.remember();
         showMob(mob, group);
-        if (!mobPopup.overview()) {
+        if (!sidePopup.overview()) {
             lookAt(mob);
         }
     }
@@ -1425,7 +1431,7 @@ public class JesScreen extends BackdropScreen implements Nav.Page {
     /** A popup's previous or next arrow: icon only, with its label as the tooltip. */
     private LabelledIconButton stepButton(ResourceLocation icon, String key, int step) {
         Component label = Component.translatable("screen.justenoughstructures." + key);
-        LabelledIconButton button = new LabelledIconButton(0, 0, 20, 20, icon, Icons.SMALL, label, b -> stepContainer(step));
+        LabelledIconButton button = new LabelledIconButton(0, 0, 20, 20, icon, Icons.SMALL, label, b -> stepPopup(step));
         button.setTooltip(Tooltip.create(label));
         return button;
     }
@@ -1451,26 +1457,7 @@ public class JesScreen extends BackdropScreen implements Nav.Page {
     /** Shows a mob, or with {@code all}, every mob of its type, {@code mob} representing them. */
     private void showMob(Entity mob, boolean all) {
         List<Entity> same = sameMobs(mob);
-        popup = null;
-        spawnerPopup = null;
-        blockPopup = null;
-        mobPopup = new MobPopup(mob, all && same.size() > 1 ? -1 : same.indexOf(mob), same.size());
-        mobPopup.placeAt(besideX(SidePopup.WIDTH), height, font);
-        layoutPopupButtons();
-    }
-
-    private void stepMob(int direction) {
-        if (view == null) {
-            return;
-        }
-        List<Entity> same = sameMobs(mobPopup.mob);
-        if (same.size() > 1) {
-            // As in stepContainer.
-            int at = mobPopup.overview() ? (direction > 0 ? -1 : same.size()) : same.indexOf(mobPopup.mob);
-            Entity next = same.get(Math.floorMod(at + direction, same.size()));
-            showMob(next, false);
-            lookAt(next);
-        }
+        showSide(new MobPopup(mob, all && same.size() > 1 ? -1 : same.indexOf(mob), same.size()));
     }
 
     /** The mobs in the layout of the same type as {@code mob}, including it. */
@@ -1498,7 +1485,7 @@ public class JesScreen extends BackdropScreen implements Nav.Page {
         }
         Nav.remember();
         showBlock(same.get(0), true);
-        if (!blockPopup.overview()) {
+        if (!sidePopup.overview()) {
             lookAt(same.get(0));
         }
     }
@@ -1507,26 +1494,7 @@ public class JesScreen extends BackdropScreen implements Nav.Page {
     private void showBlock(BlockPos pos, boolean all) {
         BlockState state = view.rawState(pos.getX(), pos.getY(), pos.getZ());
         List<BlockPos> same = sameBlocks(state.getBlock());
-        popup = null;
-        spawnerPopup = null;
-        mobPopup = null;
-        blockPopup = new BlockPopup(state, pos, all && same.size() > 1 ? -1 : same.indexOf(pos), same.size());
-        blockPopup.placeAt(besideX(SidePopup.WIDTH), height, font);
-        layoutPopupButtons();
-    }
-
-    private void stepBlock(int direction) {
-        if (view == null) {
-            return;
-        }
-        List<BlockPos> same = sameBlocks(blockPopup.state.getBlock());
-        if (same.size() > 1) {
-            // As in stepContainer.
-            int at = blockPopup.overview() ? (direction > 0 ? -1 : same.size()) : same.indexOf(blockPopup.pos);
-            BlockPos next = same.get(Math.floorMod(at + direction, same.size()));
-            showBlock(next, false);
-            lookAt(next);
-        }
+        showSide(new BlockPopup(state, pos, all && same.size() > 1 ? -1 : same.indexOf(pos), same.size()));
     }
 
     /** Where the layout has blocks of a kind, bottom layer first, so the arrows go through them in an order that can be followed. */
@@ -1541,7 +1509,7 @@ public class JesScreen extends BackdropScreen implements Nav.Page {
 
     /** The spawner's, mob's or block's popup that's open, or null. */
     private SidePopup side() {
-        return spawnerPopup != null ? spawnerPopup : mobPopup != null ? mobPopup : blockPopup;
+        return sidePopup;
     }
 
     /** Shows the structures whose loot can give this item. */
@@ -1583,8 +1551,13 @@ public class JesScreen extends BackdropScreen implements Nav.Page {
         Object key();
     }
 
+    /** A popup about one part of the structure, or all of a kind: history's label is the structure and its title. */
+    private sealed interface Part extends Popup {
+        Component title();
+    }
+
     /** A container's popup, found again by the container's position, since a layout always generates the same way. */
-    private record ContainerPopup(BlockPos pos, boolean entity, ChestPopup.View view, Component title, boolean all) implements Popup {
+    private record ContainerPopup(BlockPos pos, boolean entity, ChestPopup.View view, Component title, boolean all) implements Part {
         @Override
         public Object key() {
             return List.of("container", pos, entity);
@@ -1592,7 +1565,7 @@ public class JesScreen extends BackdropScreen implements Nav.Page {
     }
 
     /** A spawner's popup, found again by the spawner's position. */
-    private record SpawnerPlace(BlockPos pos, Component title, boolean all) implements Popup {
+    private record SpawnerPlace(BlockPos pos, Component title, boolean all) implements Part {
         @Override
         public Object key() {
             return List.of("spawner", pos);
@@ -1600,7 +1573,7 @@ public class JesScreen extends BackdropScreen implements Nav.Page {
     }
 
     /** A mob's popup, found again by the mob's type and position. */
-    private record MobPlace(EntityType<?> type, BlockPos pos, Component title, boolean all) implements Popup {
+    private record MobPlace(EntityType<?> type, BlockPos pos, Component title, boolean all) implements Part {
         @Override
         public Object key() {
             return List.of("mob", BuiltInRegistries.ENTITY_TYPE.getKey(type), pos);
@@ -1615,7 +1588,7 @@ public class JesScreen extends BackdropScreen implements Nav.Page {
     }
 
     /** A block's popup, found again by the block's kind and position. */
-    private record BlockPlace(Block block, BlockPos pos, Component title, boolean all) implements Popup {
+    private record BlockPlace(Block block, BlockPos pos, Component title, boolean all) implements Part {
         @Override
         public Object key() {
             return List.of("block", BuiltInRegistries.BLOCK.getKey(block), pos);
@@ -1663,14 +1636,8 @@ public class JesScreen extends BackdropScreen implements Nav.Page {
             label = Component.translatable("screen.justenoughstructures.nav.part", name, Component.translatable("screen.justenoughstructures.your_notes"));
         } else if (open instanceof FoundInList list) {
             label = Component.translatable("screen.justenoughstructures.nav.found_in", list.item().getHoverName());
-        } else if (open instanceof ContainerPopup container) {
-            label = Component.translatable("screen.justenoughstructures.nav.part", name, container.title());
-        } else if (open instanceof SpawnerPlace spawner) {
-            label = Component.translatable("screen.justenoughstructures.nav.part", name, spawner.title());
-        } else if (open instanceof MobPlace mob) {
-            label = Component.translatable("screen.justenoughstructures.nav.part", name, mob.title());
-        } else if (open instanceof BlockPlace block) {
-            label = Component.translatable("screen.justenoughstructures.nav.part", name, block.title());
+        } else if (open instanceof Part part) {
+            label = Component.translatable("screen.justenoughstructures.nav.part", name, part.title());
         } else if (open instanceof TablePopup table) {
             label = Component.translatable("screen.justenoughstructures.nav.part", name, StructureNames.lootTable(table.table()));
         } else if (info.tab() != InfoPanel.Tab.OVERVIEW) {
@@ -1699,14 +1666,14 @@ public class JesScreen extends BackdropScreen implements Nav.Page {
         if (foundIn != null) {
             return new FoundInList(foundIn.item);
         }
-        if (spawnerPopup != null) {
-            return new SpawnerPlace(spawnerPopup.spawner.pos(), spawnerPopup.title, spawnerPopup.overview());
+        if (sidePopup instanceof SpawnerPopup open) {
+            return new SpawnerPlace(open.spawner.pos(), open.title, open.overview());
         }
-        if (mobPopup != null) {
-            return new MobPlace(mobPopup.mob.getType(), mobBlock(mobPopup.mob), mobPopup.title, mobPopup.overview());
+        if (sidePopup instanceof MobPopup open) {
+            return new MobPlace(open.mob.getType(), mobBlock(open.mob), open.title, open.overview());
         }
-        if (blockPopup != null) {
-            return new BlockPlace(blockPopup.state.getBlock(), blockPopup.pos, blockPopup.title, blockPopup.overview());
+        if (sidePopup instanceof BlockPopup open) {
+            return new BlockPlace(open.state.getBlock(), open.pos, open.title, open.overview());
         }
         if (popup != null) {
             return popup.container != null
@@ -1833,59 +1800,37 @@ public class JesScreen extends BackdropScreen implements Nav.Page {
         Function<StructureSnapshot, LongSet> wanted = null;
         // Whether wanted reads nothing but the snapshot, which never changes, so it can run off the render thread.
         boolean snapshotOnly = false;
+        // While a popup steps through several, every one its arrows go to shows beside it, except the
+        // current one: its marker's white outline marks it, and the tint would hide it close up.
+        BlockPos showing = shownPos();
         if (popup != null && popup.container != null && popup.count > 1 && foundIn == null) {
-            // Every container the popup steps through, so where they all are shows beside it, except the
-            // current one: its marker's white outline marks it, and the tint would hide it close up.
             StructureSnapshot.Container anchor = popup.container;
-            BlockPos showing = popup.overview() ? null : anchor.pos();
             key = "popup:" + anchor.lootTable() + "|" + anchor.id() + "|" + showing;
-            wanted = s -> {
+            wanted = allBut(s -> {
                 LongSet out = new LongOpenHashSet();
                 sameTable(anchor).forEach(c -> out.add(c.pos().asLong()));
-                if (showing != null) {
-                    out.remove(showing.asLong());
-                }
                 return out;
-            };
-        } else if (spawnerPopup != null && spawnerPopup.count > 1 && foundIn == null) {
-            // The same for a spawner's popup: every spawner its arrows step through, except the current one.
-            StructureSnapshot.Spawner anchor = spawnerPopup.spawner;
-            BlockPos showing = spawnerPopup.overview() ? null : anchor.pos();
+            }, showing);
+        } else if (sidePopup instanceof SpawnerPopup open && open.count > 1 && foundIn == null) {
+            StructureSnapshot.Spawner anchor = open.spawner;
             key = "spawner_popup:" + anchor.pos() + "|" + showing;
-            wanted = s -> {
+            wanted = allBut(s -> {
                 LongSet out = new LongOpenHashSet();
                 SpawnerKind.same(s, anchor).forEach(spawner -> out.add(spawner.pos().asLong()));
-                if (showing != null) {
-                    out.remove(showing.asLong());
-                }
                 return out;
-            };
-        } else if (mobPopup != null && mobPopup.count > 1 && foundIn == null && view != null) {
-            // And for a mob's: every mob of its type except the current one.
-            Entity anchor = mobPopup.mob;
-            BlockPos showing = mobPopup.overview() ? null : mobBlock(anchor);
-            key = "mob_popup:" + BuiltInRegistries.ENTITY_TYPE.getKey(anchor.getType()) + "|" + showing;
-            List<Entity> same = sameMobs(anchor);
-            wanted = s -> {
+            }, showing);
+        } else if (sidePopup instanceof MobPopup open && open.count > 1 && foundIn == null && view != null) {
+            key = "mob_popup:" + BuiltInRegistries.ENTITY_TYPE.getKey(open.mob.getType()) + "|" + showing;
+            List<Entity> same = sameMobs(open.mob);
+            wanted = allBut(s -> {
                 LongSet out = new LongOpenHashSet();
                 same.forEach(mob -> out.add(mobBlock(mob).asLong()));
-                if (showing != null) {
-                    out.remove(showing.asLong());
-                }
                 return out;
-            };
-        } else if (blockPopup != null && blockPopup.count > 1 && foundIn == null) {
-            // And for a block's: every block of its kind except the current one.
-            Block block = blockPopup.state.getBlock();
-            BlockPos showing = blockPopup.overview() ? null : blockPopup.pos;
+            }, showing);
+        } else if (sidePopup instanceof BlockPopup open && open.count > 1 && foundIn == null) {
+            Block block = open.state.getBlock();
             key = "block_popup:" + BuiltInRegistries.BLOCK.getKey(block) + "|" + showing;
-            wanted = s -> {
-                LongSet out = new LongOpenHashSet(InfoPanel.positionsOf(s, block));
-                if (showing != null) {
-                    out.remove(showing.asLong());
-                }
-                return out;
-            };
+            wanted = allBut(s -> new LongOpenHashSet(InfoPanel.positionsOf(s, block)), showing);
             snapshotOnly = true;
         } else if (sides && popup == null && side() == null && foundIn == null) {
             InfoPanel.Hovered hovered = info.hoveredBlocks();
@@ -1981,16 +1926,27 @@ public class JesScreen extends BackdropScreen implements Nav.Page {
         g.fill(x + w, y, width, y + h, shade);
     }
 
+    /** {@code all}'s positions, less {@code showing} when it isn't null. */
+    private static Function<StructureSnapshot, LongSet> allBut(Function<StructureSnapshot, LongSet> all, BlockPos showing) {
+        return s -> {
+            LongSet out = all.apply(s);
+            if (showing != null) {
+                out.remove(showing.asLong());
+            }
+            return out;
+        };
+    }
+
     /** The position of the container, spawner, mob or block a popup is showing, or null. */
     private BlockPos shownPos() {
-        if (spawnerPopup != null && !spawnerPopup.overview()) {
-            return spawnerPopup.spawner.pos();
+        if (sidePopup instanceof SpawnerPopup open && !open.overview()) {
+            return open.spawner.pos();
         }
-        if (mobPopup != null && !mobPopup.overview()) {
-            return mobBlock(mobPopup.mob);
+        if (sidePopup instanceof MobPopup open && !open.overview()) {
+            return mobBlock(open.mob);
         }
-        if (blockPopup != null && !blockPopup.overview()) {
-            return blockPopup.pos;
+        if (sidePopup instanceof BlockPopup open && !open.overview()) {
+            return open.pos;
         }
         if (popup != null && popup.container != null && !popup.overview()) {
             return popup.container.pos();
@@ -2010,21 +1966,21 @@ public class JesScreen extends BackdropScreen implements Nav.Page {
         int size = markerSize();
         ItemStack icon;
         Optional<float[]> at;
-        if (spawnerPopup != null) {
+        if (sidePopup instanceof SpawnerPopup) {
             if (markerRects.stream().anyMatch(m -> m.spawner() != null && m.marks(pos))) {
                 return;
             }
             icon = MOB_MARKERS_ICON;
             at = viewport.project(pos.getX() + 0.5, pos.getY() + 1.1, pos.getZ() + 0.5);
-        } else if (mobPopup != null) {
-            Entity mob = mobPopup.mob;
+        } else if (sidePopup instanceof MobPopup open) {
+            Entity mob = open.mob;
             if (markerRects.stream().anyMatch(m -> m.marks(mob))) {
                 return;
             }
             icon = mobIcon(mob);
             at = viewport.project(mob.getX(), mob.getY() + mob.getBbHeight() + 0.2, mob.getZ());
-        } else if (blockPopup != null) {
-            icon = InfoPanel.blockIcon(blockPopup.state.getBlock());
+        } else if (sidePopup instanceof BlockPopup open) {
+            icon = InfoPanel.blockIcon(open.state.getBlock());
             at = viewport.project(pos.getX() + 0.5, pos.getY() + 1.1, pos.getZ() + 0.5);
         } else {
             StructureSnapshot.Container container = popup.container;
@@ -2218,10 +2174,10 @@ public class JesScreen extends BackdropScreen implements Nav.Page {
                 }
             }
         }
-        if (spawnerPopup != null) {
+        if (sidePopup instanceof SpawnerPopup open) {
             for (SpawnerPopup.Action action : SpawnerPopup.Action.values()) {
                 if (action.name().equalsIgnoreCase(name)) {
-                    return spawnerPopup.linkCentre(action);
+                    return open.linkCentre(action);
                 }
             }
         }
@@ -2448,7 +2404,7 @@ public class JesScreen extends BackdropScreen implements Nav.Page {
 
     /** The block popup's index and count, the index -1 while it shows all of them, or null without one. */
     public int[] blockPopupStep() {
-        return blockPopup == null ? null : new int[]{blockPopup.index, blockPopup.count};
+        return sidePopup instanceof BlockPopup open ? new int[]{open.index, open.count} : null;
     }
 
     public int[] tab(String name) {
@@ -2569,9 +2525,7 @@ public class JesScreen extends BackdropScreen implements Nav.Page {
     private void closePopup() {
         closeNotes();
         popup = null;
-        spawnerPopup = null;
-        mobPopup = null;
-        blockPopup = null;
+        sidePopup = null;
         layoutPopupButtons();
         if (tourFrom != null) {
             // Restore the earlier zoom and centre, but keep the angle the player turned to.
@@ -2972,8 +2926,8 @@ public class JesScreen extends BackdropScreen implements Nav.Page {
                 // Lit up like one under the mouse while a row about what it marks is hovered, as it hides the block.
                 boolean over = onMarker(m, mouseX, mouseY) || highlight != null && m.spots().stream().anyMatch(spot -> highlight.contains(spot.pos()));
                 boolean showing = popup != null && popup.container != null && !popup.overview() && m.containers().contains(popup.container)
-                        || spawnerPopup != null && !spawnerPopup.overview() && m.spawner() != null && m.marks(spawnerPopup.spawner.pos())
-                        || mobPopup != null && !mobPopup.overview() && m.marks(mobPopup.mob);
+                        || sidePopup instanceof SpawnerPopup open && !open.overview() && m.spawner() != null && m.marks(open.spawner.pos())
+                        || sidePopup instanceof MobPopup open && !open.overview() && m.marks(open.mob);
                 drawMarker(g, m.x(), m.y(), m.size(), markerIcon(s, m), showing ? SHOWING : over ? LIT : 0xFF000000, m.spots().size());
             }
         }
@@ -3441,7 +3395,7 @@ public class JesScreen extends BackdropScreen implements Nav.Page {
             return Narration.button(Component.translatable("gui.cancel"));
         }
         if (side != null || popup != null) {
-            NarrationSupplier link = spawnerPopup != null ? spawnerPopup.narrationAt(mouseX, mouseY) : popup != null ? popup.narrationAt(mouseX, mouseY) : null;
+            NarrationSupplier link = side instanceof SpawnerPopup ? side.narrationAt(mouseX, mouseY) : popup != null ? popup.narrationAt(mouseX, mouseY) : null;
             if (link != null) {
                 return link;
             }
@@ -3535,9 +3489,9 @@ public class JesScreen extends BackdropScreen implements Nav.Page {
             if (heldBar != null) {
                 return true;
             }
-            SpawnerPopup.Action action = spawnerPopup == null ? null : spawnerPopup.actionAt(mouseX, mouseY);
+            SpawnerPopup.Action action = side instanceof SpawnerPopup open ? open.actionAt(mouseX, mouseY) : null;
             if (action != null) {
-                spawnerAction(spawnerPopup, action);
+                spawnerAction((SpawnerPopup) side, action);
                 return true;
             }
             if (!side.contains(mouseX, mouseY, font)) {

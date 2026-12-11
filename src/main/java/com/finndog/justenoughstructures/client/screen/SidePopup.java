@@ -4,6 +4,7 @@ import com.finndog.justenoughstructures.Ids;
 import java.util.List;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.narration.NarrationSupplier;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
@@ -13,7 +14,7 @@ import net.minecraft.world.item.ItemStack;
  * mobs. Its arrows step through them and the camera turns to each. It's drawn like a chest, with the
  * name and position ("3 / 17") along the top and the buttons along the bottom.
  */
-abstract class SidePopup {
+abstract class SidePopup implements PopupBox {
     static final ResourceLocation TEXTURE = Ids.parse("textures/gui/container/generic_54.png");
     static final int WIDTH = ChestPopup.WIDTH;
 
@@ -35,15 +36,29 @@ abstract class SidePopup {
     abstract int height(Font font);
 
     /** Draws it, and returns the item under the mouse, or empty. */
-    abstract ItemStack render(GuiGraphics g, Font font, int mouseX, int mouseY);
+    @Override
+    public abstract ItemStack render(GuiGraphics g, Font font, int mouseX, int mouseY);
 
     /** Scrolls its list, when the mouse is over it. */
-    boolean scroll(double mouseX, double mouseY, double delta) {
+    @Override
+    public boolean scroll(double mouseX, double mouseY, double delta) {
         return false;
     }
 
+    /** What the narrator reads for its link at a point, or null when it has none. */
+    @Override
+    public NarrationSupplier narrationAt(double mouseX, double mouseY) {
+        return null;
+    }
+
+    @Override
+    public List<Component> tip() {
+        return hoveredTip;
+    }
+
     /** Returns the grabbed scroll bar if the press is on it, or null. */
-    HeldBar grabBar(double mouseX, double mouseY) {
+    @Override
+    public HeldBar grabBar(double mouseX, double mouseY) {
         return null;
     }
 
@@ -68,12 +83,14 @@ abstract class SidePopup {
         y = Math.max(4, (screenHeight - height(font)) / 2);
     }
 
-    boolean contains(double mouseX, double mouseY, Font font) {
+    @Override
+    public boolean contains(double mouseX, double mouseY, Font font) {
         return mouseX >= x && mouseX < x + WIDTH && mouseY >= y && mouseY < y + height(font);
     }
 
     /** Where the buttons go, one row along the bottom. */
-    int buttonRowY(Font font) {
+    @Override
+    public int buttonRowY(Font font) {
         return y + height(font) - 26;
     }
 

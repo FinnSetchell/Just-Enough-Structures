@@ -173,7 +173,7 @@ final class SpawnerPopup extends SidePopup {
 
     /** Scrolls the list of mobs, when the mouse is over the popup. */
     @Override
-    boolean scroll(double mouseX, double mouseY, double delta) {
+    public boolean scroll(double mouseX, double mouseY, double delta) {
         if (mouseX < x || mouseX >= x + WIDTH) {
             return false;
         }
@@ -184,7 +184,7 @@ final class SpawnerPopup extends SidePopup {
     }
 
     @Override
-    HeldBar grabBar(double mouseX, double mouseY) {
+    public HeldBar grabBar(double mouseX, double mouseY) {
         mostScroll();
         return HeldBar.at(scroll, mouseX, mouseY, barRight, barTop, barHeight);
     }
@@ -206,7 +206,7 @@ final class SpawnerPopup extends SidePopup {
     }
 
     @Override
-    ItemStack render(GuiGraphics g, Font font, int mouseX, int mouseY) {
+    public ItemStack render(GuiGraphics g, Font font, int mouseX, int mouseY) {
         links.clear();
         hoveredTip = null;
         int body = listHeight();
@@ -326,7 +326,8 @@ final class SpawnerPopup extends SidePopup {
     }
 
     /** What the narrator reads for the link at a point, or null. */
-    NarrationSupplier narrationAt(double mouseX, double mouseY) {
+    @Override
+    public NarrationSupplier narrationAt(double mouseX, double mouseY) {
         return links.narrationAt(mouseX, mouseY);
     }
 

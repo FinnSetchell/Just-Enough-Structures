@@ -5,17 +5,11 @@ import com.finndog.justenoughstructures.capture.StructureSnapshot;
 import com.finndog.justenoughstructures.client.ClientRequests;
 import com.finndog.justenoughstructures.client.render.EditBar;
 import com.finndog.justenoughstructures.network.Codecs;
-import com.mojang.blaze3d.platform.InputConstants;
-import java.util.ArrayList;
-import java.util.List;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
-import net.minecraft.client.gui.narration.NarrationSupplier;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
-import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Block;
@@ -24,17 +18,14 @@ import net.minecraft.world.level.block.Block;
  * A loot container right-clicked in an edit plot, shown as the browser shows one: a roll of its
  * table or every item's chance, with Pack tools a click away to switch its table or edit it.
  */
-public final class EditContainerScreen extends BackdropScreen {
-    private final ChestPopup popup;
+public final class EditContainerScreen extends PopupOverWorldScreen<ChestPopup> {
     private final Codecs.EditContainer sent;
     private Button reroll;
     private Button close;
-    private HeldBar heldBar;
 
     private EditContainerScreen(Codecs.EditContainer sent, ChestPopup popup, Component title) {
-        super(title);
+        super(title, popup);
         this.sent = sent;
-        this.popup = popup;
     }
 
     /** Opens the container the server sent, over the world. */
@@ -70,7 +61,8 @@ public final class EditContainerScreen extends BackdropScreen {
         layoutButtons();
     }
 
-    private void layoutButtons() {
+    @Override
+    void layoutButtons() {
         int rowY = popup.buttonRowY(font);
         reroll.setX(popup.x + 6);
         reroll.setY(rowY);
@@ -85,7 +77,12 @@ public final class EditContainerScreen extends BackdropScreen {
         layoutButtons();
     }
 
-    private void act(ChestPopup.Action action) {
+    @Override
+    boolean act(double mouseX, double mouseY) {
+        ChestPopup.Action action = popup.actionAt(mouseX, mouseY);
+        if (action == null) {
+            return false;
+        }
         // A tab clicks when it opens, as a vanilla tab does, and a link whenever it's used.
         if (popup.changes(action)) {
             Gui.clickSound();
@@ -108,79 +105,7 @@ public final class EditContainerScreen extends BackdropScreen {
                 }
             }
         }
-    }
-
-    @Override
-    public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
-        backdrop(g);
-        ItemStack hovered = popup.render(g, font, mouseX, mouseY);
-        layoutButtons();
-        super.render(g, mouseX, mouseY, partialTick);
-        if (!hovered.isEmpty()) {
-            List<Component> lines = new ArrayList<>(getTooltipFromItem(minecraft, hovered));
-            lines.addAll(popup.hoveredExtra);
-            g.renderComponentTooltip(font, lines, mouseX, mouseY);
-        } else if (popup.hoveredTip != null) {
-            List<FormattedCharSequence> lines = new ArrayList<>();
-            popup.hoveredTip.forEach(line -> lines.addAll(font.split(line, 220)));
-            g.renderTooltip(font, lines, mouseX, mouseY);
-        } else {
-            clippedTooltip(g, mouseX, mouseY);
-        }
-    }
-
-    @Override
-    NarrationSupplier narrationAt(double mouseX, double mouseY) {
-        return popup.narrationAt(mouseX, mouseY);
-    }
-
-    @Override
-    public boolean mouseClicked(double mouseX, double mouseY, int button) {
-        if (super.mouseClicked(mouseX, mouseY, button)) {
-            return true;
-        }
-        heldBar = button == InputConstants.MOUSE_BUTTON_LEFT ? popup.grabBar(mouseX, mouseY) : null;
-        if (heldBar != null) {
-            return true;
-        }
-        ChestPopup.Action action = popup.actionAt(mouseX, mouseY);
-        if (action != null) {
-            act(action);
-            return true;
-        }
-        if (!popup.contains(mouseX, mouseY, font)) {
-            onClose();
-        }
         return true;
-    }
-
-    @Override
-    public boolean mouseDragged(double mouseX, double mouseY, int button, double dx, double dy) {
-        if (heldBar != null) {
-            heldBar.dragTo(mouseY);
-            return true;
-        }
-        return super.mouseDragged(mouseX, mouseY, button, dx, dy);
-    }
-
-    @Override
-    public boolean mouseReleased(double mouseX, double mouseY, int button) {
-        if (heldBar != null) {
-            heldBar.letGo();
-            heldBar = null;
-            return true;
-        }
-        return super.mouseReleased(mouseX, mouseY, button);
-    }
-
-    @Override
-    public boolean mouseScrolled(double mouseX, double mouseY, double delta) {
-        return popup.scroll(mouseX, mouseY, delta);
-    }
-
-    @Override
-    public boolean isPauseScreen() {
-        return false;
     }
 
     /** The container shown, for the scripted scenarios. */

@@ -77,7 +77,7 @@ final class MobPopup extends SidePopup {
     }
 
     @Override
-    ItemStack render(GuiGraphics g, Font font, int mouseX, int mouseY) {
+    public ItemStack render(GuiGraphics g, Font font, int mouseX, int mouseY) {
         hoveredTip = null;
         int body = bodyHeight();
 

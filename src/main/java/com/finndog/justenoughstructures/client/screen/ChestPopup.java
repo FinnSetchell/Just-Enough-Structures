@@ -23,7 +23,7 @@ import net.minecraft.world.item.ItemStack;
  * that isn't in this layout. It shows one roll of the table, or every item's chance in a container
  * of this kind, switched by the two tabs beside its name.
  */
-final class ChestPopup {
+final class ChestPopup implements PopupBox {
     private static final ResourceLocation TEXTURE = Ids.parse("textures/gui/container/generic_54.png");
     static final int WIDTH = 176;
     /** Height of the list of chances, the same for every container. */
@@ -240,12 +240,24 @@ final class ChestPopup {
         y = Math.max(4, (screenHeight - placedHeight(font)) / 2);
     }
 
-    boolean contains(double mouseX, double mouseY, Font font) {
+    @Override
+    public List<Component> tip() {
+        return hoveredTip;
+    }
+
+    @Override
+    public List<Component> tipExtra() {
+        return hoveredExtra;
+    }
+
+    @Override
+    public boolean contains(double mouseX, double mouseY, Font font) {
         return mouseX >= x && mouseX < x + WIDTH && mouseY >= y && mouseY < y + height(font);
     }
 
     /** Where the buttons go, one row along the bottom of the info panel. */
-    int buttonRowY(Font font) {
+    @Override
+    public int buttonRowY(Font font) {
         return y + height(font) - 26;
     }
 
@@ -255,7 +267,8 @@ final class ChestPopup {
     }
 
     /** Scrolls the list of chances, when it's showing and the mouse is over it. */
-    boolean scroll(double mouseX, double mouseY, double delta) {
+    @Override
+    public boolean scroll(double mouseX, double mouseY, double delta) {
         if (view != View.ODDS || odds == null || mouseX < x || mouseX >= x + WIDTH) {
             return false;
         }
@@ -266,7 +279,8 @@ final class ChestPopup {
     }
 
     /** Returns the grabbed scroll bar if the press is on the list of chances' bar, or null. */
-    HeldBar grabBar(double mouseX, double mouseY) {
+    @Override
+    public HeldBar grabBar(double mouseX, double mouseY) {
         if (view != View.ODDS || odds == null) {
             return null;
         }
@@ -292,7 +306,8 @@ final class ChestPopup {
     }
 
     /** Draws the popup and returns the stack under the mouse, or empty. */
-    ItemStack render(GuiGraphics g, Font font, int mouseX, int mouseY) {
+    @Override
+    public ItemStack render(GuiGraphics g, Font font, int mouseX, int mouseY) {
         links.clear();
         hoveredAction = null;
         hoveredExtra = List.of();
@@ -558,7 +573,8 @@ final class ChestPopup {
     }
 
     /** What the narrator reads for the tab or link at a point, or null. */
-    NarrationSupplier narrationAt(double mouseX, double mouseY) {
+    @Override
+    public NarrationSupplier narrationAt(double mouseX, double mouseY) {
         return links.narrationAt(mouseX, mouseY);
     }
 
