@@ -96,6 +96,7 @@ public final class Scenarios {
             case "kinds" -> KindsScenario.build(mc);
             case "pack_tools" -> PackToolsScenario.build(mc);
             case "pack_tools_edits" -> PackToolsEditsScenario.build(mc);
+            case "pack_tools_rules" -> PackToolsRulesScenario.build(mc);
             case "scroll" -> ScrollScenario.build(mc);
             case "update_before" -> UpdateFlowScenario.before(mc);
             case "update_after" -> UpdateFlowScenario.after(mc);
