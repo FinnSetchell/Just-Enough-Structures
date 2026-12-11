@@ -1261,6 +1261,11 @@ public final class JesGameTests {
     }
 
     @GameTest(template = EMPTY_STRUCTURE)
+    public void requestsWriteTheirBytes(GameTestHelper helper) {
+        RequestTests.requestsWriteTheirBytes(helper);
+    }
+
+    @GameTest(template = EMPTY_STRUCTURE)
     public void itemSearchFollowsTheLanguage(GameTestHelper helper) {
         MessageTests.itemSearchFollowsTheLanguage(helper);
     }

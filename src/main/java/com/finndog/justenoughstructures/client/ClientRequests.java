@@ -13,6 +13,7 @@ import com.finndog.justenoughstructures.loot.LootOdds;
 import com.finndog.justenoughstructures.network.Blobs;
 import com.finndog.justenoughstructures.network.Codecs;
 import com.finndog.justenoughstructures.network.JesNetwork;
+import com.finndog.justenoughstructures.network.Requests;
 import com.finndog.justenoughstructures.overrides.LootOverrides;
 import com.finndog.justenoughstructures.overrides.StructureNameFiles;
 import com.finndog.justenoughstructures.server.PackToolsState;
@@ -226,16 +227,12 @@ public final class ClientRequests {
 
     /** Saves the server's rules to server.json5. They apply at once, except using changed containers and spawners, which waits for /reload. */
     public static CompletableFuture<EditReply> saveRules(ServerConfig.Settings settings) {
-        return toolsAction(JesNetwork.TOOLS_RULES, buf -> Codecs.writeSettings(buf, settings));
+        return ask(EDITS, id -> send(new Requests.SaveRules(id, settings)));
     }
 
     /** Saves what players are told about a structure: its notes, and whether it's secret. Applies at once. */
     public static CompletableFuture<EditReply> saveStructure(ResourceLocation id, String notes, boolean secret) {
-        return toolsAction(JesNetwork.TOOLS_STRUCTURE, buf -> {
-            buf.writeResourceLocation(id);
-            buf.writeUtf(notes.length() > Codecs.MAX_NOTES ? notes.substring(0, Codecs.MAX_NOTES) : notes, Codecs.MAX_NOTES);
-            buf.writeBoolean(secret);
-        });
+        return ask(EDITS, requestId -> send(new Requests.SaveStructure(requestId, id, notes, secret)));
     }
 
     /** Sets a structure's name in one language, or removes it when blank. Applies at once. */
@@ -244,24 +241,12 @@ public final class ClientRequests {
             return CompletableFuture.completedFuture(new EditReply(Component.translatable("screen.justenoughstructures.tools.no_language", language), null));
         }
         String kept = StructureNameFiles.tidy(name);
-        return toolsAction(JesNetwork.TOOLS_NAME, buf -> {
-            buf.writeResourceLocation(id);
-            buf.writeUtf(language, StructureNameFiles.MAX_LANGUAGE);
-            buf.writeUtf(kept, StructureNameFiles.MAX_NAME);
-        });
+        return ask(EDITS, requestId -> send(new Requests.SaveName(requestId, id, language, kept)));
     }
 
     /** Runs /reload on the server, which Pack tools users can do even without the command. */
     public static CompletableFuture<EditReply> reloadServer() {
-        return toolsAction(JesNetwork.TOOLS_RELOAD, buf -> {
-        });
-    }
-
-    private static CompletableFuture<EditReply> toolsAction(int action, Consumer<FriendlyByteBuf> payload) {
-        return ask(EDITS, JesNetwork.TOOLS_ACTION, buf -> {
-            buf.writeVarInt(action);
-            payload.accept(buf);
-        });
+        return ask(EDITS, id -> send(new Requests.Reload(id)));
     }
 
     /** How many times the structure list has changed since joining, after a /reload or Pack tools, so the browser knows to fetch it again. */
@@ -306,7 +291,7 @@ public final class ClientRequests {
 
     /** A loot table for the editor: as it is now, as the mods have it, and whether it's overridden. */
     public static CompletableFuture<Codecs.TableReply> table(ResourceLocation id) {
-        return ask(TABLES, JesNetwork.REQUEST_TABLE, buf -> buf.writeResourceLocation(id));
+        return ask(TABLES, requestId -> send(new Requests.Table(requestId, id)));
     }
 
     /** Gets the odds of an edit that isn't saved yet. */
@@ -321,22 +306,12 @@ public final class ClientRequests {
 
     /** Keeps an override whose original changed, or turns one off. */
     public static CompletableFuture<EditReply> tableAction(ResourceLocation id, int action) {
-        return ask(EDITS, JesNetwork.TABLE_ACTION, buf -> {
-            buf.writeResourceLocation(id);
-            buf.writeVarInt(action);
-        });
+        return ask(EDITS, requestId -> send(new Requests.TableAction(requestId, id, action)));
     }
 
     /** Points a container in a template at another loot table, or back at its original one when {@code table} is null. */
     public static CompletableFuture<EditReply> containerAction(ResourceLocation template, BlockPos pos, ResourceLocation table) {
-        return ask(EDITS, JesNetwork.CONTAINER_ACTION, buf -> {
-            buf.writeResourceLocation(template);
-            buf.writeBlockPos(pos);
-            buf.writeBoolean(table != null);
-            if (table != null) {
-                buf.writeResourceLocation(table);
-            }
-        });
+        return ask(EDITS, id -> send(new Requests.ContainerAction(id, template, pos, table)));
     }
 
     /** Undoes the change to a spawner in a template. */
@@ -349,15 +324,7 @@ public final class ClientRequests {
      * trial spawner. A null mob undoes the change.
      */
     public static CompletableFuture<EditReply> spawnerAction(ResourceLocation template, BlockPos pos, String mob, ResourceLocation block) {
-        return ask(EDITS, JesNetwork.SPAWNER_ACTION, buf -> {
-            buf.writeResourceLocation(template);
-            buf.writeBlockPos(pos);
-            buf.writeBoolean(mob != null);
-            if (mob != null) {
-                buf.writeUtf(mob, 256);
-                buf.writeResourceLocation(block);
-            }
-        });
+        return ask(EDITS, id -> send(new Requests.SpawnerAction(id, template, pos, mob, block)));
     }
 
     /** Fills a container of {@code size} slots from an edit that isn't saved yet, as {@link #loot} does from a saved table. */
@@ -391,7 +358,7 @@ public final class ClientRequests {
 
     /** Asks the server to set the held compass searching for the structure. Answers like a locate. */
     public static CompletableFuture<Component> pointCompass(ResourceLocation structure) {
-        return ask(LOCATES, JesNetwork.REQUEST_COMPASS, buf -> buf.writeResourceLocation(structure));
+        return ask(LOCATES, id -> send(new Requests.Compass(id, structure)));
     }
 
     public static boolean canLocate() {
@@ -697,29 +664,16 @@ public final class ClientRequests {
     }
 
     private static void requestCapture(int id, ResourceLocation structure, long seed, boolean preview, long kept) {
-        send(JesNetwork.REQUEST_CAPTURE, buf -> {
-            buf.writeVarInt(id);
-            buf.writeResourceLocation(structure);
-            buf.writeLong(seed);
-            buf.writeBoolean(preview);
-            buf.writeLong(kept);
-        });
+        send(new Requests.Capture(id, structure, seed, preview, kept));
     }
 
     public static CompletableFuture<List<ItemStack>> loot(ResourceLocation table, long seed, int size) {
-        return ask(LOOT, JesNetwork.REQUEST_LOOT, buf -> {
-            buf.writeResourceLocation(table);
-            buf.writeLong(seed);
-            buf.writeVarInt(size);
-        });
+        return ask(LOOT, id -> send(new Requests.Loot(id, table, seed, size)));
     }
 
     /** Locates the nearest such structure, and with {@code teleport} also moves the player there. */
     public static CompletableFuture<Component> locate(ResourceLocation structure, boolean teleport) {
-        return ask(LOCATES, JesNetwork.REQUEST_LOCATE, buf -> {
-            buf.writeResourceLocation(structure);
-            buf.writeBoolean(teleport);
-        });
+        return ask(LOCATES, id -> send(new Requests.Locate(id, structure, teleport)));
     }
 
     public static void onLocate(int requestId, Component reply) {
@@ -757,10 +711,7 @@ public final class ClientRequests {
             }
             int id = nextRequestId++;
             ODDS.put(id, next.getValue());
-            send(JesNetwork.REQUEST_ODDS, buf -> {
-                buf.writeVarInt(id);
-                buf.writeResourceLocation(next.getKey());
-            });
+            send(new Requests.Odds(id, next.getKey()));
         }
     }
 
@@ -1009,14 +960,6 @@ public final class ClientRequests {
         return future;
     }
 
-    /** Starts a request on {@code channel}, writing the request id and then {@code payload}. */
-    private static <T> CompletableFuture<T> ask(Map<Integer, CompletableFuture<T>> waiting, ResourceLocation channel, Consumer<FriendlyByteBuf> payload) {
-        return ask(waiting, requestId -> send(channel, buf -> {
-            buf.writeVarInt(requestId);
-            payload.accept(buf);
-        }));
-    }
-
     /** Completes the request with this id, if it's still waiting. */
     private static <T> void answer(Map<Integer, CompletableFuture<T>> waiting, int requestId, T reply) {
         CompletableFuture<T> future = waiting.remove(requestId);
@@ -1029,6 +972,10 @@ public final class ClientRequests {
     private static void cancelAll(Map<Integer, ? extends CompletableFuture<?>> waiting) {
         waiting.values().forEach(future -> future.cancel(false));
         waiting.clear();
+    }
+
+    private static void send(Requests.Request request) {
+        send(request.channel(), request::write);
     }
 
     private static void send(ResourceLocation channel, Consumer<FriendlyByteBuf> writer) {
