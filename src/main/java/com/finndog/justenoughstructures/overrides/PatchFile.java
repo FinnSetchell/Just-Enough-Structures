@@ -13,6 +13,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
+import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -45,7 +46,7 @@ final class PatchFile {
     /** Saves entries, each replacing any for the same spot. Every entry names its own template, palette and spot. */
     void save(List<JsonObject> entries) throws IOException {
         JsonObject json = read();
-        Set<String> spots = spots(entries);
+        Set<TemplateSpot> spots = spots(entries);
         JsonArray kept = new JsonArray();
         for (JsonElement element : json.getAsJsonArray("patches")) {
             if (!spots.contains(spot(element))) {
@@ -61,13 +62,12 @@ final class PatchFile {
         write(json);
     }
 
-    /** Moves the entries for these spots, made by {@link #key}, to the list of removed ones. False if there were none. */
-    boolean remove(List<JsonObject> spots) throws IOException {
+    /** Moves the entries for these spots to the list of removed ones. False if there were none. */
+    boolean remove(Collection<TemplateSpot> wanted) throws IOException {
         JsonObject json = read();
         JsonArray kept = new JsonArray();
         JsonArray removed = json.getAsJsonArray("removed");
         String now = Instant.now().toString();
-        Set<String> wanted = spots(spots);
         boolean found = false;
         for (JsonElement element : json.getAsJsonArray("patches")) {
             if (wanted.contains(spot(element))) {
@@ -87,19 +87,19 @@ final class PatchFile {
     }
 
     /** What names a spot in an entry: its template, its palette unless it's for every palette, and its spot. */
-    static JsonObject key(ResourceLocation template, int palette, BlockPos pos) {
+    static JsonObject key(TemplateSpot spot) {
         JsonObject key = new JsonObject();
-        key.addProperty("template", template.toString());
-        if (palette != PatchStore.Spot.EVERY_PALETTE) {
-            key.addProperty("palette", palette);
+        key.addProperty("template", spot.template().toString());
+        if (spot.palette() != TemplateSpot.EVERY_PALETTE) {
+            key.addProperty("palette", spot.palette());
         }
-        key.add("pos", pos(pos));
+        key.add("pos", pos(spot.pos()));
         return key;
     }
 
-    /** The palette an entry is for, or {@link PatchStore.Spot#EVERY_PALETTE} if it doesn't name one. */
+    /** The palette an entry is for, or {@link TemplateSpot#EVERY_PALETTE} if it doesn't name one. */
     static int palette(JsonObject entry) {
-        return entry.has("palette") ? entry.get("palette").getAsInt() : PatchStore.Spot.EVERY_PALETTE;
+        return entry.has("palette") ? entry.get("palette").getAsInt() : TemplateSpot.EVERY_PALETTE;
     }
 
     static JsonArray pos(BlockPos pos) {
@@ -116,10 +116,10 @@ final class PatchFile {
         return pos.size() == 3 ? new BlockPos(pos.get(0).getAsInt(), pos.get(1).getAsInt(), pos.get(2).getAsInt()) : null;
     }
 
-    private static Set<String> spots(List<JsonObject> entries) {
-        Set<String> out = new HashSet<>();
+    private static Set<TemplateSpot> spots(List<JsonObject> entries) {
+        Set<TemplateSpot> out = new HashSet<>();
         for (JsonObject entry : entries) {
-            String spot = spot(entry);
+            TemplateSpot spot = spot(entry);
             if (spot != null) {
                 out.add(spot);
             }
@@ -127,13 +127,13 @@ final class PatchFile {
         return out;
     }
 
-    /** The template, palette and spot an entry names, as one string, or null if it doesn't name them all. */
-    private static String spot(JsonElement element) {
+    /** The template, palette and spot an entry names, or null if it doesn't name them all. */
+    private static TemplateSpot spot(JsonElement element) {
         try {
             JsonObject entry = element.getAsJsonObject();
             ResourceLocation template = ResourceLocation.tryParse(entry.get("template").getAsString());
             BlockPos pos = pos(entry);
-            return template == null || pos == null ? null : template + "#" + palette(entry) + "@" + pos.toShortString();
+            return template == null || pos == null ? null : new TemplateSpot(template, palette(entry), pos);
         } catch (RuntimeException e) {
             // Nonsense in the file is kept as it is.
             return null;

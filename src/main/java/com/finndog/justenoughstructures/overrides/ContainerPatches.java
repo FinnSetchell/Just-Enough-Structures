@@ -27,8 +27,8 @@ import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemp
  * removed is kept in the file's list of removed patches. Nothing here can stop a template loading.
  */
 public final class ContainerPatches {
-    private static final PatchStore<Patch> STORE = new PatchStore<>("containers.json", "container", ContainerPatches::parse, ContainerPatches::toJson,
-            (template, palette, pos) -> PackToolsState.chestKey(template, pos));
+    private static final PatchStore<Patch> STORE = new PatchStore<>(TemplatePatches.CONTAINERS, "container", ContainerPatches::parse, ContainerPatches::toJson,
+            spot -> PackToolsState.chestKey(spot.template(), spot.pos()));
 
     /** Points the container at {@code pos} in {@code template} at {@code table}. {@code block} and {@code original} are what the template had there. */
     public record Patch(ResourceLocation template, BlockPos pos, ResourceLocation block, String original, ResourceLocation table) implements PatchStore.Spot {

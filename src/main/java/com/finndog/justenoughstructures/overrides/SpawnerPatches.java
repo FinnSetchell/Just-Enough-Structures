@@ -38,8 +38,8 @@ import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemp
  * ominous, keeping the rest of its settings.
  */
 public final class SpawnerPatches {
-    private static final PatchStore<Patch> STORE = new PatchStore<>("spawners.json", "spawner", SpawnerPatches::parse, SpawnerPatches::toJson,
-            (template, palette, pos) -> PackToolsState.spawnerKey(template, pos));
+    private static final PatchStore<Patch> STORE = new PatchStore<>(TemplatePatches.SPAWNERS, "spawner", SpawnerPatches::parse, SpawnerPatches::toJson,
+            spot -> PackToolsState.spawnerKey(spot.template(), spot.pos()));
     public static final ResourceLocation SPAWNER = Ids.of("minecraft", "spawner");
 
     /**

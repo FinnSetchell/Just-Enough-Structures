@@ -26,23 +26,19 @@ import net.minecraft.resources.ResourceLocation;
  * remembered until the next /reload, since templates loaded before then may still have it.
  */
 final class PatchStore<P extends PatchStore.Spot> {
-    /** What every patch names: its template, its spot in it, and the palette it's for, or {@link #EVERY_PALETTE}. */
+    /** What every patch names: its template, its spot in it, and the palette it's for, or {@link TemplateSpot#EVERY_PALETTE}. */
     interface Spot {
-        /** The palette of a patch that's for the spot in every palette of its template, as container and spawner patches are. */
-        int EVERY_PALETTE = -1;
-
         ResourceLocation template();
 
         BlockPos pos();
 
         default int palette() {
-            return EVERY_PALETTE;
+            return TemplateSpot.EVERY_PALETTE;
         }
-    }
 
-    /** What Pack tools lists a changed spot under while it waits for a /reload. */
-    interface WaitingKey {
-        String of(ResourceLocation template, int palette, BlockPos pos);
+        default TemplateSpot spot() {
+            return new TemplateSpot(template(), palette(), pos());
+        }
     }
 
     private final PatchFile file;
@@ -50,22 +46,22 @@ final class PatchStore<P extends PatchStore.Spot> {
     private final String kind;
     private final Function<JsonElement, P> parse;
     private final Function<P, JsonObject> toJson;
-    /** Null for a kind whose saves note what waits themselves. */
-    private final WaitingKey waitingKey;
+    /** What Pack tools lists a changed spot under while it waits for a /reload; null for a kind whose saves note that themselves. */
+    private final Function<TemplateSpot, String> waitingKey;
     private volatile Map<ResourceLocation, List<P>> byTemplate;
     /**
      * Patches undone or replaced since the last /reload, by template, palette and spot, oldest first.
      * Loaded templates may have any one of them, so callers check which against the template.
      */
-    private final Map<List<Object>, List<P>> undone = new ConcurrentHashMap<>();
+    private final Map<TemplateSpot, List<P>> undone = new ConcurrentHashMap<>();
 
     /**
      * {@code parse} returns null for an invalid entry, which is then skipped. Each spot saved or taken
      * back is noted as waiting for a /reload under {@code waitingKey}, unless that's null.
      */
-    PatchStore(String fileName, String kind, Function<JsonElement, P> parse, Function<P, JsonObject> toJson, WaitingKey waitingKey) {
-        if (!LootOverrides.PATCH_FILES.contains(fileName)) {
-            throw new IllegalArgumentException(fileName + " isn't in LootOverrides.PATCH_FILES, so changes to it wouldn't refresh pictures");
+    PatchStore(String fileName, String kind, Function<JsonElement, P> parse, Function<P, JsonObject> toJson, Function<TemplateSpot, String> waitingKey) {
+        if (!TemplatePatches.fileNames().contains(fileName)) {
+            throw new IllegalArgumentException(fileName + " isn't one of TemplatePatches' files, so changes to it wouldn't refresh pictures");
         }
         this.file = new PatchFile(fileName);
         this.kind = kind;
@@ -145,7 +141,7 @@ final class PatchStore<P extends PatchStore.Spot> {
     }
 
     P find(ResourceLocation template, BlockPos pos) {
-        return find(template, Spot.EVERY_PALETTE, pos);
+        return find(template, TemplateSpot.EVERY_PALETTE, pos);
     }
 
     P find(ResourceLocation template, int palette, BlockPos pos) {
@@ -167,9 +163,9 @@ final class PatchStore<P extends PatchStore.Spot> {
         if (patches.isEmpty()) {
             return new Outcome(false, Component.translatable("screen.justenoughstructures." + kind + ".nothing"));
         }
-        Set<List<Object>> spots = new HashSet<>();
-        patches.forEach(patch -> spots.add(spotOf(patch)));
-        List<P> replaced = all().stream().filter(patch -> spots.contains(spotOf(patch))).toList();
+        Set<TemplateSpot> spots = new HashSet<>();
+        patches.forEach(patch -> spots.add(patch.spot()));
+        List<P> replaced = all().stream().filter(patch -> spots.contains(patch.spot())).toList();
         try {
             file.save(patches.stream().map(toJson).toList());
         } catch (IOException | RuntimeException e) {
@@ -182,29 +178,30 @@ final class PatchStore<P extends PatchStore.Spot> {
         }
         replaced.forEach(this::displaced);
         load();
-        patches.forEach(patch -> waiting(patch.template(), patch.palette(), patch.pos()));
+        patches.forEach(patch -> waiting(patch.spot()));
         return new Outcome(true, Component.translatable("screen.justenoughstructures." + kind + ".saved"));
     }
 
     /** Stops patching a spot. The patch moves to the file's removed list instead of being deleted. */
     Outcome remove(ResourceLocation template, BlockPos pos) {
-        return remove(template, Spot.EVERY_PALETTE, List.of(pos));
+        return remove(template, TemplateSpot.EVERY_PALETTE, List.of(pos));
     }
 
     /**
      * Stops patching these spots of one palette of a template, or the patches made for every palette
-     * for {@link Spot#EVERY_PALETTE}.
+     * for {@link TemplateSpot#EVERY_PALETTE}.
      */
     synchronized Outcome remove(ResourceLocation template, int palette, Collection<BlockPos> spots) {
-        Set<BlockPos> wanted = new HashSet<>(spots);
+        Set<TemplateSpot> wanted = new HashSet<>();
+        spots.forEach(pos -> wanted.add(new TemplateSpot(template, palette, pos)));
         List<P> removing = new ArrayList<>();
         for (P patch : all()) {
-            if (patch.template().equals(template) && patch.palette() == palette && wanted.contains(patch.pos())) {
+            if (wanted.contains(patch.spot())) {
                 removing.add(patch);
             }
         }
         try {
-            if (!file.remove(wanted.stream().map(pos -> PatchFile.key(template, palette, pos)).toList())) {
+            if (!file.remove(wanted)) {
                 return new Outcome(false, Component.translatable("screen.justenoughstructures." + kind + ".none"));
             }
         } catch (IOException | RuntimeException e) {
@@ -212,13 +209,13 @@ final class PatchStore<P extends PatchStore.Spot> {
         }
         removing.forEach(this::displaced);
         load();
-        wanted.forEach(pos -> waiting(template, palette, pos));
+        wanted.forEach(this::waiting);
         return new Outcome(true, Component.translatable("screen.justenoughstructures." + kind + ".removed"));
     }
 
     /** The last patch undone or replaced at a spot since the last /reload, or null. */
     P undone(ResourceLocation template, BlockPos pos) {
-        List<P> list = undone(template, Spot.EVERY_PALETTE, pos);
+        List<P> list = undone(template, TemplateSpot.EVERY_PALETTE, pos);
         return list.isEmpty() ? null : list.get(list.size() - 1);
     }
 
@@ -226,7 +223,7 @@ final class PatchStore<P extends PatchStore.Spot> {
     List<P> undone(ResourceLocation template, int palette) {
         List<P> out = new ArrayList<>();
         undone.forEach((spot, list) -> {
-            if (spot.get(0).equals(template) && spot.get(1).equals(palette)) {
+            if (spot.template().equals(template) && spot.palette() == palette) {
                 out.add(list.get(list.size() - 1));
             }
         });
@@ -235,25 +232,21 @@ final class PatchStore<P extends PatchStore.Spot> {
 
     /** Every patch undone or replaced at a spot since the last /reload, oldest first. */
     List<P> undone(ResourceLocation template, int palette, BlockPos pos) {
-        return undone.getOrDefault(List.of(template, palette, pos), List.of());
+        return undone.getOrDefault(new TemplateSpot(template, palette, pos), List.of());
     }
 
-    private void waiting(ResourceLocation template, int palette, BlockPos pos) {
+    private void waiting(TemplateSpot spot) {
         if (waitingKey != null) {
-            PackToolsServer.waiting(waitingKey.of(template, palette, pos));
+            PackToolsServer.waiting(waitingKey.apply(spot));
         }
     }
 
     private void displaced(P patch) {
         // A new list each time, so a reader on another thread never sees one half changed.
-        undone.merge(spotOf(patch), List.of(patch), (before, added) -> {
+        undone.merge(patch.spot(), List.of(patch), (before, added) -> {
             List<P> out = new ArrayList<>(before);
             out.addAll(added);
             return List.copyOf(out);
         });
-    }
-
-    private static List<Object> spotOf(Spot patch) {
-        return List.of(patch.template(), patch.palette(), patch.pos());
     }
 }

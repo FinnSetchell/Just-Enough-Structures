@@ -19,12 +19,9 @@ import com.finndog.justenoughstructures.loot.RemovedItems;
 import com.finndog.justenoughstructures.network.Blobs;
 import com.finndog.justenoughstructures.network.Codecs;
 import com.finndog.justenoughstructures.network.JesNetwork;
-import com.finndog.justenoughstructures.overrides.BlockPatches;
-import com.finndog.justenoughstructures.overrides.ContainerPatches;
 import com.finndog.justenoughstructures.overrides.LootOverrides;
-import com.finndog.justenoughstructures.overrides.MobPatches;
-import com.finndog.justenoughstructures.overrides.SpawnerPatches;
 import com.finndog.justenoughstructures.overrides.StructureNameFiles;
+import com.finndog.justenoughstructures.overrides.TemplatePatches;
 import com.mojang.datafixers.util.Pair;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -318,18 +315,12 @@ public final class JesServer {
     public static void starting(MinecraftServer server) {
         running = server;
         ServerConfig.start();
-        BlockPatches.reloaded();
-        ContainerPatches.reloaded();
-        SpawnerPatches.reloaded();
-        MobPatches.reloaded();
+        TemplatePatches.reloadAll();
     }
 
     /** Drops what's cached from the current structures and loot. Called on start, after /reload and on stop. */
     public static void invalidate() {
-        BlockPatches.reloaded();
-        ContainerPatches.reloaded();
-        SpawnerPatches.reloaded();
-        MobPatches.reloaded();
+        TemplatePatches.reloadAll();
         StructureNameFiles.forget();
         clearCaptures();
         catalog = null;

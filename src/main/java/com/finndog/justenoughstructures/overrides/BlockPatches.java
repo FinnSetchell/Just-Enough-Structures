@@ -11,7 +11,6 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
-import com.mojang.serialization.Dynamic;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
@@ -23,17 +22,12 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
-import net.minecraft.SharedConstants;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Vec3i;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.NbtOps;
-import net.minecraft.nbt.Tag;
-import net.minecraft.nbt.TagParser;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
-import net.minecraft.util.datafix.DataFixers;
 import net.minecraft.util.datafix.fixes.References;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.entity.BlockEntityType;
@@ -56,7 +50,8 @@ import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemp
  */
 public final class BlockPatches {
     private static final String VOID = "void";
-    private static final PatchStore<Patch> STORE = new PatchStore<>("blocks.json", "block", BlockPatches::parse, BlockPatches::toJson, PackToolsState::blockKey);
+    private static final PatchStore<Patch> STORE = new PatchStore<>(TemplatePatches.BLOCKS, "block", BlockPatches::parse, BlockPatches::toJson,
+            spot -> PackToolsState.blockKey(spot.template(), spot.palette(), spot.pos()));
 
     /**
      * Puts {@code block} at {@code pos} in palette {@code palette} of {@code template}, with {@code nbt}
@@ -292,15 +287,11 @@ public final class BlockPatches {
     }
 
     private static JsonObject toJson(Patch patch) {
-        JsonObject entry = PatchFile.key(patch.template(), patch.palette(), patch.pos());
+        JsonObject entry = PatchFile.key(patch.spot());
         entry.add("original", state(patch.original()));
         entry.add("block", state(patch.block()));
         if (patch.nbt() != null) {
-            // As SNBT, which keeps the kind of every number, where JSON numbers wouldn't. With the game's data
-            // version, so a newer game can bring it up to date. In each entry, as one file can hold entries
-            // saved by different versions.
-            entry.addProperty("nbt", patch.nbt().toString());
-            entry.addProperty("data_version", dataVersion());
+            PatchNbt.write(entry, patch.nbt());
         }
         return entry;
     }
@@ -347,7 +338,7 @@ public final class BlockPatches {
                 throw new IllegalArgumentException("it names no spot");
             }
             if (palette < 0) {
-                throw new IllegalArgumentException(palette == PatchStore.Spot.EVERY_PALETTE ? "it names no palette" : palette + " isn't a palette");
+                throw new IllegalArgumentException(palette == TemplateSpot.EVERY_PALETTE ? "it names no palette" : palette + " isn't a palette");
             }
         } catch (RuntimeException e) {
             // An entry broken by hand.
@@ -357,10 +348,7 @@ public final class BlockPatches {
         try {
             JsonObject entry = element.getAsJsonObject();
             BlockState block = state(entry.get("block"));
-            CompoundTag nbt = entry.has("nbt") ? parseNbt(entry.get("nbt").getAsString()) : null;
-            if (nbt != null && entry.has("data_version")) {
-                nbt = upToDate(nbt, block, entry.get("data_version").getAsInt());
-            }
+            CompoundTag nbt = PatchNbt.read(entry, (saved, savedWith) -> upToDate(saved, block, savedWith));
             return new Patch(template, palette, pos, state(entry.get("original")), block, nbt);
         } catch (RuntimeException | CommandSyntaxException e) {
             // A block from a mod that's gone, data that can't be brought up to date, or an entry broken by hand.
@@ -370,15 +358,10 @@ public final class BlockPatches {
     }
 
     /**
-     * Block entity data saved by an older game, brought up to date by the game's own fixers, as it
-     * does for a template's file. The fixers go by the data's block entity id, taken from the block
-     * when the data doesn't name it. Throws if that can't be done.
+     * Block entity data saved by an older game, brought up to date. The fixers go by the data's block
+     * entity id, taken from the block when the data doesn't name it. Throws if that can't be done.
      */
     private static CompoundTag upToDate(CompoundTag nbt, BlockState block, int from) {
-        int now = dataVersion();
-        if (from >= now) {
-            return nbt;
-        }
         CompoundTag tag = nbt.copy();
         boolean named = Nbt.hasString(tag, "id");
         if (!named) {
@@ -388,10 +371,7 @@ public final class BlockPatches {
             }
             tag.putString("id", type.toString());
         }
-        Tag fixed = DataFixers.getDataFixer().update(References.BLOCK_ENTITY, new Dynamic<>(NbtOps.INSTANCE, (Tag) tag), from, now).getValue();
-        if (!(fixed instanceof CompoundTag out)) {
-            throw new IllegalArgumentException("its block entity data from an older game couldn't be brought up to date");
-        }
+        CompoundTag out = PatchNbt.fixed(References.BLOCK_ENTITY, tag, from, "its block entity data from an older game couldn't be brought up to date");
         if (!named) {
             out.remove("id");
         }
@@ -408,14 +388,6 @@ public final class BlockPatches {
             }
         }
         return null;
-    }
-
-    static int dataVersion() {
-        //? if >=26.1 {
-        /*return SharedConstants.getCurrentVersion().dataVersion().version();
-        *///?} else {
-        return SharedConstants.getCurrentVersion().getDataVersion().getVersion();
-        //?}
     }
 
     /** The block written by {@link #state(BlockState)}, or a block's id alone for its usual state. Throws if it isn't a block in this game. */
@@ -446,13 +418,5 @@ public final class BlockPatches {
     private static <T extends Comparable<T>> BlockState withValue(BlockState state, Property<T> property, String value) {
         T parsed = property.getValue(value).orElseThrow(() -> new IllegalArgumentException(property.getName() + " can't be " + value));
         return state.setValue(property, parsed);
-    }
-
-    static CompoundTag parseNbt(String snbt) throws CommandSyntaxException {
-        //? if >=1.21.5 {
-        /*return TagParser.parseCompoundFully(snbt);
-        *///?} else {
-        return TagParser.parseTag(snbt);
-        //?}
     }
 }

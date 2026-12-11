@@ -2,10 +2,7 @@ package com.finndog.justenoughstructures.mixin;
 
 import com.finndog.justenoughstructures.capture.LoadedPieces;
 import com.finndog.justenoughstructures.capture.StructureCapture;
-import com.finndog.justenoughstructures.overrides.BlockPatches;
-import com.finndog.justenoughstructures.overrides.ContainerPatches;
-import com.finndog.justenoughstructures.overrides.MobPatches;
-import com.finndog.justenoughstructures.overrides.SpawnerPatches;
+import com.finndog.justenoughstructures.overrides.TemplatePatches;
 import com.finndog.justenoughstructures.server.JesServer;
 import java.util.Optional;
 import net.minecraft.resources.ResourceLocation;
@@ -31,13 +28,10 @@ public abstract class StructureTemplateManagerMixin {
             StructureCapture.couldntLoad(id);
             return;
         }
-        // Before LoadedPieces, which remembers the template's first palette, as changing blocks replaces a palette.
-        BlockPatches.apply(id, template.get());
-        MobPatches.apply(id, template.get());
-        LoadedPieces.loaded((StructureTemplateManager) (Object) this, id, template.get());
-        ContainerPatches.apply(id, template.get());
         // The server's resources, for trial spawner configs referenced by name instead of written inline.
         MinecraftServer server = JesServer.running();
-        SpawnerPatches.apply(id, template.get(), server == null ? null : server.getResourceManager());
+        TemplatePatches.applyAll(id, template.get(), server == null ? null : server.getResourceManager());
+        // After the patches, so LoadedPieces remembers the template's first palette as changing blocks left it.
+        LoadedPieces.loaded((StructureTemplateManager) (Object) this, id, template.get());
     }
 }

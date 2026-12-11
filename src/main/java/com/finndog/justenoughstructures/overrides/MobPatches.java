@@ -9,18 +9,14 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
-import com.mojang.serialization.Dynamic;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.NbtOps;
-import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
-import net.minecraft.util.datafix.DataFixers;
 import net.minecraft.util.datafix.fixes.References;
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate;
 import net.minecraft.world.phys.Vec3;
@@ -35,7 +31,7 @@ import net.minecraft.world.phys.Vec3;
  * it when another of the template's mob changes has that block.
  */
 public final class MobPatches {
-    private static final PatchStore<Patch> STORE = new PatchStore<>("mobs.json", "mob", MobPatches::parse, MobPatches::toJson, null);
+    private static final PatchStore<Patch> STORE = new PatchStore<>(TemplatePatches.MOBS, "mob", MobPatches::parse, MobPatches::toJson, null);
     /** How near, in blocks, a mob must stand to where a template has one to be taken for it. */
     public static final double NEAR = 0.5;
 
@@ -100,7 +96,7 @@ public final class MobPatches {
             outcome = STORE.save(patches);
         }
         if (outcome.done() && !takenBack.isEmpty()) {
-            outcome = STORE.remove(id, PatchStore.Spot.EVERY_PALETTE, takenBack);
+            outcome = STORE.remove(id, TemplateSpot.EVERY_PALETTE, takenBack);
         }
         if (outcome.done()) {
             for (Edit edit : edits) {
@@ -153,7 +149,7 @@ public final class MobPatches {
     }
 
     private static JsonObject toJson(Patch patch) {
-        JsonObject entry = PatchFile.key(patch.template(), PatchStore.Spot.EVERY_PALETTE, patch.pos());
+        JsonObject entry = PatchFile.key(patch.spot());
         entry.addProperty("type", patch.type().toString());
         JsonArray at = new JsonArray();
         at.add(patch.at().x);
@@ -161,8 +157,7 @@ public final class MobPatches {
         at.add(patch.at().z);
         entry.add("at", at);
         if (patch.added()) {
-            entry.addProperty("nbt", patch.nbt().toString());
-            entry.addProperty("data_version", BlockPatches.dataVersion());
+            PatchNbt.write(entry, patch.nbt());
         }
         return entry;
     }
@@ -177,13 +172,7 @@ public final class MobPatches {
             if (template == null || type == null || pos == null || at == null || at.size() != 3) {
                 throw new IllegalArgumentException("it doesn't name a template, a mob type, a spot and where the mob stands");
             }
-            CompoundTag nbt = null;
-            if (entry.has("nbt")) {
-                nbt = BlockPatches.parseNbt(entry.get("nbt").getAsString());
-                if (entry.has("data_version")) {
-                    nbt = upToDate(nbt, type, entry.get("data_version").getAsInt());
-                }
-            }
+            CompoundTag nbt = PatchNbt.read(entry, (saved, savedWith) -> upToDate(saved, type, savedWith));
             return new Patch(template, pos, type, new Vec3(at.get(0).getAsDouble(), at.get(1).getAsDouble(), at.get(2).getAsDouble()), nbt);
         } catch (RuntimeException | CommandSyntaxException e) {
             // A mob from a mod that's gone, data that can't be brought up to date, or an entry broken by hand.
@@ -192,18 +181,10 @@ public final class MobPatches {
         }
     }
 
-    /** Mob data saved by an older game, brought up to date by the game's own fixers, as it does for a template's file. */
+    /** Mob data saved by an older game, brought up to date. */
     private static CompoundTag upToDate(CompoundTag nbt, ResourceLocation type, int from) {
-        int now = BlockPatches.dataVersion();
-        if (from >= now) {
-            return nbt;
-        }
         CompoundTag tag = nbt.copy();
         tag.putString("id", type.toString());
-        Tag fixed = DataFixers.getDataFixer().update(References.ENTITY, new Dynamic<>(NbtOps.INSTANCE, (Tag) tag), from, now).getValue();
-        if (!(fixed instanceof CompoundTag out)) {
-            throw new IllegalArgumentException("its data from an older game couldn't be brought up to date");
-        }
-        return out;
+        return PatchNbt.fixed(References.ENTITY, tag, from, "its data from an older game couldn't be brought up to date");
     }
 }
