@@ -53,13 +53,14 @@ final class ToolsOverview extends ToolsSection {
             cy = ui.heading(g, Component.translatable("screen.justenoughstructures.tools.needs_look"), x, cy, cw);
             for (Map.Entry<ResourceLocation, LootOverrides.Status> e : needs) {
                 ResourceLocation table = e.getKey();
-                List<RowButton> buttons = e.getValue() == LootOverrides.Status.BROKEN
-                        ? List.of(RowButton.of("tools.edit", () -> screen.openEditor(table, false)))
-                        : List.of(RowButton.of("editor.see_changes", () -> screen.showChanges(table)),
-                        RowButton.of("editor.merge", () -> screen.openEditor(table, true)),
-                        RowButton.of("editor.keep", () -> screen.keep(table)),
-                        new RowButton(Component.translatable("screen.justenoughstructures.editor.use_mods"), () -> screen.removeEdit(table),
-                                Component.translatable("screen.justenoughstructures.editor.use_mods_hint")));
+                List<RowButton> buttons = new ArrayList<>();
+                if (e.getValue() == LootOverrides.Status.BROKEN) {
+                    buttons.add(RowButton.of("tools.edit", () -> screen.openEditor(table, false)));
+                }
+                for (OverrideChoices choice : OverrideChoices.of(e.getValue())) {
+                    // Only Use the mod's has its hint here.
+                    buttons.add(new RowButton(choice.label(), screen.choose(choice, table), choice == OverrideChoices.USE_MODS ? choice.hint() : null));
+                }
                 cy += row(g, ui, x, cy, cw, Icon.item(CHEST), StructureNames.lootTable(table.toString()), null, 0, statusText(e.getValue()).getString(),
                         buttons, null, ToolsUi.statusColours(ToolsUi.STATUS_CHANGED)[0], false);
             }
@@ -108,10 +109,11 @@ final class ToolsOverview extends ToolsSection {
     int tableRow(GuiGraphics g, ToolsUi ui, int x, int y, int w, ResourceLocation table, LootOverrides.Status status) {
         List<RowButton> buttons = new ArrayList<>();
         buttons.add(RowButton.of("tools.edit", () -> screen.openEditor(table, false)));
-        if (status == LootOverrides.Status.ORIGINAL_CHANGED) {
-            buttons.add(RowButton.of("editor.see_changes", () -> screen.showChanges(table)));
-            buttons.add(RowButton.of("editor.merge", () -> screen.openEditor(table, true)));
-            buttons.add(RowButton.of("editor.keep", () -> screen.keep(table)));
+        for (OverrideChoices choice : OverrideChoices.of(status)) {
+            // Remove, after them, does what Use the mod's does.
+            if (choice != OverrideChoices.USE_MODS) {
+                buttons.add(new RowButton(choice.label(), screen.choose(choice, table)));
+            }
         }
         buttons.add(new RowButton(Component.translatable("screen.justenoughstructures.editor.remove"), () -> screen.removeEdit(table),
                 Component.translatable("screen.justenoughstructures.editor.remove_hint")));

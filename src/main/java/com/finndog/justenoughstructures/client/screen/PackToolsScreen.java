@@ -280,6 +280,16 @@ public final class PackToolsScreen extends BackdropScreen implements Nav.Page {
         });
     }
 
+    /** What a choice for an edit whose mod changed its table does, here. */
+    Runnable choose(OverrideChoices choice, ResourceLocation table) {
+        return switch (choice) {
+            case SEE_CHANGES -> () -> showChanges(table);
+            case MERGE -> () -> openEditor(table, true);
+            case KEEP -> () -> keep(table);
+            case USE_MODS -> () -> removeEdit(table);
+        };
+    }
+
     void keep(ResourceLocation table) {
         ClientRequests.tableAction(table, JesNetwork.ACTION_KEEP).thenAccept(reply -> replied(reply, "override.kept"));
     }

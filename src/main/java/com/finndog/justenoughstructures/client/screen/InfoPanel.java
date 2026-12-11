@@ -535,70 +535,34 @@ final class InfoPanel {
         }
         // The structure's definition, how its sets place it, and how this layout came out, as small
         // label and value rows, so a lot fits without the long ids crowding the panel.
-        List<List<String[]>> sections = new ArrayList<>();
-        List<String> titles = new ArrayList<>();
-        List<String[]> definition = new ArrayList<>();
-        definition.add(row("id", entry.id().toString()));
-        definition.add(row("type", entry.type() == null ? "?" : entry.type().toString()));
-        if (def != null) {
-            definition.add(row("step", string(def.get("step"))));
-            definition.add(row("biomes", string(def.get("biomes"))));
-            if (def.has("start_pool")) {
-                definition.add(row("start_pool", string(def.get("start_pool"))));
-            }
-            if (def.has("size")) {
-                definition.add(row("depth", string(def.get("size"))));
-            }
-            definition.add(row("terrain", def.has("terrain_adaptation") ? string(def.get("terrain_adaptation")) : "none"));
-        }
-        titles.add("structure");
-        sections.add(definition);
-        for (StructureCatalog.SetInfo set : entry.sets()) {
-            List<String[]> placement = new ArrayList<>();
-            placement.add(row("set", set.setId().toString()));
-            JsonObject p = set.placement();
-            if (p != null) {
-                placement.add(row("type", string(p.get("type"))));
-                for (String key : List.of("spacing", "separation", "salt", "frequency", "distance", "count")) {
-                    if (p.has(key)) {
-                        placement.add(row(key, string(p.get(key))));
-                    }
-                }
-            }
-            titles.add("placement");
-            sections.add(placement);
-        }
+        List<StructureDetails.Section> sections = new ArrayList<>(StructureDetails.sections(entry, InfoPanel::string));
         if (result != null && result.succeeded()) {
             StructureSnapshot s = result.snapshot();
             List<String[]> layout = new ArrayList<>();
-            layout.add(row("pieces", String.valueOf(s.pieceCount())));
-            layout.add(row("ground", Component.translatable("screen.justenoughstructures.terrain." + s.terrain().name().toLowerCase(Locale.ROOT)).getString()));
-            layout.add(row("seed", Long.toHexString(s.seed()).toUpperCase(Locale.ROOT)));
-            layout.add(row("time", Component.translatable("screen.justenoughstructures.millis", result.millis()).getString()));
-            titles.add("layout");
-            sections.add(layout);
+            layout.add(StructureDetails.row("pieces", String.valueOf(s.pieceCount())));
+            layout.add(StructureDetails.row("ground", Component.translatable("screen.justenoughstructures.terrain."
+                    + s.terrain().name().toLowerCase(Locale.ROOT)).getString()));
+            layout.add(StructureDetails.row("seed", Long.toHexString(s.seed()).toUpperCase(Locale.ROOT)));
+            layout.add(StructureDetails.row("time", Component.translatable("screen.justenoughstructures.millis", result.millis()).getString()));
+            sections.add(new StructureDetails.Section("layout", layout));
         }
         // Labels get a separate column when that leaves the values enough room, and go above their
         // values when it doesn't.
         int labelWidth = 0;
-        for (List<String[]> section : sections) {
-            for (String[] r : section) {
+        for (StructureDetails.Section section : sections) {
+            for (String[] r : section.rows()) {
                 labelWidth = Math.max(labelWidth, Gui.fineWidth(font, r[0]));
             }
         }
         int valueX = textWidth() - labelWidth - 6 >= 90 ? labelWidth + 6 : 0;
-        for (int i = 0; i < sections.size(); i++) {
-            cy = detailTitle(g, cy, Component.translatable("screen.justenoughstructures.detail." + titles.get(i)).getString());
-            for (String[] r : sections.get(i)) {
+        for (StructureDetails.Section section : sections) {
+            cy = detailTitle(g, cy, section.heading().getString());
+            for (String[] r : section.rows()) {
                 cy = detailRow(g, cy, r[0], r[1], valueX);
             }
             cy += 4;
         }
         return cy;
-    }
-
-    private static String[] row(String key, String value) {
-        return new String[]{Component.translatable("screen.justenoughstructures.detail." + key).getString(), value};
     }
 
     /** A small heading over a group of detail rows, with a faint rule under it. */
@@ -801,6 +765,7 @@ final class InfoPanel {
         return lines;
     }
 
+    /** A value from the JSON as the details show it: lists as their items, with commas between. */
     private static String string(JsonElement e) {
         if (e == null || e.isJsonNull()) {
             return "?";

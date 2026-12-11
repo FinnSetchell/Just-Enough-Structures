@@ -288,23 +288,17 @@ final class ToolsLoot extends ToolsSection {
                     .append(Component.translatable("screen.justenoughstructures.tools.waiting_this"));
         }
         cy += ui.status(g, text, x, cy, w, statusKind(status)) + 2;
-        if (status == LootOverrides.Status.ORIGINAL_CHANGED) {
+        List<OverrideChoices> choices = OverrideChoices.of(status);
+        if (!choices.isEmpty()) {
             // Side by side, wrapping onto a new line when the next one doesn't fit.
-            Component[] labels = {Component.translatable("screen.justenoughstructures.editor.see_changes"),
-                    Component.translatable("screen.justenoughstructures.editor.merge"), Component.translatable("screen.justenoughstructures.editor.keep"),
-                    Component.translatable("screen.justenoughstructures.editor.use_mods")};
-            Runnable[] actions = {() -> screen.showChanges(table), () -> screen.openEditor(table, true), () -> screen.keep(table),
-                    () -> screen.removeEdit(table)};
-            Component[] tips = {null, Component.translatable("screen.justenoughstructures.editor.merge_hint"),
-                    Component.translatable("screen.justenoughstructures.editor.keep_hint"),
-                    Component.translatable("screen.justenoughstructures.editor.use_mods_hint")};
             int lx = x + 2;
-            for (int i = 0; i < labels.length; i++) {
-                if (lx > x + 2 && lx + font.width(labels[i]) > x + w) {
+            for (OverrideChoices choice : choices) {
+                Component label = choice.label();
+                if (lx > x + 2 && lx + font.width(label) > x + w) {
                     lx = x + 2;
                     cy += font.lineHeight + 3;
                 }
-                lx += ui.link(g, labels[i], lx, cy, false, actions[i], tips[i]) + 8;
+                lx += ui.link(g, label, lx, cy, false, screen.choose(choice, table), choice.hint()) + 8;
             }
             cy += font.lineHeight + 4;
         }

@@ -7,7 +7,6 @@ import com.finndog.justenoughstructures.overrides.StructureNameFiles;
 import com.finndog.justenoughstructures.server.PackToolsState;
 import com.finndog.justenoughstructures.server.ServerConfig;
 import com.google.gson.JsonElement;
-import com.google.gson.JsonObject;
 import com.mojang.brigadier.tree.CommandNode;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -564,65 +563,28 @@ final class ToolsStructures extends ToolsSection {
 
     /** What the structure's definition and its sets say, as the browser's details do. Returns the y below. */
     private int advanced(GuiGraphics g, int x, int y, int w, StructureCatalog.Entry entry) {
-        List<String[]> rows = new ArrayList<>();
-        List<String> titles = new ArrayList<>();
-        titles.add("structure");
-        rows.add(null);
-        rows.add(detail("id", entry.id().toString()));
-        rows.add(detail("type", entry.type() == null ? "?" : entry.type().toString()));
-        JsonObject def = entry.definition();
-        if (def != null) {
-            rows.add(detail("step", string(def.get("step"))));
-            rows.add(detail("biomes", string(def.get("biomes"))));
-            if (def.has("start_pool")) {
-                rows.add(detail("start_pool", string(def.get("start_pool"))));
-            }
-            if (def.has("size")) {
-                rows.add(detail("depth", string(def.get("size"))));
-            }
-            rows.add(detail("terrain", def.has("terrain_adaptation") ? string(def.get("terrain_adaptation")) : "none"));
-        }
-        for (StructureCatalog.SetInfo set : entry.sets()) {
-            titles.add("placement");
-            rows.add(null);
-            rows.add(detail("set", set.setId().toString()));
-            JsonObject p = set.placement();
-            if (p != null) {
-                rows.add(detail("type", string(p.get("type"))));
-                for (String key : List.of("spacing", "separation", "salt", "frequency", "distance", "count")) {
-                    if (p.has(key)) {
-                        rows.add(detail(key, string(p.get(key))));
-                    }
-                }
-            }
-        }
+        List<StructureDetails.Section> sections = StructureDetails.sections(entry, ToolsStructures::string);
         int labelW = 0;
-        for (String[] r : rows) {
-            if (r != null) {
+        for (StructureDetails.Section section : sections) {
+            for (String[] r : section.rows()) {
                 labelW = Math.max(labelW, Gui.fineWidth(font, r[0]));
             }
         }
         int line = Gui.fineLine(font) + 2;
-        int title = 0;
-        for (String[] r : rows) {
-            if (r == null) {
-                String heading = Component.translatable("screen.justenoughstructures.detail." + titles.get(title++)).getString();
-                g.drawString(font, heading, x, y + 2, ToolsUi.TEXT, false);
-                g.fill(x, y + 11, x + w, y + 12, 0x30000000);
-                y += 14;
-                continue;
+        for (StructureDetails.Section section : sections) {
+            g.drawString(font, section.heading().getString(), x, y + 2, ToolsUi.TEXT, false);
+            g.fill(x, y + 11, x + w, y + 12, 0x30000000);
+            y += 14;
+            for (String[] r : section.rows()) {
+                Gui.fine(g, font, r[0], x + 2, y, Gui.labelSoft());
+                Gui.fineClipped(g, font, r[1], x + labelW + 8, y, w - labelW - 10, ToolsUi.TEXT);
+                y += line;
             }
-            Gui.fine(g, font, r[0], x + 2, y, Gui.labelSoft());
-            Gui.fineClipped(g, font, r[1], x + labelW + 8, y, w - labelW - 10, ToolsUi.TEXT);
-            y += line;
         }
         return y + 4;
     }
 
-    private static String[] detail(String key, String value) {
-        return new String[]{Component.translatable("screen.justenoughstructures.detail." + key).getString(), value};
-    }
-
+    /** A value from the JSON as Pack tools shows it: lists and objects as written. */
     private static String string(JsonElement e) {
         if (e == null) {
             return "?";

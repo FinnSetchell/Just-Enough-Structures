@@ -1291,20 +1291,21 @@ public final class LootEditorScreen extends BackdropScreen implements Nav.Page, 
         }
         g.fill(PAD + 6 + inset, barY, width - PAD - 6 - inset, barY + 13, ToolsUi.statusColours(statusKind())[0]);
         int actionsLeft = right;
-        if (view.status() == LootOverrides.Status.ORIGINAL_CHANGED && message == null) {
-            for (String key : List.of("use_mods", "keep", "merge", "see_changes")) {
-                Component label = Component.translatable("screen.justenoughstructures.editor." + key);
+        if (message == null) {
+            // Right to left from the end of the bar, so they read in order.
+            List<OverrideChoices> choices = OverrideChoices.of(view.status());
+            for (int i = choices.size() - 1; i >= 0; i--) {
+                OverrideChoices choice = choices.get(i);
+                Component label = choice.label();
                 actionsLeft -= ui.buttonWidth(label);
-                Runnable action = switch (key) {
+                Runnable action = switch (choice) {
                     // Same as Remove: the edit is set aside and the mod's table is used.
-                    case "use_mods" -> () -> tableAction(JesNetwork.ACTION_REMOVE);
-                    case "keep" -> () -> tableAction(JesNetwork.ACTION_KEEP);
-                    case "merge" -> this::merge;
-                    default -> this::showChanges;
+                    case USE_MODS -> () -> tableAction(JesNetwork.ACTION_REMOVE);
+                    case KEEP -> () -> tableAction(JesNetwork.ACTION_KEEP);
+                    case MERGE -> this::merge;
+                    case SEE_CHANGES -> this::showChanges;
                 };
-                String hint = "screen.justenoughstructures.editor." + key + "_hint";
-                ui.button(g, label, actionsLeft, barY, ui.buttonWidth(label), 13, true, action,
-                        net.minecraft.locale.Language.getInstance().has(hint) ? Component.translatable(hint) : null);
+                ui.button(g, label, actionsLeft, barY, ui.buttonWidth(label), 13, true, action, choice.hint());
                 actionsLeft -= 2;
             }
         }
