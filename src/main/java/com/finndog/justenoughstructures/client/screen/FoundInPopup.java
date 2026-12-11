@@ -1,5 +1,6 @@
 package com.finndog.justenoughstructures.client.screen;
 
+import com.finndog.justenoughstructures.client.ClientIndex;
 import com.finndog.justenoughstructures.client.ClientRequests;
 import com.finndog.justenoughstructures.client.FoundIn;
 import com.finndog.justenoughstructures.client.Thumbnails;
@@ -111,15 +112,15 @@ final class FoundInPopup {
         int top = y + 30;
         if (list == null) {
             Component text = rows != null ? Component.translatable("screen.justenoughstructures.found_in_working", known(), rows.size())
-                    : ClientRequests.indexWaitText();
+                    : ClientIndex.indexWaitText();
             Gui.wrapped(g, font, text, x + 8, top + 4, WIDTH - 16, Gui.labelSoft());
             return;
         }
         // With an early index the list can still grow, so it says how far the server has got with the
         // rest, or that the rest couldn't be found.
-        boolean filling = ClientRequests.indexFilling();
-        boolean cutShort = ClientRequests.indexCutShort();
-        int percent = filling ? Math.round(ClientRequests.indexProgress() * 100) : 0;
+        boolean filling = ClientIndex.indexFilling();
+        boolean cutShort = ClientIndex.indexCutShort();
+        int percent = filling ? Math.round(ClientIndex.indexProgress() * 100) : 0;
         Component under = filling ? Component.translatable("screen.justenoughstructures.found_in_so_far", list.size(), percent)
                 : cutShort ? Component.translatable("screen.justenoughstructures.found_in_cut_short", list.size())
                 : Component.translatable("screen.justenoughstructures.found_in_chance", list.size());

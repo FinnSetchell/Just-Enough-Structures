@@ -10,7 +10,7 @@ import static com.finndog.justenoughstructures.gametest.scripted.Screens.browser
 import static com.finndog.justenoughstructures.gametest.scripted.Screens.editor;
 
 import com.finndog.justenoughstructures.Ids;
-import com.finndog.justenoughstructures.client.ClientRequests;
+import com.finndog.justenoughstructures.client.PackToolsRequests;
 import com.finndog.justenoughstructures.client.screen.JesScreen;
 import com.finndog.justenoughstructures.client.screen.LootEditorScreen;
 import com.finndog.justenoughstructures.overrides.LootOverrides;
@@ -39,8 +39,8 @@ final class MarkersScenario {
                 .then(run(() -> opened[0] = browser(mc)))
                 .then(run(() -> onServer(mc, server -> LootOverrides.save(server.getResourceManager(), TABLE, DIAMONDS_ONLY))))
                 .then(pause(20))
-                .then(run(ClientRequests::requestOverrides))
-                .then(until(() -> ClientRequests.overrideStatus(TABLE.toString()) != null, 100))
+                .then(run(PackToolsRequests::requestOverrides))
+                .then(until(() -> PackToolsRequests.overrideStatus(TABLE.toString()) != null, 100))
                 .then(run(() -> browser(mc).showLoot(TABLE.toString())))
                 .then(pause(30))
                 .then(shoot("m01_loot_tab_edited"))

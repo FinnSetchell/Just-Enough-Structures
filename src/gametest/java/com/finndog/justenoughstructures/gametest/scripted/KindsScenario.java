@@ -14,7 +14,7 @@ import static com.finndog.justenoughstructures.gametest.scripted.Screens.orZero;
 
 import com.finndog.justenoughstructures.Ids;
 import com.finndog.justenoughstructures.JustEnoughStructures;
-import com.finndog.justenoughstructures.client.ClientRequests;
+import com.finndog.justenoughstructures.client.ClientIndex;
 import com.finndog.justenoughstructures.client.FoundIn;
 import com.finndog.justenoughstructures.client.screen.JesScreen;
 import com.finndog.justenoughstructures.compat.foundin.FoundInRecipe;
@@ -207,7 +207,7 @@ final class KindsScenario {
      * Breathing and Swift Sneak, which vanilla gives.
      */
     private static void check(String viewer, ToLongFunction<ItemStack> rows, boolean lenient) {
-        LootIndex index = ClientRequests.latestIndex();
+        LootIndex index = ClientIndex.latestIndex();
         if (index == null) {
             throw new IllegalStateException("there's no loot index to check " + viewer + "'s rows against");
         }

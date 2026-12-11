@@ -7,7 +7,7 @@ import static com.finndog.justenoughstructures.gametest.scripted.Director.shoot;
 import static com.finndog.justenoughstructures.gametest.scripted.Director.until;
 
 import com.finndog.justenoughstructures.JustEnoughStructures;
-import com.finndog.justenoughstructures.client.ClientRequests;
+import com.finndog.justenoughstructures.client.ClientIndex;
 import com.finndog.justenoughstructures.compat.foundin.FoundInRow;
 import com.finndog.justenoughstructures.compat.jei.JesJeiPlugin;
 import com.finndog.justenoughstructures.compat.rei.JesReiPlugin;
@@ -63,7 +63,7 @@ final class WaitingScenario {
         long until = System.nanoTime() + 10 * 60 * 1_000_000_000L;
         // On the index's thread, after the server has said how far it has got.
         LootIndexStore.watchProgress(done -> {
-            while ((done >= ALLOWED.get() || AFTER_EARLY.get() && ClientRequests.latestIndex() != null) && System.nanoTime() < until) {
+            while ((done >= ALLOWED.get() || AFTER_EARLY.get() && ClientIndex.latestIndex() != null) && System.nanoTime() < until) {
                 try {
                     Thread.sleep(20);
                 } catch (InterruptedException e) {
@@ -109,11 +109,11 @@ final class WaitingScenario {
         d.then(pressKey(InputConstants.KEY_E))
                 .then(until(() -> mc.screen != null, 40))
                 // Told how far the server has got, with the items chest loot can give.
-                .then(until(() -> !ClientRequests.chestItems().isEmpty() && ClientRequests.indexProgress() >= 0, 20 * 60 * 2))
+                .then(until(() -> !ClientIndex.chestItems().isEmpty() && ClientIndex.indexProgress() >= 0, 20 * 60 * 2))
                 .then(until(waitingLoaded, 20 * 60 * 2))
                 .then(run(() -> {
-                    expect(!ClientRequests.chestItems().isEmpty(), "The server never said which items chest loot can give");
-                    expect(ClientRequests.latestIndex() == null, "The loot index came before the waiting row could be looked at");
+                    expect(!ClientIndex.chestItems().isEmpty(), "The server never said which items chest loot can give");
+                    expect(ClientIndex.latestIndex() == null, "The loot index came before the waiting row could be looked at");
                     expect(waitingLoaded.getAsBoolean(), "The viewer never loaded with waiting rows");
                     //? if emi {
                     loads[0] = emi ? JesEmiPlugin.loads() : 0;
@@ -121,7 +121,7 @@ final class WaitingScenario {
                         JustEnoughStructures.LOGGER.info("EMI loaded {} times, with {} waiting rows", loads[0], JesEmiPlugin.waitingRows());
                     }
                     //?}
-                    JustEnoughStructures.LOGGER.info("The server says chest loot can give {} items", ClientRequests.chestItems().size());
+                    JustEnoughStructures.LOGGER.info("The server says chest loot can give {} items", ClientIndex.chestItems().size());
                     since[0] = System.nanoTime();
                 }))
                 .then(showUntil(showPage, () -> FoundInRow.waitingDrawn(since[0]) != null, 20 * 30))
@@ -147,9 +147,9 @@ final class WaitingScenario {
                 }))
                 // The early index, after which the server waits again: JEI and REI show its structures,
                 // EMI waits for the finished one.
-                .then(until(ClientRequests::indexFilling, 20 * 60 * 5))
+                .then(until(ClientIndex::indexFilling, 20 * 60 * 5))
                 .then(run(() -> {
-                    expect(ClientRequests.indexFilling(), "The early loot index never came");
+                    expect(ClientIndex.indexFilling(), "The early loot index never came");
                     mc.setScreen(null);
                 }))
                 .then(pause(10))
@@ -164,7 +164,7 @@ final class WaitingScenario {
                 .then(run(() -> {
                     String drawn = FoundInRow.waitingDrawn(since[0]);
                     JustEnoughStructures.LOGGER.info("With the early index here, the page has {}", drawn != null ? "a waiting row saying \"" + drawn + "\"" : "no waiting row");
-                    expect(ClientRequests.indexFilling(), "The finished index came before the early one could be looked at");
+                    expect(ClientIndex.indexFilling(), "The finished index came before the early one could be looked at");
                     if (emi) {
                         expect(drawn != null, "EMI dropped its waiting row before the finished index");
                         expectCount(drawn);
@@ -175,7 +175,7 @@ final class WaitingScenario {
                     mc.setScreen(null);
                     AFTER_EARLY.set(false);
                 }))
-                .then(until(() -> ClientRequests.indexReady() && !ClientRequests.indexFilling(), 20 * 60 * 5))
+                .then(until(() -> ClientIndex.indexReady() && !ClientIndex.indexFilling(), 20 * 60 * 5))
                 .then(pause(100))
                 .then(until(finishedLoaded, 20 * 60 * 5))
                 .then(pressKey(InputConstants.KEY_E))
@@ -187,7 +187,7 @@ final class WaitingScenario {
                 .then(pause(60))
                 .then(shoot("w04_" + name + "_found_in"))
                 .then(run(() -> {
-                    expect(ClientRequests.indexReady() && !ClientRequests.indexFilling(), "The finished loot index never came");
+                    expect(ClientIndex.indexReady() && !ClientIndex.indexFilling(), "The finished loot index never came");
                     expect(FoundInRow.waitingDrawn(since[0]) == null, "A waiting row was still drawn with the finished index here");
                     expect(!(rei || emi) || structureRow.get() != null, "No structure's row was drawn on a saddle's page");
                     //? if emi {
@@ -216,7 +216,7 @@ final class WaitingScenario {
     /** The waiting row says how many structures the server has looked through, out of how many. */
     private static void expectCount(String text) {
         expect(text != null && text.matches(".*\\.\\.\\. \\d+ of \\d+"), "The waiting row says \"" + text + "\", without the server's count");
-        expect(text.equals(ClientRequests.viewerWaitText().getString()), "The waiting row says \"" + text + "\", not the server's latest count");
+        expect(text.equals(ClientIndex.viewerWaitText().getString()), "The waiting row says \"" + text + "\", not the server's latest count");
     }
 
     private static void expect(boolean fine, String otherwise) {

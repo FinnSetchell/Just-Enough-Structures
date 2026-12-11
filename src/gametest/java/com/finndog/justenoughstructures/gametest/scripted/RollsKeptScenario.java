@@ -5,7 +5,7 @@ import static com.finndog.justenoughstructures.gametest.scripted.Director.until;
 
 import com.finndog.justenoughstructures.Ids;
 import com.finndog.justenoughstructures.JustEnoughStructures;
-import com.finndog.justenoughstructures.client.ClientRequests;
+import com.finndog.justenoughstructures.client.ClientIndex;
 import com.finndog.justenoughstructures.loot.LootIndex;
 import com.finndog.justenoughstructures.server.LootIndexStore;
 import java.io.IOException;
@@ -40,10 +40,10 @@ final class RollsKeptScenario {
         }
         Path file = mc.gameDirectory.toPath().resolve("jes-test").resolve("rolls_kept.txt");
         Director d = new Director(mc);
-        d.then(run(ClientRequests::index))
-                .then(until(() -> ClientRequests.indexReady() && !ClientRequests.indexFilling(), 20 * 60 * 20))
+        d.then(run(ClientIndex::index))
+                .then(until(() -> ClientIndex.indexReady() && !ClientIndex.indexFilling(), 20 * 60 * 20))
                 .then(run(() -> {
-                    if (!ClientRequests.indexReady() || ClientRequests.indexFilling()) {
+                    if (!ClientIndex.indexReady() || ClientIndex.indexFilling()) {
                         throw new IllegalStateException("The finished loot index never came");
                     }
                     String hash = server.submit(() -> LootIndex.tableHash(server, TABLE)).join();

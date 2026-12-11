@@ -47,7 +47,7 @@ public final class ClientPackets {
 
         on(JesNetwork.INDEX_PROGRESS, (client, buf) -> {
             Messages.IndexProgress progress = Messages.readIndexProgress(buf);
-            client.execute(() -> ClientRequests.onIndexProgress(progress.done(), progress.total(), progress.failed(), progress.chestItems(),
+            client.execute(() -> ClientIndex.onIndexProgress(progress.done(), progress.total(), progress.failed(), progress.chestItems(),
                     progress.firstComing()));
         });
 
@@ -92,12 +92,12 @@ public final class ClientPackets {
 
         on(JesNetwork.OVERRIDES, (client, buf) -> {
             Map<ResourceLocation, LootOverrides.Status> statuses = Messages.readOverrides(buf);
-            client.execute(() -> ClientRequests.onOverrides(statuses));
+            client.execute(() -> PackToolsRequests.onOverrides(statuses));
         });
 
         on(JesNetwork.EDIT_REPLY, (client, buf) -> {
             Messages.EditReply reply = Messages.readEditReply(buf);
-            client.execute(() -> ClientRequests.onEditReply(reply.requestId(), reply.message(), reply.odds()));
+            client.execute(() -> PackToolsRequests.onEditReply(reply.requestId(), reply.message(), reply.odds()));
         });
     }
 

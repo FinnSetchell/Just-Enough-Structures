@@ -7,7 +7,7 @@ import static com.finndog.justenoughstructures.gametest.scripted.Director.shoot;
 import static com.finndog.justenoughstructures.gametest.scripted.Director.until;
 
 import com.finndog.justenoughstructures.JustEnoughStructures;
-import com.finndog.justenoughstructures.client.ClientRequests;
+import com.finndog.justenoughstructures.client.ClientIndex;
 import com.finndog.justenoughstructures.client.ClientState;
 import com.finndog.justenoughstructures.client.ClientState.ChestLoot;
 import com.finndog.justenoughstructures.compat.foundin.ChestLootTabs;
@@ -52,7 +52,7 @@ final class CommandOnlyViewersScenario {
         String name = emi ? "emi" : rei ? "rei" : "jei";
         // When the viewer is ready, whether it shows Found in structures, and how it opens a saddle's page.
         // A viewer that may not be installed is called from a lambda, as a method reference loads its class at once.
-        BooleanSupplier ready = rei ? JesReiPlugin::ready : () -> ClientRequests.indexReady() && JesJeiPlugin.foundInShown();
+        BooleanSupplier ready = rei ? JesReiPlugin::ready : () -> ClientIndex.indexReady() && JesJeiPlugin.foundInShown();
         Supplier<Boolean> foundInShown = rei ? JesReiPlugin::foundInShown : () -> JesJeiPlugin.foundInShown();
         Supplier<Set<String>> saddleTabs = () -> null;
         Consumer<ItemStack> show = rei ? JesReiPlugin::showFoundIn : stack -> JesJeiPlugin.showRecipesFor(stack);

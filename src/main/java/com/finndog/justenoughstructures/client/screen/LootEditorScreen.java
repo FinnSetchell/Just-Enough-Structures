@@ -2,7 +2,7 @@ package com.finndog.justenoughstructures.client.screen;
 
 import com.finndog.justenoughstructures.Ids;
 import com.finndog.justenoughstructures.Regs;
-import com.finndog.justenoughstructures.client.ClientRequests;
+import com.finndog.justenoughstructures.client.PackToolsRequests;
 import com.finndog.justenoughstructures.loot.LootFormat;
 import com.finndog.justenoughstructures.loot.LootOdds;
 import com.finndog.justenoughstructures.network.JesNetwork;
@@ -200,8 +200,8 @@ public final class LootEditorScreen extends JsonFileEditorScreen implements Nav.
     private void load() {
         // A copy also loads its source table, the first time only. After that the draft holds the copy.
         boolean copying = copyOf != null && draft == null && rawText == null;
-        CompletableFuture<PackToolsCodecs.TableReply> other = copying ? ClientRequests.table(copyOf) : CompletableFuture.completedFuture(null);
-        ClientRequests.table(tableId).thenAcceptBoth(other, (reply, source) -> {
+        CompletableFuture<PackToolsCodecs.TableReply> other = copying ? PackToolsRequests.table(copyOf) : CompletableFuture.completedFuture(null);
+        PackToolsRequests.table(tableId).thenAcceptBoth(other, (reply, source) -> {
             if (reply.problem() != null) {
                 loadProblem = reply.problem();
                 return;
@@ -473,7 +473,7 @@ public final class LootEditorScreen extends JsonFileEditorScreen implements Nav.
         x -= buttonWidth("back");
         addRenderableWidget(Button.builder(Component.translatable("screen.justenoughstructures.editor.back"), b -> onClose())
                 .bounds(x, y, buttonWidth("back"), 20).build());
-        if (ClientRequests.canUsePackTools()) {
+        if (PackToolsRequests.canUsePackTools()) {
             x -= buttonWidth("save_reload") + 4;
             Button saveReload = addRenderableWidget(Button.builder(Component.translatable("screen.justenoughstructures.editor.save_reload"),
                     b -> save(true)).bounds(x, y, buttonWidth("save_reload"), 20).build());
@@ -657,7 +657,7 @@ public final class LootEditorScreen extends JsonFileEditorScreen implements Nav.
         }
         idProblem = null;
         idChecking = true;
-        ClientRequests.table(id).thenAccept(reply -> {
+        PackToolsRequests.table(id).thenAccept(reply -> {
             if (check != idCheck) {
                 return;
             }
@@ -680,7 +680,7 @@ public final class LootEditorScreen extends JsonFileEditorScreen implements Nav.
         }
         String json = json();
         ResourceLocation savedAs = tableId;
-        ClientRequests.saveTable(savedAs, json).thenAccept(reply -> {
+        PackToolsRequests.saveTable(savedAs, json).thenAccept(reply -> {
             boolean saved = reply.message() != null && reply.message().getContents() instanceof TranslatableContents t
                     && t.getKey().endsWith("override.saved");
             note(reply.message(), saved ? good() : bad());
@@ -690,7 +690,7 @@ public final class LootEditorScreen extends JsonFileEditorScreen implements Nav.
                     onSaved.accept(savedAs);
                 }
                 if (thenReload) {
-                    ClientRequests.reloadServer();
+                    PackToolsRequests.reloadServer();
                     note(Component.translatable("screen.justenoughstructures.editor.saved_reloaded"), good());
                 }
                 refresh();
@@ -699,7 +699,7 @@ public final class LootEditorScreen extends JsonFileEditorScreen implements Nav.
     }
 
     private void tableAction(int action) {
-        ClientRequests.tableAction(tableId, action).thenAccept(reply -> {
+        PackToolsRequests.tableAction(tableId, action).thenAccept(reply -> {
             note(reply.message(), good());
             if (action == JesNetwork.ACTION_REMOVE) {
                 draft = null;
@@ -713,7 +713,7 @@ public final class LootEditorScreen extends JsonFileEditorScreen implements Nav.
     /** Fetches the table's current state again after a save or an action. */
     private void refresh() {
         boolean keepDraft = draft != null || rawText != null;
-        ClientRequests.table(tableId).thenAccept(reply -> {
+        PackToolsRequests.table(tableId).thenAccept(reply -> {
             if (reply.problem() != null) {
                 loadProblem = reply.problem();
                 return;
@@ -757,7 +757,7 @@ public final class LootEditorScreen extends JsonFileEditorScreen implements Nav.
 
     private void requestRoll() {
         int request = ++rollRequest;
-        ClientRequests.draftRoll(tableId, json(), rollSeed, 27).thenAccept(items -> {
+        PackToolsRequests.draftRoll(tableId, json(), rollSeed, 27).thenAccept(items -> {
             if (request == rollRequest) {
                 roll = items;
             }
@@ -795,7 +795,7 @@ public final class LootEditorScreen extends JsonFileEditorScreen implements Nav.
             previewDue = 0;
             previewing = true;
             int request = ++previewRequest;
-            ClientRequests.draftOdds(tableId, json()).thenAccept(reply -> {
+            PackToolsRequests.draftOdds(tableId, json()).thenAccept(reply -> {
                 if (request != previewRequest) {
                     return;
                 }

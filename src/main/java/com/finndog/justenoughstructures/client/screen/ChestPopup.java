@@ -2,7 +2,7 @@ package com.finndog.justenoughstructures.client.screen;
 
 import com.finndog.justenoughstructures.Ids;
 import com.finndog.justenoughstructures.capture.StructureSnapshot;
-import com.finndog.justenoughstructures.client.ClientRequests;
+import com.finndog.justenoughstructures.client.PackToolsRequests;
 import com.finndog.justenoughstructures.loot.LootOdds;
 import com.finndog.justenoughstructures.overrides.LootOverrides;
 import java.util.HashMap;
@@ -69,7 +69,7 @@ final class ChestPopup implements PopupBox {
     /** Whether its table was switched in Pack tools and is only used from the next /reload. */
     boolean waiting;
     /** Whether this player sees Pack tools: the marks on edited tables and what a changed container was. */
-    final boolean packTools = ClientRequests.showsPackTools();
+    final boolean packTools = PackToolsRequests.showsPackTools();
     long seed;
     List<ItemStack> items;
     LootOdds odds;
@@ -549,7 +549,7 @@ final class ChestPopup implements PopupBox {
 
     /** Draws the edited-table badge at the right of the line, with its text as the tooltip. Returns the width used. */
     private int editedMark(GuiGraphics g, Font font, String table, int right, int top, int mouseX, int mouseY) {
-        LootOverrides.Status status = ClientRequests.overrideStatus(table);
+        LootOverrides.Status status = PackToolsRequests.overrideStatus(table);
         Component mark = ToolsSection.editedMark(status);
         if (mark == null) {
             return 0;

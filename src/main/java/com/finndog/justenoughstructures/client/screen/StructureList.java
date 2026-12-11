@@ -2,6 +2,7 @@ package com.finndog.justenoughstructures.client.screen;
 
 import com.finndog.justenoughstructures.catalog.StructureCatalog;
 import com.finndog.justenoughstructures.catalog.TagSearch;
+import com.finndog.justenoughstructures.client.ClientIndex;
 import com.finndog.justenoughstructures.client.ClientRequests;
 import com.finndog.justenoughstructures.client.ClientState;
 import com.finndog.justenoughstructures.client.FoundIn;
@@ -294,10 +295,10 @@ final class StructureList {
             }
             Component message = Component.translatable("screen.justenoughstructures.no_matches");
             if (query.contains("$") && !FoundIn.ready()) {
-                message = ClientRequests.indexWaitText();
-            } else if (query.contains("$") && ClientRequests.indexFilling()) {
-                message = Component.translatable("screen.justenoughstructures.no_matches_yet", Math.round(ClientRequests.indexProgress() * 100));
-            } else if (query.contains("$") && ClientRequests.indexCutShort()) {
+                message = ClientIndex.indexWaitText();
+            } else if (query.contains("$") && ClientIndex.indexFilling()) {
+                message = Component.translatable("screen.justenoughstructures.no_matches_yet", Math.round(ClientIndex.indexProgress() * 100));
+            } else if (query.contains("$") && ClientIndex.indexCutShort()) {
                 message = Component.translatable("screen.justenoughstructures.no_matches_cut_short");
             }
             Gui.wrapped(g, font, message, x + 5, y + 5, width - 10, Gui.labelSoft());

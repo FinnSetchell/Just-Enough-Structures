@@ -2,6 +2,7 @@ package com.finndog.justenoughstructures.compat.emi;
 
 import com.finndog.justenoughstructures.JesLog;
 import com.finndog.justenoughstructures.JustEnoughStructures;
+import com.finndog.justenoughstructures.client.ClientIndex;
 import com.finndog.justenoughstructures.client.ClientRequests;
 import com.finndog.justenoughstructures.client.EmiHold;
 import com.finndog.justenoughstructures.client.ShownIndex;
@@ -101,12 +102,12 @@ public final class JesEmiPlugin implements EmiPlugin {
                 tableRows = 0;
                 return;
             }
-            LootIndex index = ClientRequests.awaitIndex(INDEX_WAIT_MS, FIRST_INDEX_WAIT_MS);
+            LootIndex index = ClientIndex.awaitIndex(INDEX_WAIT_MS, FIRST_INDEX_WAIT_MS);
             INDEX.showing(index);
             // Waiting rows only come with a load: reloading EMI for them would take longer than many
             // indexes take to arrive.
             List<FoundInRecipe> recipes = index != null ? FoundInRecipe.fromIndex(index, StructureNames::structure)
-                    : FoundInRecipe.waitingFor(ClientRequests.chestItems());
+                    : FoundInRecipe.waitingFor(ClientIndex.chestItems());
             waitingRows = index != null ? 0 : recipes.size();
             for (FoundInRecipe recipe : recipes) {
                 registry.addRecipe(new FoundInEmiRecipe(recipe));
@@ -157,12 +158,12 @@ public final class JesEmiPlugin implements EmiPlugin {
             listening = true;
             EmiHold.onRelease(JesEmiPlugin::released);
             ClientRequests.onReset(() -> toldHeld = false);
-            ClientRequests.onEachIndex(JesEmiPlugin::arrived);
+            ClientIndex.onEachIndex(JesEmiPlugin::arrived);
             // A server whose build fails sends nothing after an early index, so EMI loads that one now.
-            ClientRequests.onIndexStopped(JesEmiPlugin::listen);
-            ClientRequests.wantIndex();
+            ClientIndex.onIndexStopped(JesEmiPlugin::listen);
+            ClientIndex.wantIndex();
         }
-        LootIndex latest = ClientRequests.latestIndex();
+        LootIndex latest = ClientIndex.latestIndex();
         if (latest != null) {
             arrived(latest);
         }
@@ -184,7 +185,7 @@ public final class JesEmiPlugin implements EmiPlugin {
         if (Minecraft.getInstance().level == null || loads == 0) {
             return;
         }
-        LootIndex latest = ChestLootTabs.showsOwn() ? ClientRequests.latestIndex() : null;
+        LootIndex latest = ChestLootTabs.showsOwn() ? ClientIndex.latestIndex() : null;
         INDEX.coming(latest);
         JesLog.debug("EMI is loaded again, as its reloads are no longer held");
         try {
@@ -226,7 +227,7 @@ public final class JesEmiPlugin implements EmiPlugin {
         // While the rest is built the server sends what it has so far now and then. EMI has the first
         // of those, or is about to load with it, and then waits for the finished one. Not once the build
         // has failed: then the latest one is all there is.
-        if (INDEX.waitsForFinished(ClientRequests.indexEarly(), ClientRequests.indexFailed())) {
+        if (INDEX.waitsForFinished(ClientIndex.indexEarly(), ClientIndex.indexFailed())) {
             return;
         }
         if (EmiHold.held()) {
@@ -290,8 +291,8 @@ public final class JesEmiPlugin implements EmiPlugin {
 
     /** Whether EMI shows the newest loot index the client has, finished. Test hook for the scripted scenarios. */
     public static boolean showsLatestIndex() {
-        LootIndex latest = ClientRequests.latestIndex();
-        return latest != null && !ClientRequests.indexFilling() && latest.equals(INDEX.shown()) && EmiReloadManager.isLoaded();
+        LootIndex latest = ClientIndex.latestIndex();
+        return latest != null && !ClientIndex.indexFilling() && latest.equals(INDEX.shown()) && EmiReloadManager.isLoaded();
     }
 
     /** How many Found in structures rows EMI finds for a looked-up stack, by its own matching. Test hook for the scripted scenarios. */

@@ -6,6 +6,7 @@ import com.finndog.justenoughstructures.JustEnoughStructures;
 import com.finndog.justenoughstructures.capture.CaptureResult;
 import com.finndog.justenoughstructures.capture.StructureSnapshot;
 import com.finndog.justenoughstructures.catalog.StructureCatalog;
+import com.finndog.justenoughstructures.client.ClientIndex;
 import com.finndog.justenoughstructures.client.ClientRequests;
 import com.finndog.justenoughstructures.client.ClientState;
 import com.finndog.justenoughstructures.client.render.StructureViewport;
@@ -650,7 +651,7 @@ public final class Gallery {
      * or the server has said none is coming: the tab draws "In other layouts" from it.
      */
     private static boolean oddsIn(StructureSnapshot snapshot) {
-        if (!ClientRequests.indexFailed() && (!ClientRequests.indexReady() || ClientRequests.indexFilling())) {
+        if (!ClientIndex.indexFailed() && (!ClientIndex.indexReady() || ClientIndex.indexFilling())) {
             return false;
         }
         for (String table : snapshot.containers().stream().map(StructureSnapshot.Container::lootTable).filter(t -> t != null).distinct().toList()) {

@@ -4,8 +4,10 @@ import com.finndog.justenoughstructures.Ids;
 import com.finndog.justenoughstructures.JustEnoughStructures;
 import com.finndog.justenoughstructures.capture.StructureSnapshot;
 import com.finndog.justenoughstructures.catalog.StructureCatalog;
+import com.finndog.justenoughstructures.client.ClientIndex;
 import com.finndog.justenoughstructures.client.ClientRequests;
 import com.finndog.justenoughstructures.client.EmiHold;
+import com.finndog.justenoughstructures.client.PackToolsRequests;
 import com.finndog.justenoughstructures.network.JesNetwork;
 import com.finndog.justenoughstructures.server.PackToolsState;
 import com.mojang.blaze3d.platform.InputConstants;
@@ -94,7 +96,7 @@ public final class PackToolsScreen extends BackdropScreen implements Nav.Page {
         }
         refresh();
         ClientRequests.catalog().thenAccept(entries -> catalog = entries);
-        ClientRequests.index();
+        ClientIndex.index();
     }
 
     // ------------------------------------------------------------------ what it shows
@@ -111,7 +113,7 @@ public final class PackToolsScreen extends BackdropScreen implements Nav.Page {
 
     /** Asks the server for the current state again, after a change or a /reload. */
     void refresh() {
-        ClientRequests.tools().thenAccept(fresh -> {
+        PackToolsRequests.tools().thenAccept(fresh -> {
             boolean first = state == null;
             state = fresh;
             sections.values().forEach(ToolsSection::stateChanged);
@@ -120,7 +122,7 @@ public final class PackToolsScreen extends BackdropScreen implements Nav.Page {
                 rebuildWidgets();
             }
         });
-        ClientRequests.requestOverrides();
+        PackToolsRequests.requestOverrides();
     }
 
     /** Shows a message about how something went in the title row, for a few seconds. */
@@ -131,7 +133,7 @@ public final class PackToolsScreen extends BackdropScreen implements Nav.Page {
     }
 
     /** Shows the server's reply, then asks for the current state again. */
-    void replied(ClientRequests.EditReply reply, String goodKeyEnd) {
+    void replied(PackToolsRequests.EditReply reply, String goodKeyEnd) {
         if (reply.message() != null) {
             say(reply.message(), JesScreen.replyIs(reply.message(), goodKeyEnd));
         }
@@ -267,7 +269,7 @@ public final class PackToolsScreen extends BackdropScreen implements Nav.Page {
 
     /** Opens the diff screen: the mod's table beside the edited one. */
     void showChanges(ResourceLocation table) {
-        ClientRequests.table(table).thenAccept(reply -> {
+        PackToolsRequests.table(table).thenAccept(reply -> {
             if (reply.view() == null || minecraft.screen != this) {
                 if (reply.problem() != null) {
                     say(reply.problem(), false);
@@ -291,15 +293,15 @@ public final class PackToolsScreen extends BackdropScreen implements Nav.Page {
     }
 
     void keep(ResourceLocation table) {
-        ClientRequests.tableAction(table, JesNetwork.ACTION_KEEP).thenAccept(reply -> replied(reply, "override.kept"));
+        PackToolsRequests.tableAction(table, JesNetwork.ACTION_KEEP).thenAccept(reply -> replied(reply, "override.kept"));
     }
 
     void removeEdit(ResourceLocation table) {
-        ClientRequests.tableAction(table, JesNetwork.ACTION_REMOVE).thenAccept(reply -> replied(reply, "override.removed"));
+        PackToolsRequests.tableAction(table, JesNetwork.ACTION_REMOVE).thenAccept(reply -> replied(reply, "override.removed"));
     }
 
     void undoChest(ResourceLocation template, net.minecraft.core.BlockPos pos) {
-        ClientRequests.containerAction(template, pos, null).thenAccept(reply -> replied(reply, "container.removed"));
+        PackToolsRequests.containerAction(template, pos, null).thenAccept(reply -> replied(reply, "container.removed"));
     }
 
     /**
@@ -327,15 +329,15 @@ public final class PackToolsScreen extends BackdropScreen implements Nav.Page {
             undoSpawner(ref.template(), ref.templatePos());
             return;
         }
-        ClientRequests.spawnerAction(ref.template(), ref.templatePos(), mob, block).thenAccept(reply -> replied(reply, "spawner.saved"));
+        PackToolsRequests.spawnerAction(ref.template(), ref.templatePos(), mob, block).thenAccept(reply -> replied(reply, "spawner.saved"));
     }
 
     void undoSpawner(ResourceLocation template, net.minecraft.core.BlockPos pos) {
-        ClientRequests.undoSpawner(template, pos).thenAccept(reply -> replied(reply, "spawner.removed"));
+        PackToolsRequests.undoSpawner(template, pos).thenAccept(reply -> replied(reply, "spawner.removed"));
     }
 
     private void reloadNow() {
-        ClientRequests.reloadServer().thenAccept(reply -> {
+        PackToolsRequests.reloadServer().thenAccept(reply -> {
             if (reply.message() != null) {
                 say(reply.message(), true);
             }

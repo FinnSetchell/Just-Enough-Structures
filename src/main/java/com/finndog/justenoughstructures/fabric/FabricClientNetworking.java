@@ -1,5 +1,6 @@
 package com.finndog.justenoughstructures.fabric;
 
+import com.finndog.justenoughstructures.client.ClientIndex;
 import com.finndog.justenoughstructures.client.ClientPackets;
 import com.finndog.justenoughstructures.client.ClientRequests;
 import java.util.Collection;
@@ -57,10 +58,10 @@ final class FabricClientNetworking {
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> ClientRequests.disconnected());
         // The loot index is asked for as the server is joined, before the recipes and tags that start
         // EMI's load are handled. Both events come on the client thread.
-        ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> ClientRequests.askIfWanted());
+        ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> ClientIndex.askIfWanted());
         //? if <1.21 {
         // Before 1.20.2 the server's channels arrive after joining.
-        C2SPlayChannelEvents.REGISTER.register((handler, sender, client, channels) -> ClientRequests.askIfWanted());
+        C2SPlayChannelEvents.REGISTER.register((handler, sender, client, channels) -> ClientIndex.askIfWanted());
         //?}
     }
 }

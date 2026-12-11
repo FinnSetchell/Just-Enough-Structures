@@ -6,6 +6,7 @@ import static com.finndog.justenoughstructures.gametest.scripted.Director.run;
 import static com.finndog.justenoughstructures.gametest.scripted.Director.until;
 
 import com.finndog.justenoughstructures.JustEnoughStructures;
+import com.finndog.justenoughstructures.client.ClientIndex;
 import com.finndog.justenoughstructures.client.ClientRequests;
 import com.finndog.justenoughstructures.compat.jei.JesJeiPlugin;
 import com.finndog.justenoughstructures.loot.LootIndex;
@@ -38,7 +39,7 @@ final class JeiIndexScenario {
         d.then(until(JeiIndexScenario::finished, 20 * 60 * 30))
                 .then(pause(20))
                 .then(run(() -> {
-                    before[0] = ClientRequests.latestIndex();
+                    before[0] = ClientIndex.latestIndex();
                     if (before[0] == null) {
                         throw new IllegalStateException("JEI has the structures, but there's no loot index here");
                     }
@@ -46,9 +47,9 @@ final class JeiIndexScenario {
                     rows[1] = JesJeiPlugin.structureRows(true);
                     server.execute(() -> LootIndexStore.refresh(server));
                 }))
-                .then(until(() -> ClientRequests.latestIndex() != before[0], 20 * 60 * 5))
+                .then(until(() -> ClientIndex.latestIndex() != before[0], 20 * 60 * 5))
                 .then(run(() -> {
-                    LootIndex again = ClientRequests.latestIndex();
+                    LootIndex again = ClientIndex.latestIndex();
                     if (again == before[0] || again == null) {
                         throw new IllegalStateException("The server didn't send its loot index again");
                     }
@@ -83,7 +84,7 @@ final class JeiIndexScenario {
         d.then(until(JeiIndexScenario::finished, 20 * 60 * 30))
                 .then(pause(20))
                 .then(run(() -> {
-                    before[0] = ClientRequests.latestIndex();
+                    before[0] = ClientIndex.latestIndex();
                     if (before[0] == null) {
                         throw new IllegalStateException("JEI has the structures, but there's no loot index here");
                     }
@@ -101,7 +102,7 @@ final class JeiIndexScenario {
                     return checked.get();
                 }, 20 * 60 * 5))
                 .then(pause(40))
-                .then(run(() -> check(rows, "a /reload", !before[0].equals(ClientRequests.latestIndex()))));
+                .then(run(() -> check(rows, "a /reload", !before[0].equals(ClientIndex.latestIndex()))));
         return d;
         //?} else {
         /*throw new UnsupportedOperationException("needs JEI");
@@ -114,7 +115,7 @@ final class JeiIndexScenario {
      * one, which differs, after the server has rolled the tables.
      */
     private static boolean finished() {
-        return JesJeiPlugin.ready() && ClientRequests.indexReady() && !ClientRequests.indexFilling() && ClientRequests.latestIndex() != null;
+        return JesJeiPlugin.ready() && ClientIndex.indexReady() && !ClientIndex.indexFilling() && ClientIndex.latestIndex() != null;
     }
 
     private static MinecraftServer server(Minecraft mc) {

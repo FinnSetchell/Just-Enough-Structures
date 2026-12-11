@@ -1,6 +1,6 @@
 package com.finndog.justenoughstructures.compat.foundin;
 
-import com.finndog.justenoughstructures.client.ClientRequests;
+import com.finndog.justenoughstructures.client.ClientIndex;
 import com.finndog.justenoughstructures.client.FoundIn;
 import com.finndog.justenoughstructures.client.Thumbnails;
 import com.finndog.justenoughstructures.client.screen.Gui;
@@ -81,7 +81,7 @@ public final class FoundInRow {
     /** The server's progress beside the map, small, over as many lines as fit and cut short on the last. */
     private static void drawWaiting(GuiGraphics g, Font font, int color) {
         g.renderItem(MAP, 2, 4);
-        String text = ClientRequests.viewerWaitText().getString();
+        String text = ClientIndex.viewerWaitText().getString();
         waitingDrawn = text;
         waitingDrawnAt = System.nanoTime();
         float scale = Gui.smallScale();
@@ -113,7 +113,7 @@ public final class FoundInRow {
     /** The structure's name and mod, which of its loot tables give the item, the chance, whether it places it, and how to open it. */
     public static List<Component> tooltip(FoundInRecipe recipe) {
         if (recipe.isWaiting()) {
-            return List.of(ClientRequests.viewerWaitText());
+            return List.of(ClientIndex.viewerWaitText());
         }
         List<Component> lines = new ArrayList<>();
         String name = StructureNames.structure(recipe.structure());

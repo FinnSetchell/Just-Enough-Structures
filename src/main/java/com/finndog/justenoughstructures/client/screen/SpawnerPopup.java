@@ -4,7 +4,7 @@ import com.finndog.justenoughstructures.Nbt;
 import com.finndog.justenoughstructures.Regs;
 import com.finndog.justenoughstructures.capture.StructureSnapshot;
 import com.finndog.justenoughstructures.capture.TrialSpawners;
-import com.finndog.justenoughstructures.client.ClientRequests;
+import com.finndog.justenoughstructures.client.PackToolsRequests;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -57,7 +57,7 @@ final class SpawnerPopup extends SidePopup {
     /** How many it spawns and how often, or null when its block entity doesn't say. */
     private final Component timing;
     /** Whether this player sees Pack tools: its shortcut, and what a changed spawner made before. */
-    final boolean packTools = ClientRequests.showsPackTools();
+    final boolean packTools = PackToolsRequests.showsPackTools();
     /**
      * Set while the player is picking a spawner for Pack tools to change. The button that opens it in
      * Pack tools is then highlighted, so players learn it's the way to change one.

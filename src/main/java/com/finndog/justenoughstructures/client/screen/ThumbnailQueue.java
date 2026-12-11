@@ -1,6 +1,6 @@
 package com.finndog.justenoughstructures.client.screen;
 
-import com.finndog.justenoughstructures.client.ClientRequests;
+import com.finndog.justenoughstructures.client.Captures;
 import com.finndog.justenoughstructures.client.Thumbnails;
 import com.finndog.justenoughstructures.client.render.SnapshotView;
 import com.finndog.justenoughstructures.client.render.StructureViewport;
@@ -53,7 +53,7 @@ final class ThumbnailQueue {
         waiting = true;
         current = id;
         // Laid out off the render thread, as the preview is.
-        ClientRequests.picture(id)
+        Captures.picture(id)
                 .thenApplyAsync(reply -> reply.result().succeeded() ? new Made(new SnapshotView(reply.result().snapshot()), false)
                         : new Made(null, reply.result().temporary()), Util.backgroundExecutor())
                 .whenCompleteAsync((made, error) -> {

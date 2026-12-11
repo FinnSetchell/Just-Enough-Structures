@@ -11,12 +11,14 @@ import com.finndog.justenoughstructures.capture.TrialSpawners;
 import com.finndog.justenoughstructures.catalog.Availability;
 import com.finndog.justenoughstructures.catalog.StructureCatalog;
 import com.finndog.justenoughstructures.catalog.StructureInfo;
+import com.finndog.justenoughstructures.client.ClientIndex;
 import com.finndog.justenoughstructures.client.ClientRequests;
 import com.finndog.justenoughstructures.client.ClientState;
 import com.finndog.justenoughstructures.client.CompassLink;
 import com.finndog.justenoughstructures.client.ConfigScreens;
 import com.finndog.justenoughstructures.client.Exports;
 import com.finndog.justenoughstructures.client.FoundIn;
+import com.finndog.justenoughstructures.client.PackToolsRequests;
 import com.finndog.justenoughstructures.client.render.Highlight;
 import com.finndog.justenoughstructures.client.render.RenderFailures;
 import com.finndog.justenoughstructures.loot.LootOdds;
@@ -800,7 +802,7 @@ final class InfoPanel {
         // what they hold can be seen without rolling new layouts until one turns up.
         Set<ResourceLocation> everyTable = FoundIn.tablesIn(entry.id());
         if (everyTable == null) {
-            ClientRequests.index();
+            ClientIndex.index();
         }
         Map<String, LongSet> trialDrops = trialDrops(snapshot);
         List<String> others = everyTable == null ? List.of() : everyTable.stream().map(ResourceLocation::toString)
@@ -1116,8 +1118,8 @@ final class InfoPanel {
     private int secretLoot(GuiGraphics g, int cy, int mouseX, int mouseY, int clipTop, int clipHeight) {
         Set<ResourceLocation> tables = FoundIn.tablesIn(entry.id());
         if (tables == null) {
-            ClientRequests.index();
-            return Gui.fineWrapped(g, font, ClientRequests.indexWaitText(), x + PAD, cy, textWidth(), Gui.labelSoft());
+            ClientIndex.index();
+            return Gui.fineWrapped(g, font, ClientIndex.indexWaitText(), x + PAD, cy, textWidth(), Gui.labelSoft());
         }
         if (tables.isEmpty()) {
             return Gui.fineWrapped(g, font, Component.translatable("screen.justenoughstructures.loot_secret_none"), x + PAD, cy, textWidth(), Gui.labelSoft());
@@ -1155,7 +1157,7 @@ final class InfoPanel {
      * table changed since, or an edit that isn't used. Returns the width used, 0 if none.
      */
     private int editedMark(GuiGraphics g, String table, int right, int top) {
-        LootOverrides.Status status = ClientRequests.showsPackTools() ? ClientRequests.overrideStatus(table) : null;
+        LootOverrides.Status status = PackToolsRequests.showsPackTools() ? PackToolsRequests.overrideStatus(table) : null;
         Component mark = ToolsSection.editedMark(status);
         if (mark == null) {
             return 0;
@@ -1168,7 +1170,7 @@ final class InfoPanel {
 
     /** A row's tooltip, with what the editor would say about the table's edit added. */
     private static List<Component> withEditedNote(List<Component> lines, String table) {
-        LootOverrides.Status status = ClientRequests.showsPackTools() ? ClientRequests.overrideStatus(table) : null;
+        LootOverrides.Status status = PackToolsRequests.showsPackTools() ? PackToolsRequests.overrideStatus(table) : null;
         if (status == null || status == LootOverrides.Status.NONE) {
             return lines;
         }
@@ -1417,7 +1419,7 @@ final class InfoPanel {
         // For Pack tools: what the spawners of a row made before a dev gave them this mob.
         Map<String, StructureSnapshot.Source> changedFrom = new HashMap<>();
         Map<String, StructureSnapshot.Source> trialChangedFrom = new HashMap<>();
-        if (ClientRequests.showsPackTools()) {
+        if (PackToolsRequests.showsPackTools()) {
             for (StructureSnapshot.Spawner spawner : s.spawners()) {
                 if (spawner.source() != null && spawner.source().patchedFrom() != null) {
                     CompoundTag tag = spawnerTags.get(spawner.pos());

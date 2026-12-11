@@ -1,6 +1,6 @@
 package com.finndog.justenoughstructures.client.screen;
 
-import com.finndog.justenoughstructures.client.ClientRequests;
+import com.finndog.justenoughstructures.client.PackToolsRequests;
 import com.mojang.blaze3d.platform.InputConstants;
 import java.util.List;
 import java.util.Locale;
@@ -60,7 +60,7 @@ abstract class PickerScreen<T> extends BackdropScreen implements Nav.Page {
     protected abstract ResourceLocation template();
 
     /** Saves the choice on the server. */
-    protected abstract CompletableFuture<ClientRequests.EditReply> save(T choice);
+    protected abstract CompletableFuture<PackToolsRequests.EditReply> save(T choice);
 
     /** The lang key ending of the server's reply when the save succeeded. */
     protected abstract String savedReply();
@@ -78,7 +78,7 @@ abstract class PickerScreen<T> extends BackdropScreen implements Nav.Page {
     /** Where the buttons on the right begin, which those at the bottom left have to stop short of. */
     protected int buttonsRight() {
         int x = right() - font.width(Component.translatable("screen.justenoughstructures.editor.back")) - 12;
-        if (ClientRequests.canUsePackTools()) {
+        if (PackToolsRequests.canUsePackTools()) {
             x -= font.width(Component.translatable("screen.justenoughstructures.picker.use_reload")) + 12 + 4;
         }
         return x - 4 - font.width(Component.translatable("screen.justenoughstructures.picker.use")) - 12;
@@ -120,7 +120,7 @@ abstract class PickerScreen<T> extends BackdropScreen implements Nav.Page {
         int x = right - backWidth;
         // Like the editor's Save & reload, for players who can run /reload: the change applies straight away.
         useReload = null;
-        if (ClientRequests.canUsePackTools()) {
+        if (PackToolsRequests.canUsePackTools()) {
             int reloadWidth = font.width(Component.translatable("screen.justenoughstructures.picker.use_reload")) + 12;
             x -= reloadWidth + 4;
             useReload = addRenderableWidget(Button.builder(Component.translatable("screen.justenoughstructures.picker.use_reload"), b -> apply(true))
@@ -165,7 +165,7 @@ abstract class PickerScreen<T> extends BackdropScreen implements Nav.Page {
                 return;
             }
             if (reload) {
-                ClientRequests.reloadServer();
+                PackToolsRequests.reloadServer();
             }
             if (parent instanceof PackToolsScreen tools) {
                 tools.say(Component.translatable(reload ? "screen.justenoughstructures.container.saved_reloading"

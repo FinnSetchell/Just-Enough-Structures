@@ -13,7 +13,7 @@ import static com.finndog.justenoughstructures.gametest.scripted.Director.until;
 import static com.finndog.justenoughstructures.gametest.scripted.Screens.browser;
 
 import com.finndog.justenoughstructures.JustEnoughStructures;
-import com.finndog.justenoughstructures.client.ClientRequests;
+import com.finndog.justenoughstructures.client.ClientIndex;
 import com.finndog.justenoughstructures.client.FoundIn;
 import net.minecraft.client.Minecraft;
 import net.minecraft.world.item.ItemStack;
@@ -35,18 +35,18 @@ final class IndexFillingScenario {
         d.then(pressBrowserKey())
                 .then(until(() -> browser(mc) != null, 40))
                 // The browser asks for the index as it opens. With nothing saved it comes early, and says so.
-                .then(until(ClientRequests::indexFilling, 20 * 60 * 10))
+                .then(until(ClientIndex::indexFilling, 20 * 60 * 10))
                 .then(run(() -> {
-                    expect(ClientRequests.indexFilling(), "The loot index never arrived early: this game's server had one saved, or built it in one go");
+                    expect(ClientIndex.indexFilling(), "The loot index never arrived early: this game's server had one saved, or built it in one go");
                     changesWhenEarly[0] = FoundIn.changes();
-                    JustEnoughStructures.LOGGER.info("The early loot index is here at {}%", Math.round(ClientRequests.indexProgress() * 100));
+                    JustEnoughStructures.LOGGER.info("The early loot index is here at {}%", Math.round(ClientIndex.indexProgress() * 100));
                 }))
                 .then(moveTo(() -> browser(mc).searchBox(), 6))
                 .then(click())
                 .then(type("$bedrock", 1))
                 .then(pause(6))
                 .then(shoot("f01_nothing_matches_yet"))
-                .then(run(() -> expect(ClientRequests.indexFilling(), "The finished index came before the search could be looked at")))
+                .then(run(() -> expect(ClientIndex.indexFilling(), "The finished index came before the search could be looked at")))
                 .then(run(() -> browser(mc).openFoundIn(new ItemStack(Items.DIAMOND))))
                 // A long list waits a moment for its chances before it shows.
                 .then(until(() -> browser(mc).foundInRow(0).isPresent(), 20 * 30))
@@ -57,11 +57,11 @@ final class IndexFillingScenario {
                 .then(pause(30))
                 .then(shoot("f03_found_nowhere_yet"))
                 .then(run(() -> JustEnoughStructures.LOGGER.info("Still filling in at {}% after the three pictures: {}",
-                        Math.round(ClientRequests.indexProgress() * 100), ClientRequests.indexFilling())))
+                        Math.round(ClientIndex.indexProgress() * 100), ClientIndex.indexFilling())))
                 // The finished index takes the early one's place, and everything listed from it is listed again.
-                .then(until(() -> !ClientRequests.indexFilling(), 20 * 60 * 15))
+                .then(until(() -> !ClientIndex.indexFilling(), 20 * 60 * 15))
                 .then(run(() -> {
-                    expect(ClientRequests.indexReady() && !ClientRequests.indexFilling(), "The finished loot index never came");
+                    expect(ClientIndex.indexReady() && !ClientIndex.indexFilling(), "The finished loot index never came");
                     expect(FoundIn.changes() != changesWhenEarly[0], "The finished index didn't take the early one's place");
                 }))
                 .then(pause(30))

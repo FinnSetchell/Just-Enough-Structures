@@ -12,6 +12,9 @@ import com.finndog.justenoughstructures.capture.TrialSpawners;
 import com.finndog.justenoughstructures.catalog.Availability;
 import com.finndog.justenoughstructures.catalog.StructureCatalog;
 import com.finndog.justenoughstructures.client.ClientRequests;
+import com.finndog.justenoughstructures.client.Captures;
+import com.finndog.justenoughstructures.client.ClientIndex;
+import com.finndog.justenoughstructures.client.PackToolsRequests;
 import com.finndog.justenoughstructures.client.FoundIn;
 import com.finndog.justenoughstructures.client.ClientState;
 import com.finndog.justenoughstructures.client.CompassLink;
@@ -551,7 +554,7 @@ public class JesScreen extends BackdropScreen implements Nav.Page {
         layoutPopupButtons();
 
         // Which tables have edits, so they can be marked. Asked each time the browser shows, such as after the editor.
-        ClientRequests.requestOverrides();
+        PackToolsRequests.requestOverrides();
         if (dropped && catalog != null && selected != null) {
             dropped = false;
             refetch();
@@ -564,7 +567,7 @@ public class JesScreen extends BackdropScreen implements Nav.Page {
                 // Start the loot index early so item search is usually ready by the time it's wanted.
                 // The index can take minutes, so the callback finds whichever browser is open then
                 // instead of holding on to this one after it's closed.
-                ClientRequests.index().thenAccept(built -> {
+                ClientIndex.index().thenAccept(built -> {
                     if (Minecraft.getInstance().screen instanceof JesScreen open) {
                         open.list.refresh();
                     }
@@ -575,7 +578,7 @@ public class JesScreen extends BackdropScreen implements Nav.Page {
 
     private void updateToolsButton() {
         if (toolsButton != null) {
-            toolsButton.visible = sides && ClientRequests.showsPackTools() && toolsButton.getWidth() >= 20;
+            toolsButton.visible = sides && PackToolsRequests.showsPackTools() && toolsButton.getWidth() >= 20;
         }
     }
 
@@ -615,7 +618,7 @@ public class JesScreen extends BackdropScreen implements Nav.Page {
         // After a /reload the structure may have changed, like a container pointed at another table, so it's generated again.
         if (ClientRequests.reloads() != seenReloads) {
             seenReloads = ClientRequests.reloads();
-            ClientRequests.requestOverrides();
+            PackToolsRequests.requestOverrides();
             if (selected != null) {
                 select(selected, seed);
             }
@@ -790,7 +793,7 @@ public class JesScreen extends BackdropScreen implements Nav.Page {
         if (capturing != null) {
             capturing.cancel(false);
         }
-        capturing = ClientRequests.capture(id, wanted, true);
+        capturing = Captures.capture(id, wanted, true);
         capturing.thenApplyAsync(reply -> request == captureRequest && reply.id().equals(id) ? Prepared.of(reply.result()) : null,
                         Util.backgroundExecutor())
                 .whenCompleteAsync((prepared, error) -> {
@@ -1525,7 +1528,7 @@ public class JesScreen extends BackdropScreen implements Nav.Page {
         closePopup();
         foundIn = new FoundInPopup(stack);
         foundIn.place(width, height);
-        ClientRequests.index();
+        ClientIndex.index();
     }
 
     private void pickFromFoundIn(FoundInPopup.Row row) {

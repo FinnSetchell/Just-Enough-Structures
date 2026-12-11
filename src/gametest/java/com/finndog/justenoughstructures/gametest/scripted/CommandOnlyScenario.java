@@ -14,7 +14,7 @@ import static com.finndog.justenoughstructures.gametest.scripted.Screens.tools;
 
 import com.finndog.justenoughstructures.Ids;
 import com.finndog.justenoughstructures.JustEnoughStructures;
-import com.finndog.justenoughstructures.client.ClientRequests;
+import com.finndog.justenoughstructures.client.ClientIndex;
 import com.finndog.justenoughstructures.client.ClientState;
 import com.finndog.justenoughstructures.compat.foundin.ChestLootTabs;
 import java.util.UUID;
@@ -40,7 +40,7 @@ final class CommandOnlyScenario {
         boolean before = ClientState.isCommandOnly();
         // Read before anything here can ask for the index. Logged either way, so a run with the
         // setting off shows the hook does see the ask.
-        boolean askedOnJoining = ClientRequests.indexAsked();
+        boolean askedOnJoining = ClientIndex.indexAsked();
         JustEnoughStructures.LOGGER.info("Command only check starting: Command only was {} on joining, the loot index {} asked for",
                 before ? "on" : "off", askedOnJoining ? "was" : "wasn't");
         Director d = new Director(mc);

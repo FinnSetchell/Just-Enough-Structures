@@ -2,7 +2,7 @@ package com.finndog.justenoughstructures.client.screen;
 
 import com.finndog.justenoughstructures.Regs;
 import com.finndog.justenoughstructures.capture.TrialSpawners;
-import com.finndog.justenoughstructures.client.ClientRequests;
+import com.finndog.justenoughstructures.client.PackToolsRequests;
 import com.finndog.justenoughstructures.overrides.SpawnerPatches;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -110,8 +110,8 @@ public final class MobPickerScreen extends PickerScreen<String> {
     }
 
     @Override
-    protected CompletableFuture<ClientRequests.EditReply> save(String mob) {
-        return ClientRequests.spawnerAction(template, pos, mob, block);
+    protected CompletableFuture<PackToolsRequests.EditReply> save(String mob) {
+        return PackToolsRequests.spawnerAction(template, pos, mob, block);
     }
 
     @Override

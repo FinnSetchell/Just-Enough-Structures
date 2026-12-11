@@ -30,6 +30,7 @@ import com.finndog.justenoughstructures.capture.StructureSnapshot;
 import com.finndog.justenoughstructures.client.ClientRequests;
 import com.finndog.justenoughstructures.client.ClientState;
 import com.finndog.justenoughstructures.client.FoundIn;
+import com.finndog.justenoughstructures.client.PackToolsRequests;
 import com.finndog.justenoughstructures.client.screen.JesScreen;
 import com.finndog.justenoughstructures.client.screen.LootEditorScreen;
 import com.finndog.justenoughstructures.client.screen.PackToolsScreen;
@@ -393,7 +394,7 @@ final class UpdateFlowScenario {
                 run(() -> {
                     if (button.get() == null && ClientRequests.reloads() == p.reloads) {
                         log("no Reload now button, reloading directly");
-                        ClientRequests.reloadServer();
+                        PackToolsRequests.reloadServer();
                     }
                 }),
                 until(() -> ClientRequests.reloads() > p.reloads, 2400),

@@ -6,7 +6,7 @@ import static com.finndog.justenoughstructures.gametest.scripted.Director.run;
 import static com.finndog.justenoughstructures.gametest.scripted.Director.until;
 
 import com.finndog.justenoughstructures.JustEnoughStructures;
-import com.finndog.justenoughstructures.client.ClientRequests;
+import com.finndog.justenoughstructures.client.ClientIndex;
 import com.finndog.justenoughstructures.compat.emi.JesEmiPlugin;
 import com.finndog.justenoughstructures.gametest.LateTick;
 import com.finndog.justenoughstructures.loot.LootIndex;
@@ -93,17 +93,17 @@ final class EmiScenario {
         Director d = new Director(mc);
         // EMI requests the index on joining. With nothing saved, an early index arrives first,
         // followed by progress updates.
-        d.then(until(ClientRequests::indexFilling, 20 * 60 * 10))
+        d.then(until(ClientIndex::indexFilling, 20 * 60 * 10))
                 .then(run(() -> {
-                    if (!ClientRequests.indexFilling()) {
+                    if (!ClientIndex.indexFilling()) {
                         throw new IllegalStateException("The loot index never arrived early: this game's server had one saved, or built it in one go");
                     }
-                    early[0] = ClientRequests.latestIndex();
+                    early[0] = ClientIndex.latestIndex();
                     JustEnoughStructures.LOGGER.info("The early loot index is here at {}%, and EMI has loaded {} times",
-                            Math.round(ClientRequests.indexProgress() * 100), JesEmiPlugin.loads());
+                            Math.round(ClientIndex.indexProgress() * 100), JesEmiPlugin.loads());
                 }))
                 // EMI loads with it while the rest is still being built.
-                .then(until(() -> JesEmiPlugin.ready() && early[0].equals(JesEmiPlugin.shown()) || !ClientRequests.indexFilling(), 20 * 60 * 2))
+                .then(until(() -> JesEmiPlugin.ready() && early[0].equals(JesEmiPlugin.shown()) || !ClientIndex.indexFilling(), 20 * 60 * 2))
                 .then(run(() -> {
                     if (!early[0].equals(JesEmiPlugin.shown()) || !JesEmiPlugin.ready()) {
                         throw new IllegalStateException("EMI didn't load with the early loot index while the rest was being built");
@@ -111,10 +111,10 @@ final class EmiScenario {
                     loadsWithEarly[0] = JesEmiPlugin.loads();
                     JustEnoughStructures.LOGGER.info("EMI loaded with the early loot index, {} loads so far", loadsWithEarly[0]);
                 }))
-                .then(until(() -> ClientRequests.indexReady() && !ClientRequests.indexFilling(), 20 * 60 * 15))
+                .then(until(() -> ClientIndex.indexReady() && !ClientIndex.indexFilling(), 20 * 60 * 15))
                 .then(run(() -> {
-                    LootIndex finished = ClientRequests.latestIndex();
-                    if (ClientRequests.indexFilling() || finished == null || finished == early[0]) {
+                    LootIndex finished = ClientIndex.latestIndex();
+                    if (ClientIndex.indexFilling() || finished == null || finished == early[0]) {
                         throw new IllegalStateException("The finished loot index never came");
                     }
                     if (finished.equals(early[0])) {
@@ -153,16 +153,16 @@ final class EmiScenario {
         }
         Director d = new Director(mc);
         // The first index is here and EMI has loaded since: with the fix that's its first load.
-        d.then(until(() -> ClientRequests.firstIndex() != null && JesEmiPlugin.ready(), 20 * 60 * 120))
+        d.then(until(() -> ClientIndex.firstIndex() != null && JesEmiPlugin.ready(), 20 * 60 * 120))
                 .then(pause(100))
                 .then(until(JesEmiPlugin::ready, 20 * 60 * 5))
                 .then(run(() -> {
                     JustEnoughStructures.LOGGER.info("EMI had loaded {} times once the first loot index was here, an {} one",
-                            JesEmiPlugin.loads(), ClientRequests.firstIndexEarly() ? "early" : "finished");
-                    if (ClientRequests.firstIndex() == null) {
+                            JesEmiPlugin.loads(), ClientIndex.firstIndexEarly() ? "early" : "finished");
+                    if (ClientIndex.firstIndex() == null) {
                         throw new IllegalStateException("The first loot index never came");
                     }
-                    if (!ClientRequests.firstIndexEarly()) {
+                    if (!ClientIndex.firstIndexEarly()) {
                         throw new IllegalStateException("The first loot index wasn't an early one: this game's server had one saved");
                     }
                     if (JesEmiPlugin.loads() != 1) {
@@ -170,7 +170,7 @@ final class EmiScenario {
                     }
                 }))
                 // Then the finished one, which EMI loads for once at most.
-                .then(until(() -> ClientRequests.indexReady() && !ClientRequests.indexFilling() && JesEmiPlugin.showsLatestIndex(), 20 * 60 * 240))
+                .then(until(() -> ClientIndex.indexReady() && !ClientIndex.indexFilling() && JesEmiPlugin.showsLatestIndex(), 20 * 60 * 240))
                 .then(pause(200))
                 .then(until(JesEmiPlugin::ready, 20 * 60 * 5))
                 .then(run(() -> {
@@ -206,12 +206,12 @@ final class EmiScenario {
         LootIndex[] early = new LootIndex[1];
         int[] loadsWithEarly = new int[1];
         Director d = new Director(mc);
-        d.then(until(ClientRequests::indexFilling, 20 * 60 * 10))
+        d.then(until(ClientIndex::indexFilling, 20 * 60 * 10))
                 .then(run(() -> {
-                    if (!ClientRequests.indexFilling()) {
+                    if (!ClientIndex.indexFilling()) {
                         throw new IllegalStateException("The loot index never arrived early: this game's server had one saved, or built it in one go");
                     }
-                    early[0] = ClientRequests.latestIndex();
+                    early[0] = ClientIndex.latestIndex();
                     // As when the build fails: the server says nothing more, and the finished index never comes.
                     server.execute(LootIndexStore::stop);
                     JustEnoughStructures.LOGGER.info("The early loot index is here and the server's build is stopped, with EMI loaded {} times", JesEmiPlugin.loads());
@@ -257,15 +257,15 @@ final class EmiScenario {
                 .then(until(JesEmiPlugin::ready, 20 * 60 * 5))
                 .then(run(() -> {
                     loads[0] = JesEmiPlugin.loads();
-                    before[0] = ClientRequests.latestIndex();
+                    before[0] = ClientIndex.latestIndex();
                     if (before[0] == null) {
                         throw new IllegalStateException("EMI has the structures, but there's no loot index here");
                     }
                     server.execute(() -> LootIndexStore.refresh(server));
                 }))
-                .then(until(() -> ClientRequests.latestIndex() != before[0], 20 * 60 * 5))
+                .then(until(() -> ClientIndex.latestIndex() != before[0], 20 * 60 * 5))
                 .then(run(() -> {
-                    LootIndex again = ClientRequests.latestIndex();
+                    LootIndex again = ClientIndex.latestIndex();
                     if (again == before[0] || again == null) {
                         throw new IllegalStateException("The server didn't send its loot index again");
                     }

@@ -96,7 +96,7 @@ public final class ClientRequests {
     private static Map<ResourceLocation, LootOverrides.Status> overrides = Map.of();
     private static int nextUploadId = 1;
     private static final Map<Integer, CompletableFuture<PackToolsCodecs.TableReply>> TABLES = new HashMap<>();
-    private static final Map<Integer, CompletableFuture<EditReply>> EDITS = new HashMap<>();
+    private static final Map<Integer, CompletableFuture<PackToolsRequests.EditReply>> EDITS = new HashMap<>();
     private static int structureChanges;
     /** Pending request for the Pack tools state, and the last state received. */
     private static CompletableFuture<PackToolsState> tools;
@@ -230,36 +230,32 @@ public final class ClientRequests {
     }
 
     /** Saves the server's rules to server.json5. They apply at once, except using changed containers and spawners, which waits for /reload. */
-    public static CompletableFuture<EditReply> saveRules(ServerConfig.Settings settings) {
+    public static CompletableFuture<PackToolsRequests.EditReply> saveRules(ServerConfig.Settings settings) {
         return ask(EDITS, id -> send(new Requests.SaveRules(id, settings)));
     }
 
     /** Saves what players are told about a structure: its notes, and whether it's secret. Applies at once. */
-    public static CompletableFuture<EditReply> saveStructure(ResourceLocation id, String notes, boolean secret) {
+    public static CompletableFuture<PackToolsRequests.EditReply> saveStructure(ResourceLocation id, String notes, boolean secret) {
         return ask(EDITS, requestId -> send(new Requests.SaveStructure(requestId, id, notes, secret)));
     }
 
     /** Sets a structure's name in one language, or removes it when blank. Applies at once. */
-    public static CompletableFuture<EditReply> saveName(ResourceLocation id, String language, String name) {
+    public static CompletableFuture<PackToolsRequests.EditReply> saveName(ResourceLocation id, String language, String name) {
         if (!StructureNameFiles.isLanguage(language)) {
-            return CompletableFuture.completedFuture(new EditReply(Component.translatable("screen.justenoughstructures.tools.no_language", language), null));
+            return CompletableFuture.completedFuture(new PackToolsRequests.EditReply(Component.translatable("screen.justenoughstructures.tools.no_language", language), null));
         }
         String kept = StructureNameFiles.tidy(name);
         return ask(EDITS, requestId -> send(new Requests.SaveName(requestId, id, language, kept)));
     }
 
     /** Runs /reload on the server, which Pack tools users can do even without the command. */
-    public static CompletableFuture<EditReply> reloadServer() {
+    public static CompletableFuture<PackToolsRequests.EditReply> reloadServer() {
         return ask(EDITS, id -> send(new Requests.Reload(id)));
     }
 
     /** How many times the structure list has changed since joining, after a /reload or Pack tools, so the browser knows to fetch it again. */
     public static int structureChanges() {
         return structureChanges;
-    }
-
-    /** The server's reply to an edit: a message, and for a draft, the odds it would give. */
-    public record EditReply(Component message, LootOdds odds) {
     }
 
     /** Asks which loot tables have an override, for players who can edit them. The answer marks them in the browser. */
@@ -299,27 +295,27 @@ public final class ClientRequests {
     }
 
     /** Gets the odds of an edit that isn't saved yet. */
-    public static CompletableFuture<EditReply> draftOdds(ResourceLocation id, String json) {
+    public static CompletableFuture<PackToolsRequests.EditReply> draftOdds(ResourceLocation id, String json) {
         return upload(JesNetwork.KIND_DRAFT, id, json);
     }
 
     /** Saves an edit as an override. It applies after /reload. */
-    public static CompletableFuture<EditReply> saveTable(ResourceLocation id, String json) {
+    public static CompletableFuture<PackToolsRequests.EditReply> saveTable(ResourceLocation id, String json) {
         return upload(JesNetwork.KIND_SAVE, id, json);
     }
 
     /** Keeps an override whose original changed, or turns one off. */
-    public static CompletableFuture<EditReply> tableAction(ResourceLocation id, int action) {
+    public static CompletableFuture<PackToolsRequests.EditReply> tableAction(ResourceLocation id, int action) {
         return ask(EDITS, requestId -> send(new Requests.TableAction(requestId, id, action)));
     }
 
     /** Points a container in a template at another loot table, or back at its original one when {@code table} is null. */
-    public static CompletableFuture<EditReply> containerAction(ResourceLocation template, BlockPos pos, ResourceLocation table) {
+    public static CompletableFuture<PackToolsRequests.EditReply> containerAction(ResourceLocation template, BlockPos pos, ResourceLocation table) {
         return ask(EDITS, id -> send(new Requests.ContainerAction(id, template, pos, table)));
     }
 
     /** Undoes the change to a spawner in a template. */
-    public static CompletableFuture<EditReply> undoSpawner(ResourceLocation template, BlockPos pos) {
+    public static CompletableFuture<PackToolsRequests.EditReply> undoSpawner(ResourceLocation template, BlockPos pos) {
         return spawnerAction(template, pos, null, null);
     }
 
@@ -327,7 +323,7 @@ public final class ClientRequests {
      * Sets the mob of a spawner in a template ("" for none) and its {@code block}, a spawner or a
      * trial spawner. A null mob undoes the change.
      */
-    public static CompletableFuture<EditReply> spawnerAction(ResourceLocation template, BlockPos pos, String mob, ResourceLocation block) {
+    public static CompletableFuture<PackToolsRequests.EditReply> spawnerAction(ResourceLocation template, BlockPos pos, String mob, ResourceLocation block) {
         return ask(EDITS, id -> send(new Requests.SpawnerAction(id, template, pos, mob, block)));
     }
 
@@ -336,7 +332,7 @@ public final class ClientRequests {
         return ask(LOOT, requestId -> sendUpload(JesNetwork.KIND_DRAFT_ROLL, requestId, buf -> PackToolsCodecs.writeDraftRoll(buf, id, json, seed, size)));
     }
 
-    private static CompletableFuture<EditReply> upload(int kind, ResourceLocation id, String json) {
+    private static CompletableFuture<PackToolsRequests.EditReply> upload(int kind, ResourceLocation id, String json) {
         return ask(EDITS, requestId -> sendUpload(kind, requestId, buf -> PackToolsCodecs.writeDraft(buf, id, json)));
     }
 
@@ -352,7 +348,7 @@ public final class ClientRequests {
     }
 
     public static void onEditReply(int requestId, Component message, LootOdds odds) {
-        answer(EDITS, requestId, new EditReply(message, odds));
+        answer(EDITS, requestId, new PackToolsRequests.EditReply(message, odds));
     }
 
     /** Whether the server can set a held structure compass searching. */

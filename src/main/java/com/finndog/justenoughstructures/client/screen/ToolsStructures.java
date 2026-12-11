@@ -2,7 +2,7 @@ package com.finndog.justenoughstructures.client.screen;
 
 import com.finndog.justenoughstructures.catalog.StructureCatalog;
 import com.finndog.justenoughstructures.catalog.StructureInfo;
-import com.finndog.justenoughstructures.client.ClientRequests;
+import com.finndog.justenoughstructures.client.PackToolsRequests;
 import com.finndog.justenoughstructures.overrides.StructureNameFiles;
 import com.finndog.justenoughstructures.server.PackToolsState;
 import com.finndog.justenoughstructures.server.ServerConfig;
@@ -187,7 +187,7 @@ final class ToolsStructures extends ToolsSection {
         if (notesChanged && notesFor != null && screen.state() != null) {
             ResourceLocation structure = notesFor;
             notesChanged = false;
-            ClientRequests.saveStructure(structure, notes, screen.state().info(structure).hideLootLocations())
+            PackToolsRequests.saveStructure(structure, notes, screen.state().info(structure).hideLootLocations())
                     .thenAccept(reply -> screen.replied(reply, "tools.structure_saved"));
         }
     }
@@ -207,7 +207,7 @@ final class ToolsStructures extends ToolsSection {
             String language = StructureNames.language();
             String typed = name;
             nameChanged = false;
-            ClientRequests.saveName(structure, language, typed).thenAccept(reply -> {
+            PackToolsRequests.saveName(structure, language, typed).thenAccept(reply -> {
                 if (JesScreen.replyIs(reply.message(), "tools.structure_saved")) {
                     StructureNames.saved(structure, language, typed);
                 }
@@ -505,7 +505,7 @@ final class ToolsStructures extends ToolsSection {
             if (id.equals(notesFor)) {
                 notesChanged = false;
             }
-            ClientRequests.saveStructure(id, text, !info.hideLootLocations()).thenAccept(reply -> screen.replied(reply, "tools.structure_saved"));
+            PackToolsRequests.saveStructure(id, text, !info.hideLootLocations()).thenAccept(reply -> screen.replied(reply, "tools.structure_saved"));
         }, Component.translatable("screen.justenoughstructures.tools.secret_hint"));
         Gui.fineClipped(g, font, Component.translatable("screen.justenoughstructures.tools.notes").getString(), x + 5, labelY, w - 10, Gui.labelSoft());
         placeNotes(g, x + 5, notesY, w - 10, viewTop, viewBottom);
@@ -593,6 +593,6 @@ final class ToolsStructures extends ToolsSection {
     }
 
     private void save(ServerConfig.Settings settings) {
-        ClientRequests.saveRules(settings).thenAccept(reply -> screen.replied(reply, "tools.rules_saved"));
+        PackToolsRequests.saveRules(settings).thenAccept(reply -> screen.replied(reply, "tools.rules_saved"));
     }
 }

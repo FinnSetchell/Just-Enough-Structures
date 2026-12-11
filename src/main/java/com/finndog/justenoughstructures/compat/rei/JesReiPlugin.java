@@ -4,6 +4,7 @@ package com.finndog.justenoughstructures.compat.rei;
 //~ !identifier
 
 import com.finndog.justenoughstructures.JustEnoughStructures;
+import com.finndog.justenoughstructures.client.ClientIndex;
 import com.finndog.justenoughstructures.client.ClientRequests;
 import com.finndog.justenoughstructures.client.ShownIndex;
 import com.finndog.justenoughstructures.client.screen.StructureNames;
@@ -121,26 +122,26 @@ public class JesReiPlugin implements REIClientPlugin {
             return;
         }
         listening = true;
-        ClientRequests.onEachIndex(JesReiPlugin::arrived);
+        ClientIndex.onEachIndex(JesReiPlugin::arrived);
         // On leaving a world its rows go, so the next world's early index isn't taken for a later one of the same.
         ClientRequests.onReset(JesReiPlugin::forget);
         // A build that fails sends nothing more, so REI takes the latest early index then.
-        ClientRequests.onIndexStopped(() -> {
-            LootIndex latest = ClientRequests.latestIndex();
+        ClientIndex.onIndexStopped(() -> {
+            LootIndex latest = ClientIndex.latestIndex();
             if (latest != null) {
                 arrived(latest);
             }
         });
-        ClientRequests.wantIndex();
-        if (ClientRequests.indexReady()) {
-            arrived(ClientRequests.index().join());
+        ClientIndex.wantIndex();
+        if (ClientIndex.indexReady()) {
+            arrived(ClientIndex.index().join());
         }
     }
 
     /** Whether an item gets a waiting row: there's been no index yet, and chest loot can give it. Safe from any thread. */
     private static boolean waitingFor(ItemStack stack) {
-        return all.isEmpty() && ClientRequests.latestIndex() == null
-                && ClientRequests.chestItems().contains(BuiltInRegistries.ITEM.getKey(stack.getItem()));
+        return all.isEmpty() && ClientIndex.latestIndex() == null
+                && ClientIndex.chestItems().contains(BuiltInRegistries.ITEM.getKey(stack.getItem()));
     }
 
     /** Whether REI has the structures to show. Test hook for the scripted scenarios. */
@@ -161,8 +162,8 @@ public class JesReiPlugin implements REIClientPlugin {
 
     /** Whether REI shows the newest loot index the client has, finished. Test hook for the scripted scenarios. */
     public static boolean showsLatestIndex() {
-        LootIndex latest = ClientRequests.latestIndex();
-        return latest != null && !ClientRequests.indexFilling() && latest.equals(INDEX.shown());
+        LootIndex latest = ClientIndex.latestIndex();
+        return latest != null && !ClientIndex.indexFilling() && latest.equals(INDEX.shown());
     }
 
     /** How many Found in structures rows REI is given for a looked-up stack, from what REI asks. Test hook for the scripted scenarios. */
@@ -189,7 +190,7 @@ public class JesReiPlugin implements REIClientPlugin {
         }
         // While the rest is built the server sends what it has so far now and then. REI has the first of
         // those and then waits for the finished one, rather than rebuilding every row each time.
-        if (INDEX.waitsForFinished(ClientRequests.indexEarly(), ClientRequests.indexFailed())) {
+        if (INDEX.waitsForFinished(ClientIndex.indexEarly(), ClientIndex.indexFailed())) {
             return;
         }
         List<FoundInDisplay> displays = FoundInRecipe.fromIndex(index, StructureNames::structure).stream().map(FoundInDisplay::new).toList();

@@ -2,7 +2,7 @@ package com.finndog.justenoughstructures.client.screen;
 
 import com.finndog.justenoughstructures.Ids;
 import com.finndog.justenoughstructures.Regs;
-import com.finndog.justenoughstructures.client.ClientRequests;
+import com.finndog.justenoughstructures.client.PackToolsRequests;
 import com.finndog.justenoughstructures.server.PackToolsState;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -321,9 +321,9 @@ final class LootOptions {
 
     /** Options from the last Pack tools state the server sent. Requests it if there's none yet. */
     private static List<Option> server(Function<PackToolsState, List<ResourceLocation>> ids, Function<String, String> name) {
-        PackToolsState state = ClientRequests.lastTools();
+        PackToolsState state = PackToolsRequests.lastTools();
         if (state == null) {
-            ClientRequests.tools();
+            PackToolsRequests.tools();
             return List.of();
         }
         List<Option> out = new ArrayList<>();

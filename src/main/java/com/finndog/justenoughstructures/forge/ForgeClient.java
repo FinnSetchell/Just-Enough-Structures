@@ -1,6 +1,7 @@
 package com.finndog.justenoughstructures.forge;
 
 import com.finndog.justenoughstructures.JesLog;
+import com.finndog.justenoughstructures.client.ClientIndex;
 import com.finndog.justenoughstructures.client.ClientPackets;
 import com.finndog.justenoughstructures.client.ClientRequests;
 import com.finndog.justenoughstructures.client.ConfigScreens;
@@ -94,7 +95,7 @@ final class ForgeClient {
         TickEvent.ClientTickEvent.Post.BUS.addListener(event -> JesClient.tick(Minecraft.getInstance()));
         ClientPlayerNetworkEvent.LoggingOut.BUS.addListener(event -> ClientRequests.disconnected());
         // The loot index is asked for as the server is joined, before the recipes and tags that start EMI's load are handled.
-        ClientPlayerNetworkEvent.LoggingIn.BUS.addListener(event -> ClientRequests.askIfWanted());
+        ClientPlayerNetworkEvent.LoggingIn.BUS.addListener(event -> ClientIndex.askIfWanted());
         ScreenEvent.Init.Post.BUS.addListener(event -> ViewerButton.afterInit(event.getScreen(), event::addListener));
         // The bar along the top while editing a structure, drawn over the rest of the HUD.
         net.minecraftforge.client.event.AddGuiOverlayLayersEvent.BUS.addListener(event -> event.getLayeredDraw().add(
@@ -108,7 +109,7 @@ final class ForgeClient {
         });
         MinecraftForge.EVENT_BUS.addListener((ClientPlayerNetworkEvent.LoggingOut event) -> ClientRequests.disconnected());
         // The loot index is asked for as the server is joined, before the recipes and tags that start EMI's load are handled.
-        MinecraftForge.EVENT_BUS.addListener((ClientPlayerNetworkEvent.LoggingIn event) -> ClientRequests.askIfWanted());
+        MinecraftForge.EVENT_BUS.addListener((ClientPlayerNetworkEvent.LoggingIn event) -> ClientIndex.askIfWanted());
         MinecraftForge.EVENT_BUS.addListener((ScreenEvent.Init.Post event) -> ViewerButton.afterInit(event.getScreen(), event::addListener));
         //?}
         // The bar along the top while editing a structure, drawn after the rest of the HUD. From 26.1

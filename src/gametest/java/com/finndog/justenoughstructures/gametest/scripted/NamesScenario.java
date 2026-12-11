@@ -14,6 +14,7 @@ import static com.finndog.justenoughstructures.gametest.scripted.Screens.tools;
 
 import com.finndog.justenoughstructures.Ids;
 import com.finndog.justenoughstructures.client.ClientRequests;
+import com.finndog.justenoughstructures.client.PackToolsRequests;
 import com.finndog.justenoughstructures.client.screen.JesScreen;
 import com.finndog.justenoughstructures.client.screen.StructureNames;
 import com.finndog.justenoughstructures.overrides.StructureNameFiles;
@@ -75,7 +76,7 @@ final class NamesScenario {
                 .then(run(() -> check(NAME.equals(I18n.get(key)), "the resource pack gives " + I18n.get(key))))
                 // Taken away again, the mod's own name is back. Until the reload the game's translations
                 // still give the name, so what's waited for is the server's list coming back without it.
-                .then(run(() -> ClientRequests.saveName(IGLOO, StructureNames.language(), "")))
+                .then(run(() -> PackToolsRequests.saveName(IGLOO, StructureNames.language(), "")))
                 .then(until(() -> {
                     ClientRequests.catalog();
                     return StructureNames.namesFromServer() && StructureNames.given(IGLOO).isEmpty();

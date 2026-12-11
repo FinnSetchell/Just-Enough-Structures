@@ -2,8 +2,9 @@ package com.finndog.justenoughstructures.client.screen;
 
 import com.finndog.justenoughstructures.Ids;
 import com.finndog.justenoughstructures.capture.StructureSnapshot;
-import com.finndog.justenoughstructures.client.ClientRequests;
+import com.finndog.justenoughstructures.client.ClientIndex;
 import com.finndog.justenoughstructures.client.FoundIn;
+import com.finndog.justenoughstructures.client.PackToolsRequests;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -36,7 +37,7 @@ public final class TablePickerScreen extends PickerScreen<ResourceLocation> {
         this.source = source;
         this.current = current;
         this.containerName = containerName;
-        ClientRequests.index();
+        ClientIndex.index();
     }
 
     /** Where the picker is, for Back and Forward: which container it's picking for. */
@@ -134,8 +135,8 @@ public final class TablePickerScreen extends PickerScreen<ResourceLocation> {
     }
 
     @Override
-    protected CompletableFuture<ClientRequests.EditReply> save(ResourceLocation table) {
-        return ClientRequests.containerAction(source.template(), source.pos(), table);
+    protected CompletableFuture<PackToolsRequests.EditReply> save(ResourceLocation table) {
+        return PackToolsRequests.containerAction(source.template(), source.pos(), table);
     }
 
     @Override
@@ -150,7 +151,7 @@ public final class TablePickerScreen extends PickerScreen<ResourceLocation> {
 
     @Override
     protected Component nothingShown() {
-        return FoundIn.ready() ? super.nothingShown() : Component.translatable(ClientRequests.indexFailed() ? "screen.justenoughstructures.index_failed"
+        return FoundIn.ready() ? super.nothingShown() : Component.translatable(ClientIndex.indexFailed() ? "screen.justenoughstructures.index_failed"
                 : "screen.justenoughstructures.indexing");
     }
 

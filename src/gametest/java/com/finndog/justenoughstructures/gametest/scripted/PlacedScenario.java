@@ -14,7 +14,7 @@ import static com.finndog.justenoughstructures.gametest.scripted.Screens.browser
 
 import com.finndog.justenoughstructures.Ids;
 import com.finndog.justenoughstructures.JustEnoughStructures;
-import com.finndog.justenoughstructures.client.ClientRequests;
+import com.finndog.justenoughstructures.client.ClientIndex;
 import com.finndog.justenoughstructures.client.FoundIn;
 import com.finndog.justenoughstructures.loot.LootIndex;
 import java.util.Map;
@@ -41,10 +41,10 @@ final class PlacedScenario {
         Director d = new Director(mc);
         d.then(pressBrowserKey())
                 .then(until(() -> browser(mc) != null, 40))
-                .then(until(() -> FoundIn.ready() && !ClientRequests.indexFilling(), 20 * 60 * 15))
+                .then(until(() -> FoundIn.ready() && !ClientIndex.indexFilling(), 20 * 60 * 15))
                 .then(run(() -> {
-                    expect(FoundIn.ready() && !ClientRequests.indexFilling(), "The finished loot index never came");
-                    Map<ResourceLocation, Set<ResourceLocation>> placed = ClientRequests.latestIndex().placedByStructure();
+                    expect(FoundIn.ready() && !ClientIndex.indexFilling(), "The finished loot index never came");
+                    Map<ResourceLocation, Set<ResourceLocation>> placed = ClientIndex.latestIndex().placedByStructure();
                     JustEnoughStructures.LOGGER.info("PLACED {} structures place items themselves: {}", placed.size(),
                             placed.entrySet().stream().map(e -> e.getKey() + "=" + e.getValue()).collect(Collectors.joining("; ")));
                     expect(FoundIn.places(END_CITY, Items.ELYTRA), "The End city isn't listed as placing an elytra");

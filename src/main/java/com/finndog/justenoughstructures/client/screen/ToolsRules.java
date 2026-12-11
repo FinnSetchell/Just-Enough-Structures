@@ -1,7 +1,7 @@
 package com.finndog.justenoughstructures.client.screen;
 
 import com.finndog.justenoughstructures.catalog.StructureCatalog;
-import com.finndog.justenoughstructures.client.ClientRequests;
+import com.finndog.justenoughstructures.client.PackToolsRequests;
 import com.finndog.justenoughstructures.server.PackToolsAccess;
 import com.finndog.justenoughstructures.server.PackToolsState;
 import com.finndog.justenoughstructures.server.ServerConfig;
@@ -304,6 +304,6 @@ final class ToolsRules extends ToolsSection {
     }
 
     private void save(ServerConfig.Settings settings) {
-        ClientRequests.saveRules(settings).thenAccept(reply -> screen.replied(reply, "tools.rules_saved"));
+        PackToolsRequests.saveRules(settings).thenAccept(reply -> screen.replied(reply, "tools.rules_saved"));
     }
 }

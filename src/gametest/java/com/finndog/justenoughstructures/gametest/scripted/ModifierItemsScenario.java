@@ -5,7 +5,7 @@ import static com.finndog.justenoughstructures.gametest.scripted.Director.until;
 
 import com.finndog.justenoughstructures.Ids;
 import com.finndog.justenoughstructures.JustEnoughStructures;
-import com.finndog.justenoughstructures.client.ClientRequests;
+import com.finndog.justenoughstructures.client.ClientIndex;
 import com.finndog.justenoughstructures.loot.LootIndex;
 import com.finndog.justenoughstructures.loot.LootModifiers;
 import com.finndog.justenoughstructures.loot.RemovedItems;
@@ -44,8 +44,8 @@ final class ModifierItemsScenario {
         }
         String[] result = new String[1];
         // Read now, on the client thread: what the client was first sent, and whether it was early.
-        LootIndex first = ClientRequests.firstIndex();
-        boolean firstEarly = ClientRequests.firstIndexEarly();
+        LootIndex first = ClientIndex.firstIndex();
+        boolean firstEarly = ClientIndex.firstIndexEarly();
         Director d = new Director(mc);
         d.then(run(() -> server.execute(() -> result[0] = check(server, first, firstEarly))))
                 .then(until(() -> result[0] != null, 20 * 60))

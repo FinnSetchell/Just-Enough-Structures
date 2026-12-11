@@ -3,6 +3,7 @@ package com.finndog.justenoughstructures.compat.jei;
 import com.finndog.justenoughstructures.JesLog;
 import com.finndog.justenoughstructures.JustEnoughStructures;
 import com.finndog.justenoughstructures.client.ClientRequests;
+import com.finndog.justenoughstructures.client.ClientIndex;
 import com.finndog.justenoughstructures.client.ClientState;
 import com.finndog.justenoughstructures.client.ShownIndex;
 import com.finndog.justenoughstructures.client.screen.ViewerButton;
@@ -97,16 +98,16 @@ public final class JesJeiPlugin implements IModPlugin {
         hiddenOwn = false;
         if (!listening) {
             listening = true;
-            ClientRequests.onEachIndex(JesJeiPlugin::show);
+            ClientIndex.onEachIndex(JesJeiPlugin::show);
             // A build that fails sends nothing more, so JEI takes the latest early index then.
-            ClientRequests.onIndexStopped(() -> {
-                LootIndex latest = ClientRequests.latestIndex();
+            ClientIndex.onIndexStopped(() -> {
+                LootIndex latest = ClientIndex.latestIndex();
                 if (latest != null) {
                     show(latest);
                 }
             });
-            ClientRequests.onChestItems(JesJeiPlugin::showWaiting);
-            ClientRequests.wantIndex();
+            ClientIndex.onChestItems(JesJeiPlugin::showWaiting);
+            ClientIndex.wantIndex();
             ChestLootTabs.onChange(JesJeiPlugin::showChosenTabs);
         }
         showChosenTabs();
@@ -116,10 +117,10 @@ public final class JesJeiPlugin implements IModPlugin {
         }
         // Asks the server for the index if nobody has yet; it arrives through the listener. The
         // structure list is what saved thumbnails are checked against, so the rows can have pictures.
-        ClientRequests.index();
+        ClientIndex.index();
         ClientRequests.catalog();
-        if (ClientRequests.indexReady()) {
-            show(ClientRequests.index().join());
+        if (ClientIndex.indexReady()) {
+            show(ClientIndex.index().join());
         } else {
             showWaiting();
         }
@@ -202,7 +203,7 @@ public final class JesJeiPlugin implements IModPlugin {
      * of those and then waits for the finished one, as each set of rows it replaces stays hidden in it.
      */
     private static void show(LootIndex index) {
-        if (INDEX.waitsForFinished(ClientRequests.indexEarly(), ClientRequests.indexFailed())) {
+        if (INDEX.waitsForFinished(ClientIndex.indexEarly(), ClientIndex.indexFailed())) {
             return;
         }
         if (runtime != null && INDEX.isNew(index)) {
@@ -213,8 +214,8 @@ public final class JesJeiPlugin implements IModPlugin {
 
     /** Waiting rows for the items chest loot can give, while there's no index. They go when it comes. */
     private static void showWaiting() {
-        if (runtime != null && INDEX.shown() == null && ClientRequests.latestIndex() == null) {
-            replace(FoundInRecipe.waitingFor(ClientRequests.chestItems()));
+        if (runtime != null && INDEX.shown() == null && ClientIndex.latestIndex() == null) {
+            replace(FoundInRecipe.waitingFor(ClientIndex.chestItems()));
         }
     }
 
@@ -229,8 +230,8 @@ public final class JesJeiPlugin implements IModPlugin {
 
     /** Whether JEI shows the newest loot index the client has, finished. Test hook for the scripted scenarios. */
     public static boolean showsLatestIndex() {
-        LootIndex latest = ClientRequests.latestIndex();
-        return latest != null && !ClientRequests.indexFilling() && latest.equals(INDEX.shown());
+        LootIndex latest = ClientIndex.latestIndex();
+        return latest != null && !ClientIndex.indexFilling() && latest.equals(INDEX.shown());
     }
 
     /** How many Found in structures rows JEI finds for a looked-up stack, by its own matching; -1 without JEI running. Test hook for the scripted scenarios. */
