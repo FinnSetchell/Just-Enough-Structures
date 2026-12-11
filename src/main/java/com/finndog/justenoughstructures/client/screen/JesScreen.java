@@ -1109,7 +1109,7 @@ public class JesScreen extends BackdropScreen implements Nav.Page {
     private void stopFlying(boolean warp) {
         if (viewport.flying()) {
             float ahead = -1f;
-            Optional<StructureViewport.Hit> hit = viewport.pick(viewX + viewW / 2.0, viewY + viewH / 2.0);
+            Optional<StructureViewport.Hit> hit = viewport.pick(crosshairX(), crosshairY());
             if (hit.isPresent()) {
                 Vector3f eye = viewport.eye();
                 Entity mob = hit.get().entity();
@@ -1119,7 +1119,7 @@ public class JesScreen extends BackdropScreen implements Nav.Page {
             }
             viewport.stopFlying(ahead);
         }
-        FlyInput.release(this, viewX + viewW / 2.0, viewY + viewH / 2.0, warp);
+        FlyInput.release(this, crosshairX(), crosshairY(), warp);
         flyPresses = 0;
         updateFlyButton();
     }
@@ -1135,8 +1135,8 @@ public class JesScreen extends BackdropScreen implements Nav.Page {
         }
         boolean want = viewport.flying() && view != null && popup == null && side() == null && foundIn == null && notes == null
                 && picking == Picking.NONE && FlyInput.canGrab(this);
-        double cx = viewX + viewW / 2.0;
-        double cy = viewY + viewH / 2.0;
+        int cx = crosshairX();
+        int cy = crosshairY();
         if (want && !FlyInput.grabbed(this)) {
             // Space would press whichever button has the keyboard, such as the fly button just clicked.
             setFocused(null);
@@ -1231,8 +1231,8 @@ public class JesScreen extends BackdropScreen implements Nav.Page {
 
     /** Opens the container, spawner or mob at the crosshair, by its marker or by itself, as a click on it in the preview does. */
     private void openAtCrosshair() {
-        double cx = viewX + viewW / 2.0;
-        double cy = viewY + viewH / 2.0;
+        int cx = crosshairX();
+        int cy = crosshairY();
         fromCrosshair = true;
         try {
             for (Marker m : markerRects) {
@@ -1245,6 +1245,18 @@ public class JesScreen extends BackdropScreen implements Nav.Page {
         } finally {
             fromCrosshair = false;
         }
+    }
+
+    /**
+     * The middle of the preview, where the crosshair is while flying. It stands in for the hidden
+     * cursor, so what's under it is what the hover outlines and a click opens.
+     */
+    private int crosshairX() {
+        return viewX + viewW / 2;
+    }
+
+    private int crosshairY() {
+        return viewY + viewH / 2;
     }
 
     /** A plus at the middle of the preview, white with a dark edge so it shows on light blocks and dark ones. */
@@ -2664,8 +2676,8 @@ public class JesScreen extends BackdropScreen implements Nav.Page {
         if (FlyInput.centred()) {
             // The hidden cursor's position means nothing, so the crosshair stands in for it, and the
             // cursor just put back there is only heard of once it moves.
-            mouseX = viewX + viewW / 2;
-            mouseY = viewY + viewH / 2;
+            mouseX = crosshairX();
+            mouseY = crosshairY();
         }
         // Turns slowly while the mouse is away, and stops where it is once the mouse is over it. Only
         // the default view turns: once the player moves the camera, it stays until Reset view.
@@ -2946,8 +2958,10 @@ public class JesScreen extends BackdropScreen implements Nav.Page {
         headerOverflow = null;
         headerLines = 1;
         if (viewport.flying() && Util.getMillis() < flySpeedUntil) {
-            String factor = flySpeedStep >= 0 ? Integer.toString(1 << flySpeedStep) : flySpeedStep == -1 ? "0.5" : "0.25";
-            g.drawString(font, Component.translatable("screen.justenoughstructures.fly_speed", factor).getString(), headerTextX(), viewY + 6, 0xFFE0E0E0, true);
+            // 0.25, 0.5, 1, 2, 4 or 8.
+            float factor = flySpeedFactor();
+            String shown = factor >= 1 ? Integer.toString((int) factor) : Float.toString(factor);
+            g.drawString(font, Component.translatable("screen.justenoughstructures.fly_speed", shown).getString(), headerTextX(), viewY + 6, 0xFFE0E0E0, true);
         } else if (locateText != null && picking == Picking.NONE) {
             int room = Math.max(0, overlayLeft() - 4 - headerTextX());
             headerRoom = room;
@@ -2975,7 +2989,7 @@ public class JesScreen extends BackdropScreen implements Nav.Page {
             Gui.fineClipped(g, font, controls.getString(), viewX + 6, viewY + viewH - 3 - Gui.fineLine(font), viewW - 12, 0xFFE0E0E0);
         }
         if (FlyInput.grabbed(this)) {
-            crosshair(g, viewX + viewW / 2, viewY + viewH / 2);
+            crosshair(g, crosshairX(), crosshairY());
         }
         Gui.endScissor(g);
 
@@ -3628,8 +3642,8 @@ public class JesScreen extends BackdropScreen implements Nav.Page {
             }
             // Pressed before flying, like the click on the fly button: let go of it as usual, though
             // at the crosshair, as the cursor's position means nothing now.
-            mouseX = viewX + viewW / 2.0;
-            mouseY = viewY + viewH / 2.0;
+            mouseX = crosshairX();
+            mouseY = crosshairY();
         }
         if (notes != null) {
             return super.mouseReleased(mouseX, mouseY, button);
