@@ -44,11 +44,11 @@ public final class JustEnoughStructuresFabric implements ModInitializer {
         CommandRegistrationCallback.EVENT.register((dispatcher, registries, environment) -> JesCommands.register(dispatcher));
         ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> JesServer.joined(handler.getPlayer()));
         // Fabric's load event can't turn an entity away, so a mob that may not be in the edit dimension
-        // is removed on the next tick, frozen meanwhile by having no AI to run.
+        // is removed on the next tick, standing still meanwhile and left out of the plot's mobs.
         ServerEntityEvents.ENTITY_LOAD.register((entity, level) -> {
             if (!EditMobs.joining(entity, level)) {
                 if (entity instanceof net.minecraft.world.entity.Mob mob) {
-                    mob.setNoAi(true);
+                    EditMobs.turnAway(mob);
                 }
                 //? if >=26.1 {
                 /*level.getServer().schedule(new net.minecraft.server.TickTask(level.getServer().getTickCount(), entity::discard));

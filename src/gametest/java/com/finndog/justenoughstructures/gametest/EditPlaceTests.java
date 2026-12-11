@@ -1386,12 +1386,15 @@ public final class EditPlaceTests {
             } finally {
                 EditMobs.ticking(false);
             }
+            // Refused outright, or on Fabric still there until the next tick, marked so the plot leaves it out of its mobs.
+            boolean marked = level.getEntity(spawned.getUUID()) == null || EditMobs.turnedAway(spawned);
             level.addFreshEntity(reloaded);
             level.addFreshEntity(added);
             helper.runAfterDelay(3, () -> {
                 try {
                     helper.assertTrue(!placed.isRemoved() && level.getEntity(placed.getUUID()) == placed, "a mob placed with the structure was turned away");
                     helper.assertTrue(placed.isNoAi() && placed.isInvulnerable() && placed.isSilent(), "a mob placed with the structure isn't frozen");
+                    helper.assertTrue(marked, "a mob turned away was left in the level until the next tick without being marked as turned away");
                     helper.assertTrue(level.getEntity(spawned.getUUID()) == null, "a mob added to the edit dimension outside a placement is still there");
                     helper.assertTrue(!reloaded.isRemoved() && level.getEntity(reloaded.getUUID()) == reloaded, "a frozen mob coming back with its chunk was turned away");
                     helper.assertTrue(!added.isRemoved() && added.isNoAi() && added.isInvulnerable(), "a mob a player added wasn't let in frozen");

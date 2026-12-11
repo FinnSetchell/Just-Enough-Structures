@@ -25,6 +25,8 @@ public final class EditMobs {
     /** The tag on a frozen mob, and the start of the tags noting the flags it had of its own. */
     private static final String FROZEN = JustEnoughStructures.MOD_ID + ".frozen";
     private static final String OWN = JustEnoughStructures.MOD_ID + ".own.";
+    /** The tag on a mob turned away that is still there until the next tick, where a loader can't refuse it outright. */
+    private static final String TURNED_AWAY = JustEnoughStructures.MOD_ID + ".turned_away";
     //? if >=26.3 {
     /*private static final List<Flag> FLAGS = List.of(new Flag("NoAI", Mob::isNoAi), new Flag("Invulnerable", Mob::isPermanentlyInvulnerable),
             new Flag("Silent", Mob::isSilent), new Flag("PersistenceRequired", Mob::isPersistenceRequired));
@@ -93,15 +95,33 @@ public final class EditMobs {
     }
 
     /**
+     * Stops a mob that may not stay, for a loader whose join event can't refuse it and that takes it
+     * out on the next tick instead: until then it stands still and isn't one of the plot's mobs.
+     */
+    public static void turnAway(Mob mob) {
+        mob.setNoAi(true);
+        mob.addTag(TURNED_AWAY);
+    }
+
+    /** Whether the mob was turned away and is only waiting to be taken out. */
+    public static boolean turnedAway(Mob mob) {
+        return tags(mob).contains(TURNED_AWAY);
+    }
+
+    private static Set<String> tags(Mob mob) {
+        //? if >=26.1 {
+        /*return mob.entityTags();
+        *///?} else {
+        return mob.getTags();
+        //?}
+    }
+
+    /**
      * Gives a frozen mob's saved data back the NoAI, Invulnerable, Silent and PersistenceRequired it had
      * before it was frozen, and leaves JES's tags out of it. Data of a mob never frozen is left alone.
      */
     public static void ownFlags(Mob mob, CompoundTag data) {
-        //? if >=26.1 {
-        /*Set<String> tags = mob.entityTags();
-        *///?} else {
-        Set<String> tags = mob.getTags();
-        //?}
+        Set<String> tags = tags(mob);
         if (!tags.contains(FROZEN)) {
             return;
         }
