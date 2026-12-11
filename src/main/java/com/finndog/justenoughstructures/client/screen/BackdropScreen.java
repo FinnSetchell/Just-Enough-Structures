@@ -72,8 +72,12 @@ abstract class BackdropScreen extends Screen {
         return collector.collectNarrationText(true);
     }
 
-    /** Darkens the world behind the screen. Draw it first. */
+    /**
+     * Darkens the world behind the screen, and forgets the text cut short last frame, so only what
+     * this frame draws shows in full when hovered. Draw it first.
+     */
     protected void backdrop(GuiGraphics g) {
+        Gui.beginClipped();
         //? if >=26.1 {
         /*extractTransparentBackground(g);
         *///?} else if >=1.21 {
@@ -81,6 +85,21 @@ abstract class BackdropScreen extends Screen {
         *///?} else {
         renderBackground(g);
         //?}
+    }
+
+    /** Forgets the text cut short so far, as a popup now covers it: only what's cut short in the popup shows in full. */
+    protected void coverClipped() {
+        Gui.beginClipped();
+    }
+
+    /** Shows the whole of the cut-short text under the mouse as a tooltip. Returns whether there was any. */
+    protected boolean clippedTooltip(GuiGraphics g, int mouseX, int mouseY) {
+        String full = Gui.clippedAt(mouseX, mouseY);
+        if (full == null) {
+            return false;
+        }
+        g.renderTooltip(font, font.split(Component.literal(full), 260), mouseX, mouseY);
+        return true;
     }
 
     //? if >=26.4 {

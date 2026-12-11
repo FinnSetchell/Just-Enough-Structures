@@ -54,11 +54,10 @@ public final class FtbQuestsLink {
         catalog.thenAccept(entries -> {
             if (minecraft.screen == quests && shows(entries, target)) {
                 if (target.tag()) {
-                    JesScreen.startSearching("#" + target.id());
+                    JesScreen.openSearching(quests, "#" + target.id());
                 } else {
-                    JesScreen.startOn(target.id());
+                    JesScreen.open(quests, target.id());
                 }
-                minecraft.setScreen(new JesScreen(quests));
             }
         });
         return true;

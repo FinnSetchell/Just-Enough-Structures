@@ -255,8 +255,7 @@ public final class ExplorersCompassLink implements CompassLink {
         }
         EditBox search = find(compass, EditBox.class);
         returning.put(compass, new Pick(structure, search == null ? "" : search.getValue()));
-        JesScreen.startOn(structure);
-        Minecraft.getInstance().setScreen(new JesScreen(compass));
+        JesScreen.open(compass, structure);
     }
 
     /** Searches the compass's list so the structure is in view, then selects it. */

@@ -1180,7 +1180,6 @@ public final class LootEditorScreen extends BackdropScreen implements Nav.Page, 
 
     @Override
     public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
-        Gui.beginClipped();
         backdrop(g);
         Gui.panel(g, PAD, TOP, width - PAD * 2, height - TOP - PAD);
         boolean overlay = picker != null || choice != null;
@@ -1214,7 +1213,7 @@ public final class LootEditorScreen extends BackdropScreen implements Nav.Page, 
 
         if (picker != null || choice != null) {
             // Restart clipped-text tracking so only the overlay list's clipped names get tooltips.
-            Gui.beginClipped();
+            coverClipped();
             Gui.push(g);
             Gui.lift(g, 400);
             if (picker != null) {
@@ -1258,7 +1257,7 @@ public final class LootEditorScreen extends BackdropScreen implements Nav.Page, 
             ui.tooltip().forEach(line -> lines.addAll(font.split(line, 260)));
             g.renderTooltip(font, lines, mouseX, mouseY);
         } else {
-            Gui.clippedTooltip(g, font, mouseX, mouseY);
+            clippedTooltip(g, mouseX, mouseY);
         }
         Gui.pop(g);
     }

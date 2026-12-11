@@ -388,7 +388,6 @@ public final class PackToolsScreen extends BackdropScreen implements Nav.Page {
 
     @Override
     public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
-        Gui.beginClipped();
         backdrop(g);
         Gui.panel(g, PAD, TOP, width - PAD * 2, height - TOP - PAD);
         ui.begin(mouseX, mouseY);
@@ -465,7 +464,7 @@ public final class PackToolsScreen extends BackdropScreen implements Nav.Page {
             }
             g.renderTooltip(font, lines, mouseX, mouseY);
         } else {
-            Gui.clippedTooltip(g, font, mouseX, mouseY);
+            clippedTooltip(g, mouseX, mouseY);
         }
         Gui.pop(g);
     }

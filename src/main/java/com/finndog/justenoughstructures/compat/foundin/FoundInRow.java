@@ -14,6 +14,7 @@ import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.Style;
 import net.minecraft.world.item.ItemStack;
@@ -33,6 +34,8 @@ public final class FoundInRow {
     /** Where the item goes, the top left of the 16 px item inside its slot. */
     public static final int ITEM_X = WIDTH - 17;
     public static final int ITEM_Y = 4;
+    /** The width of the structure's part of the row, left of the item, which opens it when clicked. */
+    public static final int STRUCTURE_WIDTH = WIDTH - 20;
     public static final ItemStack MAP = new ItemStack(Items.FILLED_MAP);
 
     private static final int TEXT = 0xFF404040;
@@ -64,7 +67,7 @@ public final class FoundInRow {
                 : FoundIn.percent(FoundIn.chance(recipe.item().getItem(), recipe.tables()));
         int chanceX = WIDTH - 22 - font.width(chance);
         if (overStructure(mouseX, mouseY)) {
-            g.fill(0, 0, WIDTH - 20, HEIGHT, 0x40FFFFFF);
+            g.fill(0, 0, STRUCTURE_WIDTH, HEIGHT, 0x40FFFFFF);
         }
         if (!Thumbnails.draw(g, recipe.structure(), 1, 3, 18)) {
             g.renderItem(MAP, 2, 4);
@@ -104,7 +107,7 @@ public final class FoundInRow {
 
     /** Whether a point is over the structure's part of the row, which opens it when clicked. */
     public static boolean overStructure(double mouseX, double mouseY) {
-        return mouseX >= 0 && mouseX < WIDTH - 20 && mouseY >= 0 && mouseY < HEIGHT;
+        return mouseX >= 0 && mouseX < STRUCTURE_WIDTH && mouseY >= 0 && mouseY < HEIGHT;
     }
 
     /** The structure's name and mod, which of its loot tables give the item, the chance, whether it places it, and how to open it. */
@@ -149,13 +152,12 @@ public final class FoundInRow {
         if (recipe.isWaiting()) {
             return false;
         }
-        Minecraft minecraft = Minecraft.getInstance();
+        Screen parent = Minecraft.getInstance().screen;
         if (recipe.isTable()) {
-            JesScreen.startOn(recipe.structure(), recipe.tables().iterator().next());
+            JesScreen.open(parent, recipe.structure(), recipe.tables().iterator().next());
         } else {
-            JesScreen.startOn(recipe.structure());
+            JesScreen.open(parent, recipe.structure());
         }
-        minecraft.setScreen(new JesScreen(minecraft.screen));
         return true;
     }
 }

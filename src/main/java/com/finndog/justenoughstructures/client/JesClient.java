@@ -42,10 +42,7 @@ public final class JesClient {
             }
             return;
         }
-        if (structure != null) {
-            JesScreen.startOn(structure);
-        }
-        minecraft.setScreen(new JesScreen());
+        JesScreen.open(null, structure);
     }
 
     /** Called every client tick by the loader. */

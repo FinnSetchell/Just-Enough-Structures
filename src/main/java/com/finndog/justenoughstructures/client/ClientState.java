@@ -17,9 +17,12 @@ import java.nio.file.Path;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
 import net.minecraft.resources.ResourceLocation;
 
 /**
@@ -61,6 +64,22 @@ public final class ClientState {
     public static final Map<String, String> notes = new LinkedHashMap<>();
     /** Maximum note length, in characters. */
     public static final int NOTE_LIMIT = 2000;
+    /** A setting that is on or off, by the key it's saved under in state.json. */
+    private record Flag(String key, BooleanSupplier get, Consumer<Boolean> set) {
+    }
+
+    /** The settings that are on or off, in the order they're saved. */
+    private static final List<Flag> FLAGS = List.of(
+            new Flag("spin", () -> spin, value -> spin = value),
+            new Flag("markers", () -> markers, value -> markers = value),
+            new Flag("ground", () -> ground, value -> ground = value),
+            new Flag("maximised", () -> maximised, value -> maximised = value),
+            new Flag("details", () -> details, value -> details = value),
+            new Flag("rarest_first", () -> rarestFirst, value -> rarestFirst = value),
+            new Flag("hide_pack_tools", () -> hidePackTools, value -> hidePackTools = value),
+            new Flag("command_only", () -> commandOnly, value -> commandOnly = value),
+            new Flag("viewer_button", () -> viewerButton, value -> viewerButton = value),
+            new Flag("viewer_button_clicked", () -> viewerButtonClicked, value -> viewerButtonClicked = value));
     private static boolean loaded;
     /** Files saved by a newer JES, which this version neither reads nor overwrites. */
     private static final Set<Path> newerFiles = new HashSet<>();
@@ -134,16 +153,9 @@ public final class ClientState {
                 newerFiles.add(file);
             }
             FileFormat.check(json, file);
-            spin = flag(json, "spin", spin);
-            markers = flag(json, "markers", markers);
-            ground = flag(json, "ground", ground);
-            maximised = flag(json, "maximised", maximised);
-            details = flag(json, "details", details);
-            rarestFirst = flag(json, "rarest_first", rarestFirst);
-            hidePackTools = flag(json, "hide_pack_tools", hidePackTools);
-            commandOnly = flag(json, "command_only", commandOnly);
-            viewerButton = flag(json, "viewer_button", viewerButton);
-            viewerButtonClicked = flag(json, "viewer_button_clicked", viewerButtonClicked);
+            for (Flag flag : FLAGS) {
+                flag.set().accept(flag(json, flag.key(), flag.get().getAsBoolean()));
+            }
             if (json != null && json.has("chest_loot_in_viewers") && json.get("chest_loot_in_viewers").isJsonPrimitive()) {
                 ChestLoot saved = ChestLoot.of(json.get("chest_loot_in_viewers").getAsString());
                 chestLoot = saved != null ? saved : chestLoot;
@@ -168,16 +180,9 @@ public final class ClientState {
         }
         JsonObject json = new JsonObject();
         json.addProperty(FileFormat.KEY, FileFormat.CURRENT);
-        json.addProperty("spin", spin);
-        json.addProperty("markers", markers);
-        json.addProperty("ground", ground);
-        json.addProperty("maximised", maximised);
-        json.addProperty("details", details);
-        json.addProperty("rarest_first", rarestFirst);
-        json.addProperty("hide_pack_tools", hidePackTools);
-        json.addProperty("command_only", commandOnly);
-        json.addProperty("viewer_button", viewerButton);
-        json.addProperty("viewer_button_clicked", viewerButtonClicked);
+        for (Flag flag : FLAGS) {
+            json.addProperty(flag.key(), flag.get().getAsBoolean());
+        }
         json.addProperty("chest_loot_in_viewers", chestLoot.key());
         JsonArray starred = new JsonArray();
         favourites.forEach(starred::add);

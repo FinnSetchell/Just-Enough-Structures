@@ -682,8 +682,8 @@ public final class Gui {
     private static final Deque<int[]> SCISSORS = new ArrayDeque<>();
 
     /**
-     * Forgets the text cut short last frame. Called as a screen starts drawing, and again before a
-     * popup that covers it, so only what can be seen counts.
+     * Forgets the text cut short last frame. {@link BackdropScreen} calls it as a screen starts drawing,
+     * and again before a popup that covers it, so only what can be seen counts.
      */
     static void beginClipped() {
         CLIPPED.clear();
@@ -717,16 +717,6 @@ public final class Gui {
             }
         }
         return null;
-    }
-
-    /** Shows the whole of the cut-short text under the mouse as a tooltip. Returns whether there was any. */
-    static boolean clippedTooltip(GuiGraphics g, Font font, int mouseX, int mouseY) {
-        String full = clippedAt(mouseX, mouseY);
-        if (full == null) {
-            return false;
-        }
-        g.renderTooltip(font, font.split(Component.literal(full), 260), mouseX, mouseY);
-        return true;
     }
 
     /** Text cut short to fit {@code maxWidth}, shown in full when hovered. */

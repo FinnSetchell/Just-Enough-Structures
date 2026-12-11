@@ -75,7 +75,7 @@ final class FoundInReiCategory implements DisplayCategory<FoundInDisplay> {
 
         Row(FoundInRecipe recipe, int x, int y) {
             this.recipe = recipe;
-            this.bounds = new Rectangle(x, y, FoundInRow.WIDTH - 20, FoundInRow.HEIGHT);
+            this.bounds = new Rectangle(x, y, FoundInRow.STRUCTURE_WIDTH, FoundInRow.HEIGHT);
         }
 
         @Override

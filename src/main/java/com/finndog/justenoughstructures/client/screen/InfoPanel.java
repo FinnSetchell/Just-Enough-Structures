@@ -36,8 +36,6 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
-import java.util.function.BiConsumer;
-import java.util.function.Consumer;
 import java.util.function.Function;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
@@ -99,30 +97,43 @@ final class InfoPanel {
     private static final int PAD = 2;
     private static final ItemStack SECRET_ICON = new ItemStack(Items.CHEST);
 
+    /** What the panel asks of the browser it's in, when something on it is clicked. */
+    interface Host {
+        /** A loot table of this layout was picked on the Loot tab. */
+        void selectTable(String table);
+
+        /** Opens a container, told whether it was opened from a row that stands for several. */
+        void openContainer(StructureSnapshot.Container container, boolean group);
+
+        /** An item was clicked, to see where else it's found. */
+        void openFoundIn(ItemStack stack);
+
+        /** A loot table this layout doesn't have was clicked: it opens in a popup by itself. */
+        void openTable(String table);
+
+        /** Opens a row of spawners on the Mobs tab in a popup, one at a time, told whether the row stands for several. */
+        void openSpawner(StructureSnapshot.Spawner spawner, boolean group);
+
+        /** A row of placed mobs on the Mobs tab was clicked. It gets the entity id, to open all mobs of that type. */
+        void openMobs(String type);
+
+        /** A row on the Blocks tab was clicked, for a block there are few enough of to step through one by one. */
+        void openBlocks(Block block);
+
+        /** Runs just before the panel moves somewhere else, like another tab, so Back can return. */
+        void beforeMove();
+
+        /** The player's notes on the Info tab were clicked: they open to write. */
+        void editNotes(ResourceLocation id);
+
+        /** The Settings link of a structure a mod turned off or replaced was clicked. It gets that mod's id. */
+        void openSettings(String mod);
+    }
+
     private final Font font;
-    private final Consumer<String> onSelectTable;
-    /** Opens a container, told whether it was opened from a row that stands for several. */
-    private final BiConsumer<StructureSnapshot.Container, Boolean> onOpenContainer;
-    private final Consumer<ItemStack> onItemClicked;
-    private Consumer<String> onOpenTable = table -> {
-    };
-    /** Opens a spawner, told whether it was opened from a row that stands for several. */
-    private BiConsumer<StructureSnapshot.Spawner, Boolean> onOpenSpawner = (spawner, group) -> {
-    };
-    private Consumer<String> onOpenMobs = type -> {
-    };
-    private Runnable beforeMove = () -> {
-    };
-    private Consumer<Block> onOpenBlocks = block -> {
-    };
-    /** Opens the player's notes on a structure, to write. */
-    private Consumer<ResourceLocation> onEditNotes = id -> {
-    };
+    private final Host host;
     /** Where the player's notes, or the line asking for some, were last drawn. Test hook for the scripted scenarios. */
     private int[] notesSpot;
-    /** Opens a mod's settings screen, given the mod's id. */
-    private Consumer<String> onOpenSettings = mod -> {
-    };
     /** Where the Settings link after "Turned off" or "Replaced by" was last drawn. Test hook for the scripted scenarios. */
     private int[] settingsLinkSpot;
     /** The structure the Settings link was last worked out for, and the mod it opens, or null for none. */
@@ -171,12 +182,9 @@ final class InfoPanel {
         }
     }
 
-    InfoPanel(Font font, Consumer<String> onSelectTable, BiConsumer<StructureSnapshot.Container, Boolean> onOpenContainer,
-              Consumer<ItemStack> onItemClicked) {
+    InfoPanel(Font font, Host host) {
         this.font = font;
-        this.onSelectTable = onSelectTable;
-        this.onOpenContainer = onOpenContainer;
-        this.onItemClicked = onItemClicked;
+        this.host = host;
     }
 
     /** The body goes in x, y, width, height; the tabs sit in a row above it from tabsX, tabsY. */
@@ -227,43 +235,8 @@ final class InfoPanel {
         return tab;
     }
 
-    /** Sets what happens when a loot table this layout doesn't have is clicked: it opens in a popup by itself. */
-    void onOpenTable(Consumer<String> action) {
-        onOpenTable = action;
-    }
-
-    /** Sets what happens when a row of spawners on the Mobs tab is clicked: they open in a popup, one at a time. */
-    void onOpenSpawner(BiConsumer<StructureSnapshot.Spawner, Boolean> action) {
-        onOpenSpawner = action;
-    }
-
-    /** Sets what happens when a row of placed mobs on the Mobs tab is clicked. It gets the entity id, to open all mobs of that type. */
-    void onOpenMobs(Consumer<String> action) {
-        onOpenMobs = action;
-    }
-
-    /** Sets what happens when a row on the Blocks tab is clicked, for a block there are few enough of to step through one by one. */
-    void onOpenBlocks(Consumer<Block> action) {
-        onOpenBlocks = action;
-    }
-
-    /** Sets what runs just before the panel moves somewhere else, like another tab, so Back can return. */
-    void onMove(Runnable action) {
-        beforeMove = action;
-    }
-
-    /** Sets what happens when the player's notes on the Info tab are clicked: they open to write. */
-    void onEditNotes(Consumer<ResourceLocation> action) {
-        onEditNotes = action;
-    }
-
     int[] notesSpot() {
         return notesSpot;
-    }
-
-    /** Sets what happens when the Settings link of a structure a mod turned off or replaced is clicked. It gets that mod's id. */
-    void onOpenSettings(Consumer<String> action) {
-        onOpenSettings = action;
     }
 
     int[] settingsLinkSpot() {
@@ -374,7 +347,7 @@ final class InfoPanel {
             // Like a vanilla tab, it clicks when it opens another.
             if (clicked != tab) {
                 Gui.clickSound();
-                beforeMove.run();
+                host.beforeMove();
                 setTab(clicked);
             }
             return true;
@@ -533,7 +506,7 @@ final class InfoPanel {
         }
         notesSpot = new int[]{x + PAD + (lines.isEmpty() ? 0 : Math.min(font.width(lines.get(0)), textWidth()) / 2), cy + font.lineHeight / 2};
         StructureCatalog.Entry noted = entry;
-        hotspots.add(new Hotspot(x + 2, cy - 2, width - 4, notesHeight + 2, () -> onEditNotes.accept(noted.id()),
+        hotspots.add(new Hotspot(x + 2, cy - 2, width - 4, notesHeight + 2, () -> host.editNotes(noted.id()),
                 Narration.button(Component.translatable("screen.justenoughstructures.your_notes")).withHint(written), true));
         for (FormattedCharSequence line : lines) {
             g.drawString(font, line, x + PAD, cy, ink, false);
@@ -728,7 +701,7 @@ final class InfoPanel {
             hoveredText = List.of(name, Component.translatable("screen.justenoughstructures.config_hint").withStyle(ChatFormatting.GRAY));
         }
         settingsLinkSpot = new int[]{linkX + linkWidth / 2, cy + font.lineHeight / 2};
-        hotspots.add(new Hotspot(linkX, cy - 1, linkWidth, linkHeight, () -> onOpenSettings.accept(mod), Narration.button(name), true));
+        hotspots.add(new Hotspot(linkX, cy - 1, linkWidth, linkHeight, () -> host.openSettings(mod), Narration.button(name), true));
         return cy + linkHeight + 4;
     }
 
@@ -907,7 +880,7 @@ final class InfoPanel {
                     hoveredBlocks = new Hovered(key, s -> positionsOf(containers));
                 }
                 highlightRows.put("loot:" + table, new int[]{x + (contentRight - x) / 2, cy + rowHeight / 2});
-                hotspots.add(Hotspot.row(x, cy, contentRight - x, rowHeight, () -> onOpenContainer.accept(first, containers.size() > 1),
+                hotspots.add(Hotspot.row(x, cy, contentRight - x, rowHeight, () -> host.openContainer(first, containers.size() > 1),
                         Narration.row(Component.literal(name)).withHint(Component.literal(detail))));
                 cy += rowHeight + 1;
             }
@@ -942,7 +915,7 @@ final class InfoPanel {
                     hoveredText = withEditedNote(lines, table);
                 }
                 highlightRows.put("other:" + table, new int[]{x + (contentRight - x) / 2, cy + otherHeight / 2});
-                hotspots.add(Hotspot.row(x, cy, contentRight - x, otherHeight, () -> onOpenTable.accept(table),
+                hotspots.add(Hotspot.row(x, cy, contentRight - x, otherHeight, () -> host.openTable(table),
                         Narration.row(Component.literal(StructureNames.lootTable(table)))));
                 cy += otherHeight + 1;
             }
@@ -1004,7 +977,7 @@ final class InfoPanel {
                 hoveredBlocks = new Hovered(key, s -> spawners);
             }
             highlightRows.put(key, new int[]{x + (contentRight - x) / 2, cy + rowHeight / 2});
-            hotspots.add(Hotspot.row(x, cy, contentRight - x, rowHeight, () -> onOpenTable.accept(table),
+            hotspots.add(Hotspot.row(x, cy, contentRight - x, rowHeight, () -> host.openTable(table),
                     Narration.row(Component.literal(name)).withHint(Component.literal(count))));
             cy += rowHeight + 1;
         }
@@ -1136,7 +1109,7 @@ final class InfoPanel {
                 hoveredExtra = lines;
             }
             ItemStack example = total.example;
-            hotspots.add(Hotspot.row(x + 2, cy, contentRight - x - 2, OddsList.ROW, () -> onItemClicked.accept(example),
+            hotspots.add(Hotspot.row(x + 2, cy, contentRight - x - 2, OddsList.ROW, () -> host.openFoundIn(example),
                     Narration.row(example.getHoverName())));
             if (cy >= clipTop && cy + OddsList.ROW <= clipTop + clipHeight) {
                 oddsRows.put(example.getItem(), new int[]{x + PAD + 60, cy + OddsList.ROW / 2});
@@ -1186,7 +1159,7 @@ final class InfoPanel {
         }
         List<String> sorted = tables.stream().map(ResourceLocation::toString).sorted(Comparator.comparing(StructureNames::lootTable)).toList();
         if (selectedTable == null || !sorted.contains(selectedTable)) {
-            onSelectTable.accept(sorted.get(0));
+            host.selectTable(sorted.get(0));
         }
         for (String table : sorted) {
             int rowHeight = 20;
@@ -1204,7 +1177,7 @@ final class InfoPanel {
             if (hovered && Gui.advanced()) {
                 hoveredText = List.of(Component.literal(StructureNames.lootTable(table)), Component.literal(table).withStyle(ChatFormatting.DARK_GRAY));
             }
-            hotspots.add(Hotspot.row(x, cy, contentRight - x, rowHeight, () -> onSelectTable.accept(table),
+            hotspots.add(Hotspot.row(x, cy, contentRight - x, rowHeight, () -> host.selectTable(table),
                     Narration.row(Component.literal(StructureNames.lootTable(table)))));
             cy += rowHeight + 1;
         }
@@ -1267,7 +1240,7 @@ final class InfoPanel {
                 hoveredExtra = OddsList.tooltip(row, chance, selectedCount, selectedName == null ? "" : selectedName);
             }
             ItemStack example = row.example();
-            hotspots.add(Hotspot.row(x + 2, cy, contentRight - x - 2, OddsList.ROW, () -> onItemClicked.accept(example),
+            hotspots.add(Hotspot.row(x + 2, cy, contentRight - x - 2, OddsList.ROW, () -> host.openFoundIn(example),
                     Narration.row(example.getHoverName())));
             if (cy >= clipTop && cy + OddsList.ROW <= clipTop + clipHeight) {
                 oddsRows.put(example.getItem(), new int[]{x + PAD + 60, cy + OddsList.ROW / 2});
@@ -1400,7 +1373,7 @@ final class InfoPanel {
             }
             highlightRows.put("block:" + BuiltInRegistries.BLOCK.getKey(block), new int[]{x + (contentRight - x) / 2, cy + rowHeight / 2});
             if (count < BLOCK_TOUR) {
-                hotspots.add(Hotspot.row(x, cy, contentRight - x, rowHeight, () -> onOpenBlocks.accept(block),
+                hotspots.add(Hotspot.row(x, cy, contentRight - x, rowHeight, () -> host.openBlocks(block),
                         Narration.row(block.getName()).withHint(Component.literal(amount))));
             }
             cy += rowHeight;
@@ -1623,7 +1596,7 @@ final class InfoPanel {
             hoveredBlocks = new Hovered(key, s -> positions);
         }
         StructureSnapshot.Spawner first = spawners.get(0);
-        hotspots.add(Hotspot.row(x, top, contentRight - x, bottom - top, () -> onOpenSpawner.accept(first, spawners.size() > 1), Narration.row(name)));
+        hotspots.add(Hotspot.row(x, top, contentRight - x, bottom - top, () -> host.openSpawner(first, spawners.size() > 1), Narration.row(name)));
     }
 
     /**
@@ -1646,7 +1619,7 @@ final class InfoPanel {
             if (over) {
                 hoveredBlocks = new Hovered(key, s -> mobPositions(s, type));
             }
-            hotspots.add(Hotspot.row(x, top, contentRight - x, cy - top, () -> onOpenMobs.accept(type), Narration.row(StructureNames.mob(type))));
+            hotspots.add(Hotspot.row(x, top, contentRight - x, cy - top, () -> host.openMobs(type), Narration.row(StructureNames.mob(type))));
         }
         return cy + 4;
     }

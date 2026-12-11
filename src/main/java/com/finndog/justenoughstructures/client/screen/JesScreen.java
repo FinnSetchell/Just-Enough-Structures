@@ -100,10 +100,10 @@ public class JesScreen extends BackdropScreen implements Nav.Page {
     // One frame of the recovery compass. The item itself spins forever when there's no death point.
     private static final ResourceLocation LOCATE_ICON = Ids.parse("textures/item/recovery_compass_20.png");
     private static ResourceLocation lastSelected;
-    /** A loot table to pick in the Loot tab of the structure the next browser starts on, or null. */
-    private static String startTable;
-    /** A search the next browser starts with, on the first structure it finds, or null. */
-    private static String startSearch;
+    /** A loot table to pick in the Loot tab of the structure this browser starts on, or null. */
+    private String startTable;
+    /** A search this browser starts with, on the first structure it finds, or null. */
+    private String startSearch;
     /** Whether this browser starts on the first structure its search finds, rather than the last one selected. */
     private boolean startOnFirstFound;
 
@@ -321,14 +321,57 @@ public class JesScreen extends BackdropScreen implements Nav.Page {
     @Override
     protected void init() {
         if (info == null) {
-            info = new InfoPanel(font, this::selectTable, this::openContainer, this::openFoundIn);
-            info.onOpenTable(this::openTable);
-            info.onOpenSpawner(this::openSpawnerPopup);
-            info.onOpenMobs(this::openMobs);
-            info.onOpenBlocks(this::openBlocks);
-            info.onMove(Nav::remember);
-            info.onEditNotes(this::openNotes);
-            info.onOpenSettings(this::openSettings);
+            info = new InfoPanel(font, new InfoPanel.Host() {
+                @Override
+                public void selectTable(String table) {
+                    JesScreen.this.selectTable(table);
+                }
+
+                @Override
+                public void openContainer(StructureSnapshot.Container container, boolean group) {
+                    JesScreen.this.openContainer(container, group);
+                }
+
+                @Override
+                public void openFoundIn(ItemStack stack) {
+                    JesScreen.this.openFoundIn(stack);
+                }
+
+                @Override
+                public void openTable(String table) {
+                    JesScreen.this.openTable(table);
+                }
+
+                @Override
+                public void openSpawner(StructureSnapshot.Spawner spawner, boolean group) {
+                    openSpawnerPopup(spawner, group);
+                }
+
+                @Override
+                public void openMobs(String type) {
+                    JesScreen.this.openMobs(type);
+                }
+
+                @Override
+                public void openBlocks(Block block) {
+                    JesScreen.this.openBlocks(block);
+                }
+
+                @Override
+                public void beforeMove() {
+                    Nav.remember();
+                }
+
+                @Override
+                public void editNotes(ResourceLocation id) {
+                    openNotes(id);
+                }
+
+                @Override
+                public void openSettings(String mod) {
+                    JesScreen.this.openSettings(mod);
+                }
+            });
         }
         // Side panels need room; below that, or when maximised, the preview takes the whole width.
         sides = !ClientState.maximised && width >= 330;
@@ -2246,26 +2289,39 @@ public class JesScreen extends BackdropScreen implements Nav.Page {
         InfoPanel.showDetails(shown);
     }
 
+    // ------------------------------------------------------------------ opening
+
+    /**
+     * Opens the browser on {@code structure}, or where it was last if that's null. Closing it goes back
+     * to {@code parent}, or to the game if that's null.
+     */
+    public static void open(Screen parent, ResourceLocation structure) {
+        if (structure != null) {
+            startOn(structure);
+        }
+        Minecraft.getInstance().setScreen(new JesScreen(parent));
+    }
+
+    /** Opens the browser on {@code structure}, with {@code table} picked in its Loot tab. */
+    public static void open(Screen parent, ResourceLocation structure, ResourceLocation table) {
+        startOn(structure);
+        JesScreen screen = new JesScreen(parent);
+        screen.startTable = table.toString();
+        Minecraft.getInstance().setScreen(screen);
+    }
+
+    /** Opens the browser with {@code search} typed in, on the first structure it finds. */
+    public static void openSearching(Screen parent, String search) {
+        JesScreen screen = new JesScreen(parent);
+        screen.startSearch = search;
+        Minecraft.getInstance().setScreen(screen);
+    }
+
     // ------------------------------------------------------------------ test hooks for the scripted scenarios
 
-    /** Makes the next opened browser start on this structure. Also used by /jes open, found-in rows and Explorer's Compass. */
+    /** Makes the next opened browser start on this structure. */
     public static void startOn(ResourceLocation id) {
         lastSelected = id;
-        startTable = null;
-        startSearch = null;
-    }
-
-    /** Makes the next opened browser start with {@code search} typed in, on the first structure it finds. Used by the FTB Quests link for a tag. */
-    public static void startSearching(String search) {
-        startSearch = search;
-        startTable = null;
-    }
-
-    /** Makes the next opened browser start on this structure, with {@code table} picked in its Loot tab. */
-    public static void startOn(ResourceLocation id, ResourceLocation table) {
-        lastSelected = id;
-        startTable = table.toString();
-        startSearch = null;
     }
 
     /** The loot table picked in the Loot tab, or about to be once the structure arrives, or null. */
@@ -2661,7 +2717,6 @@ public class JesScreen extends BackdropScreen implements Nav.Page {
             viewport.spin(seconds * 12f);
         }
 
-        Gui.beginClipped();
         backdrop(g);
         if (sides) {
             Gui.panel(g, listX, TOP, listW, height - TOP - PAD);
@@ -2710,7 +2765,7 @@ public class JesScreen extends BackdropScreen implements Nav.Page {
         ItemStack popupHover = ItemStack.EMPTY;
         if (popupOpen) {
             // Only what's cut short in the popup counts now: the rest is behind it.
-            Gui.beginClipped();
+            coverClipped();
             Gui.push(g);
             Gui.lift(g, 400);
             if ((side != null || popup.container != null) && view != null) {
@@ -2730,7 +2785,7 @@ public class JesScreen extends BackdropScreen implements Nav.Page {
         }
         popupHovered = popupHover;
         if (foundIn != null) {
-            Gui.beginClipped();
+            coverClipped();
             Gui.push(g);
             Gui.lift(g, 400);
             g.fill(0, 0, width, height, 0x88000000);
@@ -2738,7 +2793,7 @@ public class JesScreen extends BackdropScreen implements Nav.Page {
             Gui.pop(g);
         }
         if (notes != null) {
-            Gui.beginClipped();
+            coverClipped();
             Gui.push(g);
             Gui.lift(g, 400);
             g.fill(0, 0, width, height, 0x88000000);
@@ -2750,7 +2805,7 @@ public class JesScreen extends BackdropScreen implements Nav.Page {
         if (foundIn != null || notes != null) {
             Gui.push(g);
             Gui.lift(g, 600);
-            Gui.clippedTooltip(g, font, mouseX, mouseY);
+            clippedTooltip(g, mouseX, mouseY);
             Gui.pop(g);
             return;
         }
@@ -2770,9 +2825,7 @@ public class JesScreen extends BackdropScreen implements Nav.Page {
                 List<FormattedCharSequence> lines = new ArrayList<>();
                 tip.forEach(line -> lines.addAll(font.split(line, 220)));
                 g.renderTooltip(font, lines, mouseX, mouseY);
-            } else if (Gui.clippedAt(mouseX, mouseY) != null) {
-                Gui.clippedTooltip(g, font, mouseX, mouseY);
-            } else if (hover != null) {
+            } else if (!clippedTooltip(g, mouseX, mouseY) && hover != null) {
                 // The preview beside a container's popup, where another container can be clicked.
                 g.renderComponentTooltip(font, hoverLines(hover), mouseX, mouseY);
             }
@@ -2786,9 +2839,7 @@ public class JesScreen extends BackdropScreen implements Nav.Page {
             g.renderComponentTooltip(font, info.hoveredText(), mouseX, mouseY);
         } else if (sides && !list.tooltip().isEmpty()) {
             g.renderComponentTooltip(font, list.tooltip(), mouseX, mouseY);
-        } else if (Gui.clippedAt(mouseX, mouseY) != null) {
-            Gui.clippedTooltip(g, font, mouseX, mouseY);
-        } else if (hover != null) {
+        } else if (!clippedTooltip(g, mouseX, mouseY) && hover != null) {
             g.renderComponentTooltip(font, hoverLines(hover), mouseX, mouseY);
         }
     }

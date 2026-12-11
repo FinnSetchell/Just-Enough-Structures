@@ -107,7 +107,7 @@ final class FoundInCategory implements IRecipeCategory<FoundInRecipe> {
         builder.addInputHandler(new IJeiInputHandler() {
             @Override
             public ScreenRectangle getArea() {
-                return new ScreenRectangle(0, 0, FoundInRow.WIDTH - 20, FoundInRow.HEIGHT);
+                return new ScreenRectangle(0, 0, FoundInRow.STRUCTURE_WIDTH, FoundInRow.HEIGHT);
             }
 
             @Override

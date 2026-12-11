@@ -292,7 +292,6 @@ abstract class PickerScreen<T> extends BackdropScreen implements Nav.Page {
 
     @Override
     public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
-        Gui.beginClipped();
         backdrop(g);
         Gui.panel(g, PAD, TOP, width - PAD * 2, height - TOP - PAD);
         int left = left();
@@ -350,7 +349,7 @@ abstract class PickerScreen<T> extends BackdropScreen implements Nav.Page {
         navBar.render(g, font, mouseX, mouseY, partialTick);
         Gui.push(g);
         Gui.lift(g, 600);
-        Gui.clippedTooltip(g, font, mouseX, mouseY);
+        clippedTooltip(g, mouseX, mouseY);
         Gui.pop(g);
     }
 

@@ -64,7 +64,6 @@ public final class EditSpawnerScreen extends BackdropScreen {
 
     @Override
     public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
-        Gui.beginClipped();
         backdrop(g);
         popup.render(g, font, mouseX, mouseY);
         layoutButtons();
@@ -73,8 +72,8 @@ public final class EditSpawnerScreen extends BackdropScreen {
             List<FormattedCharSequence> lines = new ArrayList<>();
             popup.hoveredTip.forEach(line -> lines.addAll(font.split(line, 220)));
             g.renderTooltip(font, lines, mouseX, mouseY);
-        } else if (Gui.clippedAt(mouseX, mouseY) != null) {
-            Gui.clippedTooltip(g, font, mouseX, mouseY);
+        } else {
+            clippedTooltip(g, mouseX, mouseY);
         }
     }
 

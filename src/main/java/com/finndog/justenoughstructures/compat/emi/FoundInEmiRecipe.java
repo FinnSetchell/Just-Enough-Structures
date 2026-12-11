@@ -120,7 +120,7 @@ final class FoundInEmiRecipe implements EmiRecipe {
 
         @Override
         public Bounds getBounds() {
-            return new Bounds(0, 0, FoundInRow.WIDTH - 20, FoundInRow.HEIGHT);
+            return new Bounds(0, 0, FoundInRow.STRUCTURE_WIDTH, FoundInRow.HEIGHT);
         }
 
         @Override
