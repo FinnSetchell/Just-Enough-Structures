@@ -16,6 +16,7 @@ import static com.finndog.justenoughstructures.gametest.scripted.Screens.tools;
 
 import com.finndog.justenoughstructures.Ids;
 import com.finndog.justenoughstructures.overrides.LootOverrides;
+import com.finndog.justenoughstructures.overrides.Outcome;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
@@ -150,9 +151,9 @@ final class OriginalChangedScenario {
         if (save) {
             JsonObject mine = JsonParser.parseString(original).getAsJsonObject();
             weigh(mine, 0, 25);
-            Component saved = LootOverrides.save(server.getResourceManager(), TABLE, mine.toString());
-            if (!Files.exists(LootOverrides.folder().resolve("overrides.json"))) {
-                throw new IllegalStateException("Couldn't save the edit: " + saved.getString());
+            Outcome saved = LootOverrides.save(server.getResourceManager(), TABLE, mine.toString());
+            if (!saved.done()) {
+                throw new IllegalStateException("Couldn't save the edit: " + saved.message().getString());
             }
         }
         JsonObject old = JsonParser.parseString(original).getAsJsonObject();
