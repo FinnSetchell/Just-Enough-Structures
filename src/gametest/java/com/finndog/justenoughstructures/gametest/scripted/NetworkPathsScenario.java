@@ -9,11 +9,13 @@ import static com.finndog.justenoughstructures.gametest.scripted.Screens.browser
 import com.finndog.justenoughstructures.Ids;
 import com.finndog.justenoughstructures.JustEnoughStructures;
 import com.finndog.justenoughstructures.Nbt;
+import com.finndog.justenoughstructures.client.ClientIndex;
 import com.finndog.justenoughstructures.client.ClientRequests;
 import com.finndog.justenoughstructures.client.PackToolsRequests;
 import com.finndog.justenoughstructures.network.JesNetwork;
 import com.finndog.justenoughstructures.server.EditContainers;
 import com.finndog.justenoughstructures.server.EditSessions;
+import com.finndog.justenoughstructures.server.LootIndexStore;
 import com.finndog.justenoughstructures.server.PlacedStructure;
 import com.mojang.blaze3d.platform.InputConstants;
 import java.util.ArrayList;
@@ -29,7 +31,7 @@ import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemp
 /**
  * The requests and messages no other scenario sends, each once, answered by the server: a spawner
  * change and its undo, keeping and removing a loot table's change, the compass, a reload from Pack
- * tools, a name for a language that isn't one, /jes open, an edit plot's bar and outlines and a loot chest used in it, and leaving the
+ * tools, a name for a language that isn't one, /jes open, an edit plot's bar and outlines and a loot chest used in it, a loot index build that fails, and leaving the
  * server. Changes are asked for spots and tables that have none, so the server turns them down and
  * nothing is changed. Meant to be the last in a suite, as it ends by forgetting the server.
  */
@@ -38,6 +40,8 @@ final class NetworkPathsScenario {
     private static final ResourceLocation NO_TABLE = Ids.of(JustEnoughStructures.MOD_ID, "chests/no_such_table");
     private static final ResourceLocation NO_TEMPLATE = Ids.of(JustEnoughStructures.MOD_ID, "no_such_template");
     private static final int WAIT = 400;
+    /** Ten minutes, for a loot index built from nothing. */
+    private static final int BUILD = 20 * 60 * 10;
 
     private NetworkPathsScenario() {
     }
@@ -104,6 +108,45 @@ final class NetworkPathsScenario {
                 }))
                 .then(run(() -> onServer(mc, (server, player) -> EditSessions.leave(player))))
                 .then(pause(40));
+
+        // A loot index build that fails: the player is told, and the waiting texts say so. A second
+        // /jes reload, with nothing in the way, builds it again.
+        boolean[] sawProgress = {false};
+        d.then(run(() -> onServer(mc, (server, player) -> {
+                    LootIndexStore.watchProgress(done -> {
+                        if (done >= 2) {
+                            throw new IllegalStateException("A loot index build made to fail by network_paths");
+                        }
+                    });
+                    server.getCommands().performPrefixedCommand(server.createCommandSourceStack(), "jes reload");
+                })))
+                .then(pause(20))
+                .then(run(ClientIndex::index))
+                .then(until(() -> {
+                    // Read while it builds, as the browser's list does.
+                    sawProgress[0] |= !ClientIndex.indexWaitText().getString().isEmpty();
+                    return ClientIndex.indexFailed();
+                }, BUILD))
+                .then(run(() -> {
+                    if (!ClientIndex.indexFailed()) {
+                        throw new IllegalStateException("The client wasn't told the loot index build failed");
+                    }
+                    JustEnoughStructures.LOGGER.info("NETWORK_PATHS the failed build reached the client: \"{}\" / \"{}\", read while building {}",
+                            ClientIndex.indexWaitText().getString(), ClientIndex.viewerWaitText().getString(), sawProgress[0]);
+                }))
+                .then(run(() -> onServer(mc, (server, player) -> {
+                    LootIndexStore.watchProgress(null);
+                    server.getCommands().performPrefixedCommand(server.createCommandSourceStack(), "jes reload");
+                })))
+                .then(pause(20))
+                .then(run(ClientIndex::index))
+                .then(until(() -> ClientIndex.indexReady() && !ClientIndex.indexFailed(), BUILD))
+                .then(run(() -> {
+                    if (ClientIndex.indexFailed() || !ClientIndex.indexReady()) {
+                        throw new IllegalStateException("The loot index didn't come back after the failed build");
+                    }
+                    JustEnoughStructures.LOGGER.info("NETWORK_PATHS the loot index came back after the failed build");
+                }));
 
         // Leaving the server, as the loaders' disconnect hooks report it.
         d.then(run(() -> {
