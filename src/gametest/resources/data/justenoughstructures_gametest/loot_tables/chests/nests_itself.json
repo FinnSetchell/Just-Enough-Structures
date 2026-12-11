@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:chest",
+  "pools": [
+    {
+      "rolls": 1,
+      "entries": [
+        {
+          "type": "minecraft:item",
+          "name": "minecraft:apple"
+        },
+        {
+          "type": "minecraft:loot_table",
+          "name": "justenoughstructures_gametest:chests/nests_itself"
+        }
+      ]
+    }
+  ]
+}

@@ -53,6 +53,19 @@ public final class TableHashTests {
     }
 
     /**
+     * A table that nests itself hashes, and the same each time, rather than going round for ever: the
+     * game rolls such a nested table as nothing, so its name alone goes into the hash.
+     */
+    public static void tableNestingItselfHashes(GameTestHelper helper) {
+        ResourceLocation table = Ids.parse("justenoughstructures_gametest:chests/nests_itself");
+        MinecraftServer server = helper.getLevel().getServer();
+        String hash = LootIndex.tableHash(server, table);
+        helper.assertFalse(hash.isEmpty(), table + " isn't loaded");
+        helper.assertTrue(hash.equals(LootIndex.tableHash(server, table)), table + " hashed differently a second time");
+        helper.succeed();
+    }
+
+    /**
      * Every loot table the server has loaded hashes the same after a /reload that changes nothing, so
      * the index's check after it rolls nothing again.
      */

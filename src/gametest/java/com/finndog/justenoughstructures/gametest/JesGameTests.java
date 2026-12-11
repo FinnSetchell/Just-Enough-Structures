@@ -275,6 +275,11 @@ public final class JesGameTests {
         TableHashTests.tableHashIgnoresKeyOrder(helper);
     }
 
+    @GameTest(template = EMPTY_STRUCTURE)
+    public void tableNestingItselfHashes(GameTestHelper helper) {
+        TableHashTests.tableNestingItselfHashes(helper);
+    }
+
 
     // Reloads the server's datapacks, so it runs on its own rather than alongside other tests.
     @GameTest(template = EMPTY_STRUCTURE, batch = "table_hash_reload", timeoutTicks = 1200)
