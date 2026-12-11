@@ -5,8 +5,8 @@ import com.finndog.justenoughstructures.Players;
 import com.finndog.justenoughstructures.capture.TrialSpawners;
 import com.finndog.justenoughstructures.mixin.StructureTemplateAccessor;
 import com.finndog.justenoughstructures.network.Blobs;
-import com.finndog.justenoughstructures.network.Codecs;
 import com.finndog.justenoughstructures.network.JesNetwork;
+import com.finndog.justenoughstructures.network.Messages;
 import com.finndog.justenoughstructures.overrides.ContainerPatches;
 import com.finndog.justenoughstructures.overrides.SpawnerPatches;
 import java.util.List;
@@ -46,21 +46,21 @@ public final class EditContainers {
         if (player.isSecondaryUseActive() && !(player.getMainHandItem().isEmpty() && player.getOffhandItem().isEmpty())) {
             return false;
         }
-        Codecs.EditContainer container = at(level, pos);
+        Messages.EditContainer container = at(level, pos);
         if (container == null) {
             // A spawner shows the browser's popup in a game that has JES; in one without, it's used as ever.
-            Codecs.EditSpawner spawner = spawnerAt(level, pos);
+            Messages.EditSpawner spawner = spawnerAt(level, pos);
             if (spawner == null || !JesNetwork.canSend(player, JesNetwork.EDIT_SPAWNER)) {
                 return false;
             }
             FriendlyByteBuf buf = Blobs.buffer(level.registryAccess());
-            Codecs.writeEditSpawner(buf, spawner);
+            Messages.writeEditSpawner(buf, spawner);
             JesNetwork.send(player, JesNetwork.EDIT_SPAWNER, buf);
             return true;
         }
         if (JesNetwork.canSend(player, JesNetwork.EDIT_CONTAINER)) {
             FriendlyByteBuf buf = Blobs.buffer(level.registryAccess());
-            Codecs.writeEditContainer(buf, container);
+            Messages.writeEditContainer(buf, container);
             JesNetwork.send(player, JesNetwork.EDIT_CONTAINER, buf);
         } else {
             // Their game can't show it, so they're told why it stays shut. The fallback says the same as en_us.json.
@@ -75,7 +75,7 @@ public final class EditContainers {
      * loot table or the block there isn't the template's any more. The table shown is the one it gets
      * from the next /reload, so a switch saved since shows at once.
      */
-    public static Codecs.EditContainer at(ServerLevel level, BlockPos pos) {
+    public static Messages.EditContainer at(ServerLevel level, BlockPos pos) {
         PlacedStructure placed = EditSessions.placedAt(pos);
         PlacedStructure.Change spot = placed == null ? null : placed.spotAt(pos);
         if (spot == null) {
@@ -93,7 +93,7 @@ public final class EditContainers {
         String table = patch != null ? patch.table().toString() : ContainerPatches.ownTable(template, spot.local(), loaded);
         // Suspicious sand and gravel hold a single item; a vault's roll is shown as a chest's.
         int size = level.getBlockEntity(pos) instanceof Container c ? c.getContainerSize() : Nbt.hasString(info.nbt(), "LootTable") ? 1 : 27;
-        return new Codecs.EditContainer(pos.immutable(), template, spot.local(), BuiltInRegistries.BLOCK.getKey(info.state().getBlock()),
+        return new Messages.EditContainer(pos.immutable(), template, spot.local(), BuiltInRegistries.BLOCK.getKey(info.state().getBlock()),
                 table, patch != null ? patch.original() : null, !table.equals(loaded), size);
     }
 
@@ -102,7 +102,7 @@ public final class EditContainers {
      * template's, or null if the spot's template has none there or the block there isn't the
      * template's any more.
      */
-    public static Codecs.EditSpawner spawnerAt(ServerLevel level, BlockPos pos) {
+    public static Messages.EditSpawner spawnerAt(ServerLevel level, BlockPos pos) {
         PlacedStructure placed = EditSessions.placedAt(pos);
         PlacedStructure.Change spot = placed == null ? null : placed.spotAt(pos);
         if (spot == null) {
@@ -117,7 +117,7 @@ public final class EditContainers {
         ResourceManager resources = level.getServer().getResourceManager();
         CompoundTag tag = spawnerTag(info, resources);
         SpawnerPatches.Patch patch = SpawnerPatches.find(template, spot.local());
-        return new Codecs.EditSpawner(pos.immutable(), template, spot.local(), SpawnerPatches.blockOf(info), tag,
+        return new Messages.EditSpawner(pos.immutable(), template, spot.local(), SpawnerPatches.blockOf(info), tag,
                 SpawnerPatches.mobOf(info, resources), SpawnerPatches.othersOf(info, resources), patch != null ? patch.original() : null);
     }
 

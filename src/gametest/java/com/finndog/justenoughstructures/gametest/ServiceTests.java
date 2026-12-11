@@ -19,7 +19,9 @@ import com.finndog.justenoughstructures.loot.LootRolls;
 import com.finndog.justenoughstructures.loot.PlacedItems;
 import com.finndog.justenoughstructures.loot.StructureScan;
 import com.finndog.justenoughstructures.network.Blobs;
-import com.finndog.justenoughstructures.network.Codecs;
+import com.finndog.justenoughstructures.network.CaptureCodecs;
+import com.finndog.justenoughstructures.network.CatalogCodecs;
+import com.finndog.justenoughstructures.network.LootCodecs;
 import com.finndog.justenoughstructures.network.JesNetwork;
 import com.finndog.justenoughstructures.server.Captures;
 import com.finndog.justenoughstructures.server.Locating;
@@ -105,8 +107,8 @@ public final class ServiceTests {
                     "the fortress doesn't say it's found in the Nether: " + byId.get(Ids.parse("fortress")).dimensions());
         }
 
-        List<StructureCatalog.Entry> decoded = Codecs.readCatalog(Blobs.fromBytes(helper.getLevel().registryAccess(), Blobs.inflate(
-                Blobs.deflate(Blobs.toBytes(helper.getLevel().registryAccess(), buf -> Codecs.writeCatalog(buf, entries))))));
+        List<StructureCatalog.Entry> decoded = CatalogCodecs.readCatalog(Blobs.fromBytes(helper.getLevel().registryAccess(), Blobs.inflate(
+                Blobs.deflate(Blobs.toBytes(helper.getLevel().registryAccess(), buf -> CatalogCodecs.writeCatalog(buf, entries))))));
         helper.assertTrue(decoded.size() == entries.size(), "catalog lost entries on the way through");
         for (int i = 0; i < entries.size(); i++) {
             helper.assertTrue(decoded.get(i).id().equals(entries.get(i).id()), "catalog order changed at " + i);
@@ -173,8 +175,8 @@ public final class ServiceTests {
         ResourceLocation id = Ids.parse("desert_pyramid");
         CaptureResult result = StructureCapture.capture(helper.getLevel().getServer(), id, CaptureTests.SEED);
         helper.assertTrue(result.succeeded(), "desert_pyramid did not capture");
-        byte[] wire = Codecs.packCapture(helper.getLevel().registryAccess(), id, CaptureTests.SEED, result);
-        Codecs.CaptureReply reply = Codecs.unpackCapture(helper.getLevel().registryAccess(), wire);
+        byte[] wire = CaptureCodecs.packCapture(helper.getLevel().registryAccess(), id, CaptureTests.SEED, result);
+        CaptureCodecs.CaptureReply reply = CaptureCodecs.unpackCapture(helper.getLevel().registryAccess(), wire);
 
         StructureSnapshot a = result.snapshot();
         StructureSnapshot b = reply.result().snapshot();
@@ -232,8 +234,8 @@ public final class ServiceTests {
 
     private static StructureSnapshot throughTheWire(GameTestHelper helper, StructureSnapshot sent) {
         CaptureResult result = CaptureResult.success(sent, List.of(), 0);
-        byte[] wire = Codecs.packCapture(helper.getLevel().registryAccess(), sent.structureId(), sent.seed(), result);
-        return Codecs.unpackCapture(helper.getLevel().registryAccess(), wire).result().snapshot();
+        byte[] wire = CaptureCodecs.packCapture(helper.getLevel().registryAccess(), sent.structureId(), sent.seed(), result);
+        return CaptureCodecs.unpackCapture(helper.getLevel().registryAccess(), wire).result().snapshot();
     }
 
     /** A failure reads back as it was sent, along with whether it may work another time. */
@@ -243,7 +245,7 @@ public final class ServiceTests {
                 List.of(Component.translatable("screen.justenoughstructures.attempt.no_start", "LAND")), 12);
         CaptureResult shortOfMemory = CaptureResult.temporaryFailure(Component.translatable("screen.justenoughstructures.error.low_memory"), List.of(), 0);
         for (CaptureResult failed : List.of(crashed, shortOfMemory)) {
-            Codecs.CaptureReply reply = Codecs.unpackCapture(helper.getLevel().registryAccess(), Codecs.packCapture(helper.getLevel().registryAccess(), id, 5, failed));
+            CaptureCodecs.CaptureReply reply = CaptureCodecs.unpackCapture(helper.getLevel().registryAccess(), CaptureCodecs.packCapture(helper.getLevel().registryAccess(), id, 5, failed));
             helper.assertFalse(reply.result().succeeded(), "a failure came back as a success");
             helper.assertTrue(failed.reason().equals(reply.result().reason()), "the error message changed");
             helper.assertTrue(reply.result().attempts().equals(failed.attempts()), "the attempts changed");
@@ -323,7 +325,7 @@ public final class ServiceTests {
             JesServer.left(player);
             FriendlyByteBuf answer = Blobs.fromBytes(helper.getLevel().registryAccess(), MessageTests.only(helper, answers, "odds"));
             helper.assertTrue(answer.readVarInt() == 5, "the outpost's odds weren't for the request that asked");
-            LootOdds odds = Codecs.readOdds(answer);
+            LootOdds odds = LootCodecs.readOdds(answer);
             double crossbow = odds.rows().stream().filter(r -> r.example().is(Items.CROSSBOW))
                     .mapToDouble(r -> (double) r.hits() / odds.rolls()).findFirst().orElse(0);
             String seen = String.format(Locale.ROOT, "the outpost's crossbow came out at %.1f%% in %d rolls", crossbow * 100, odds.rolls());
@@ -487,7 +489,7 @@ public final class ServiceTests {
             for (byte[] bytes : answers) {
                 FriendlyByteBuf answer = Blobs.fromBytes(helper.getLevel().registryAccess(), bytes);
                 ResourceLocation table = asked.get(answer.readVarInt());
-                LootOdds odds = Codecs.readOdds(answer);
+                LootOdds odds = LootCodecs.readOdds(answer);
                 helper.assertTrue(odds.tableId().equals(table), "the odds of " + odds.tableId() + " came for " + table);
                 // By item, as Found in finds an item's chance.
                 Set<ResourceLocation> rolled = odds.rows().stream().filter(r -> r.hits() > 0)
@@ -666,7 +668,7 @@ public final class ServiceTests {
             byte[] view = readSaved(saved, igloo, false);
             helper.assertTrue(view != null, "the igloo's first view wasn't saved");
             helper.assertTrue(readSaved(saved, igloo, true) != null, "the igloo's list picture wasn't saved");
-            long seed = Codecs.unpackCapture(server.registryAccess(), view).seed();
+            long seed = CaptureCodecs.unpackCapture(server.registryAccess(), view).seed();
             helper.assertTrue(seed == first, "the saved view was made with seed " + seed + " rather than the first");
             Path other = Files.createTempDirectory("jes-previews");
             SavedPreviews.offer(other, server, igloo, first + 1, result);

@@ -4,7 +4,7 @@ import com.finndog.justenoughstructures.JustEnoughStructures;
 import com.finndog.justenoughstructures.Players;
 import com.finndog.justenoughstructures.network.JesNetwork;
 import com.finndog.justenoughstructures.network.Blobs;
-import com.finndog.justenoughstructures.network.Codecs;
+import com.finndog.justenoughstructures.network.Messages;
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.arguments.LongArgumentType;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
@@ -283,7 +283,7 @@ public final class JesCommands {
             return 0;
         }
         FriendlyByteBuf buf = Blobs.buffer(source.registryAccess());
-        Codecs.writeOpenBrowser(buf, structure);
+        Messages.writeOpenBrowser(buf, structure);
         JesNetwork.send(player, JesNetwork.OPEN_BROWSER, buf);
         return 1;
     }

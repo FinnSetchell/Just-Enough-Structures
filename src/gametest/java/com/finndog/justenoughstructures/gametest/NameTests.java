@@ -7,7 +7,7 @@ import com.finndog.justenoughstructures.catalog.Availability;
 import com.finndog.justenoughstructures.catalog.StructureCatalog;
 import com.finndog.justenoughstructures.catalog.StructureInfo;
 import com.finndog.justenoughstructures.network.Blobs;
-import com.finndog.justenoughstructures.network.Codecs;
+import com.finndog.justenoughstructures.network.CatalogCodecs;
 import com.finndog.justenoughstructures.overrides.LootOverrides;
 import com.finndog.justenoughstructures.overrides.StructureNameFiles;
 import com.finndog.justenoughstructures.server.PackToolsServer;
@@ -116,26 +116,26 @@ public final class NameTests {
                 StructureInfo.NONE, Availability.GENERATES, List.of()));
         Map<String, Map<String, String>> names = Map.of("en_us", Map.of("structure.minecraft.igloo", "Snow House"));
         byte[] sent = Blobs.toBytes(registries, buf -> {
-            Codecs.writeFingerprint(buf, "abc");
-            Codecs.writeCatalog(buf, entries);
-            Codecs.writeNames(buf, names);
+            CatalogCodecs.writeFingerprint(buf, "abc");
+            CatalogCodecs.writeCatalog(buf, entries);
+            CatalogCodecs.writeNames(buf, names);
         });
         // Read as an older client without names reads it, then the rest as this version does.
         FriendlyByteBuf buf = Blobs.fromBytes(registries, sent);
-        helper.assertTrue("abc".equals(Codecs.readFingerprint(buf)), "the fingerprint didn't come first");
-        List<StructureCatalog.Entry> read = Codecs.readCatalog(buf);
+        helper.assertTrue("abc".equals(CatalogCodecs.readFingerprint(buf)), "the fingerprint didn't come first");
+        List<StructureCatalog.Entry> read = CatalogCodecs.readCatalog(buf);
         helper.assertTrue(read.size() == 1 && read.get(0).id().equals(Ids.parse("igloo")), "the list didn't read as before: " + read);
         helper.assertTrue(buf.isReadable(), "nothing came after the list");
-        helper.assertTrue(Codecs.readNames(buf).equals(names), "the names didn't come back");
+        helper.assertTrue(CatalogCodecs.readNames(buf).equals(names), "the names didn't come back");
         helper.assertFalse(buf.isReadable(), "something was left after the names");
 
         // An older server without names sends nothing after the list.
         FriendlyByteBuf old = Blobs.fromBytes(registries, Blobs.toBytes(registries, b -> {
-            Codecs.writeFingerprint(b, "abc");
-            Codecs.writeCatalog(b, entries);
+            CatalogCodecs.writeFingerprint(b, "abc");
+            CatalogCodecs.writeCatalog(b, entries);
         }));
-        Codecs.readFingerprint(old);
-        Codecs.readCatalog(old);
+        CatalogCodecs.readFingerprint(old);
+        CatalogCodecs.readCatalog(old);
         helper.assertFalse(old.isReadable(), "a list without names had more after it");
         helper.succeed();
     }

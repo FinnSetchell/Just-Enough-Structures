@@ -14,7 +14,7 @@ import com.finndog.justenoughstructures.capture.SpawnerPools;
 import com.finndog.justenoughstructures.capture.StructureSnapshot;
 import com.finndog.justenoughstructures.capture.TrialSpawners;
 import com.finndog.justenoughstructures.client.screen.SpawnerKind;
-import com.finndog.justenoughstructures.network.Codecs;
+import com.finndog.justenoughstructures.network.PackToolsCodecs;
 import com.finndog.justenoughstructures.overrides.ContainerPatches;
 import com.finndog.justenoughstructures.overrides.LootOverrides;
 import com.finndog.justenoughstructures.overrides.SpawnerPatches;
@@ -305,8 +305,8 @@ public final class SpawnerTests {
         PackToolsState state = new PackToolsState(ServerConfig.get(), Set.of(PackToolsState.spawnerKey(BASIN, pos)), Map.of(), List.of(), patches,
                 Map.of(), List.of(), List.of(), Map.of(PackToolsState.STRUCTURE_TAGS, List.of(Ids.parse("on_treasure_maps"))));
         FriendlyByteBuf buf = new FriendlyByteBuf(Unpooled.buffer());
-        Codecs.writeTools(buf, state);
-        PackToolsState read = Codecs.readTools(buf);
+        PackToolsCodecs.writeTools(buf, state);
+        PackToolsState read = PackToolsCodecs.readTools(buf);
         helper.assertTrue(read.spawners().equals(patches), "the spawners came back as " + read.spawners());
         helper.assertTrue(read.pending().equals(state.pending()), "what's waiting came back as " + read.pending());
         helper.assertTrue(read.names().equals(state.names()), "the server's names came back as " + read.names());

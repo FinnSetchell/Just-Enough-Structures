@@ -4,7 +4,7 @@ import com.finndog.justenoughstructures.Ids;
 import com.finndog.justenoughstructures.catalog.StructureCatalog;
 import com.finndog.justenoughstructures.catalog.TagSearch;
 import com.finndog.justenoughstructures.network.Blobs;
-import com.finndog.justenoughstructures.network.Codecs;
+import com.finndog.justenoughstructures.network.CatalogCodecs;
 import com.finndog.justenoughstructures.server.JesServer;
 import java.util.List;
 import java.util.Map;
@@ -45,18 +45,18 @@ public final class TagSearchTests {
         Map<String, Map<String, String>> names = Map.of("en_us", Map.of("structure.minecraft.igloo", "Snow House"));
         Map<ResourceLocation, List<ResourceLocation>> tags = Map.of(Ids.parse("village"), List.of(PLAINS, DESERT));
         byte[] sent = Blobs.toBytes(registries, buf -> {
-            Codecs.writeFingerprint(buf, "abc");
-            Codecs.writeCatalog(buf, List.of());
-            Codecs.writeNames(buf, names);
-            Codecs.writeTags(buf, tags);
+            CatalogCodecs.writeFingerprint(buf, "abc");
+            CatalogCodecs.writeCatalog(buf, List.of());
+            CatalogCodecs.writeNames(buf, names);
+            CatalogCodecs.writeTags(buf, tags);
         });
         // Read as a client from before tags reads it, then the rest as this version does.
         FriendlyByteBuf buf = Blobs.fromBytes(registries, sent);
-        Codecs.readFingerprint(buf);
-        Codecs.readCatalog(buf);
-        helper.assertTrue(Codecs.readNames(buf).equals(names), "the names didn't read as before");
+        CatalogCodecs.readFingerprint(buf);
+        CatalogCodecs.readCatalog(buf);
+        helper.assertTrue(CatalogCodecs.readNames(buf).equals(names), "the names didn't read as before");
         helper.assertTrue(buf.isReadable(), "nothing came after the names");
-        helper.assertTrue(Codecs.readTags(buf).equals(tags), "the tags didn't come back");
+        helper.assertTrue(CatalogCodecs.readTags(buf).equals(tags), "the tags didn't come back");
         helper.assertFalse(buf.isReadable(), "something was left after the tags");
         helper.succeed();
     }

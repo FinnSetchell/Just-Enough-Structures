@@ -7,8 +7,9 @@ import com.finndog.justenoughstructures.loot.LootOdds;
 import com.finndog.justenoughstructures.loot.LootRolls;
 import com.finndog.justenoughstructures.loot.StructureScan;
 import com.finndog.justenoughstructures.network.Blobs;
-import com.finndog.justenoughstructures.network.Codecs;
 import com.finndog.justenoughstructures.network.JesNetwork;
+import com.finndog.justenoughstructures.network.LootCodecs;
+import com.finndog.justenoughstructures.network.Messages;
 import com.finndog.justenoughstructures.server.JesServer;
 import com.finndog.justenoughstructures.server.LootIndexStore;
 import com.finndog.justenoughstructures.server.SpareTime;
@@ -1026,25 +1027,25 @@ public final class IndexStoreTests {
         RegistryAccess registries = helper.getLevel().registryAccess();
         ResourceLocation chest = Ids.parse("chests/igloo_chest");
         LootIndex index = new LootIndex(Map.of(Ids.parse("igloo"), Set.of(chest)), Map.of(chest, Set.of(Ids.parse("golden_apple"))));
-        byte[] alone = Blobs.toBytes(registries, buf -> Codecs.writeIndex(buf, index));
+        byte[] alone = Blobs.toBytes(registries, buf -> LootCodecs.writeIndex(buf, index));
         for (boolean early : new boolean[]{true, false}) {
             byte[] sent = Blobs.toBytes(registries, buf -> {
-                Codecs.writeIndex(buf, index);
-                Codecs.writeIndexEarly(buf, early);
+                LootCodecs.writeIndex(buf, index);
+                LootCodecs.writeIndexEarly(buf, early);
             });
             helper.assertTrue(sent.length == alone.length + 1 && sent[alone.length] == (early ? 1 : 0),
                     "an index sent as " + (early ? "early" : "finished") + " took " + (sent.length - alone.length) + " more bytes than the index alone, not a 1 or a 0");
             // Read as an older client reads it, then the rest as this version does.
             FriendlyByteBuf buf = Blobs.fromBytes(registries, sent);
-            helper.assertTrue(Codecs.readIndex(buf).equals(index), "the index didn't read as before");
-            helper.assertTrue(Codecs.readIndexEarly(buf) == early, "an index sent as " + (early ? "early" : "finished") + " read as the other");
+            helper.assertTrue(LootCodecs.readIndex(buf).equals(index), "the index didn't read as before");
+            helper.assertTrue(LootCodecs.readIndexEarly(buf) == early, "an index sent as " + (early ? "early" : "finished") + " read as the other");
             helper.assertFalse(buf.isReadable(), "something was left after saying whether the index is early");
         }
 
         // An older server that doesn't mark early indexes sends nothing after the index.
         FriendlyByteBuf old = Blobs.fromBytes(registries, alone);
-        Codecs.readIndex(old);
-        helper.assertFalse(Codecs.readIndexEarly(old), "an index with nothing after it read as early");
+        LootCodecs.readIndex(old);
+        helper.assertFalse(LootCodecs.readIndexEarly(old), "an index with nothing after it read as early");
         helper.succeed();
     }
 
@@ -1054,13 +1055,13 @@ public final class IndexStoreTests {
      * it. Anything for anyone else goes on to {@code others}.
      */
     private static JesNetwork.ServerSender recorder(ServerPlayer player, RegistryAccess registries, JesNetwork.ServerSender others,
-            List<Sent> sent, Consumer<Codecs.IndexProgress> onProgress) {
+            List<Sent> sent, Consumer<Messages.IndexProgress> onProgress) {
         Map<Integer, ByteArrayOutputStream> parts = new HashMap<>();
         return (target, channel, buf) -> {
             if (target != player) {
                 others.send(target, channel, buf);
             } else if (channel.equals(JesNetwork.INDEX_PROGRESS)) {
-                Codecs.IndexProgress progress = Codecs.readIndexProgress(buf);
+                Messages.IndexProgress progress = Messages.readIndexProgress(buf);
                 sent.add(new Sent(null, null, progress.done(), progress.total(), progress.failed(), progress.chestItems()));
                 onProgress.accept(progress);
             } else if (channel.equals(JesNetwork.TRANSFER)) {
@@ -1073,10 +1074,10 @@ public final class IndexStoreTests {
                 if (part.index() == part.count() - 1) {
                     parts.remove(part.transferId());
                     FriendlyByteBuf message = Blobs.fromBytes(registries, Blobs.inflate(bytes.toByteArray()));
-                    LootIndex read = Codecs.readIndex(message);
-                    Boolean early = message.isReadable() ? Codecs.readIndexEarly(message) : null;
+                    LootIndex read = LootCodecs.readIndex(message);
+                    Boolean early = message.isReadable() ? LootCodecs.readIndexEarly(message) : null;
                     // Then what structures place, as the client reads it.
-                    LootIndex index = new LootIndex(read.tablesByStructure(), read.itemsByTable(), Codecs.readIndexPlaced(message));
+                    LootIndex index = new LootIndex(read.tablesByStructure(), read.itemsByTable(), LootCodecs.readIndexPlaced(message));
                     sent.add(new Sent(index, early, 0, 0, false, Set.of()));
                 }
             }

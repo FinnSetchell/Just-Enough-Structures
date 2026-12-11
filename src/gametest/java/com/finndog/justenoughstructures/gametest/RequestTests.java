@@ -2,8 +2,8 @@ package com.finndog.justenoughstructures.gametest;
 
 import com.finndog.justenoughstructures.Ids;
 import com.finndog.justenoughstructures.network.Blobs;
-import com.finndog.justenoughstructures.network.Codecs;
 import com.finndog.justenoughstructures.network.JesNetwork;
+import com.finndog.justenoughstructures.network.PackToolsCodecs;
 import com.finndog.justenoughstructures.network.Requests;
 import com.finndog.justenoughstructures.overrides.StructureNameFiles;
 import com.finndog.justenoughstructures.server.ServerConfig;
@@ -109,13 +109,13 @@ public final class RequestTests {
         check(helper, new Requests.SaveRules(19, settings), JesNetwork.TOOLS_ACTION, buf -> {
             buf.writeVarInt(19);
             buf.writeVarInt(JesNetwork.TOOLS_RULES);
-            Codecs.writeSettings(buf, settings);
+            PackToolsCodecs.writeSettings(buf, settings);
         }, Requests.ToolsAction::read);
         check(helper, new Requests.SaveStructure(20, igloo, "Under the snow", true), JesNetwork.TOOLS_ACTION, buf -> {
             buf.writeVarInt(20);
             buf.writeVarInt(JesNetwork.TOOLS_STRUCTURE);
             buf.writeResourceLocation(igloo);
-            buf.writeUtf("Under the snow", Codecs.MAX_NOTES);
+            buf.writeUtf("Under the snow", PackToolsCodecs.MAX_NOTES);
             buf.writeBoolean(true);
         }, Requests.ToolsAction::read);
         check(helper, new Requests.Reload(21), JesNetwork.TOOLS_ACTION, buf -> {
@@ -131,13 +131,13 @@ public final class RequestTests {
         }, Requests.ToolsAction::read);
 
         // Notes past the limit are cut to it before they're written, as the client always did.
-        String longNotes = "n".repeat(Codecs.MAX_NOTES + 40);
+        String longNotes = "n".repeat(PackToolsCodecs.MAX_NOTES + 40);
         byte[] cut = bytes(helper, new Requests.SaveStructure(23, igloo, longNotes, false)::write);
         same(helper, cut, bytes(helper, buf -> {
             buf.writeVarInt(23);
             buf.writeVarInt(JesNetwork.TOOLS_STRUCTURE);
             buf.writeResourceLocation(igloo);
-            buf.writeUtf(longNotes.substring(0, Codecs.MAX_NOTES), Codecs.MAX_NOTES);
+            buf.writeUtf(longNotes.substring(0, PackToolsCodecs.MAX_NOTES), PackToolsCodecs.MAX_NOTES);
             buf.writeBoolean(false);
         }), "notes past the limit");
 

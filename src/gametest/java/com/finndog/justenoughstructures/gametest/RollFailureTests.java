@@ -6,7 +6,7 @@ import com.finndog.justenoughstructures.client.screen.OddsList;
 import com.finndog.justenoughstructures.loot.LootOdds;
 import com.finndog.justenoughstructures.loot.LootRolls;
 import com.finndog.justenoughstructures.network.Blobs;
-import com.finndog.justenoughstructures.network.Codecs;
+import com.finndog.justenoughstructures.network.LootCodecs;
 import com.finndog.justenoughstructures.server.JesServer;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
@@ -144,7 +144,7 @@ public final class RollFailureTests {
         ResourceLocation table = Ids.parse("chests/igloo_chest");
         List<LootOdds.Row> rows = List.of(new LootOdds.Row(new ItemStack(Items.STONE), 1797, 1797, 1, 1, new TreeMap<>()));
         byte[] sent = written(registries, new LootOdds(table, 1800, 3, rows, 200, true));
-        LootOdds back = Codecs.readOdds(Blobs.fromBytes(registries, sent));
+        LootOdds back = LootCodecs.readOdds(Blobs.fromBytes(registries, sent));
         helper.assertTrue(back.failedRolls() == 200 && back.workedOut() && back.rolls() == 1800 && back.emptyRolls() == 3 && back.rows().size() == 1
                 && back.rows().get(0).hits() == 1797, "odds with 200 failed rolls, worked out, read back as " + describe(back) + ", "
                 + back.failedRolls() + " failed, worked out " + back.workedOut());
@@ -154,11 +154,11 @@ public final class RollFailureTests {
         byte[] older = Arrays.copyOf(none, none.length - 2);
         helper.assertTrue(none[none.length - 2] == 0 && none[none.length - 1] == 0 && Arrays.equals(Arrays.copyOf(sent, older.length), older),
                 "the odds don't start with what an older version reads, so it would misread them");
-        LootOdds fromOlder = Codecs.readOdds(Blobs.fromBytes(registries, older));
+        LootOdds fromOlder = LootCodecs.readOdds(Blobs.fromBytes(registries, older));
         helper.assertTrue(fromOlder.failedRolls() == 0 && !fromOlder.workedOut() && fromOlder.rolls() == 1800 && fromOlder.emptyRolls() == 3
                 && fromOlder.rows().size() == 1, "odds from an older server read as " + describe(fromOlder) + ", " + fromOlder.failedRolls() + " failed");
         // A server that sends the failed rolls but not whether the chances are worked out: they read as rolled.
-        LootOdds fromRolled = Codecs.readOdds(Blobs.fromBytes(registries, Arrays.copyOf(sent, sent.length - 1)));
+        LootOdds fromRolled = LootCodecs.readOdds(Blobs.fromBytes(registries, Arrays.copyOf(sent, sent.length - 1)));
         helper.assertTrue(fromRolled.failedRolls() == 200 && !fromRolled.workedOut() && fromRolled.rows().size() == 1,
                 "odds from a server without worked-out chances read as " + describe(fromRolled) + ", " + fromRolled.failedRolls()
                 + " failed, worked out " + fromRolled.workedOut());
@@ -192,7 +192,7 @@ public final class RollFailureTests {
 
     private static byte[] written(RegistryAccess registries, LootOdds odds) {
         FriendlyByteBuf buf = Blobs.buffer(registries);
-        Codecs.writeOdds(buf, odds);
+        LootCodecs.writeOdds(buf, odds);
         return Blobs.bytes(buf);
     }
 

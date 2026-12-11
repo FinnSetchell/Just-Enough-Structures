@@ -9,7 +9,7 @@ import com.finndog.justenoughstructures.loot.LootIndex;
 import com.finndog.justenoughstructures.loot.StructureScan;
 import com.finndog.justenoughstructures.mixin.StructureTemplateAccessor;
 import com.finndog.justenoughstructures.mixin.StructureTemplateManagerAccessor;
-import com.finndog.justenoughstructures.network.Codecs;
+import com.finndog.justenoughstructures.network.CaptureCodecs;
 import com.finndog.justenoughstructures.server.LootIndexStore;
 import java.io.IOException;
 import java.lang.management.ManagementFactory;
@@ -176,7 +176,7 @@ public final class PerfTests {
                 continue;
             }
             long seed = StructureCapture.defaultSeed(id);
-            int bytes = Codecs.packCapture(server.registryAccess(), id, seed, result).length;
+            int bytes = CaptureCodecs.packCapture(server.registryAccess(), id, seed, result).length;
             rows.add(new Row(id, true, result.snapshot().blockCount(), result.snapshot().containers().size(), millis, bytes, ""));
         }
         long captureMillis = (System.nanoTime() - started) / 1_000_000;

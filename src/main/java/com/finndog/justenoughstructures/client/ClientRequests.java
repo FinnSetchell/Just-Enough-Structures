@@ -11,8 +11,12 @@ import com.finndog.justenoughstructures.client.screen.StructureNames;
 import com.finndog.justenoughstructures.loot.LootIndex;
 import com.finndog.justenoughstructures.loot.LootOdds;
 import com.finndog.justenoughstructures.network.Blobs;
-import com.finndog.justenoughstructures.network.Codecs;
+import com.finndog.justenoughstructures.network.CaptureCodecs;
+import com.finndog.justenoughstructures.network.CatalogCodecs;
 import com.finndog.justenoughstructures.network.JesNetwork;
+import com.finndog.justenoughstructures.network.LootCodecs;
+import com.finndog.justenoughstructures.network.Messages;
+import com.finndog.justenoughstructures.network.PackToolsCodecs;
 import com.finndog.justenoughstructures.network.Requests;
 import com.finndog.justenoughstructures.overrides.LootOverrides;
 import com.finndog.justenoughstructures.overrides.StructureNameFiles;
@@ -50,7 +54,7 @@ public final class ClientRequests {
     private static CompletableFuture<List<StructureCatalog.Entry>> catalog;
     /** Each structure tag with the listed structures in it, from the last list. Null when the server sent none. */
     private static Map<ResourceLocation, List<ResourceLocation>> structureTags;
-    private static final Map<Integer, CompletableFuture<Codecs.CaptureReply>> CAPTURES = new HashMap<>();
+    private static final Map<Integer, CompletableFuture<CaptureCodecs.CaptureReply>> CAPTURES = new HashMap<>();
     /** Requests whose replies go into the kept-previews cache, replacing any older copy. */
     private static final Map<Integer, Keeping> KEEPING = new HashMap<>();
     private static int reloads;
@@ -91,7 +95,7 @@ public final class ClientRequests {
     private static boolean packTools;
     private static Map<ResourceLocation, LootOverrides.Status> overrides = Map.of();
     private static int nextUploadId = 1;
-    private static final Map<Integer, CompletableFuture<Codecs.TableReply>> TABLES = new HashMap<>();
+    private static final Map<Integer, CompletableFuture<PackToolsCodecs.TableReply>> TABLES = new HashMap<>();
     private static final Map<Integer, CompletableFuture<EditReply>> EDITS = new HashMap<>();
     private static int structureChanges;
     /** Pending request for the Pack tools state, and the last state received. */
@@ -290,7 +294,7 @@ public final class ClientRequests {
     }
 
     /** A loot table for the editor: as it is now, as the mods have it, and whether it's overridden. */
-    public static CompletableFuture<Codecs.TableReply> table(ResourceLocation id) {
+    public static CompletableFuture<PackToolsCodecs.TableReply> table(ResourceLocation id) {
         return ask(TABLES, requestId -> send(new Requests.Table(requestId, id)));
     }
 
@@ -329,11 +333,11 @@ public final class ClientRequests {
 
     /** Fills a container of {@code size} slots from an edit that isn't saved yet, as {@link #loot} does from a saved table. */
     public static CompletableFuture<List<ItemStack>> draftRoll(ResourceLocation id, String json, long seed, int size) {
-        return ask(LOOT, requestId -> sendUpload(JesNetwork.KIND_DRAFT_ROLL, requestId, buf -> Codecs.writeDraftRoll(buf, id, json, seed, size)));
+        return ask(LOOT, requestId -> sendUpload(JesNetwork.KIND_DRAFT_ROLL, requestId, buf -> PackToolsCodecs.writeDraftRoll(buf, id, json, seed, size)));
     }
 
     private static CompletableFuture<EditReply> upload(int kind, ResourceLocation id, String json) {
-        return ask(EDITS, requestId -> sendUpload(kind, requestId, buf -> Codecs.writeDraft(buf, id, json)));
+        return ask(EDITS, requestId -> sendUpload(kind, requestId, buf -> PackToolsCodecs.writeDraft(buf, id, json)));
     }
 
     /** Sends a payload that may not fit in one packet, compressed and split into parts. */
@@ -619,7 +623,7 @@ public final class ClientRequests {
      * served ahead of list pictures. If its first view is in the kept-previews cache, the server only
      * sends it again if it has changed.
      */
-    public static CompletableFuture<Codecs.CaptureReply> capture(ResourceLocation structure, long seed, boolean preview) {
+    public static CompletableFuture<CaptureCodecs.CaptureReply> capture(ResourceLocation structure, long seed, boolean preview) {
         return ask(CAPTURES, id -> {
             long kept = 0;
             if (seed == StructureCapture.defaultSeed(structure) && KeptPreviews.inUse()) {
@@ -636,14 +640,14 @@ public final class ClientRequests {
      * Gets a structure's picture copy, the lighter copy its list picture is drawn from. A kept copy
      * that matches the server's current version is used without asking the server.
      */
-    public static CompletableFuture<Codecs.CaptureReply> picture(ResourceLocation structure) {
+    public static CompletableFuture<CaptureCodecs.CaptureReply> picture(ResourceLocation structure) {
         String version = KeptPreviews.version(structure);
         if (!KeptPreviews.hasPicture(structure, version)) {
             JesLog.debug("The picture of {} is asked for from the server", structure);
             return capture(structure, StructureCapture.defaultSeed(structure), false);
         }
         int id = nextRequestId++;
-        CompletableFuture<Codecs.CaptureReply> future = new CompletableFuture<>();
+        CompletableFuture<CaptureCodecs.CaptureReply> future = new CompletableFuture<>();
         CAPTURES.put(id, future);
         KEEPING.put(id, new Keeping(structure, version, true));
         KeptPreviews.readPicture(structure, version, payload -> Minecraft.getInstance().execute(() -> {
@@ -734,13 +738,13 @@ public final class ClientRequests {
         }
         FriendlyByteBuf buf = Blobs.fromBytes(registries(), Blobs.inflate(transfer.bytes()));
         if (part.kind() == JesNetwork.KIND_CATALOG) {
-            String fingerprint = Codecs.readFingerprint(buf);
-            List<StructureCatalog.Entry> entries = Codecs.readCatalog(buf);
+            String fingerprint = CatalogCodecs.readFingerprint(buf);
+            List<StructureCatalog.Entry> entries = CatalogCodecs.readCatalog(buf);
             // Names saved in Pack tools follow the list. Older servers don't send them.
-            Map<String, Map<String, String>> names = buf.isReadable() ? Codecs.readNames(buf) : null;
+            Map<String, Map<String, String>> names = buf.isReadable() ? CatalogCodecs.readNames(buf) : null;
             StructureNames.useGiven(names);
             // Then the structure tags, for searching by tag. Older servers send none.
-            structureTags = buf.isReadable() ? Codecs.readTags(buf) : null;
+            structureTags = buf.isReadable() ? CatalogCodecs.readTags(buf) : null;
             JesLog.debug("The structure list came with {} structures, names given in {} languages and {} tags", entries.size(),
                     names == null ? "no" : names.size(), structureTags == null ? "no" : structureTags.size());
             Thumbnails.onCatalog(fingerprint, entries);
@@ -752,12 +756,12 @@ public final class ClientRequests {
             }
             catalog.complete(entries);
         } else if (part.kind() == JesNetwork.KIND_INDEX) {
-            LootIndex read = Codecs.readIndex(buf);
+            LootIndex read = LootCodecs.readIndex(buf);
             // Newer servers mark an early index, with the finished one to follow.
-            boolean early = Codecs.readIndexEarly(buf);
+            boolean early = LootCodecs.readIndexEarly(buf);
             // Then what structures place themselves, and the kinds of potion and book each table gives. Older servers send none.
-            Map<ResourceLocation, Set<ResourceLocation>> placed = Codecs.readIndexPlaced(buf);
-            LootIndex built = new LootIndex(read.tablesByStructure(), read.itemsByTable(), placed, Codecs.readIndexKinds(buf));
+            Map<ResourceLocation, Set<ResourceLocation>> placed = LootCodecs.readIndexPlaced(buf);
+            LootIndex built = new LootIndex(read.tablesByStructure(), read.itemsByTable(), placed, LootCodecs.readIndexKinds(buf));
             JesLog.debug("The loot index came with {} structures{}", built.tablesByStructure().size(), early ? ", an early one" : "");
             // Progress so far described the build of this index, so reset it.
             indexDone = 0;
@@ -777,14 +781,14 @@ public final class ClientRequests {
             index.complete(built);
             INDEX_LISTENERS.forEach(listener -> listener.accept(built));
         } else if (part.kind() == JesNetwork.KIND_TOOLS) {
-            lastTools = Codecs.readTools(buf);
+            lastTools = PackToolsCodecs.readTools(buf);
             if (tools != null) {
                 tools.complete(lastTools);
             }
         } else if (part.kind() == JesNetwork.KIND_TABLE) {
-            CompletableFuture<Codecs.TableReply> future = TABLES.remove(part.requestId());
+            CompletableFuture<PackToolsCodecs.TableReply> future = TABLES.remove(part.requestId());
             if (future != null) {
-                future.complete(Codecs.readTable(buf));
+                future.complete(PackToolsCodecs.readTable(buf));
             }
         }
     }
@@ -797,13 +801,13 @@ public final class ClientRequests {
      */
     private static void onCapture(int requestId, byte[] compressed, boolean wasKept) {
         RegistryAccess registries = registries();
-        CompletableFuture<Codecs.CaptureReply> future = CAPTURES.remove(requestId);
+        CompletableFuture<CaptureCodecs.CaptureReply> future = CAPTURES.remove(requestId);
         Keeping keeping = KEEPING.remove(requestId);
         if (future == null || future.isDone()) {
             return;
         }
         CompletableFuture.supplyAsync(() -> {
-                    Codecs.CaptureReply reply = Codecs.unpackCapture(registries, compressed);
+                    CaptureCodecs.CaptureReply reply = CaptureCodecs.unpackCapture(registries, compressed);
                     if (keeping != null && reply.result().succeeded() && keeping.structure().equals(reply.id())) {
                         keep(keeping, compressed, wasKept, reply, registries);
                     }
@@ -829,7 +833,7 @@ public final class ClientRequests {
      * never needs its own request. The copy is made in a background task, since it takes a moment for
      * big structures.
      */
-    private static void keep(Keeping keeping, byte[] compressed, boolean wasKept, Codecs.CaptureReply reply, RegistryAccess registries) {
+    private static void keep(Keeping keeping, byte[] compressed, boolean wasKept, CaptureCodecs.CaptureReply reply, RegistryAccess registries) {
         ResourceLocation structure = keeping.structure();
         if (keeping.picture()) {
             if (!wasKept) {
@@ -848,7 +852,7 @@ public final class ClientRequests {
                 CaptureResult result = reply.result();
                 CaptureResult picture = CaptureResult.success(result.snapshot().forPicture(), result.attempts(), result.millis());
                 KeptPreviews.keepPicture(structure, keeping.version(),
-                        Codecs.packCapture(registries, structure, reply.seed(), picture));
+                        CaptureCodecs.packCapture(registries, structure, reply.seed(), picture));
             } catch (RuntimeException e) {
                 JesLog.debug("Couldn't make the picture's copy of {}", structure, e);
             }
@@ -861,7 +865,7 @@ public final class ClientRequests {
      */
     private static void onSame(int requestId) {
         Keeping keeping = KEEPING.get(requestId);
-        CompletableFuture<Codecs.CaptureReply> future = CAPTURES.get(requestId);
+        CompletableFuture<CaptureCodecs.CaptureReply> future = CAPTURES.get(requestId);
         if (keeping == null || keeping.picture() || future == null || future.isDone()) {
             CAPTURES.remove(requestId);
             KEEPING.remove(requestId);
@@ -891,7 +895,7 @@ public final class ClientRequests {
      * and odds are dropped too, and the loot index is asked for again at once if a recipe viewer
      * listens, otherwise when next wanted.
      */
-    public static void onSettings(Codecs.BrowserSettings settings) {
+    public static void onSettings(Messages.BrowserSettings settings) {
         locatePermission = settings.locatePermission();
         teleportPermission = settings.teleportPermission();
         compassSearch = settings.compassSearch();

@@ -11,7 +11,7 @@ import com.finndog.justenoughstructures.catalog.StructureCatalog;
 import com.finndog.justenoughstructures.catalog.StructureInfo;
 import com.finndog.justenoughstructures.client.ClientState;
 import com.finndog.justenoughstructures.network.Blobs;
-import com.finndog.justenoughstructures.network.Codecs;
+import com.finndog.justenoughstructures.network.CatalogCodecs;
 import com.finndog.justenoughstructures.server.Captures;
 import com.finndog.justenoughstructures.server.JesServer;
 import com.finndog.justenoughstructures.server.Locating;
@@ -433,8 +433,8 @@ public final class SettingsTests {
         helper.assertTrue(Captures.forPlayers(Ids.parse("desert_pyramid"), raw) == raw, "a structure that doesn't hide its loot lost it");
 
         // The catalog tells the client, and survives the trip.
-        List<StructureCatalog.Entry> decoded = Codecs.readCatalog(Blobs.fromBytes(helper.getLevel().registryAccess(),
-                Blobs.toBytes(helper.getLevel().registryAccess(), buf -> Codecs.writeCatalog(buf, JesServer.visibleCatalog(helper.getLevel().getServer())))));
+        List<StructureCatalog.Entry> decoded = CatalogCodecs.readCatalog(Blobs.fromBytes(helper.getLevel().registryAccess(),
+                Blobs.toBytes(helper.getLevel().registryAccess(), buf -> CatalogCodecs.writeCatalog(buf, JesServer.visibleCatalog(helper.getLevel().getServer())))));
         StructureCatalog.Entry pyramid = decoded.stream().filter(e -> e.id().equals(id)).findFirst().orElseThrow();
         helper.assertTrue(pyramid.info().hideLootLocations() && pyramid.info().notes() != null && "the game tests".equals(pyramid.info().author()),
                 "the jungle pyramid's info didn't reach the client: " + pyramid.info());

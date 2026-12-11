@@ -1,7 +1,7 @@
 package com.finndog.justenoughstructures.client.render;
 
 import com.finndog.justenoughstructures.client.screen.StructureNames;
-import com.finndog.justenoughstructures.network.Codecs;
+import com.finndog.justenoughstructures.network.Messages;
 import com.finndog.justenoughstructures.server.EditPlots;
 import java.util.ArrayList;
 import java.util.List;
@@ -26,19 +26,19 @@ public final class EditBar {
     private static final int BACKGROUND = 0xA0000000;
     private static final int TEXT = 0xFFFFFFFF;
 
-    private static Codecs.EditBar bar;
+    private static Messages.EditBar bar;
     private static ClientLevel level;
 
     private EditBar() {
     }
 
-    public static void set(Minecraft minecraft, Codecs.EditBar sent) {
+    public static void set(Minecraft minecraft, Messages.EditBar sent) {
         bar = sent.structure() == null ? null : sent;
         level = bar == null ? null : minecraft.level;
     }
 
     /** What to show now: nothing outside the edit dimension or in a level the bar didn't come in. */
-    public static Codecs.EditBar shown(Minecraft minecraft) {
+    public static Messages.EditBar shown(Minecraft minecraft) {
         ClientLevel now = minecraft.level;
         if (bar == null || now == null || now != level || !now.dimension().equals(EditPlots.LEVEL)) {
             return null;
@@ -48,7 +48,7 @@ public final class EditBar {
 
     /** Draws the bar, from a loader's HUD hook. Nothing while the HUD is hidden with F1. */
     public static void draw(Minecraft minecraft, GuiGraphics g) {
-        Codecs.EditBar shown = shown(minecraft);
+        Messages.EditBar shown = shown(minecraft);
         if (shown == null || hudHidden(minecraft)) {
             return;
         }
@@ -71,7 +71,7 @@ public final class EditBar {
      * The bar's text, the most that fits: the seed goes first, then the piece is named by the last part
      * of its template's path only.
      */
-    static Component fit(Font font, Codecs.EditBar shown, int room) {
+    static Component fit(Font font, Messages.EditBar shown, int room) {
         for (int step = 0; step < 3; step++) {
             Component line = line(shown, step < 1, step < 2);
             if (step == 2 || font.width(line) <= room) {
@@ -81,7 +81,7 @@ public final class EditBar {
         throw new IllegalStateException();
     }
 
-    private static Component line(Codecs.EditBar shown, boolean seed, boolean wholePiece) {
+    private static Component line(Messages.EditBar shown, boolean seed, boolean wholePiece) {
         List<Component> parts = new ArrayList<>();
         parts.add(Component.translatable(KEYS + "structure", StructureNames.structure(shown.structure())));
         if (shown.unsaved() < 0) {
@@ -105,7 +105,7 @@ public final class EditBar {
         return line;
     }
 
-    private static Component piece(Codecs.EditBar shown, boolean whole) {
+    private static Component piece(Messages.EditBar shown, boolean whole) {
         if (shown.piece() == null) {
             return Component.translatable(KEYS + (shown.codeBuilt() ? "code_built" : "no_piece")).withStyle(ChatFormatting.GRAY);
         }

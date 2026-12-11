@@ -11,7 +11,7 @@ import static com.finndog.justenoughstructures.gametest.scripted.Director.wheel;
 import com.finndog.justenoughstructures.Ids;
 import com.finndog.justenoughstructures.client.screen.EditContainerScreen;
 import com.finndog.justenoughstructures.client.screen.EditSpawnerScreen;
-import com.finndog.justenoughstructures.network.Codecs;
+import com.finndog.justenoughstructures.network.Messages;
 import com.mojang.blaze3d.platform.InputConstants;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
@@ -26,7 +26,7 @@ final class EditScreensScenario {
     }
 
     static Director build(Minecraft mc) {
-        Codecs.EditContainer chest = new Codecs.EditContainer(BlockPos.ZERO, Ids.parse("minecraft:igloo/top"), new BlockPos(2, 1, 2),
+        Messages.EditContainer chest = new Messages.EditContainer(BlockPos.ZERO, Ids.parse("minecraft:igloo/top"), new BlockPos(2, 1, 2),
                 Ids.parse("minecraft:chest"), "minecraft:chests/igloo_chest", "", false, 27);
         CompoundTag entity = new CompoundTag();
         entity.putString("id", "minecraft:zombie");
@@ -34,7 +34,7 @@ final class EditScreensScenario {
         data.put("entity", entity);
         CompoundTag tag = new CompoundTag();
         tag.put("SpawnData", data);
-        Codecs.EditSpawner spawner = new Codecs.EditSpawner(BlockPos.ZERO, Ids.parse("minecraft:igloo/bottom"), new BlockPos(3, 2, 3),
+        Messages.EditSpawner spawner = new Messages.EditSpawner(BlockPos.ZERO, Ids.parse("minecraft:igloo/bottom"), new BlockPos(3, 2, 3),
                 Ids.parse("minecraft:spawner"), tag, "minecraft:zombie", 0, "");
         Director d = new Director(mc);
         d.then(run(() -> EditContainerScreen.open(mc, chest)))

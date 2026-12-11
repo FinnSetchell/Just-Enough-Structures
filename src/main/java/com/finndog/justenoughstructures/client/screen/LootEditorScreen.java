@@ -5,8 +5,8 @@ import com.finndog.justenoughstructures.Regs;
 import com.finndog.justenoughstructures.client.ClientRequests;
 import com.finndog.justenoughstructures.loot.LootFormat;
 import com.finndog.justenoughstructures.loot.LootOdds;
-import com.finndog.justenoughstructures.network.Codecs;
 import com.finndog.justenoughstructures.network.JesNetwork;
+import com.finndog.justenoughstructures.network.PackToolsCodecs;
 import com.finndog.justenoughstructures.overrides.JsonMerge;
 import com.finndog.justenoughstructures.overrides.LootOverrides;
 import com.finndog.justenoughstructures.overrides.LootTableCheck;
@@ -200,7 +200,7 @@ public final class LootEditorScreen extends JsonFileEditorScreen implements Nav.
     private void load() {
         // A copy also loads its source table, the first time only. After that the draft holds the copy.
         boolean copying = copyOf != null && draft == null && rawText == null;
-        CompletableFuture<Codecs.TableReply> other = copying ? ClientRequests.table(copyOf) : CompletableFuture.completedFuture(null);
+        CompletableFuture<PackToolsCodecs.TableReply> other = copying ? ClientRequests.table(copyOf) : CompletableFuture.completedFuture(null);
         ClientRequests.table(tableId).thenAcceptBoth(other, (reply, source) -> {
             if (reply.problem() != null) {
                 loadProblem = reply.problem();

@@ -8,7 +8,8 @@ import com.finndog.justenoughstructures.JustEnoughStructures;
 import com.finndog.justenoughstructures.loot.LootFormat;
 import com.finndog.justenoughstructures.loot.LootOdds;
 import com.finndog.justenoughstructures.network.Blobs;
-import com.finndog.justenoughstructures.network.Codecs;
+import com.finndog.justenoughstructures.network.LootCodecs;
+import com.finndog.justenoughstructures.network.PackToolsCodecs;
 import com.finndog.justenoughstructures.network.JesNetwork;
 import com.finndog.justenoughstructures.overrides.LootOverrides;
 import com.finndog.justenoughstructures.server.JesServer;
@@ -103,7 +104,7 @@ public final class RollLevelTests {
                         ServerConfig.set(packToolsFor(0));
                         JesServer.onRequestOdds(player, 1, TABLE);
                         PackToolsServer.draftOdds(player, TABLE, sent, draftOdds::set);
-                        draftRoll.add(PackToolsServer.draftRoll(player, new Codecs.DraftRoll(new Codecs.Draft(TABLE, sent), 3L, 27)));
+                        draftRoll.add(PackToolsServer.draftRoll(player, new PackToolsCodecs.DraftRoll(new PackToolsCodecs.Draft(TABLE, sent), 3L, 27)));
                         JesServer.answerLoot(player, 2, TABLE, LootOverrides.parse(sent), 3L, 27);
                     } finally {
                         ServerConfig.set(before);
@@ -124,8 +125,8 @@ public final class RollLevelTests {
             helper.assertTrue(oddsAnswer.readVarInt() == 1, "the odds weren't for the request that asked");
             FriendlyByteBuf previewAnswer = Blobs.fromBytes(helper.getLevel().registryAccess(), MessageTests.only(helper, preview, "chest preview"));
             helper.assertTrue(previewAnswer.readVarInt() == 2, "the chest preview wasn't for the request that asked");
-            String seen = "the odds " + diamonds(Codecs.readOdds(oddsAnswer)) + ", Pack tools' odds " + diamonds(draftOdds.get().odds())
-                    + ", a roll of the edit " + diamonds(draftRoll.get(0)) + " and a chest preview " + diamonds(Codecs.readItems(previewAnswer));
+            String seen = "the odds " + diamonds(LootCodecs.readOdds(oddsAnswer)) + ", Pack tools' odds " + diamonds(draftOdds.get().odds())
+                    + ", a roll of the edit " + diamonds(draftRoll.get(0)) + " and a chest preview " + diamonds(LootCodecs.readItems(previewAnswer));
             if (!logged[0]) {
                 logged[0] = true;
                 JustEnoughStructures.LOGGER.info("In the test of where loot is rolled: asked from the Nether while the overworld rains, {}", seen);

@@ -9,6 +9,8 @@ import com.finndog.justenoughstructures.loot.LootIndex;
 import com.finndog.justenoughstructures.loot.LootOdds;
 import com.finndog.justenoughstructures.network.Blobs;
 import com.finndog.justenoughstructures.network.Codecs;
+import com.finndog.justenoughstructures.network.LootCodecs;
+import com.finndog.justenoughstructures.network.Messages;
 import com.finndog.justenoughstructures.network.JesNetwork;
 import com.finndog.justenoughstructures.overrides.LootOverrides;
 import com.finndog.justenoughstructures.server.CompassSearch;
@@ -65,8 +67,8 @@ public final class MessageTests {
             }));
             for (boolean failed : new boolean[]{false, true}) {
               for (boolean firstComing : new boolean[]{false, true}) {
-                Codecs.IndexProgress progress = new Codecs.IndexProgress(3, 898, failed, chestItems, firstComing);
-                byte[] written = bytes(helper, buf -> Codecs.writeIndexProgress(buf, progress));
+                Messages.IndexProgress progress = new Messages.IndexProgress(3, 898, failed, chestItems, firstComing);
+                byte[] written = bytes(helper, buf -> Messages.writeIndexProgress(buf, progress));
                 same(helper, written, bytes(helper, buf -> {
                     buf.writeVarInt(3);
                     buf.writeVarInt(898);
@@ -74,7 +76,7 @@ public final class MessageTests {
                     buf.writeByteArray(packed);
                     buf.writeBoolean(firstComing);
                 }), "the loot index's progress");
-                Codecs.IndexProgress back = read(helper, written, Codecs::readIndexProgress);
+                Messages.IndexProgress back = read(helper, written, Messages::readIndexProgress);
                 helper.assertTrue(back.equals(progress), "sent " + progress + " but read " + back);
                 // Read as an older client reads it: how far, out of how many, and no further.
                 FriendlyByteBuf old = Blobs.fromBytes(helper.getLevel().registryAccess(), written);
@@ -96,29 +98,29 @@ public final class MessageTests {
             buf.writeVarInt(3);
             buf.writeVarInt(898);
         });
-        Codecs.IndexProgress back = read(helper, fromBefore, Codecs::readIndexProgress);
-        helper.assertTrue(back.equals(new Codecs.IndexProgress(3, 898, false, Set.of())), "progress from a server before builds said they failed read as " + back);
+        Messages.IndexProgress back = read(helper, fromBefore, Messages::readIndexProgress);
+        helper.assertTrue(back.equals(new Messages.IndexProgress(3, 898, false, Set.of())), "progress from a server before builds said they failed read as " + back);
         byte[] beforeItems = bytes(helper, buf -> {
             buf.writeVarInt(3);
             buf.writeVarInt(898);
             buf.writeBoolean(true);
         });
-        back = read(helper, beforeItems, Codecs::readIndexProgress);
-        helper.assertTrue(back.equals(new Codecs.IndexProgress(3, 898, true, Set.of())), "progress from a server before the items read as " + back);
+        back = read(helper, beforeItems, Messages::readIndexProgress);
+        helper.assertTrue(back.equals(new Messages.IndexProgress(3, 898, true, Set.of())), "progress from a server before the items read as " + back);
         byte[] beforeFirst = bytes(helper, buf -> {
             buf.writeVarInt(3);
             buf.writeVarInt(898);
             buf.writeBoolean(false);
             buf.writeByteArray(new byte[0]);
         });
-        back = read(helper, beforeFirst, Codecs::readIndexProgress);
-        helper.assertTrue(back.equals(new Codecs.IndexProgress(3, 898, false, Set.of(), false)),
+        back = read(helper, beforeFirst, Messages::readIndexProgress);
+        helper.assertTrue(back.equals(new Messages.IndexProgress(3, 898, false, Set.of(), false)),
                 "progress from a server before it said the first index was on its way read as " + back);
 
         ServerPlayer player = TestPlayers.mock(helper);
         byte[] sent = only(helper, sent(player, JesNetwork.INDEX_PROGRESS, () -> JesServer.sendIndexProgress(player, 41, 1200, true, items, false)), "index progress");
-        Codecs.IndexProgress told = read(helper, sent, Codecs::readIndexProgress);
-        helper.assertTrue(told.equals(new Codecs.IndexProgress(41, 1200, true, items, false)), "the server's build failed 41 of 1200 through but it said " + told);
+        Messages.IndexProgress told = read(helper, sent, Messages::readIndexProgress);
+        helper.assertTrue(told.equals(new Messages.IndexProgress(41, 1200, true, items, false)), "the server's build failed 41 of 1200 through but it said " + told);
         helper.succeed();
     }
 
@@ -136,9 +138,9 @@ public final class MessageTests {
         LootIndex index = new LootIndex(Map.of(city, Set.of(table)), Map.of(table, Set.of(diamond)), Map.of(city, Set.of(elytra)));
         for (boolean early : new boolean[]{false, true}) {
             byte[] written = bytes(helper, buf -> {
-                Codecs.writeIndex(buf, index);
-                Codecs.writeIndexEarly(buf, early);
-                Codecs.writeIndexPlaced(buf, index.placedByStructure());
+                LootCodecs.writeIndex(buf, index);
+                LootCodecs.writeIndexEarly(buf, early);
+                LootCodecs.writeIndexPlaced(buf, index.placedByStructure());
             });
             same(helper, written, bytes(helper, buf -> {
                 // Each structure's tables, each table's items, the early mark, each structure's placed items.
@@ -157,29 +159,29 @@ public final class MessageTests {
                 buf.writeResourceLocation(elytra);
             }), "the loot index with what structures place");
             LootIndex back = read(helper, written, buf -> {
-                LootIndex read = Codecs.readIndex(buf);
-                helper.assertTrue(Codecs.readIndexEarly(buf) == early, "an index sent as " + (early ? "early" : "finished") + " read as the other");
-                return new LootIndex(read.tablesByStructure(), read.itemsByTable(), Codecs.readIndexPlaced(buf));
+                LootIndex read = LootCodecs.readIndex(buf);
+                helper.assertTrue(LootCodecs.readIndexEarly(buf) == early, "an index sent as " + (early ? "early" : "finished") + " read as the other");
+                return new LootIndex(read.tablesByStructure(), read.itemsByTable(), LootCodecs.readIndexPlaced(buf));
             });
             helper.assertTrue(back.equals(index), "sent " + index + " but read " + back);
             // Read as a client from before the placed items: the index and the early mark, and no further.
             FriendlyByteBuf old = Blobs.fromBytes(helper.getLevel().registryAccess(), written);
-            LootIndex oldRead = Codecs.readIndex(old);
-            boolean oldEarly = Codecs.readIndexEarly(old);
+            LootIndex oldRead = LootCodecs.readIndex(old);
+            boolean oldEarly = LootCodecs.readIndexEarly(old);
             helper.assertTrue(oldRead.equals(new LootIndex(index.tablesByStructure(), index.itemsByTable())) && oldEarly == early,
                     "read as a version from before the placed items reads it, " + index + " was " + oldRead + (oldEarly ? ", early" : ""));
         }
         // An older server sends the index and the early mark, and one older still only the index.
         for (boolean marked : new boolean[]{true, false}) {
             LootIndex back = read(helper, bytes(helper, buf -> {
-                Codecs.writeIndex(buf, index);
+                LootCodecs.writeIndex(buf, index);
                 if (marked) {
-                    Codecs.writeIndexEarly(buf, true);
+                    LootCodecs.writeIndexEarly(buf, true);
                 }
             }), buf -> {
-                LootIndex read = Codecs.readIndex(buf);
-                Codecs.readIndexEarly(buf);
-                return new LootIndex(read.tablesByStructure(), read.itemsByTable(), Codecs.readIndexPlaced(buf));
+                LootIndex read = LootCodecs.readIndex(buf);
+                LootCodecs.readIndexEarly(buf);
+                return new LootIndex(read.tablesByStructure(), read.itemsByTable(), LootCodecs.readIndexPlaced(buf));
             });
             helper.assertTrue(back.placedByStructure().isEmpty(), "an index from a server before the placed items read as placing " + back.placedByStructure());
         }
@@ -189,12 +191,12 @@ public final class MessageTests {
     public static void browserSettingsReadBack(GameTestHelper helper) {
         // The two levels, then a byte for each switch, in the order the record has them.
         for (int on = 0; on < 4; on++) {
-            Codecs.BrowserSettings settings = new Codecs.BrowserSettings(1, 3, on == 0, on == 1, on == 2, on == 3);
-            byte[] written = bytes(helper, buf -> Codecs.writeBrowserSettings(buf, settings));
+            Messages.BrowserSettings settings = new Messages.BrowserSettings(1, 3, on == 0, on == 1, on == 2, on == 3);
+            byte[] written = bytes(helper, buf -> Messages.writeBrowserSettings(buf, settings));
             byte[] pinned = {1, 3, 0, 0, 0, 0};
             pinned[2 + on] = 1;
             same(helper, written, pinned, "the browser's settings");
-            Codecs.BrowserSettings back = read(helper, written, Codecs::readBrowserSettings);
+            Messages.BrowserSettings back = read(helper, written, Messages::readBrowserSettings);
             helper.assertTrue(back.equals(settings), "sent " + settings + " but read " + back);
         }
 
@@ -205,15 +207,15 @@ public final class MessageTests {
             // Anyone can locate and operators teleport, there's a compass to search with, and Pack tools is for operators.
             ServerConfig.set(new ServerConfig.Settings(Set.of(), Set.of(), 0, 3, true, ServerConfig.PackTools.level(4)));
             Locating.setCompassSearch((who, structure) -> Component.empty());
-            Codecs.BrowserSettings told = read(helper, only(helper, sent(player, JesNetwork.SETTINGS, () -> JesServer.onRequestCatalog(player)), "settings"),
-                    Codecs::readBrowserSettings);
-            helper.assertTrue(told.equals(new Codecs.BrowserSettings(0, 3, false, true, false, false)), "a player who can't use Pack tools, with a compass, was told " + told);
+            Messages.BrowserSettings told = read(helper, only(helper, sent(player, JesNetwork.SETTINGS, () -> JesServer.onRequestCatalog(player)), "settings"),
+                    Messages::readBrowserSettings);
+            helper.assertTrue(told.equals(new Messages.BrowserSettings(0, 3, false, true, false, false)), "a player who can't use Pack tools, with a compass, was told " + told);
 
             // No compass, and Pack tools for everyone.
             ServerConfig.set(new ServerConfig.Settings(Set.of(), Set.of(), 2, 4, true, ServerConfig.PackTools.level(0)));
             Locating.setCompassSearch(null);
-            told = read(helper, only(helper, sent(player, JesNetwork.SETTINGS, () -> JesServer.onRequestCatalog(player)), "settings"), Codecs::readBrowserSettings);
-            helper.assertTrue(told.equals(new Codecs.BrowserSettings(2, 4, false, false, true, false)), "a player who can use Pack tools, with no compass, was told " + told);
+            told = read(helper, only(helper, sent(player, JesNetwork.SETTINGS, () -> JesServer.onRequestCatalog(player)), "settings"), Messages::readBrowserSettings);
+            helper.assertTrue(told.equals(new Messages.BrowserSettings(2, 4, false, false, true, false)), "a player who can use Pack tools, with no compass, was told " + told);
         } finally {
             Locating.setCompassSearch(compass);
             ServerConfig.set(before);
@@ -230,7 +232,7 @@ public final class MessageTests {
         statuses.put(igloo, LootOverrides.Status.ACTIVE);
         statuses.put(tower, LootOverrides.Status.ORIGINAL_CHANGED);
         statuses.put(gone, LootOverrides.Status.BROKEN);
-        byte[] written = bytes(helper, buf -> Codecs.writeOverrides(buf, statuses));
+        byte[] written = bytes(helper, buf -> Messages.writeOverrides(buf, statuses));
         // Each status is sent as its number, so the numbers are pinned here too: the enum's order must not change.
         same(helper, written, bytes(helper, buf -> {
             buf.writeVarInt(3);
@@ -241,7 +243,7 @@ public final class MessageTests {
             buf.writeResourceLocation(gone);
             buf.writeVarInt(4);
         }), "the overridden tables");
-        Map<ResourceLocation, LootOverrides.Status> back = read(helper, written, Codecs::readOverrides);
+        Map<ResourceLocation, LootOverrides.Status> back = read(helper, written, Messages::readOverrides);
         helper.assertTrue(back.equals(statuses), "sent " + statuses + " but read " + back);
 
         // A status only a newer version knows is skipped, and the rest still read.
@@ -251,7 +253,7 @@ public final class MessageTests {
             buf.writeVarInt(99);
             buf.writeResourceLocation(tower);
             buf.writeVarInt(1);
-        }), Codecs::readOverrides);
+        }), Messages::readOverrides);
         helper.assertTrue(known.equals(Map.of(tower, LootOverrides.Status.ACTIVE)), "with one that isn't known, read " + known);
 
         ServerPlayer player = TestPlayers.mock(helper);
@@ -260,11 +262,11 @@ public final class MessageTests {
             ServerConfig.set(packToolsFor(0));
             Map<ResourceLocation, LootOverrides.Status> there = LootOverrides.statuses(helper.getLevel().getServer().getResourceManager());
             Map<ResourceLocation, LootOverrides.Status> told = read(helper, only(helper, sent(player, JesNetwork.OVERRIDES, () -> PackToolsServer.onRequestOverrides(player)), "overrides"),
-                    Codecs::readOverrides);
+                    Messages::readOverrides);
             helper.assertTrue(told.equals(there), "the server has " + there + " but told a player who can use Pack tools " + told);
 
             ServerConfig.set(packToolsFor(4));
-            told = read(helper, only(helper, sent(player, JesNetwork.OVERRIDES, () -> PackToolsServer.onRequestOverrides(player)), "overrides"), Codecs::readOverrides);
+            told = read(helper, only(helper, sent(player, JesNetwork.OVERRIDES, () -> PackToolsServer.onRequestOverrides(player)), "overrides"), Messages::readOverrides);
             helper.assertTrue(told.isEmpty(), "a player who can't use Pack tools was told " + told);
         } finally {
             ServerConfig.set(before);
@@ -280,8 +282,8 @@ public final class MessageTests {
         for (int with = 0; with < 4; with++) {
             Component message = (with & 1) != 0 ? saved : null;
             LootOdds given = (with & 2) != 0 ? odds : null;
-            Codecs.EditReply reply = new Codecs.EditReply(7, message, given);
-            byte[] written = bytes(helper, buf -> Codecs.writeEditReply(buf, reply));
+            Messages.EditReply reply = new Messages.EditReply(7, message, given);
+            byte[] written = bytes(helper, buf -> Messages.writeEditReply(buf, reply));
             same(helper, written, bytes(helper, buf -> {
                 buf.writeVarInt(7);
                 buf.writeBoolean(message != null);
@@ -290,10 +292,10 @@ public final class MessageTests {
                 }
                 buf.writeBoolean(given != null);
                 if (given != null) {
-                    Codecs.writeOdds(buf, given);
+                    LootCodecs.writeOdds(buf, given);
                 }
             }), "an edit's reply");
-            Codecs.EditReply back = read(helper, written, Codecs::readEditReply);
+            Messages.EditReply back = read(helper, written, Messages::readEditReply);
             helper.assertTrue(back.requestId() == 7 && (back.message() == null) == (message == null) && (back.odds() == null) == (given == null),
                     "sent " + reply + " but read " + back);
             if (message != null) {
@@ -306,7 +308,7 @@ public final class MessageTests {
                                 && row.variants().equals(Map.of("enchantment:minecraft:sharpness", 4)),
                         "the chances read back as " + back.odds());
             }
-            same(helper, bytes(helper, buf -> Codecs.writeEditReply(buf, back)), written, "an edit's reply, read and written again,");
+            same(helper, bytes(helper, buf -> Messages.writeEditReply(buf, back)), written, "an edit's reply, read and written again,");
         }
 
         // A player who can't use Pack tools is told so, in answer to the request they made.
@@ -314,9 +316,9 @@ public final class MessageTests {
         ServerConfig.Settings before = ServerConfig.get();
         try {
             ServerConfig.set(packToolsFor(4));
-            Codecs.EditReply told = read(helper,
+            Messages.EditReply told = read(helper,
                     only(helper, sent(player, JesNetwork.EDIT_REPLY, () -> PackToolsServer.onTableAction(player, 9, igloo, JesNetwork.ACTION_KEEP)), "edit reply"),
-                    Codecs::readEditReply);
+                    Messages::readEditReply);
             helper.assertTrue(told.requestId() == 9 && key(told.message()).endsWith("override.no_permission") && told.odds() == null,
                     "a player who can't use Pack tools was answered with " + told);
         } finally {
@@ -362,20 +364,20 @@ public final class MessageTests {
     }
 
     private static void answers(GameTestHelper helper, ServerPlayer player, int requestId, String keyEnd, Runnable request) {
-        Codecs.EditReply told = read(helper, only(helper, sent(player, JesNetwork.EDIT_REPLY, request), "edit reply"), Codecs::readEditReply);
+        Messages.EditReply told = read(helper, only(helper, sent(player, JesNetwork.EDIT_REPLY, request), "edit reply"), Messages::readEditReply);
         helper.assertTrue(told.requestId() == requestId && key(told.message()).endsWith(keyEnd) && told.odds() == null,
                 "request " + requestId + " was answered with " + told.requestId() + " " + key(told.message()) + ", not " + keyEnd);
     }
 
     public static void locateRepliesReadBack(GameTestHelper helper) {
         Component found = Component.translatable("screen.justenoughstructures.locate_busy");
-        Codecs.LocateReply reply = new Codecs.LocateReply(5, found);
-        byte[] written = bytes(helper, buf -> Codecs.writeLocateReply(buf, reply));
+        Messages.LocateReply reply = new Messages.LocateReply(5, found);
+        byte[] written = bytes(helper, buf -> Messages.writeLocateReply(buf, reply));
         same(helper, written, bytes(helper, buf -> {
             buf.writeVarInt(5);
             Codecs.writeComponent(buf, found);
         }), "a locate's reply");
-        Codecs.LocateReply back = read(helper, written, Codecs::readLocateReply);
+        Messages.LocateReply back = read(helper, written, Messages::readLocateReply);
         helper.assertTrue(back.requestId() == 5 && key(back.reply()).equals(key(found)), "sent " + reply + " but read " + back);
 
         // A hidden structure can't be located, and the player is told so in answer to the request they made.
@@ -384,8 +386,8 @@ public final class MessageTests {
         ServerConfig.Settings before = ServerConfig.get();
         try {
             ServerConfig.set(new ServerConfig.Settings(Set.of(igloo), Set.of(), 0, 2, true, ServerConfig.PackTools.level(4)));
-            Codecs.LocateReply told = read(helper, only(helper, sent(player, JesNetwork.LOCATE, () -> Locating.onRequestLocate(player, 11, igloo, false)), "locate"),
-                    Codecs::readLocateReply);
+            Messages.LocateReply told = read(helper, only(helper, sent(player, JesNetwork.LOCATE, () -> Locating.onRequestLocate(player, 11, igloo, false)), "locate"),
+                    Messages::readLocateReply);
             helper.assertTrue(told.requestId() == 11 && key(told.reply()).endsWith("locate_hidden"), "locating a hidden structure was answered with " + told);
         } finally {
             ServerConfig.set(before);
@@ -405,13 +407,13 @@ public final class MessageTests {
         Locating.forgetLocateTimes();
         try {
             ServerConfig.set(new ServerConfig.Settings(Set.of(), Set.of(), 0, 2, true, ServerConfig.PackTools.level(4)));
-            Codecs.LocateReply first = locate(helper, player, 21, igloo);
+            Messages.LocateReply first = locate(helper, player, 21, igloo);
             helper.assertFalse(key(first.reply()).endsWith("locate_cooldown"), "the first locate had to wait: " + first);
-            Codecs.LocateReply second = locate(helper, player, 22, igloo);
+            Messages.LocateReply second = locate(helper, player, 22, igloo);
             helper.assertTrue(second.requestId() == 22 && key(second.reply()).endsWith("locate_cooldown"),
                     "a locate straight after another wasn't told to wait: " + second);
             setOperator(player, true);
-            Codecs.LocateReply operator = locate(helper, player, 23, igloo);
+            Messages.LocateReply operator = locate(helper, player, 23, igloo);
             helper.assertFalse(key(operator.reply()).endsWith("locate_cooldown"), "an operator had to wait: " + operator);
         } finally {
             setOperator(player, false);
@@ -457,7 +459,7 @@ public final class MessageTests {
         try {
             ServerConfig.set(new ServerConfig.Settings(Set.of(), Set.of(), 0, 2, true, ServerConfig.PackTools.level(4)));
             locate(helper, player, 31, igloo);
-            Codecs.LocateReply waiting = locate(helper, player, 32, igloo);
+            Messages.LocateReply waiting = locate(helper, player, 32, igloo);
             helper.assertTrue(key(waiting.reply()).equals(line), "a locate straight after another wasn't told to wait: " + waiting);
             Object[] args = Arrays.stream(((TranslatableContents) waiting.reply().getContents()).getArgs())
                     .map(arg -> arg instanceof Component text ? text.getString() : arg).toArray();
@@ -564,24 +566,24 @@ public final class MessageTests {
     }
 
     /** A locate asked for the way the browser asks for one, and the server's answer to it. */
-    private static Codecs.LocateReply locate(GameTestHelper helper, ServerPlayer player, int requestId, ResourceLocation id) {
+    private static Messages.LocateReply locate(GameTestHelper helper, ServerPlayer player, int requestId, ResourceLocation id) {
         var server = helper.getLevel().getServer();
         return read(helper, only(helper, sent(player, JesNetwork.LOCATE, () -> Locating.queueLocate(server, player, requestId, id, false)), "locate"),
-                Codecs::readLocateReply);
+                Messages::readLocateReply);
     }
 
     public static void openBrowserReadsBack(GameTestHelper helper) {
         ResourceLocation igloo = Ids.parse("igloo");
-        byte[] onOne = bytes(helper, buf -> Codecs.writeOpenBrowser(buf, igloo));
+        byte[] onOne = bytes(helper, buf -> Messages.writeOpenBrowser(buf, igloo));
         same(helper, onOne, bytes(helper, buf -> {
             buf.writeBoolean(true);
             buf.writeResourceLocation(igloo);
         }), "opening the browser on a structure");
-        helper.assertTrue(igloo.equals(read(helper, onOne, Codecs::readOpenBrowser)), "the igloo didn't read back");
+        helper.assertTrue(igloo.equals(read(helper, onOne, Messages::readOpenBrowser)), "the igloo didn't read back");
 
-        byte[] asLeft = bytes(helper, buf -> Codecs.writeOpenBrowser(buf, null));
+        byte[] asLeft = bytes(helper, buf -> Messages.writeOpenBrowser(buf, null));
         same(helper, asLeft, new byte[]{0}, "opening the browser as it was left");
-        helper.assertTrue(read(helper, asLeft, Codecs::readOpenBrowser) == null, "opening the browser on nothing read back as a structure");
+        helper.assertTrue(read(helper, asLeft, Messages::readOpenBrowser) == null, "opening the browser on nothing read back as a structure");
         helper.succeed();
     }
 

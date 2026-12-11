@@ -241,9 +241,9 @@ public final class Requests {
             int requestId = buf.readVarInt();
             int action = buf.readVarInt();
             if (action == JesNetwork.TOOLS_RULES) {
-                return new SaveRules(requestId, Codecs.readSettings(buf));
+                return new SaveRules(requestId, PackToolsCodecs.readSettings(buf));
             } else if (action == JesNetwork.TOOLS_STRUCTURE) {
-                return new SaveStructure(requestId, buf.readResourceLocation(), buf.readUtf(Codecs.MAX_NOTES), buf.readBoolean());
+                return new SaveStructure(requestId, buf.readResourceLocation(), buf.readUtf(PackToolsCodecs.MAX_NOTES), buf.readBoolean());
             } else if (action == JesNetwork.TOOLS_RELOAD) {
                 return new Reload(requestId);
             } else if (action == JesNetwork.TOOLS_NAME) {
@@ -263,11 +263,11 @@ public final class Requests {
 
         @Override
         public void writeFields(FriendlyByteBuf buf) {
-            Codecs.writeSettings(buf, settings);
+            PackToolsCodecs.writeSettings(buf, settings);
         }
     }
 
-    /** Saves a structure's notes, cut to {@link Codecs#MAX_NOTES}, and whether it's secret. */
+    /** Saves a structure's notes, cut to {@link PackToolsCodecs#MAX_NOTES}, and whether it's secret. */
     public record SaveStructure(int requestId, ResourceLocation id, String notes, boolean secret) implements ToolsAction {
         @Override
         public int action() {
@@ -277,7 +277,7 @@ public final class Requests {
         @Override
         public void writeFields(FriendlyByteBuf buf) {
             buf.writeResourceLocation(id);
-            buf.writeUtf(notes.length() > Codecs.MAX_NOTES ? notes.substring(0, Codecs.MAX_NOTES) : notes, Codecs.MAX_NOTES);
+            buf.writeUtf(notes.length() > PackToolsCodecs.MAX_NOTES ? notes.substring(0, PackToolsCodecs.MAX_NOTES) : notes, PackToolsCodecs.MAX_NOTES);
             buf.writeBoolean(secret);
         }
     }

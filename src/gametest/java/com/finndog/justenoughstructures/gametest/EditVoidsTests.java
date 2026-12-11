@@ -4,8 +4,8 @@ import static com.finndog.justenoughstructures.gametest.TestSupport.packToolsFor
 
 import com.finndog.justenoughstructures.Ids;
 import com.finndog.justenoughstructures.client.VoidClicks;
-import com.finndog.justenoughstructures.network.Codecs;
 import com.finndog.justenoughstructures.network.JesNetwork;
+import com.finndog.justenoughstructures.network.Messages;
 import com.finndog.justenoughstructures.server.EditPlots;
 import com.finndog.justenoughstructures.server.EditSessions;
 import com.finndog.justenoughstructures.server.ServerConfig;
@@ -38,14 +38,14 @@ public final class EditVoidsTests {
         ServerConfig.set(packToolsFor(0));
         ServerPlayer player = TestPlayers.mock(helper);
         player.setGameMode(GameType.CREATIVE);
-        List<Codecs.EditVoids> sent = new ArrayList<>();
+        List<Messages.EditVoids> sent = new ArrayList<>();
         JesNetwork.ServerSender senderBefore = JesNetwork.serverSender();
         BiPredicate<ServerPlayer, ResourceLocation> canSendBefore = JesNetwork.serverCanSend();
         JesNetwork.setServerSender((target, channel, buf) -> {
             if (target != player) {
                 senderBefore.send(target, channel, buf);
             } else if (channel.equals(JesNetwork.EDIT_VOIDS)) {
-                sent.add(Codecs.readEditVoids(buf));
+                sent.add(Messages.readEditVoids(buf));
             }
         });
         JesNetwork.setServerCanSend((target, channel) -> target == player || canSendBefore.test(target, channel));
@@ -75,19 +75,19 @@ public final class EditVoidsTests {
             }
             helper.assertTrue(!sent.isEmpty(), "waiting for the voids' view as the player arrives in " + OUTPOST);
             try {
-                check(sent.get(0).equals(new Codecs.EditVoids(true, false)), "on arriving, voids aren't shown and clicked through: " + sent);
+                check(sent.get(0).equals(new Messages.EditVoids(true, false)), "on arriving, voids aren't shown and clicked through: " + sent);
                 EditSessions.Result hidden = EditSessions.showVoids(player, false);
                 check(hidden.done() && hidden.message() == null, "hiding the voids says " + (hidden.message() == null ? "nothing but failed" : hidden.message().getString()));
-                check(last(sent).equals(new Codecs.EditVoids(false, false)), "hiding the voids sent " + last(sent));
+                check(last(sent).equals(new Messages.EditVoids(false, false)), "hiding the voids sent " + last(sent));
                 EditSessions.Result clickable = EditSessions.voidHitbox(player, true);
                 check(clickable.done() && clickable.message() == null, "turning the voids' hitbox on says "
                         + (clickable.message() == null ? "nothing but failed" : clickable.message().getString()));
-                check(last(sent).equals(new Codecs.EditVoids(false, true)), "turning the voids' hitbox on sent " + last(sent));
+                check(last(sent).equals(new Messages.EditVoids(false, true)), "turning the voids' hitbox on sent " + last(sent));
                 EditSessions.showVoids(player, true);
-                check(last(sent).equals(new Codecs.EditVoids(true, true)), "showing the voids again sent " + last(sent));
+                check(last(sent).equals(new Messages.EditVoids(true, true)), "showing the voids again sent " + last(sent));
                 int count = sent.size();
                 EditSessions.leave(player);
-                check(sent.size() == count + 1 && last(sent).equals(Codecs.EditVoids.NONE),
+                check(sent.size() == count + 1 && last(sent).equals(Messages.EditVoids.NONE),
                         "leaving didn't send voids back to the game's own way: " + sent);
             } catch (RuntimeException e) {
                 if (!(e instanceof GameTestAssertException)) {
@@ -121,7 +121,7 @@ public final class EditVoidsTests {
         helper.succeed();
     }
 
-    private static Codecs.EditVoids last(List<Codecs.EditVoids> sent) {
+    private static Messages.EditVoids last(List<Messages.EditVoids> sent) {
         return sent.get(sent.size() - 1);
     }
 

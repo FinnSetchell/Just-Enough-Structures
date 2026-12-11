@@ -5,8 +5,8 @@ import static com.finndog.justenoughstructures.gametest.TestSupport.packToolsFor
 import com.finndog.justenoughstructures.Ids;
 import com.finndog.justenoughstructures.Nbt;
 import com.finndog.justenoughstructures.Players;
-import com.finndog.justenoughstructures.network.Codecs;
 import com.finndog.justenoughstructures.network.JesNetwork;
+import com.finndog.justenoughstructures.network.Messages;
 import com.finndog.justenoughstructures.server.EditMobs;
 import com.finndog.justenoughstructures.server.EditPlots;
 import com.finndog.justenoughstructures.server.EditSessions;
@@ -409,14 +409,14 @@ public final class EditPlaceTests {
         ServerConfig.set(packToolsFor(0));
         ServerPlayer player = TestPlayers.mock(helper);
         player.setGameMode(GameType.CREATIVE);
-        List<List<Codecs.EditBox>> sent = new ArrayList<>();
+        List<List<Messages.EditBox>> sent = new ArrayList<>();
         JesNetwork.ServerSender senderBefore = JesNetwork.serverSender();
         BiPredicate<ServerPlayer, ResourceLocation> canSendBefore = JesNetwork.serverCanSend();
         JesNetwork.setServerSender((target, channel, buf) -> {
             if (target != player) {
                 senderBefore.send(target, channel, buf);
             } else if (channel.equals(JesNetwork.EDIT_BOXES)) {
-                sent.add(Codecs.readEditBoxes(buf));
+                sent.add(Messages.readEditBoxes(buf));
             }
         });
         JesNetwork.setServerCanSend((target, channel) -> target == player || canSendBefore.test(target, channel));
@@ -439,13 +439,13 @@ public final class EditPlaceTests {
             helper.assertTrue(placed != null, OUTPOST + " isn't placed yet");
             try {
                 helper.assertTrue(!sent.isEmpty(), "no outlines were sent once " + OUTPOST + " was placed");
-                List<Codecs.EditBox> boxes = sent.get(sent.size() - 1);
+                List<Messages.EditBox> boxes = sent.get(sent.size() - 1);
                 helper.assertTrue(boxes.size() == placed.pieces().size() + placed.codeBuilt().size(),
                         boxes.size() + " outlines sent for " + placed.pieces().size() + " pieces and " + placed.codeBuilt().size() + " code-built ones");
                 Map<ResourceLocation, Integer> colours = new HashMap<>();
                 for (int i = 0; i < placed.pieces().size(); i++) {
                     PlacedStructure.Piece piece = placed.pieces().get(i);
-                    Codecs.EditBox box = boxes.get(i);
+                    Messages.EditBox box = boxes.get(i);
                     helper.assertTrue(box.minX() == piece.box().minX() && box.minY() == piece.box().minY() && box.minZ() == piece.box().minZ()
                             && box.maxX() == piece.box().maxX() && box.maxY() == piece.box().maxY() && box.maxZ() == piece.box().maxZ(),
                             "outline " + box + " isn't piece " + piece.template().id() + "'s box " + piece.box());

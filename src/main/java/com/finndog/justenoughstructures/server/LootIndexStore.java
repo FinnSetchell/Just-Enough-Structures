@@ -17,6 +17,7 @@ import com.finndog.justenoughstructures.loot.LootRolls;
 import com.finndog.justenoughstructures.loot.StructureScan;
 import com.finndog.justenoughstructures.network.Blobs;
 import com.finndog.justenoughstructures.network.Codecs;
+import com.finndog.justenoughstructures.network.LootCodecs;
 import com.finndog.justenoughstructures.overrides.LootOverrides;
 import com.google.common.hash.HashCode;
 import com.google.common.hash.Hasher;
@@ -870,14 +871,14 @@ public final class LootIndexStore {
         LootIndex shown = visible(index);
         boolean early = partial;
         return Blobs.deflate(Blobs.toBytes(server.registryAccess(), buf -> {
-            Codecs.writeIndex(buf, shown);
+            LootCodecs.writeIndex(buf, shown);
             // Appended after the index, so older clients stop reading before it. Marks an early index
             // for EMI, which reloads fully for each index and so waits for the finished one.
-            Codecs.writeIndexEarly(buf, early);
+            LootCodecs.writeIndexEarly(buf, early);
             // Then what structures place themselves, where clients from before it stop.
-            Codecs.writeIndexPlaced(buf, shown.placedByStructure());
+            LootCodecs.writeIndexPlaced(buf, shown.placedByStructure());
             // Then the kinds of potion and book each table gives, where clients from before kinds stop.
-            Codecs.writeIndexKinds(buf, shown.kindsByTable());
+            LootCodecs.writeIndexKinds(buf, shown.kindsByTable());
         }));
     }
 

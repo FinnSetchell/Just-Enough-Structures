@@ -9,7 +9,7 @@ import com.finndog.justenoughstructures.capture.CaptureResult;
 import com.finndog.justenoughstructures.capture.StructureCapture;
 import com.finndog.justenoughstructures.catalog.StructureInfo;
 import com.finndog.justenoughstructures.network.Blobs;
-import com.finndog.justenoughstructures.network.Codecs;
+import com.finndog.justenoughstructures.network.CaptureCodecs;
 import com.finndog.justenoughstructures.network.JesNetwork;
 import java.nio.file.Path;
 import java.util.Iterator;
@@ -97,7 +97,7 @@ public final class Captures {
         if (ServerConfig.hides(structure)) {
             CaptureResult hidden = CaptureResult.failure(Component.translatable("screen.justenoughstructures.error.hidden"), List.of(), 0);
             JesServer.sendBlob(player, JesNetwork.KIND_CAPTURE, requestId,
-                    Codecs.packCapture(player.level().registryAccess(), structure, seed, hidden));
+                    CaptureCodecs.packCapture(player.level().registryAccess(), structure, seed, hidden));
             return;
         }
         String key = cacheKey(structure, seed, !preview);
@@ -117,7 +117,7 @@ public final class Captures {
             queued.decrementAndGet();
             CaptureResult busy = CaptureResult.temporaryFailure(Component.translatable("screen.justenoughstructures.error.too_many"), List.of(), 0);
             JesServer.sendBlob(player, JesNetwork.KIND_CAPTURE, requestId,
-                    Codecs.packCapture(player.level().registryAccess(), structure, seed, busy));
+                    CaptureCodecs.packCapture(player.level().registryAccess(), structure, seed, busy));
             return;
         }
 
@@ -215,19 +215,19 @@ public final class Captures {
                     }
                     payload = preview ? full : picture;
                 } else {
-                    payload = Ready.of(Codecs.packCapture(player.level().registryAccess(), structure, seed, reply));
+                    payload = Ready.of(CaptureCodecs.packCapture(player.level().registryAccess(), structure, seed, reply));
                 }
             } catch (OutOfMemoryError e) {
                 // Everything the capture held is garbage once this returns, so the server can carry on.
                 JustEnoughStructures.LOGGER.error("Ran out of memory previewing {}; it's too big for this server's memory", structure);
                 CaptureResult failed = CaptureResult.temporaryFailure(Component.translatable("screen.justenoughstructures.error.out_of_memory"), List.of(), 0);
-                payload = Ready.of(Codecs.packCapture(player.level().registryAccess(), structure, seed, failed));
+                payload = Ready.of(CaptureCodecs.packCapture(player.level().registryAccess(), structure, seed, failed));
             } catch (Throwable e) {
                 // Catch everything, including other mods' errors. Otherwise the player would never get
                 // an answer, and would see "Generating" forever.
                 JesLog.errorOnce("preview:" + structure, "Previewing {} failed", structure, e);
                 CaptureResult failed = CaptureResult.failure(Component.translatable("screen.justenoughstructures.error.went_wrong", String.valueOf(e)), List.of(), 0);
-                payload = Ready.of(Codecs.packCapture(player.level().registryAccess(), structure, seed, failed));
+                payload = Ready.of(CaptureCodecs.packCapture(player.level().registryAccess(), structure, seed, failed));
             } finally {
                 if (!preview) {
                     queued.decrementAndGet();
@@ -275,7 +275,7 @@ public final class Captures {
         } else {
             CaptureResult busy = CaptureResult.temporaryFailure(Component.translatable("screen.justenoughstructures.error.too_many"), List.of(), 0);
             JesServer.sendBlob(player, JesNetwork.KIND_CAPTURE, requestId,
-                    Codecs.packCapture(player.level().registryAccess(), structure, seed, busy));
+                    CaptureCodecs.packCapture(player.level().registryAccess(), structure, seed, busy));
         }
     }
 

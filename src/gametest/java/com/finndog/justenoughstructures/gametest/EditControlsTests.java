@@ -6,8 +6,8 @@ import static com.finndog.justenoughstructures.gametest.TestSupport.packToolsFor
 import com.finndog.justenoughstructures.Ids;
 import com.finndog.justenoughstructures.Players;
 import com.finndog.justenoughstructures.capture.StructureCapture;
-import com.finndog.justenoughstructures.network.Codecs;
 import com.finndog.justenoughstructures.network.JesNetwork;
+import com.finndog.justenoughstructures.network.Messages;
 import com.finndog.justenoughstructures.server.EditHelp;
 import com.finndog.justenoughstructures.server.EditPlots;
 import com.finndog.justenoughstructures.server.EditSessions;
@@ -192,14 +192,14 @@ public final class EditControlsTests {
         ServerConfig.set(packToolsFor(0));
         ServerPlayer player = TestPlayers.mock(helper);
         player.setGameMode(GameType.CREATIVE);
-        List<Codecs.EditBar> sent = new ArrayList<>();
+        List<Messages.EditBar> sent = new ArrayList<>();
         JesNetwork.ServerSender senderBefore = JesNetwork.serverSender();
         BiPredicate<ServerPlayer, ResourceLocation> canSendBefore = JesNetwork.serverCanSend();
         JesNetwork.setServerSender((target, channel, buf) -> {
             if (target != player) {
                 senderBefore.send(target, channel, buf);
             } else if (channel.equals(JesNetwork.EDIT_BAR)) {
-                sent.add(Codecs.readEditBar(buf));
+                sent.add(Messages.readEditBar(buf));
             }
         });
         JesNetwork.setServerCanSend((target, channel) -> target == player || canSendBefore.test(target, channel));
@@ -222,7 +222,7 @@ public final class EditControlsTests {
             helper.assertTrue(failed[0] == null, String.valueOf(failed[0]));
             PlacedStructure placed = EditSessions.placed(OUTPOST);
             helper.assertTrue(placed != null, OUTPOST + " isn't placed yet");
-            Codecs.EditBar last = sent.isEmpty() ? null : sent.get(sent.size() - 1);
+            Messages.EditBar last = sent.isEmpty() ? null : sent.get(sent.size() - 1);
             try {
                 if (inside[0] == null) {
                     helper.assertTrue(last != null && last.unsaved() == 0, "waiting for the bar once " + OUTPOST + " is placed");

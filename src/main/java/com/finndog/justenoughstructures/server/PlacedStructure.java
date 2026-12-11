@@ -6,7 +6,7 @@ import com.finndog.justenoughstructures.capture.EditLayout;
 import com.finndog.justenoughstructures.capture.SandboxTerrain;
 import com.finndog.justenoughstructures.capture.StructureSnapshot;
 import com.finndog.justenoughstructures.mixin.StructureTemplateAccessor;
-import com.finndog.justenoughstructures.network.Codecs;
+import com.finndog.justenoughstructures.network.Messages;
 import com.finndog.justenoughstructures.overrides.BlockPatches;
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
@@ -276,8 +276,8 @@ public final class PlacedStructure {
      * The outlines players see: each template in a colour no other template here has, shared by every
      * piece of that template, and pieces built by code in grey, as saves leave those out.
      */
-    public List<Codecs.EditBox> outlines() {
-        List<Codecs.EditBox> outlines = new ArrayList<>();
+    public List<Messages.EditBox> outlines() {
+        List<Messages.EditBox> outlines = new ArrayList<>();
         for (Piece piece : pieces) {
             outlines.add(outline(piece.box(), colours.get(piece.template().id())));
         }
@@ -347,8 +347,8 @@ public final class PlacedStructure {
         return Math.round(rgb[0] * 255) << 16 | Math.round(rgb[1] * 255) << 8 | Math.round(rgb[2] * 255);
     }
 
-    private static Codecs.EditBox outline(BoundingBox box, int colour) {
-        return new Codecs.EditBox(box.minX(), box.minY(), box.minZ(), box.maxX(), box.maxY(), box.maxZ(), colour);
+    private static Messages.EditBox outline(BoundingBox box, int colour) {
+        return new Messages.EditBox(box.minX(), box.minY(), box.minZ(), box.maxX(), box.maxY(), box.maxZ(), colour);
     }
 
     /** Where a player arrives: just outside the structure's north side, halfway along, facing it. */

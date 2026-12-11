@@ -4,7 +4,7 @@ import com.finndog.justenoughstructures.Regs;
 import com.finndog.justenoughstructures.capture.StructureSnapshot;
 import com.finndog.justenoughstructures.client.ClientRequests;
 import com.finndog.justenoughstructures.client.render.EditBar;
-import com.finndog.justenoughstructures.network.Codecs;
+import com.finndog.justenoughstructures.network.Messages;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -19,17 +19,17 @@ import net.minecraft.world.level.block.Block;
  * table or every item's chance, with Pack tools a click away to switch its table or edit it.
  */
 public final class EditContainerScreen extends PopupOverWorldScreen<ChestPopup> {
-    private final Codecs.EditContainer sent;
+    private final Messages.EditContainer sent;
     private Button reroll;
     private Button close;
 
-    private EditContainerScreen(Codecs.EditContainer sent, ChestPopup popup, Component title) {
+    private EditContainerScreen(Messages.EditContainer sent, ChestPopup popup, Component title) {
         super(title, popup);
         this.sent = sent;
     }
 
     /** Opens the container the server sent, over the world. */
-    public static void open(Minecraft minecraft, Codecs.EditContainer sent) {
+    public static void open(Minecraft minecraft, Messages.EditContainer sent) {
         Block block = Regs.value(BuiltInRegistries.BLOCK, sent.block());
         Component title = block.getName();
         StructureSnapshot.Container container = new StructureSnapshot.Container(sent.pos(), sent.block().toString(), sent.table(), 0L, false,
@@ -94,7 +94,7 @@ public final class EditContainerScreen extends PopupOverWorldScreen<ChestPopup> 
                 layoutButtons();
             }
             case TOOLS_CONTAINER -> {
-                Codecs.EditBar bar = EditBar.shown(minecraft);
+                Messages.EditBar bar = EditBar.shown(minecraft);
                 minecraft.setScreen(new PackToolsScreen(this, PackToolsScreen.Section.CHESTS, ToolsChests.ChestRef.of(
                         bar == null ? null : bar.structure(), bar == null ? 0L : bar.seed(), popup.container, popup.title, popup.size)));
             }
@@ -109,7 +109,7 @@ public final class EditContainerScreen extends PopupOverWorldScreen<ChestPopup> 
     }
 
     /** The container shown, for the scripted scenarios. */
-    public Codecs.EditContainer container() {
+    public Messages.EditContainer container() {
         return sent;
     }
 }

@@ -17,8 +17,8 @@ import com.finndog.justenoughstructures.Players;
 import com.finndog.justenoughstructures.SafeFiles;
 import com.finndog.justenoughstructures.mixin.PlayerListAccessor;
 import com.finndog.justenoughstructures.network.Blobs;
-import com.finndog.justenoughstructures.network.Codecs;
 import com.finndog.justenoughstructures.network.JesNetwork;
+import com.finndog.justenoughstructures.network.Messages;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -105,7 +105,7 @@ public final class EditSessions {
     /** Players editing who've made clicks stop at structure voids. */
     private static final Set<UUID> VOIDS_CLICKABLE = new HashSet<>();
     /** What each player editing was last sent for the bar along the top, so it's only sent when it changes. */
-    private static final Map<UUID, Codecs.EditBar> BARS = new HashMap<>();
+    private static final Map<UUID, Messages.EditBar> BARS = new HashMap<>();
     private static int ticks;
     /** Set when a file that couldn't be read couldn't be moved aside either, so it isn't written over. */
     private static boolean keepFile;
@@ -740,8 +740,8 @@ public final class EditSessions {
         BOXES_HIDDEN.remove(player.getUUID());
         VOIDS_HIDDEN.remove(player.getUUID());
         VOIDS_CLICKABLE.remove(player.getUUID());
-        sendVoids(player, Codecs.EditVoids.NONE);
-        sendBar(player, Codecs.EditBar.NONE);
+        sendVoids(player, Messages.EditVoids.NONE);
+        sendBar(player, Messages.EditBar.NONE);
         BARS.remove(player.getUUID());
         JustEnoughStructures.LOGGER.info("{} stopped editing {}", player.getScoreboardName(), record.structure());
     }
@@ -872,23 +872,23 @@ public final class EditSessions {
     }
 
     /** How the player has the structure voids. */
-    public static Codecs.EditVoids voids(ServerPlayer player) {
-        return new Codecs.EditVoids(!VOIDS_HIDDEN.contains(player.getUUID()), VOIDS_CLICKABLE.contains(player.getUUID()));
+    public static Messages.EditVoids voids(ServerPlayer player) {
+        return new Messages.EditVoids(!VOIDS_HIDDEN.contains(player.getUUID()), VOIDS_CLICKABLE.contains(player.getUUID()));
     }
 
-    private static void sendVoids(ServerPlayer player, Codecs.EditVoids voids) {
+    private static void sendVoids(ServerPlayer player, Messages.EditVoids voids) {
         if (!player.hasDisconnected() && JesNetwork.canSend(player, JesNetwork.EDIT_VOIDS)) {
             FriendlyByteBuf buf = Blobs.buffer(Players.level(player).registryAccess());
-            Codecs.writeEditVoids(buf, voids);
+            Messages.writeEditVoids(buf, voids);
             JesNetwork.send(player, JesNetwork.EDIT_VOIDS, buf);
         }
     }
 
     /** Shows the player the outlines of the plot's pieces, or with none, takes them away. */
-    private static void sendOutlines(ServerPlayer player, List<Codecs.EditBox> outlines) {
+    private static void sendOutlines(ServerPlayer player, List<Messages.EditBox> outlines) {
         if (!player.hasDisconnected() && JesNetwork.canSend(player, JesNetwork.EDIT_BOXES)) {
             FriendlyByteBuf buf = Blobs.buffer(Players.level(player).registryAccess());
-            Codecs.writeEditBoxes(buf, outlines);
+            Messages.writeEditBoxes(buf, outlines);
             JesNetwork.send(player, JesNetwork.EDIT_BOXES, buf);
         }
     }
@@ -943,25 +943,25 @@ public final class EditSessions {
         }
     }
 
-    private static Codecs.EditBar bar(ResourceLocation structure, Plot plot, ServerPlayer player) {
+    private static Messages.EditBar bar(ResourceLocation structure, Plot plot, ServerPlayer player) {
         PlacedStructure placed = plot.placed;
         if (placed == null) {
-            return new Codecs.EditBar(structure, plot.seed, -1, null, 0, false);
+            return new Messages.EditBar(structure, plot.seed, -1, null, 0, false);
         }
         BlockPos at = player.blockPosition();
         PlacedStructure.Piece piece = placed.pieceAt(at);
         return piece != null
-                ? new Codecs.EditBar(structure, plot.seed, plot.unsaved, piece.template().id(), placed.colour(piece), false)
-                : new Codecs.EditBar(structure, plot.seed, plot.unsaved, null, 0, placed.inCodeBuilt(at));
+                ? new Messages.EditBar(structure, plot.seed, plot.unsaved, piece.template().id(), placed.colour(piece), false)
+                : new Messages.EditBar(structure, plot.seed, plot.unsaved, null, 0, placed.inCodeBuilt(at));
     }
 
     /** Sends the player what the bar shows, unless it's what they were sent last. */
-    private static void sendBar(ServerPlayer player, Codecs.EditBar bar) {
+    private static void sendBar(ServerPlayer player, Messages.EditBar bar) {
         if (bar.equals(BARS.get(player.getUUID())) || player.hasDisconnected() || !JesNetwork.canSend(player, JesNetwork.EDIT_BAR)) {
             return;
         }
         FriendlyByteBuf buf = Blobs.buffer(Players.level(player).registryAccess());
-        Codecs.writeEditBar(buf, bar);
+        Messages.writeEditBar(buf, bar);
         JesNetwork.send(player, JesNetwork.EDIT_BAR, buf);
         BARS.put(player.getUUID(), bar);
     }

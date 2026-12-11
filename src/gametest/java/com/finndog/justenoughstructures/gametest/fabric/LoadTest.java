@@ -6,7 +6,7 @@ import com.finndog.justenoughstructures.capture.StructureCapture;
 import com.finndog.justenoughstructures.capture.StructureSnapshot;
 import com.finndog.justenoughstructures.loot.LootRolls;
 import com.finndog.justenoughstructures.network.Blobs;
-import com.finndog.justenoughstructures.network.Codecs;
+import com.finndog.justenoughstructures.network.CaptureCodecs;
 import com.finndog.justenoughstructures.network.JesNetwork;
 import com.finndog.justenoughstructures.server.Captures;
 import com.finndog.justenoughstructures.server.JesServer;
@@ -235,7 +235,7 @@ public final class LoadTest implements DedicatedServerModInitializer {
                 continue;
             }
             CaptureResult sent = Captures.forPlayers(id, result);
-            int bytes = Codecs.packCapture(server.registryAccess(), id, seed, sent).length;
+            int bytes = CaptureCodecs.packCapture(server.registryAccess(), id, seed, sent).length;
             List<ResourceLocation> tables = result.snapshot().containers().stream()
                     .map(StructureSnapshot.Container::lootTable)
                     .filter(Objects::nonNull)
@@ -597,7 +597,7 @@ public final class LoadTest implements DedicatedServerModInitializer {
         /** What a small capture answer says: only failures and the very smallest structures are this small. */
         private Outcome outcomeOf(byte[] compressed) {
             try {
-                CaptureResult result = Codecs.unpackCapture(server.registryAccess(), compressed).result();
+                CaptureResult result = CaptureCodecs.unpackCapture(server.registryAccess(), compressed).result();
                 if (result.succeeded()) {
                     return Outcome.OK;
                 }

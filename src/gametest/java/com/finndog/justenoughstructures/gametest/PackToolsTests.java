@@ -14,7 +14,9 @@ import com.finndog.justenoughstructures.capture.StructureCapture;
 import com.finndog.justenoughstructures.catalog.StructureInfo;
 import com.finndog.justenoughstructures.loot.LootIndex;
 import com.finndog.justenoughstructures.network.Blobs;
-import com.finndog.justenoughstructures.network.Codecs;
+import com.finndog.justenoughstructures.network.CaptureCodecs;
+import com.finndog.justenoughstructures.network.LootCodecs;
+import com.finndog.justenoughstructures.network.PackToolsCodecs;
 import com.finndog.justenoughstructures.network.JesNetwork;
 import com.finndog.justenoughstructures.overrides.ContainerPatches;
 import com.finndog.justenoughstructures.overrides.LootOverrides;
@@ -328,14 +330,14 @@ public final class PackToolsTests {
         ServerConfig.Settings before = ServerConfig.get();
         try {
             ServerConfig.set(packToolsFor(0));
-            List<ItemStack> items = PackToolsServer.draftRoll(player, new Codecs.DraftRoll(new Codecs.Draft(IGLOO_TABLE, DIAMONDS_ONLY), 42L, 27));
+            List<ItemStack> items = PackToolsServer.draftRoll(player, new PackToolsCodecs.DraftRoll(new PackToolsCodecs.Draft(IGLOO_TABLE, DIAMONDS_ONLY), 42L, 27));
             helper.assertTrue(items.size() == 27, "a chest has 27 slots, got " + items.size());
             helper.assertTrue(items.stream().anyMatch(stack -> stack.is(Items.DIAMOND)), "a table of only diamonds rolled no diamond: " + items);
-            List<ItemStack> broken = PackToolsServer.draftRoll(player, new Codecs.DraftRoll(new Codecs.Draft(IGLOO_TABLE, "{\"pools\": [}"), 42L, 27));
+            List<ItemStack> broken = PackToolsServer.draftRoll(player, new PackToolsCodecs.DraftRoll(new PackToolsCodecs.Draft(IGLOO_TABLE, "{\"pools\": [}"), 42L, 27));
             helper.assertTrue(broken.size() == 27 && broken.stream().allMatch(ItemStack::isEmpty), "an edit that doesn't load filled the chest");
 
             ServerConfig.set(packToolsFor(4));
-            List<ItemStack> refused = PackToolsServer.draftRoll(player, new Codecs.DraftRoll(new Codecs.Draft(IGLOO_TABLE, DIAMONDS_ONLY), 42L, 27));
+            List<ItemStack> refused = PackToolsServer.draftRoll(player, new PackToolsCodecs.DraftRoll(new PackToolsCodecs.Draft(IGLOO_TABLE, DIAMONDS_ONLY), 42L, 27));
             helper.assertTrue(refused.stream().allMatch(ItemStack::isEmpty), "a player who can't use Pack tools rolled an edit");
         } finally {
             ServerConfig.set(before);
@@ -542,7 +544,7 @@ public final class PackToolsTests {
         if (payload == null) {
             return NOT_SAVED;
         }
-        CaptureResult result = Codecs.unpackCapture(registries, payload).result();
+        CaptureResult result = CaptureCodecs.unpackCapture(registries, payload).result();
         return result.succeeded() ? result.snapshot().containers().size() : FAILED;
     }
 
@@ -626,8 +628,8 @@ public final class PackToolsTests {
             if (part.index() == part.count() - 1) {
                 parts.remove(part.transferId());
                 FriendlyByteBuf message = Blobs.fromBytes(registries, Blobs.inflate(bytes.toByteArray()));
-                LootIndex index = Codecs.readIndex(message);
-                sent.add(new SentIndex(index, Codecs.readIndexEarly(message)));
+                LootIndex index = LootCodecs.readIndex(message);
+                sent.add(new SentIndex(index, LootCodecs.readIndexEarly(message)));
             }
         };
     }

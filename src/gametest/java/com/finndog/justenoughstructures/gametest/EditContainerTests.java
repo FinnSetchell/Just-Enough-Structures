@@ -8,8 +8,8 @@ import com.finndog.justenoughstructures.capture.TrialSpawners;
 import com.finndog.justenoughstructures.Players;
 import com.finndog.justenoughstructures.mixin.StructureTemplateAccessor;
 import com.finndog.justenoughstructures.mixin.StructureTemplateManagerAccessor;
-import com.finndog.justenoughstructures.network.Codecs;
 import com.finndog.justenoughstructures.network.JesNetwork;
+import com.finndog.justenoughstructures.network.Messages;
 import com.finndog.justenoughstructures.overrides.ContainerPatches;
 import com.finndog.justenoughstructures.overrides.LootOverrides;
 import com.finndog.justenoughstructures.overrides.SpawnerPatches;
@@ -80,7 +80,7 @@ public final class EditContainerTests {
         ContainerPatches.reloaded();
         ServerPlayer player = TestPlayers.mock(helper);
         player.setGameMode(GameType.CREATIVE);
-        List<Codecs.EditContainer> sent = new ArrayList<>();
+        List<Messages.EditContainer> sent = new ArrayList<>();
         boolean[] modded = {true};
         JesNetwork.ServerSender senderBefore = JesNetwork.serverSender();
         BiPredicate<ServerPlayer, ResourceLocation> canSendBefore = JesNetwork.serverCanSend();
@@ -88,7 +88,7 @@ public final class EditContainerTests {
             if (target != player) {
                 senderBefore.send(target, channel, buf);
             } else if (channel.equals(JesNetwork.EDIT_CONTAINER)) {
-                sent.add(Codecs.readEditContainer(buf));
+                sent.add(Messages.readEditContainer(buf));
             }
         });
         JesNetwork.setServerCanSend((target, channel) -> target == player ? modded[0] : canSendBefore.test(target, channel));
@@ -119,7 +119,7 @@ public final class EditContainerTests {
 
                 use(player, level, chest.world(), ItemStack.EMPTY);
                 helper.assertTrue(sent.size() == 1, sent.size() + " containers were sent for one right-click on " + chest.world().toShortString());
-                Codecs.EditContainer shown = sent.get(0);
+                Messages.EditContainer shown = sent.get(0);
                 helper.assertTrue(shown.template().equals(chest.piece().template().id()) && shown.spot().equals(chest.info().pos())
                                 && shown.table().equals(table) && !shown.waiting() && shown.patchedFrom() == null,
                         "sent " + shown + ", not " + chest.piece().template().id() + " " + chest.info().pos().toShortString() + " with " + table);
@@ -128,7 +128,7 @@ public final class EditContainerTests {
                 ContainerPatches.save(new ContainerPatches.Patch(shown.template(), shown.spot(), shown.block(), table, SWITCHED));
                 use(player, level, chest.world(), ItemStack.EMPTY);
                 helper.assertTrue(sent.size() == 2, "nothing was sent for the switched container");
-                Codecs.EditContainer switched = sent.get(1);
+                Messages.EditContainer switched = sent.get(1);
                 helper.assertTrue(switched.table().equals(SWITCHED.toString()) && switched.waiting() && table.equals(switched.patchedFrom()),
                         "a switch waiting for /reload was sent as " + switched);
 
@@ -224,14 +224,14 @@ public final class EditContainerTests {
         SpawnerPatches.reloaded();
         ServerPlayer player = TestPlayers.mock(helper);
         player.setGameMode(GameType.CREATIVE);
-        List<Codecs.EditSpawner> sent = new ArrayList<>();
+        List<Messages.EditSpawner> sent = new ArrayList<>();
         JesNetwork.ServerSender senderBefore = JesNetwork.serverSender();
         BiPredicate<ServerPlayer, ResourceLocation> canSendBefore = JesNetwork.serverCanSend();
         JesNetwork.setServerSender((target, channel, buf) -> {
             if (target != player) {
                 senderBefore.send(target, channel, buf);
             } else if (channel.equals(JesNetwork.EDIT_SPAWNER)) {
-                sent.add(Codecs.readEditSpawner(buf));
+                sent.add(Messages.readEditSpawner(buf));
             }
         });
         JesNetwork.setServerCanSend((target, channel) -> target == player || canSendBefore.test(target, channel));
@@ -295,7 +295,7 @@ public final class EditContainerTests {
             try {
                 use(player, level, world, ItemStack.EMPTY);
                 helper.assertTrue(sent.size() == 1, sent.size() + " spawners were sent for one right-click on " + world.toShortString());
-                Codecs.EditSpawner shown = sent.get(0);
+                Messages.EditSpawner shown = sent.get(0);
                 helper.assertTrue(shown.template().equals(piece.template().id()) && shown.spot().equals(info.pos())
                                 && shown.mob().equals(SpawnerPatches.mobOf(info.nbt())) && Nbt.hasCompound(shown.tag(), "SpawnData") && shown.patchedFrom() == null,
                         "sent " + shown + ", not " + piece.template().id() + " " + info.pos().toShortString());

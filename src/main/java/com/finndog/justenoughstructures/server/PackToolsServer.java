@@ -10,7 +10,9 @@ import com.finndog.justenoughstructures.loot.LootOdds;
 import com.finndog.justenoughstructures.loot.LootRolls;
 import com.finndog.justenoughstructures.mixin.StructureTemplateAccessor;
 import com.finndog.justenoughstructures.network.Blobs;
-import com.finndog.justenoughstructures.network.Codecs;
+import com.finndog.justenoughstructures.network.LootCodecs;
+import com.finndog.justenoughstructures.network.Messages;
+import com.finndog.justenoughstructures.network.PackToolsCodecs;
 import com.finndog.justenoughstructures.network.JesNetwork;
 import com.finndog.justenoughstructures.overrides.ContainerPatches;
 import com.finndog.justenoughstructures.overrides.LootOverrides;
@@ -264,16 +266,16 @@ public final class PackToolsServer {
     }
 
     /** A loot table for the editor, as it is now and as the mods have it. */
-    public static Codecs.TableReply tableFor(ServerPlayer player, ResourceLocation id) {
+    public static PackToolsCodecs.TableReply tableFor(ServerPlayer player, ResourceLocation id) {
         if (!PackToolsAccess.allowed(player)) {
-            return new Codecs.TableReply(null, noPermission());
+            return new PackToolsCodecs.TableReply(null, noPermission());
         }
-        return new Codecs.TableReply(LootOverrides.view(Players.server(player).getResourceManager(), id), null);
+        return new PackToolsCodecs.TableReply(LootOverrides.view(Players.server(player).getResourceManager(), id), null);
     }
 
     public static void onRequestTable(ServerPlayer player, int requestId, ResourceLocation id) {
-        Codecs.TableReply reply = tableFor(player, id);
-        JesServer.sendBlob(player, JesNetwork.KIND_TABLE, requestId, Blobs.deflate(Blobs.toBytes(player.level().registryAccess(), buf -> Codecs.writeTable(buf, reply))));
+        PackToolsCodecs.TableReply reply = tableFor(player, id);
+        JesServer.sendBlob(player, JesNetwork.KIND_TABLE, requestId, Blobs.deflate(Blobs.toBytes(player.level().registryAccess(), buf -> PackToolsCodecs.writeTable(buf, reply))));
     }
 
     /** Which loot tables have an override, for players who can edit them, so the browser can mark them. */
@@ -281,7 +283,7 @@ public final class PackToolsServer {
         Map<ResourceLocation, LootOverrides.Status> statuses = PackToolsAccess.allowed(player)
                 ? LootOverrides.statuses(Players.server(player).getResourceManager()) : Map.of();
         FriendlyByteBuf buf = Blobs.buffer(player.level().registryAccess());
-        Codecs.writeOverrides(buf, statuses);
+        Messages.writeOverrides(buf, statuses);
         JesNetwork.send(player, JesNetwork.OVERRIDES, buf);
     }
 
@@ -324,7 +326,7 @@ public final class PackToolsServer {
     }
 
     /** One roll of an edit that isn't saved yet, or nothing if it can't be rolled. */
-    public static List<ItemStack> draftRoll(ServerPlayer player, Codecs.DraftRoll roll) {
+    public static List<ItemStack> draftRoll(ServerPlayer player, PackToolsCodecs.DraftRoll roll) {
         int size = Math.max(1, Math.min(roll.size(), JesServer.MAX_CONTAINER_SLOTS));
         if (!PackToolsAccess.allowed(player) || LootOverrides.check(roll.draft().id(), roll.draft().json()) != null) {
             return Collections.nCopies(size, ItemStack.EMPTY);
@@ -439,7 +441,7 @@ public final class PackToolsServer {
             return;
         }
         PackToolsState state = state(Players.server(player));
-        JesServer.sendBlob(player, JesNetwork.KIND_TOOLS, 0, Blobs.deflate(Blobs.toBytes(player.level().registryAccess(), buf -> Codecs.writeTools(buf, state))));
+        JesServer.sendBlob(player, JesNetwork.KIND_TOOLS, 0, Blobs.deflate(Blobs.toBytes(player.level().registryAccess(), buf -> PackToolsCodecs.writeTools(buf, state))));
     }
 
     public static void onSaveRules(ServerPlayer player, int requestId, ServerConfig.Settings settings) {
@@ -484,7 +486,7 @@ public final class PackToolsServer {
                 if (done.kind() == JesNetwork.KIND_DRAFT_ROLL) {
                     FriendlyByteBuf buf = Blobs.buffer(server.registryAccess());
                     buf.writeVarInt(done.requestId());
-                    Codecs.writeItems(buf, List.of());
+                    LootCodecs.writeItems(buf, List.of());
                     JesNetwork.send(player, JesNetwork.LOOT, buf);
                 } else {
                     sendEditReply(player, done.requestId(), noPermission(), null);
@@ -492,22 +494,22 @@ public final class PackToolsServer {
                 return;
             }
             if (done.kind() == JesNetwork.KIND_DRAFT_ROLL) {
-                Codecs.DraftRoll roll;
+                PackToolsCodecs.DraftRoll roll;
                 try {
-                    roll = Codecs.readDraftRoll(Blobs.fromBytes(server.registryAccess(), Blobs.inflate(done.bytes(), Uploads.MOST_UNPACKED)));
+                    roll = PackToolsCodecs.readDraftRoll(Blobs.fromBytes(server.registryAccess(), Blobs.inflate(done.bytes(), Uploads.MOST_UNPACKED)));
                 } catch (RuntimeException e) {
                     JesLog.warnOnce("upload:" + player.getUUID(), "Ignoring an upload from {} that didn't read: {}", player.getName().getString(), e.getMessage());
                     return;
                 }
                 FriendlyByteBuf buf = Blobs.buffer(server.registryAccess());
                 buf.writeVarInt(done.requestId());
-                Codecs.writeItems(buf, draftRoll(player, roll));
+                LootCodecs.writeItems(buf, draftRoll(player, roll));
                 JesNetwork.send(player, JesNetwork.LOOT, buf);
                 return;
             }
-            Codecs.Draft draft;
+            PackToolsCodecs.Draft draft;
             try {
-                draft = Codecs.readDraft(Blobs.fromBytes(server.registryAccess(), Blobs.inflate(done.bytes(), Uploads.MOST_UNPACKED)));
+                draft = PackToolsCodecs.readDraft(Blobs.fromBytes(server.registryAccess(), Blobs.inflate(done.bytes(), Uploads.MOST_UNPACKED)));
             } catch (RuntimeException e) {
                 JesLog.warnOnce("upload:" + player.getUUID(), "Ignoring an upload from {} that didn't read: {}", player.getName().getString(), e.getMessage());
                 return;
@@ -522,7 +524,7 @@ public final class PackToolsServer {
 
     private static void sendEditReply(ServerPlayer player, int requestId, Component message, LootOdds odds) {
         FriendlyByteBuf buf = Blobs.buffer(player.level().registryAccess());
-        Codecs.writeEditReply(buf, new Codecs.EditReply(requestId, message, odds));
+        Messages.writeEditReply(buf, new Messages.EditReply(requestId, message, odds));
         JesNetwork.send(player, JesNetwork.EDIT_REPLY, buf);
     }
 }

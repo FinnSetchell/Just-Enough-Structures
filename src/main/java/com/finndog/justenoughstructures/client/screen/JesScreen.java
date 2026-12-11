@@ -20,7 +20,7 @@ import com.finndog.justenoughstructures.client.Thumbnails;
 import com.finndog.justenoughstructures.client.render.Highlight;
 import com.finndog.justenoughstructures.client.render.SnapshotView;
 import com.finndog.justenoughstructures.client.render.StructureViewport;
-import com.finndog.justenoughstructures.network.Codecs;
+import com.finndog.justenoughstructures.network.CaptureCodecs;
 import com.mojang.blaze3d.pipeline.TextureTarget;
 import com.mojang.blaze3d.platform.InputConstants;
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
@@ -189,7 +189,7 @@ public class JesScreen extends BackdropScreen implements Nav.Page {
     private int seenIndex = FoundIn.changes();
     private int seenStructureChanges = ClientRequests.structureChanges();
     private int captureRequest;
-    private CompletableFuture<Codecs.CaptureReply> capturing;
+    private CompletableFuture<CaptureCodecs.CaptureReply> capturing;
     /** The camera before the popup's arrows turned it to a container, to go back to when the popup closes. */
     private StructureViewport.Camera tourFrom;
     /** The layers showing when the popup's arrows first turned the camera, to put back when it closes, or -1. */

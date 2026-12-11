@@ -6,7 +6,7 @@ import com.finndog.justenoughstructures.Levels;
 import com.finndog.justenoughstructures.Players;
 import com.finndog.justenoughstructures.Regs;
 import com.finndog.justenoughstructures.network.Blobs;
-import com.finndog.justenoughstructures.network.Codecs;
+import com.finndog.justenoughstructures.network.Messages;
 import com.finndog.justenoughstructures.network.JesNetwork;
 import com.mojang.datafixers.util.Pair;
 import java.util.HashMap;
@@ -86,7 +86,7 @@ public final class Locating {
         UUID uuid = player.getUUID();
         if (!LOCATING.add(uuid)) {
             FriendlyByteBuf buf = Blobs.buffer(server.registryAccess());
-            Codecs.writeLocateReply(buf, new Codecs.LocateReply(requestId, Component.translatable("screen.justenoughstructures.locate_busy")));
+            Messages.writeLocateReply(buf, new Messages.LocateReply(requestId, Component.translatable("screen.justenoughstructures.locate_busy")));
             JesNetwork.send(player, JesNetwork.LOCATE, buf);
             return;
         }
@@ -95,7 +95,7 @@ public final class Locating {
                 Component wait = locateCooldown(player);
                 if (wait != null) {
                     FriendlyByteBuf buf = Blobs.buffer(server.registryAccess());
-                    Codecs.writeLocateReply(buf, new Codecs.LocateReply(requestId, wait));
+                    Messages.writeLocateReply(buf, new Messages.LocateReply(requestId, wait));
                     JesNetwork.send(player, JesNetwork.LOCATE, buf);
                     return;
                 }
@@ -147,7 +147,7 @@ public final class Locating {
     public static void queueCompass(MinecraftServer server, ServerPlayer player, int requestId, ResourceLocation id) {
         server.execute(() -> {
             FriendlyByteBuf buf = Blobs.buffer(server.registryAccess());
-            Codecs.writeLocateReply(buf, new Codecs.LocateReply(requestId, compassFor(player, id)));
+            Messages.writeLocateReply(buf, new Messages.LocateReply(requestId, compassFor(player, id)));
             JesNetwork.send(player, JesNetwork.LOCATE, buf);
         });
     }
@@ -175,7 +175,7 @@ public final class Locating {
     public static void onRequestLocate(ServerPlayer player, int requestId, ResourceLocation id, boolean teleport) {
         Component reply = locateFor(player, id, teleport);
         FriendlyByteBuf buf = Blobs.buffer(player.level().registryAccess());
-        Codecs.writeLocateReply(buf, new Codecs.LocateReply(requestId, reply));
+        Messages.writeLocateReply(buf, new Messages.LocateReply(requestId, reply));
         JesNetwork.send(player, JesNetwork.LOCATE, buf);
     }
 

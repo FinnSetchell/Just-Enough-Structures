@@ -5,7 +5,7 @@ import com.finndog.justenoughstructures.Regs;
 import com.finndog.justenoughstructures.capture.StructureSnapshot;
 import com.finndog.justenoughstructures.capture.TrialSpawners;
 import com.finndog.justenoughstructures.client.render.EditBar;
-import com.finndog.justenoughstructures.network.Codecs;
+import com.finndog.justenoughstructures.network.Messages;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -16,16 +16,16 @@ import net.minecraft.network.chat.Component;
  * it makes, with Pack tools a click away to change its mob or make it the other kind of spawner.
  */
 public final class EditSpawnerScreen extends PopupOverWorldScreen<SpawnerPopup> {
-    private final Codecs.EditSpawner sent;
+    private final Messages.EditSpawner sent;
     private Button close;
 
-    private EditSpawnerScreen(Codecs.EditSpawner sent, SpawnerPopup popup, Component title) {
+    private EditSpawnerScreen(Messages.EditSpawner sent, SpawnerPopup popup, Component title) {
         super(title, popup);
         this.sent = sent;
     }
 
     /** Opens the spawner the server sent, over the world. */
-    public static void open(Minecraft minecraft, Codecs.EditSpawner sent) {
+    public static void open(Minecraft minecraft, Messages.EditSpawner sent) {
         Component title = Regs.value(BuiltInRegistries.BLOCK, sent.block()).getName();
         StructureSnapshot.Spawner spawner = new StructureSnapshot.Spawner(sent.pos(), sent.mob(), sent.others(),
                 new StructureSnapshot.Source(sent.template(), sent.spot(), sent.block(), sent.patchedFrom()));
@@ -53,7 +53,7 @@ public final class EditSpawnerScreen extends PopupOverWorldScreen<SpawnerPopup> 
         }
         if (action == SpawnerPopup.Action.TOOLS) {
             Gui.clickSound();
-            Codecs.EditBar bar = EditBar.shown(minecraft);
+            Messages.EditBar bar = EditBar.shown(minecraft);
             minecraft.setScreen(new PackToolsScreen(this, PackToolsScreen.Section.SPAWNERS, ToolsSpawners.SpawnerRef.of(
                     bar == null ? null : bar.structure(), bar == null ? 0L : bar.seed(), popup.spawner, Nbt.hasList(sent.tag(), TrialSpawners.TAG))));
         }
@@ -61,7 +61,7 @@ public final class EditSpawnerScreen extends PopupOverWorldScreen<SpawnerPopup> 
     }
 
     /** The spawner shown, for the scripted scenarios. */
-    public Codecs.EditSpawner spawner() {
+    public Messages.EditSpawner spawner() {
         return sent;
     }
 }

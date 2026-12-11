@@ -1,7 +1,7 @@
 package com.finndog.justenoughstructures.client.render;
 
 import com.finndog.justenoughstructures.client.VoidClicks;
-import com.finndog.justenoughstructures.network.Codecs;
+import com.finndog.justenoughstructures.network.Messages;
 import com.finndog.justenoughstructures.server.EditPlots;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -42,7 +42,7 @@ public final class EditOutlines {
     private static final double VOID_LOW = 5.0 / 16.0;
     private static final double VOID_HIGH = 11.0 / 16.0;
 
-    private static List<Codecs.EditBox> boxes = List.of();
+    private static List<Messages.EditBox> boxes = List.of();
     private static ClientLevel level;
     private static ClientLevel voidsLevel;
     private static List<BlockPos> voids = List.of();
@@ -52,13 +52,13 @@ public final class EditOutlines {
     private EditOutlines() {
     }
 
-    public static void set(Minecraft minecraft, List<Codecs.EditBox> sent) {
+    public static void set(Minecraft minecraft, List<Messages.EditBox> sent) {
         boxes = List.copyOf(sent);
         level = sent.isEmpty() ? null : minecraft.level;
     }
 
     /** Whether the voids are drawn, and whether clicks stop at them, as the server sent them. */
-    public static void setVoids(Minecraft minecraft, Codecs.EditVoids sent) {
+    public static void setVoids(Minecraft minecraft, Messages.EditVoids sent) {
         voidsLevel = sent.shown() ? minecraft.level : null;
         voids = List.of();
         scannedIn = null;
@@ -118,7 +118,7 @@ public final class EditOutlines {
     }
 
     /** What to draw now: nothing outside the edit dimension or in a level the boxes didn't come in. */
-    public static List<Codecs.EditBox> shown(Minecraft minecraft) {
+    public static List<Messages.EditBox> shown(Minecraft minecraft) {
         ClientLevel now = minecraft.level;
         if (now == null || now != level || !now.dimension().equals(EditPlots.LEVEL)) {
             return List.of();
@@ -132,7 +132,7 @@ public final class EditOutlines {
      * until the next tick, the same on every loader.
      ^/
     public static void tick(Minecraft minecraft) {
-        for (Codecs.EditBox box : shown(minecraft)) {
+        for (Messages.EditBox box : shown(minecraft)) {
             Gizmos.cuboid(new AABB(box.minX(), box.minY(), box.minZ(), box.maxX() + 1, box.maxY() + 1, box.maxZ() + 1),
                     GizmoStyle.stroke(0xFF000000 | box.colour(), 2.0F));
         }
@@ -147,7 +147,7 @@ public final class EditOutlines {
      * holds the camera's turn, from 1.21 the game keeps that elsewhere and a new one does.
      */
     public static void draw(Minecraft minecraft, PoseStack pose, Vec3 camera) {
-        List<Codecs.EditBox> shown = shown(minecraft);
+        List<Messages.EditBox> shown = shown(minecraft);
         List<BlockPos> voids = voids(minecraft);
         if (shown.isEmpty() && voids.isEmpty()) {
             return;
@@ -156,7 +156,7 @@ public final class EditOutlines {
         VertexConsumer lines = buffers.getBuffer(RenderType.lines());
         pose.pushPose();
         pose.translate(-camera.x, -camera.y, -camera.z);
-        for (Codecs.EditBox box : shown) {
+        for (Messages.EditBox box : shown) {
             LevelRenderer.renderLineBox(pose, lines, box.minX(), box.minY(), box.minZ(), box.maxX() + 1, box.maxY() + 1, box.maxZ() + 1,
                     (box.colour() >> 16 & 0xFF) / 255.0F, (box.colour() >> 8 & 0xFF) / 255.0F, (box.colour() & 0xFF) / 255.0F, 1.0F);
         }

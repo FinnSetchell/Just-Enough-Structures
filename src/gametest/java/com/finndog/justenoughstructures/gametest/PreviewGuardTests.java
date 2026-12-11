@@ -5,7 +5,7 @@ import static com.finndog.justenoughstructures.gametest.TestSupport.key;
 import com.finndog.justenoughstructures.Ids;
 import com.finndog.justenoughstructures.capture.CaptureResult;
 import com.finndog.justenoughstructures.network.Blobs;
-import com.finndog.justenoughstructures.network.Codecs;
+import com.finndog.justenoughstructures.network.CaptureCodecs;
 import com.finndog.justenoughstructures.network.JesNetwork;
 import com.finndog.justenoughstructures.server.Captures;
 import com.finndog.justenoughstructures.server.JesServer;
@@ -80,7 +80,7 @@ public final class PreviewGuardTests {
                     pause();
                 }
                 helper.assertTrue(answer != null, "the preview that died of failure " + asked[0] + " of " + failures.size() + " hasn't been answered");
-                CaptureResult result = Codecs.unpackCapture(helper.getLevel().registryAccess(), answer).result();
+                CaptureResult result = CaptureCodecs.unpackCapture(helper.getLevel().registryAccess(), answer).result();
                 helper.assertTrue(!result.succeeded() && !result.temporary() && key(result.reason()).endsWith("error.went_wrong"),
                         "the preview that died of failure " + asked[0] + " was answered with " + result.error());
                 if (asked[0] == failures.size()) {

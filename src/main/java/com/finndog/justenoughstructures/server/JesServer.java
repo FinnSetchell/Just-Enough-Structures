@@ -12,7 +12,9 @@ import com.finndog.justenoughstructures.loot.LootOdds;
 import com.finndog.justenoughstructures.loot.LootRolls;
 import com.finndog.justenoughstructures.loot.RemovedItems;
 import com.finndog.justenoughstructures.network.Blobs;
-import com.finndog.justenoughstructures.network.Codecs;
+import com.finndog.justenoughstructures.network.CatalogCodecs;
+import com.finndog.justenoughstructures.network.LootCodecs;
+import com.finndog.justenoughstructures.network.Messages;
 import com.finndog.justenoughstructures.network.JesNetwork;
 import com.finndog.justenoughstructures.overrides.LootOverrides;
 import com.finndog.justenoughstructures.overrides.StructureNameFiles;
@@ -356,7 +358,7 @@ public final class JesServer {
 
     public static void sendIndexProgress(ServerPlayer player, int done, int total, boolean failed, Set<ResourceLocation> chestItems, boolean firstComing) {
         FriendlyByteBuf buf = Blobs.buffer(player.level().registryAccess());
-        Codecs.writeIndexProgress(buf, new Codecs.IndexProgress(done, total, failed, chestItems, firstComing));
+        Messages.writeIndexProgress(buf, new Messages.IndexProgress(done, total, failed, chestItems, firstComing));
         JesNetwork.send(player, JesNetwork.INDEX_PROGRESS, buf);
     }
 
@@ -370,12 +372,12 @@ public final class JesServer {
             List<StructureCatalog.Entry> entries = visibleCatalog(server);
             String fingerprint = LootIndexStore.knownFingerprint();
             catalog = Blobs.deflate(Blobs.toBytes(player.level().registryAccess(), buf -> {
-                Codecs.writeFingerprint(buf, fingerprint);
-                Codecs.writeCatalog(buf, entries);
+                CatalogCodecs.writeFingerprint(buf, fingerprint);
+                CatalogCodecs.writeCatalog(buf, entries);
                 // Names go after the list, so older clients that don't read names stop before them.
-                Codecs.writeNames(buf, StructureNameFiles.all());
+                CatalogCodecs.writeNames(buf, StructureNameFiles.all());
                 // Then the tags, likewise after the names.
-                Codecs.writeTags(buf, structureTags(server, entries));
+                CatalogCodecs.writeTags(buf, structureTags(server, entries));
             }));
             catalogFingerprint = fingerprint;
         }
@@ -394,7 +396,7 @@ public final class JesServer {
     private static void sendSettings(ServerPlayer player, boolean reloaded, boolean structuresChanged) {
         ServerConfig.Settings settings = ServerConfig.get();
         FriendlyByteBuf buf = Blobs.buffer(player.level().registryAccess());
-        Codecs.writeBrowserSettings(buf, new Codecs.BrowserSettings(settings.locatePermission(), settings.teleportPermission(), reloaded,
+        Messages.writeBrowserSettings(buf, new Messages.BrowserSettings(settings.locatePermission(), settings.teleportPermission(), reloaded,
                 Locating.compassUsable(), PackToolsAccess.allowed(player), structuresChanged));
         JesNetwork.send(player, JesNetwork.SETTINGS, buf);
     }
@@ -435,7 +437,7 @@ public final class JesServer {
         List<ItemStack> items = LootRolls.fill(LootRolls.level(Players.server(player)), table, loot, seed, Math.max(1, Math.min(size, MAX_CONTAINER_SLOTS)));
         FriendlyByteBuf buf = Blobs.buffer(player.level().registryAccess());
         buf.writeVarInt(requestId);
-        Codecs.writeItems(buf, items);
+        LootCodecs.writeItems(buf, items);
         JesNetwork.send(player, JesNetwork.LOOT, buf);
     }
 
@@ -443,7 +445,7 @@ public final class JesServer {
         Consumer<LootOdds> reply = odds -> {
             FriendlyByteBuf buf = Blobs.buffer(player.level().registryAccess());
             buf.writeVarInt(requestId);
-            Codecs.writeOdds(buf, odds);
+            LootCodecs.writeOdds(buf, odds);
             JesNetwork.send(player, JesNetwork.ODDS, buf);
         };
         MinecraftServer server = Players.server(player);

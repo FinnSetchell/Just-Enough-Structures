@@ -1,6 +1,6 @@
 package com.finndog.justenoughstructures.server;
 
-import com.finndog.justenoughstructures.network.Codecs;
+import com.finndog.justenoughstructures.network.Messages;
 import java.util.List;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.ClickEvent;
@@ -31,7 +31,7 @@ public final class EditHelp {
         }
         boolean boxes = EditSessions.boxesShown(player);
         boolean jigsaws = EditSessions.jigsawsUnlocked(player);
-        Codecs.EditVoids voids = EditSessions.voids(player);
+        Messages.EditVoids voids = EditSessions.voids(player);
         return List.of(
                 Component.translatableWithFallback(KEYS + "title", "Editing %s. Click a button, or hover over one to see what it does:",
                         structure.toString()),

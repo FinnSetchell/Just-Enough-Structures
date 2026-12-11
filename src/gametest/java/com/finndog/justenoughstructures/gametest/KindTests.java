@@ -12,7 +12,7 @@ import com.finndog.justenoughstructures.loot.LootOdds;
 import com.finndog.justenoughstructures.loot.LootRolls;
 import com.finndog.justenoughstructures.loot.StructureScan;
 import com.finndog.justenoughstructures.network.Blobs;
-import com.finndog.justenoughstructures.network.Codecs;
+import com.finndog.justenoughstructures.network.LootCodecs;
 import com.finndog.justenoughstructures.overrides.LootOverrides;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
@@ -155,7 +155,7 @@ public final class KindTests {
         RegistryAccess registries = helper.getLevel().registryAccess();
         LootOdds odds = rolled(helper);
         byte[] sent = written(registries, odds);
-        LootOdds back = Codecs.readOdds(Blobs.fromBytes(registries, sent));
+        LootOdds back = LootCodecs.readOdds(Blobs.fromBytes(registries, sent));
         for (int i = 0; i < odds.rows().size(); i++) {
             LootOdds.Row a = odds.rows().get(i);
             LootOdds.Row b = back.rows().get(i);
@@ -168,7 +168,7 @@ public final class KindTests {
         byte[] without = written(registries, new LootOdds(odds.tableId(), odds.rolls(), odds.emptyRolls(), plain, odds.failedRolls(), odds.workedOut()));
         helper.assertTrue(sent.length > without.length && Arrays.equals(Arrays.copyOf(sent, without.length), without),
                 "odds with kinds don't start with the same odds as an older version writes them");
-        LootOdds older = Codecs.readOdds(Blobs.fromBytes(registries, without));
+        LootOdds older = LootCodecs.readOdds(Blobs.fromBytes(registries, without));
         helper.assertTrue(older.rows().stream().allMatch(r -> r.kinds().isEmpty()) && older.rows().size() == odds.rows().size(),
                 "odds from an older server read with kinds " + older.rows().stream().map(r -> r.kinds().keySet()).toList());
         helper.succeed();
@@ -244,16 +244,16 @@ public final class KindTests {
 
         // The kinds go to players after the rest of the index, where older versions stop reading.
         FriendlyByteBuf buf = Blobs.buffer(server.registryAccess());
-        Codecs.writeIndexKinds(buf, index.kindsByTable());
-        Map<ResourceLocation, Map<ResourceLocation, Set<String>>> back = Codecs.readIndexKinds(Blobs.fromBytes(server.registryAccess(), Blobs.bytes(buf)));
+        LootCodecs.writeIndexKinds(buf, index.kindsByTable());
+        Map<ResourceLocation, Map<ResourceLocation, Set<String>>> back = LootCodecs.readIndexKinds(Blobs.fromBytes(server.registryAccess(), Blobs.bytes(buf)));
         helper.assertTrue(back.equals(index.kindsByTable()) && !back.isEmpty(), "the index's kinds read back as " + back);
-        helper.assertTrue(Codecs.readIndexKinds(Blobs.fromBytes(server.registryAccess(), new byte[0])).isEmpty(), "an older server's index reads with kinds");
+        helper.assertTrue(LootCodecs.readIndexKinds(Blobs.fromBytes(server.registryAccess(), new byte[0])).isEmpty(), "an older server's index reads with kinds");
         helper.succeed();
     }
 
     private static byte[] written(RegistryAccess registries, LootOdds odds) {
         FriendlyByteBuf buf = Blobs.buffer(registries);
-        Codecs.writeOdds(buf, odds);
+        LootCodecs.writeOdds(buf, odds);
         return Blobs.bytes(buf);
     }
 

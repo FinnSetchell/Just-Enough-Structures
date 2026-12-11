@@ -3,8 +3,8 @@ package com.finndog.justenoughstructures.gametest;
 import com.finndog.justenoughstructures.Ids;
 import com.finndog.justenoughstructures.loot.LootRolls;
 import com.finndog.justenoughstructures.network.Blobs;
-import com.finndog.justenoughstructures.network.Codecs;
 import com.finndog.justenoughstructures.network.JesNetwork;
+import com.finndog.justenoughstructures.network.LootCodecs;
 import com.finndog.justenoughstructures.server.JesServer;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -73,7 +73,7 @@ public final class LootGuardTests {
                 helper.assertTrue(got[0] == null, "a roll that threw " + name + " got out of the server's answer: " + got[0]);
                 FriendlyByteBuf answer = Blobs.fromBytes(helper.getLevel().registryAccess(), MessageTests.only(helper, messages, "loot"));
                 helper.assertTrue(answer.readVarInt() == 7, "the answer to a roll that threw " + name + " wasn't for the request that asked");
-                List<ItemStack> items = Codecs.readItems(answer);
+                List<ItemStack> items = LootCodecs.readItems(answer);
                 helper.assertTrue(items.size() == 27 && items.stream().allMatch(ItemStack::isEmpty),
                         "the answer to a roll that threw " + name + " wasn't 27 empty slots: " + items);
             });
