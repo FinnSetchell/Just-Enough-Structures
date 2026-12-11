@@ -1,6 +1,7 @@
 package com.finndog.justenoughstructures.neoforge;
 
 import com.finndog.justenoughstructures.JustEnoughStructures;
+import com.finndog.justenoughstructures.Servers;
 import com.finndog.justenoughstructures.catalog.StructureInfo;
 //? if explorers_compass {
 import com.finndog.justenoughstructures.compat.explorerscompass.ExplorersCompassSearch;
@@ -14,7 +15,6 @@ import com.finndog.justenoughstructures.server.JesServer;
 import com.finndog.justenoughstructures.server.SpareTime;
 import java.util.stream.Collectors;
 import net.minecraft.server.MinecraftServer;
-import net.minecraft.server.TickTask;
 import net.minecraft.server.level.ServerPlayer;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.IEventBus;
@@ -106,11 +106,7 @@ public final class JustEnoughStructuresNeoForge {
         NeoForge.EVENT_BUS.addListener((OnDatapackSyncEvent event) -> {
             if (event.getPlayer() == null) {
                 MinecraftServer server = event.getPlayerList().getServer();
-                //? if >=26.1 {
-                /*server.schedule(new TickTask(server.getTickCount(), () -> JesServer.reloaded(server)));
-                *///?} else {
-                server.tell(new TickTask(server.getTickCount(), () -> JesServer.reloaded(server)));
-                //?}
+                Servers.nextTick(server, () -> JesServer.reloaded(server));
             }
         });
 

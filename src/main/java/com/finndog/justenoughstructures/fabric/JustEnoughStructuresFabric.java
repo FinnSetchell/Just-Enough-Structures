@@ -1,6 +1,7 @@
 package com.finndog.justenoughstructures.fabric;
 
 import com.finndog.justenoughstructures.JustEnoughStructures;
+import com.finndog.justenoughstructures.Servers;
 //? if explorers_compass {
 import com.finndog.justenoughstructures.compat.explorerscompass.ExplorersCompassSearch;
 //?}
@@ -50,11 +51,7 @@ public final class JustEnoughStructuresFabric implements ModInitializer {
                 if (entity instanceof net.minecraft.world.entity.Mob mob) {
                     EditMobs.turnAway(mob);
                 }
-                //? if >=26.1 {
-                /*level.getServer().schedule(new net.minecraft.server.TickTask(level.getServer().getTickCount(), entity::discard));
-                *///?} else {
-                level.getServer().tell(new net.minecraft.server.TickTask(level.getServer().getTickCount(), entity::discard));
-                //?}
+                Servers.nextTick(level.getServer(), entity::discard);
             }
         });
         // A loot container in an edit plot shows its loot in JES instead of being opened and rolled.

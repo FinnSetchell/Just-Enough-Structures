@@ -1,6 +1,7 @@
 package com.finndog.justenoughstructures.forge;
 
 import com.finndog.justenoughstructures.JustEnoughStructures;
+import com.finndog.justenoughstructures.Servers;
 import com.finndog.justenoughstructures.catalog.StructureInfo;
 //? if explorers_compass {
 import com.finndog.justenoughstructures.compat.explorerscompass.ExplorersCompassSearch;
@@ -14,7 +15,6 @@ import com.finndog.justenoughstructures.server.JesServer;
 import com.finndog.justenoughstructures.server.SpareTime;
 import java.util.stream.Collectors;
 import net.minecraft.server.MinecraftServer;
-import net.minecraft.server.TickTask;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.common.MinecraftForge;
@@ -96,7 +96,7 @@ public final class JustEnoughStructuresForge {
         OnDatapackSyncEvent.BUS.addListener(event -> {
             if (event.getPlayer() == null) {
                 MinecraftServer server = event.getPlayerList().getServer();
-                server.schedule(new TickTask(server.getTickCount(), () -> JesServer.reloaded(server)));
+                Servers.nextTick(server, () -> JesServer.reloaded(server));
             }
         });
 
@@ -153,7 +153,7 @@ public final class JustEnoughStructuresForge {
         MinecraftForge.EVENT_BUS.addListener((OnDatapackSyncEvent event) -> {
             if (event.getPlayer() == null) {
                 MinecraftServer server = event.getPlayerList().getServer();
-                server.tell(new TickTask(server.getTickCount(), () -> JesServer.reloaded(server)));
+                Servers.nextTick(server, () -> JesServer.reloaded(server));
             }
         });
 
