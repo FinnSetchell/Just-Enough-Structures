@@ -17,6 +17,7 @@ import com.finndog.justenoughstructures.server.EditContainers;
 import com.finndog.justenoughstructures.server.EditPlots;
 import com.finndog.justenoughstructures.server.EditSessions;
 import com.finndog.justenoughstructures.server.JesServer;
+import com.finndog.justenoughstructures.server.PackToolsServer;
 import com.finndog.justenoughstructures.server.PlacedStructure;
 import com.finndog.justenoughstructures.server.ServerConfig;
 import java.io.IOException;
@@ -300,7 +301,7 @@ public final class EditContainerTests {
                         "sent " + shown + ", not " + piece.template().id() + " " + info.pos().toShortString());
                 helper.assertTrue(level.getBlockState(world).is(info.state().getBlock()), "the spawner at " + world.toShortString() + " changed");
 
-                Component changed = JesServer.patchSpawner(player, shown.template(), shown.spot(), "minecraft:husk", null);
+                Component changed = PackToolsServer.patchSpawner(player, shown.template(), shown.spot(), "minecraft:husk", null);
                 SpawnerPatches.Patch patch = SpawnerPatches.find(shown.template(), shown.spot());
                 helper.assertTrue(patch != null && "minecraft:husk".equals(patch.mob()), "changing the sent spawner in Pack tools saved " + patch + ": " + changed.getString());
                 use(player, level, world, ItemStack.EMPTY);
@@ -374,7 +375,7 @@ public final class EditContainerTests {
         ContainerPatches.reloaded();
         ServerPlayer player = TestPlayers.mock(helper);
         String original = ContainerPatches.tableOf(vault);
-        Component reply = JesServer.patchContainer(player, VAULT_ROOM, vault.pos(), VAULT_TABLE);
+        Component reply = PackToolsServer.patchContainer(player, VAULT_ROOM, vault.pos(), VAULT_TABLE);
         ContainerPatches.Patch patch = ContainerPatches.find(VAULT_ROOM, vault.pos());
         Runnable after = () -> {
             LootOverrides.setFolder(null);

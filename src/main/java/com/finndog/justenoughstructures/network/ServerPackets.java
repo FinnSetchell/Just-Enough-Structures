@@ -3,6 +3,7 @@ package com.finndog.justenoughstructures.network;
 import com.finndog.justenoughstructures.JesLog;
 import com.finndog.justenoughstructures.overrides.StructureNameFiles;
 import com.finndog.justenoughstructures.server.JesServer;
+import com.finndog.justenoughstructures.server.PackToolsServer;
 import com.finndog.justenoughstructures.server.RequestLimits;
 import com.finndog.justenoughstructures.server.ServerConfig;
 import java.util.Collections;
@@ -60,16 +61,16 @@ public final class ServerPackets {
         on(JesNetwork.REQUEST_TABLE, (server, player, buf) -> {
             int requestId = buf.readVarInt();
             ResourceLocation table = buf.readResourceLocation();
-            server.execute(() -> JesServer.onRequestTable(player, requestId, table));
+            server.execute(() -> PackToolsServer.onRequestTable(player, requestId, table));
         });
 
-        on(JesNetwork.REQUEST_OVERRIDES, (server, player, buf) -> server.execute(() -> JesServer.onRequestOverrides(player)));
+        on(JesNetwork.REQUEST_OVERRIDES, (server, player, buf) -> server.execute(() -> PackToolsServer.onRequestOverrides(player)));
 
         on(JesNetwork.TABLE_ACTION, (server, player, buf) -> {
             int requestId = buf.readVarInt();
             ResourceLocation table = buf.readResourceLocation();
             int action = buf.readVarInt();
-            server.execute(() -> JesServer.onTableAction(player, requestId, table, action));
+            server.execute(() -> PackToolsServer.onTableAction(player, requestId, table, action));
         });
 
         on(JesNetwork.CONTAINER_ACTION, (server, player, buf) -> {
@@ -77,7 +78,7 @@ public final class ServerPackets {
             ResourceLocation template = buf.readResourceLocation();
             BlockPos pos = buf.readBlockPos();
             ResourceLocation table = buf.readBoolean() ? buf.readResourceLocation() : null;
-            server.execute(() -> JesServer.onContainerAction(player, requestId, template, pos, table));
+            server.execute(() -> PackToolsServer.onContainerAction(player, requestId, template, pos, table));
         });
 
         on(JesNetwork.SPAWNER_ACTION, (server, player, buf) -> {
@@ -92,33 +93,33 @@ public final class ServerPackets {
             }
             String setMob = mob;
             ResourceLocation setBlock = block;
-            server.execute(() -> JesServer.onSpawnerAction(player, requestId, template, pos, setMob, setBlock));
+            server.execute(() -> PackToolsServer.onSpawnerAction(player, requestId, template, pos, setMob, setBlock));
         });
 
-        on(JesNetwork.REQUEST_TOOLS, (server, player, buf) -> server.execute(() -> JesServer.onRequestTools(player)));
+        on(JesNetwork.REQUEST_TOOLS, (server, player, buf) -> server.execute(() -> PackToolsServer.onRequestTools(player)));
 
         on(JesNetwork.TOOLS_ACTION, (server, player, buf) -> {
             int requestId = buf.readVarInt();
             int action = buf.readVarInt();
             if (action == JesNetwork.TOOLS_RULES) {
                 ServerConfig.Settings settings = Codecs.readSettings(buf);
-                server.execute(() -> JesServer.onSaveRules(player, requestId, settings));
+                server.execute(() -> PackToolsServer.onSaveRules(player, requestId, settings));
             } else if (action == JesNetwork.TOOLS_STRUCTURE) {
                 ResourceLocation id = buf.readResourceLocation();
                 String notes = buf.readUtf(Codecs.MAX_NOTES);
                 boolean secret = buf.readBoolean();
-                server.execute(() -> JesServer.onSaveStructure(player, requestId, id, notes, secret));
+                server.execute(() -> PackToolsServer.onSaveStructure(player, requestId, id, notes, secret));
             } else if (action == JesNetwork.TOOLS_RELOAD) {
-                server.execute(() -> JesServer.onReload(player, requestId));
+                server.execute(() -> PackToolsServer.onReload(player, requestId));
             } else if (action == JesNetwork.TOOLS_NAME) {
                 ResourceLocation id = buf.readResourceLocation();
                 String language = buf.readUtf(StructureNameFiles.MAX_LANGUAGE);
                 String name = buf.readUtf(StructureNameFiles.MAX_NAME);
-                server.execute(() -> JesServer.onSaveName(player, requestId, id, language, name));
+                server.execute(() -> PackToolsServer.onSaveName(player, requestId, id, language, name));
             }
         });
 
-        on(JesNetwork.UPLOAD, (server, player, buf) -> JesServer.onUploadPart(server, player, Blobs.Part.read(buf)));
+        on(JesNetwork.UPLOAD, (server, player, buf) -> PackToolsServer.onUploadPart(server, player, Blobs.Part.read(buf)));
 
         on(JesNetwork.REQUEST_COMPASS, SEARCH, (server, player, buf) -> {
             int requestId = buf.readVarInt();

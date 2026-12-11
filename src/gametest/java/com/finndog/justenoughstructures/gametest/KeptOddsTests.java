@@ -363,7 +363,7 @@ public final class KeptOddsTests {
                         + "\"name\": \"minecraft:sticky_piston\", \"functions\": [{\"function\": \"minecraft:set_count\", \"add\": false, "
                         + "\"count\": {\"type\": \"minecraft:uniform\", \"min\": 1, \"max\": 10}}]}]}"));
                 edited.add("pools", pools);
-                var problem = LootOverrides.save(server.getResourceManager(), WITH_KINDS, edited.toString());
+                var problem = LootOverrides.save(server.getResourceManager(), WITH_KINDS, edited.toString()).message();
                 if (!(problem.getContents() instanceof net.minecraft.network.chat.contents.TranslatableContents said)
                         || !said.getKey().equals("screen.justenoughstructures.override.saved")) {
                     failed[0] = "the edit wasn't saved: " + problem.getString();

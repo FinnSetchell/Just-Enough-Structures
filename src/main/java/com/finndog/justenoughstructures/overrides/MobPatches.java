@@ -3,6 +3,8 @@ package com.finndog.justenoughstructures.overrides;
 import com.finndog.justenoughstructures.JesLog;
 import com.finndog.justenoughstructures.Nbt;
 import com.finndog.justenoughstructures.mixin.StructureTemplateAccessor;
+import com.finndog.justenoughstructures.server.PackToolsServer;
+import com.finndog.justenoughstructures.server.PackToolsState;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
@@ -33,7 +35,7 @@ import net.minecraft.world.phys.Vec3;
  * it when another of the template's mob changes has that block.
  */
 public final class MobPatches {
-    private static final PatchStore<Patch> STORE = new PatchStore<>("mobs.json", "mob", MobPatches::parse, MobPatches::toJson);
+    private static final PatchStore<Patch> STORE = new PatchStore<>("mobs.json", "mob", MobPatches::parse, MobPatches::toJson, null);
     /** How near, in blocks, a mob must stand to where a template has one to be taken for it. */
     public static final double NEAR = 0.5;
 
@@ -66,7 +68,7 @@ public final class MobPatches {
     /**
      * Saves changes to one template's mobs. Adding a mob takes back a saved taking-out of the same
      * mob, and taking one out takes back a saved adding, so the file holds only what differs from the
-     * mod's own template.
+     * mod's own template. Each mob saved waits for a /reload in Pack tools, under where it was asked to stand.
      */
     public static Outcome save(ResourceLocation id, List<Edit> edits) {
         List<Patch> saved = new ArrayList<>(all().stream().filter(patch -> patch.template().equals(id)).toList());
@@ -99,6 +101,11 @@ public final class MobPatches {
         }
         if (outcome.done() && !takenBack.isEmpty()) {
             outcome = STORE.remove(id, PatchStore.Spot.EVERY_PALETTE, takenBack);
+        }
+        if (outcome.done()) {
+            for (Edit edit : edits) {
+                PackToolsServer.waiting(PackToolsState.mobKey(id, edit.type(), edit.at().x(), edit.at().y(), edit.at().z()));
+            }
         }
         return outcome;
     }

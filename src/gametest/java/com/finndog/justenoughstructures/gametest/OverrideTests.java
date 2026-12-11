@@ -17,7 +17,7 @@ import com.finndog.justenoughstructures.loot.LootRolls;
 import com.finndog.justenoughstructures.overrides.JsonMerge;
 import com.finndog.justenoughstructures.overrides.LootOverrides;
 import com.finndog.justenoughstructures.overrides.OverridePack;
-import com.finndog.justenoughstructures.server.JesServer;
+import com.finndog.justenoughstructures.server.PackToolsServer;
 import com.finndog.justenoughstructures.server.ServerConfig;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
@@ -110,7 +110,7 @@ public final class OverrideTests {
             helper.assertTrue(before.status() == LootOverrides.Status.NONE && before.original() != null && before.original().equals(before.current()),
                     "an untouched table should read as the vanilla one, got " + before.status());
 
-            Component saved = LootOverrides.save(server.getResourceManager(), IGLOO, DIAMONDS_ONLY);
+            Component saved = LootOverrides.save(server.getResourceManager(), IGLOO, DIAMONDS_ONLY).message();
             helper.assertTrue(key(saved).endsWith("override.saved"), "saving got " + saved.getString());
             helper.assertTrue(Files.exists(dir.resolve("pack.mcmeta")), "the folder wasn't made a datapack");
 
@@ -140,10 +140,10 @@ public final class OverrideTests {
             helper.assertTrue(view.status() == LootOverrides.Status.NONE && (view.current() == null || !view.current().contains("diamond")),
                     "a file outside the folder was read as an override");
             helper.assertFalse(LootOverrides.exists(server, escape), "a file outside the folder counted as a table");
-            Component saved = LootOverrides.save(server.getResourceManager(), escape, "{\"pools\": []}");
+            Component saved = LootOverrides.save(server.getResourceManager(), escape, "{\"pools\": []}").message();
             helper.assertTrue(key(saved).endsWith("override.bad_id"), "saving outside the folder got " + saved.getString());
-            helper.assertTrue(key(LootOverrides.remove(escape)).endsWith("override.none"), "removing outside the folder wasn't refused");
-            helper.assertTrue(key(LootOverrides.keep(server.getResourceManager(), escape)).endsWith("override.none"), "keeping outside the folder wasn't refused");
+            helper.assertTrue(key(LootOverrides.remove(escape).message()).endsWith("override.none"), "removing outside the folder wasn't refused");
+            helper.assertTrue(key(LootOverrides.keep(server.getResourceManager(), escape).message()).endsWith("override.none"), "keeping outside the folder wasn't refused");
             helper.assertTrue(Files.readString(outside).equals(DIAMONDS_ONLY), "the file outside the folder was changed");
             // Some versions don't let an id be made with these at all, which is just as safe.
             ResourceLocation dots = ResourceLocation.tryParse("..:chests/igloo");
@@ -188,10 +188,10 @@ public final class OverrideTests {
         MinecraftServer server = helper.getLevel().getServer();
         Path dir = freshFolder();
         try {
-            helper.assertTrue(key(LootOverrides.save(server.getResourceManager(), IGLOO, "{ not json")).contains("invalid_json"),
+            helper.assertTrue(key(LootOverrides.save(server.getResourceManager(), IGLOO, "{ not json").message()).contains("invalid_json"),
                     "broken JSON wasn't refused");
             String unknownEntry = "{\"pools\": [{\"rolls\": 1, \"entries\": [{\"type\": \"minecraft:nonsense\"}]}]}";
-            helper.assertTrue(key(LootOverrides.save(server.getResourceManager(), IGLOO, unknownEntry)).endsWith("invalid_entry"),
+            helper.assertTrue(key(LootOverrides.save(server.getResourceManager(), IGLOO, unknownEntry).message()).endsWith("invalid_entry"),
                     "a table with an unknown entry type wasn't refused");
             helper.assertFalse(Files.exists(dir.resolve("data")), "something was saved anyway");
         } finally {
@@ -214,7 +214,7 @@ public final class OverrideTests {
             helper.assertTrue(LootOverrides.view(server.getResourceManager(), IGLOO).status() == LootOverrides.Status.ORIGINAL_CHANGED,
                     "a changed original wasn't noticed");
 
-            helper.assertTrue(key(LootOverrides.keep(server.getResourceManager(), IGLOO)).endsWith("override.kept"), "keeping the edit failed");
+            helper.assertTrue(key(LootOverrides.keep(server.getResourceManager(), IGLOO).message()).endsWith("override.kept"), "keeping the edit failed");
             helper.assertTrue(LootOverrides.view(server.getResourceManager(), IGLOO).status() == LootOverrides.Status.ACTIVE,
                     "keeping the edit didn't clear the flag");
 
@@ -493,7 +493,7 @@ public final class OverrideTests {
                     wrong.add(type + " doesn't load: " + problem.getString());
                     continue;
                 }
-                Component saved = LootOverrides.save(server.getResourceManager(), IGLOO, json);
+                Component saved = LootOverrides.save(server.getResourceManager(), IGLOO, json).message();
                 LootOverrides.View view = LootOverrides.view(server.getResourceManager(), IGLOO);
                 if (!key(saved).endsWith("override.saved") || view.status() != LootOverrides.Status.ACTIVE || !view.current().contains("minecraft:set_count")) {
                     wrong.add(type + " didn't save with its function: " + saved.getString() + ", " + view.status() + ", " + view.current());
@@ -866,7 +866,7 @@ public final class OverrideTests {
         Path dir = freshFolder();
         try {
             LootOverrides.save(server.getResourceManager(), IGLOO, DIAMONDS_ONLY);
-            helper.assertTrue(key(LootOverrides.remove(IGLOO)).endsWith("override.removed"), "removing failed");
+            helper.assertTrue(key(LootOverrides.remove(IGLOO).message()).endsWith("override.removed"), "removing failed");
             helper.assertTrue(LootOverrides.view(server.getResourceManager(), IGLOO).status() == LootOverrides.Status.NONE,
                     "the table is still overridden");
             List<Path> kept = new ArrayList<>();
@@ -912,16 +912,16 @@ public final class OverrideTests {
     public static void draftsRollBeforeSaving(GameTestHelper helper) {
         ServerPlayer player = TestPlayers.mock(helper);
         ServerConfig.Settings before = ServerConfig.get();
-        AtomicReference<JesServer.DraftOdds> refused = new AtomicReference<>();
-        AtomicReference<JesServer.DraftOdds> rolled = new AtomicReference<>();
-        AtomicReference<JesServer.DraftOdds> broken = new AtomicReference<>();
+        AtomicReference<PackToolsServer.DraftOdds> refused = new AtomicReference<>();
+        AtomicReference<PackToolsServer.DraftOdds> rolled = new AtomicReference<>();
+        AtomicReference<PackToolsServer.DraftOdds> broken = new AtomicReference<>();
         // Who may edit is checked as the draft comes in. The rolling can finish a few ticks later.
         try {
             ServerConfig.set(packToolsFor(4));
-            JesServer.draftOdds(player, IGLOO, DIAMONDS_ONLY, refused::set);
+            PackToolsServer.draftOdds(player, IGLOO, DIAMONDS_ONLY, refused::set);
             ServerConfig.set(packToolsFor(0));
-            JesServer.draftOdds(player, IGLOO, DIAMONDS_ONLY, rolled::set);
-            JesServer.draftOdds(player, IGLOO, "{ not json", broken::set);
+            PackToolsServer.draftOdds(player, IGLOO, DIAMONDS_ONLY, rolled::set);
+            PackToolsServer.draftOdds(player, IGLOO, "{ not json", broken::set);
         } finally {
             ServerConfig.set(before);
         }
@@ -944,11 +944,11 @@ public final class OverrideTests {
     public static void olderDraftsAreSkipped(GameTestHelper helper) {
         ServerPlayer player = TestPlayers.mock(helper);
         ServerConfig.Settings before = ServerConfig.get();
-        List<AtomicReference<JesServer.DraftOdds>> drafts = List.of(new AtomicReference<>(), new AtomicReference<>(), new AtomicReference<>());
+        List<AtomicReference<PackToolsServer.DraftOdds>> drafts = List.of(new AtomicReference<>(), new AtomicReference<>(), new AtomicReference<>());
         try {
             ServerConfig.set(packToolsFor(0));
-            for (AtomicReference<JesServer.DraftOdds> draft : drafts) {
-                JesServer.draftOdds(player, IGLOO, DIAMONDS_ONLY, draft::set);
+            for (AtomicReference<PackToolsServer.DraftOdds> draft : drafts) {
+                PackToolsServer.draftOdds(player, IGLOO, DIAMONDS_ONLY, draft::set);
             }
         } finally {
             ServerConfig.set(before);
@@ -956,7 +956,7 @@ public final class OverrideTests {
         helper.succeedWhen(() -> {
             helper.assertTrue(drafts.stream().allMatch(draft -> draft.get() != null), "the drafts haven't all been answered");
             for (int i = 0; i < drafts.size() - 1; i++) {
-                JesServer.DraftOdds older = drafts.get(i).get();
+                PackToolsServer.DraftOdds older = drafts.get(i).get();
                 helper.assertTrue(older.odds() == null && older.problem() != null && key(older.problem()).endsWith("superseded"),
                         "draft " + (i + 1) + " of 3 was rolled though a newer one came: " + (older.odds() == null ? "no odds" : older.odds().rolls() + " rolls"));
             }

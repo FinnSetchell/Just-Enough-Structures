@@ -16,7 +16,6 @@ import com.finndog.justenoughstructures.loot.LootIndex;
 import com.finndog.justenoughstructures.loot.StructureScan;
 import com.finndog.justenoughstructures.overrides.ContainerPatches;
 import com.finndog.justenoughstructures.overrides.LootOverrides;
-import com.finndog.justenoughstructures.server.JesServer;
 import com.finndog.justenoughstructures.server.PackToolsServer;
 import com.finndog.justenoughstructures.server.ServerConfig;
 import com.google.gson.JsonObject;
@@ -81,7 +80,7 @@ public final class ContainerTests {
             ContainerPatches.load();
             helper.assertTrue(ContainerPatches.all().isEmpty(), "read a file a newer version saved");
             Component saved = ContainerPatches.save(new ContainerPatches.Patch(Ids.parse("pillager_outpost/feature_cage1"),
-                    new BlockPos(1, 2, 3), Ids.parse("chest"), "", IGLOO));
+                    new BlockPos(1, 2, 3), Ids.parse("chest"), "", IGLOO)).message();
             helper.assertTrue(key(saved).endsWith("override.save_failed"), "saved over a file a newer version saved: " + saved.getString());
             helper.assertTrue(newer.equals(Files.readString(file)), "a file a newer version saved was changed");
             helper.succeed();
@@ -104,7 +103,7 @@ public final class ContainerTests {
         ResourceLocation block = BuiltInRegistries.BLOCK.getKey(chest.state().getBlock());
         Path dir = freshFolder();
         try {
-            Component saved = ContainerPatches.save(new ContainerPatches.Patch(TOWER, chest.pos(), block, original, IGLOO));
+            Component saved = ContainerPatches.save(new ContainerPatches.Patch(TOWER, chest.pos(), block, original, IGLOO)).message();
             helper.assertTrue(key(saved).endsWith("container.saved"), "saving got " + saved.getString());
             StructureTemplate patched = copy(tower);
             ContainerPatches.apply(TOWER, patched);
@@ -133,20 +132,20 @@ public final class ContainerTests {
             StructureTemplate untouched = copy(tower);
             ContainerPatches.apply(TOWER, untouched);
             helper.assertTrue(original.equals(tableAt(untouched, chest.pos())), "a broken file changed a container");
-            Component refused = ContainerPatches.save(new ContainerPatches.Patch(TOWER, chest.pos(), block, original, IGLOO));
+            Component refused = ContainerPatches.save(new ContainerPatches.Patch(TOWER, chest.pos(), block, original, IGLOO)).message();
             helper.assertTrue(key(refused).endsWith("override.save_failed"), "saving over a broken file got " + refused.getString());
             helper.assertTrue(Files.readString(file).equals("{ not json"), "saving wrote over a file it couldn't read");
 
             // Undoing keeps the patch in the file's list of removed ones.
             Files.delete(file);
             ContainerPatches.save(new ContainerPatches.Patch(TOWER, chest.pos(), block, original, IGLOO));
-            Component removed = ContainerPatches.remove(TOWER, chest.pos());
+            Component removed = ContainerPatches.remove(TOWER, chest.pos()).message();
             helper.assertTrue(key(removed).endsWith("container.removed"), "undoing got " + removed.getString());
             helper.assertTrue(ContainerPatches.find(TOWER, chest.pos()) == null, "an undone patch is still used");
             JsonObject json = JsonParser.parseString(Files.readString(file)).getAsJsonObject();
             helper.assertTrue(json.getAsJsonArray("removed").size() == 1 && json.getAsJsonArray("patches").isEmpty(),
                     "the undone patch wasn't kept aside: " + json);
-            Component again = ContainerPatches.remove(TOWER, chest.pos());
+            Component again = ContainerPatches.remove(TOWER, chest.pos()).message();
             helper.assertTrue(key(again).endsWith("container.none"), "undoing twice got " + again.getString());
         } catch (IOException e) {
             throw new AssertionError("couldn't write the test's files", e);
@@ -169,26 +168,26 @@ public final class ContainerTests {
         freshFolder();
         try {
             ServerConfig.set(packToolsFor(4));
-            expect(helper, JesServer.patchContainer(player, TOWER, chest.pos(), IGLOO), "no_permission");
+            expect(helper, PackToolsServer.patchContainer(player, TOWER, chest.pos(), IGLOO), "no_permission");
 
             ServerConfig.set(packToolsFor(0));
-            expect(helper, JesServer.patchContainer(player, Ids.of("justenoughstructures", "no/such/template"), chest.pos(), IGLOO), "no_template");
-            expect(helper, JesServer.patchContainer(player, TOWER, chest.pos().above(60), IGLOO), "not_there");
+            expect(helper, PackToolsServer.patchContainer(player, Ids.of("justenoughstructures", "no/such/template"), chest.pos(), IGLOO), "no_template");
+            expect(helper, PackToolsServer.patchContainer(player, TOWER, chest.pos().above(60), IGLOO), "not_there");
             ResourceLocation fresh = Ids.of("justenoughstructures", "chests/made_in_a_test");
-            expect(helper, JesServer.patchContainer(player, TOWER, chest.pos(), fresh), "no_table");
+            expect(helper, PackToolsServer.patchContainer(player, TOWER, chest.pos(), fresh), "no_table");
             helper.assertTrue(ContainerPatches.find(TOWER, chest.pos()) == null, "a refused patch was saved");
 
             // A table just made in the editor can be selected before the /reload that loads it.
-            Component made = LootOverrides.save(server.getResourceManager(), fresh, DIAMONDS_ONLY);
+            Component made = LootOverrides.save(server.getResourceManager(), fresh, DIAMONDS_ONLY).message();
             helper.assertTrue(key(made).endsWith("override.saved"), "saving a new table got " + made.getString());
-            expect(helper, JesServer.patchContainer(player, TOWER, chest.pos(), fresh), "container.saved");
+            expect(helper, PackToolsServer.patchContainer(player, TOWER, chest.pos(), fresh), "container.saved");
 
             // Changing it again still remembers the table the container had first.
-            expect(helper, JesServer.patchContainer(player, TOWER, chest.pos(), IGLOO), "container.saved");
+            expect(helper, PackToolsServer.patchContainer(player, TOWER, chest.pos(), IGLOO), "container.saved");
             ContainerPatches.Patch patch = ContainerPatches.find(TOWER, chest.pos());
             helper.assertTrue(patch != null && patch.table().equals(IGLOO) && patch.original().equals(original),
                     "the second change lost the first table, got " + patch);
-            expect(helper, JesServer.unpatchContainer(player, TOWER, chest.pos()), "container.removed");
+            expect(helper, PackToolsServer.unpatchContainer(player, TOWER, chest.pos()), "container.removed");
         } finally {
             ServerConfig.set(before);
             leaveFolder();
@@ -215,7 +214,7 @@ public final class ContainerTests {
             ContainerPatches.apply(TOWER, off);
             helper.assertTrue(original.equals(tableAt(off, chest.pos())), "a change was used with changes turned off");
             helper.assertTrue(ContainerPatches.byTemplate().isEmpty(), "the loot index still counts changes that are turned off");
-            expect(helper, JesServer.patchContainer(player, TOWER, chest.pos(), IGLOO), "container.turned_off");
+            expect(helper, PackToolsServer.patchContainer(player, TOWER, chest.pos(), IGLOO), "container.turned_off");
             ServerConfig.Settings reread = ServerConfig.parse(ServerConfig.render(ServerConfig.get()), "the test");
             helper.assertFalse(reread.containerChanges(), "the switch didn't survive being written to the file and read back");
 
@@ -412,7 +411,7 @@ public final class ContainerTests {
         ServerConfig.Settings settings = ServerConfig.get();
         ServerConfig.Settings open = packToolsFor(0);
         ServerConfig.set(open);
-        Component saved = JesServer.patchContainer(player, source.template(), source.pos(), IGLOO);
+        Component saved = PackToolsServer.patchContainer(player, source.template(), source.pos(), IGLOO);
         ServerConfig.set(settings);
         if (!key(saved).endsWith("container.saved")) {
             leaveFolder();
@@ -432,7 +431,7 @@ public final class ContainerTests {
                 // Changed again before the next /reload, the loaded template still has the undone
                 // table, and the new patch has to remember the container's own one.
                 ServerConfig.set(open);
-                JesServer.patchContainer(player, source.template(), source.pos(), Ids.parse("chests/desert_pyramid"));
+                PackToolsServer.patchContainer(player, source.template(), source.pos(), Ids.parse("chests/desert_pyramid"));
                 ServerConfig.set(settings);
                 rechanged[0] = ContainerPatches.all().stream()
                         .filter(p -> p.template().equals(source.template()) && p.pos().equals(source.pos()))

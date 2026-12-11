@@ -4,7 +4,6 @@ import com.finndog.justenoughstructures.Ids;
 import com.finndog.justenoughstructures.JesLog;
 import com.finndog.justenoughstructures.JustEnoughStructures;
 import com.finndog.justenoughstructures.Memory;
-import com.finndog.justenoughstructures.Nbt;
 import com.finndog.justenoughstructures.Levels;
 import com.finndog.justenoughstructures.Players;
 import com.finndog.justenoughstructures.Regs;
@@ -20,7 +19,6 @@ import com.finndog.justenoughstructures.loot.RemovedItems;
 import com.finndog.justenoughstructures.network.Blobs;
 import com.finndog.justenoughstructures.network.Codecs;
 import com.finndog.justenoughstructures.network.JesNetwork;
-import com.finndog.justenoughstructures.mixin.StructureTemplateAccessor;
 import com.finndog.justenoughstructures.overrides.BlockPatches;
 import com.finndog.justenoughstructures.overrides.ContainerPatches;
 import com.finndog.justenoughstructures.overrides.LootOverrides;
@@ -44,13 +42,10 @@ import net.minecraft.core.Holder;
 import net.minecraft.core.HolderSet;
 import net.minecraft.core.SectionPos;
 import net.minecraft.network.chat.Component;
-import net.minecraft.network.chat.contents.TranslatableContents;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.dimension.DimensionType;
 import net.minecraft.world.level.levelgen.structure.Structure;
-import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate;
-import net.minecraft.core.registries.BuiltInRegistries;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -67,21 +62,21 @@ import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.server.packs.resources.ResourceManager;
 import net.minecraft.tags.FluidTags;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.storage.loot.LootTable;
 
 /**
- * Answers client requests. ServerPackets calls these. Most run on the server thread; onUploadPart, queueLocate
- * and queueCompass are called on the thread the packet arrives on and hand work to the server thread.
+ * Answers client requests, besides Pack tools' own ({@link PackToolsServer}). ServerPackets calls these. Most run
+ * on the server thread; queueLocate and queueCompass are called on the thread the packet arrives on and hand work
+ * to the server thread.
  */
 public final class JesServer {
-    private static final int MAX_CONTAINER_SLOTS = 54;
-    private static final int ODDS_ROLLS = 2000;
+    static final int MAX_CONTAINER_SLOTS = 54;
+    static final int ODDS_ROLLS = 2000;
     /** How long one table's odds roll in all. A table some mod makes slow to roll gets fewer rolls. */
-    private static final long ODDS_BUDGET_NANOS = TimeUnit.SECONDS.toNanos(3);
+    static final long ODDS_BUDGET_NANOS = TimeUnit.SECONDS.toNanos(3);
     private static final int CACHED_CAPTURES = 32;
     private static final int MAX_QUEUED_PER_PLAYER = 3;
 
@@ -93,8 +88,6 @@ public final class JesServer {
     private static final ExecutorService PICTURES = Threads.single("Just Enough Structures pictures");
     /** Each player's newest preview, so ones they've already moved on from stop. */
     private static final Map<UUID, Integer> LATEST_PREVIEW = new ConcurrentHashMap<>();
-    /** Each player's newest loot editor draft being rolled, so ones the editor has already moved on from stop. */
-    private static final Map<UUID, Object> LATEST_DRAFT = new ConcurrentHashMap<>();
     private static volatile Capturer capturer = JesServer::capture;
 
     private static final AtomicInteger TRANSFER_IDS = new AtomicInteger();
@@ -381,7 +374,7 @@ public final class JesServer {
         Uploads.forget(id);
         RequestLimits.forget(id);
         LATEST_PREVIEW.remove(id);
-        LATEST_DRAFT.remove(id);
+        PackToolsServer.left(id);
         BROWSING.remove(id);
         QUEUED.remove(id);
         LootIndexStore.left(id);
@@ -406,7 +399,7 @@ public final class JesServer {
         SavedPreviews.stop();
         BROWSING.clear();
         LATEST_PREVIEW.clear();
-        LATEST_DRAFT.clear();
+        PackToolsServer.stopped();
         QUEUED.clear();
         LOCATING.clear();
     }
@@ -451,326 +444,6 @@ public final class JesServer {
         if (maySend(player, catalog)) {
             sendBlob(player, JesNetwork.KIND_CATALOG, 0, catalog);
         }
-    }
-
-    // ------------------------------------------------------------------ loot table editing
-
-    private static boolean canEdit(ServerPlayer player) {
-        return PackToolsAccess.allowed(player);
-    }
-
-    /** A loot table for the editor, as it is now and as the mods have it. */
-    public static Codecs.TableReply tableFor(ServerPlayer player, ResourceLocation id) {
-        if (!canEdit(player)) {
-            return new Codecs.TableReply(null, Component.translatable("screen.justenoughstructures.override.no_permission"));
-        }
-        return new Codecs.TableReply(LootOverrides.view(Players.server(player).getResourceManager(), id), null);
-    }
-
-    public static void onRequestTable(ServerPlayer player, int requestId, ResourceLocation id) {
-        Codecs.TableReply reply = tableFor(player, id);
-        sendBlob(player, JesNetwork.KIND_TABLE, requestId, Blobs.deflate(Blobs.toBytes(player.level().registryAccess(), buf -> Codecs.writeTable(buf, reply))));
-    }
-
-    /** Which loot tables have an override, for players who can edit them, so the browser can mark them. */
-    public static void onRequestOverrides(ServerPlayer player) {
-        Map<ResourceLocation, LootOverrides.Status> statuses = canEdit(player)
-                ? LootOverrides.statuses(Players.server(player).getResourceManager()) : Map.of();
-        FriendlyByteBuf buf = Blobs.buffer(player.level().registryAccess());
-        Codecs.writeOverrides(buf, statuses);
-        JesNetwork.send(player, JesNetwork.OVERRIDES, buf);
-    }
-
-    /** Keeps an override whose original changed, or turns one off. */
-    public static Component tableAction(ServerPlayer player, ResourceLocation id, int action) {
-        if (!canEdit(player)) {
-            return Component.translatable("screen.justenoughstructures.override.no_permission");
-        }
-        if (action == JesNetwork.ACTION_KEEP) {
-            return LootOverrides.keep(Players.server(player).getResourceManager(), id);
-        }
-        Component reply = LootOverrides.remove(id);
-        if (replyIs(reply, "override.removed")) {
-            PackToolsServer.waiting(PackToolsState.tableKey(id));
-        }
-        return reply;
-    }
-
-    private static boolean replyIs(Component reply, String keyEnd) {
-        return reply != null && reply.getContents() instanceof TranslatableContents t && t.getKey().endsWith(keyEnd);
-    }
-
-    public static void onTableAction(ServerPlayer player, int requestId, ResourceLocation id, int action) {
-        sendEditReply(player, requestId, tableAction(player, id, action), null);
-    }
-
-    /** What an unsaved edit would give, or what's wrong with it. */
-    public record DraftOdds(Component problem, LootOdds odds) {
-    }
-
-    /**
-     * Rolls an edit that isn't saved yet, so the editor can show what it would give. The editor only
-     * shows its newest, so a player's earlier draft still rolling stops there, answered as skipped.
-     */
-    public static void draftOdds(ServerPlayer player, ResourceLocation id, String json, Consumer<DraftOdds> reply) {
-        if (!canEdit(player)) {
-            reply.accept(new DraftOdds(Component.translatable("screen.justenoughstructures.override.no_permission"), null));
-            return;
-        }
-        Component problem = LootOverrides.check(id, json);
-        if (problem != null) {
-            reply.accept(new DraftOdds(problem, null));
-            return;
-        }
-        LootRolls.Roller roller = new LootRolls.Roller(LootRolls.level(Players.server(player)), id, LootOverrides.parse(json), ODDS_ROLLS, id.hashCode());
-        UUID playerId = player.getUUID();
-        Object draft = new Object();
-        LATEST_DRAFT.put(playerId, draft);
-        BooleanSupplier superseded = () -> LATEST_DRAFT.get(playerId) != draft;
-        rollInSlices(Players.server(player), roller, ODDS_BUDGET_NANOS, superseded, (odds, keep) -> reply.accept(superseded.getAsBoolean()
-                ? new DraftOdds(Component.translatable("screen.justenoughstructures.error.superseded"), null) : new DraftOdds(null, odds)));
-    }
-
-    /** One roll of an edit that isn't saved yet, or nothing if it can't be rolled. */
-    public static List<ItemStack> draftRoll(ServerPlayer player, Codecs.DraftRoll roll) {
-        int size = Math.max(1, Math.min(roll.size(), MAX_CONTAINER_SLOTS));
-        if (!canEdit(player) || LootOverrides.check(roll.draft().id(), roll.draft().json()) != null) {
-            return java.util.Collections.nCopies(size, ItemStack.EMPTY);
-        }
-        return LootRolls.fill(LootRolls.level(Players.server(player)), roll.draft().id(), LootOverrides.parse(roll.draft().json()), roll.seed(), size);
-    }
-
-    public static Component saveTable(ServerPlayer player, ResourceLocation id, String json) {
-        if (!canEdit(player)) {
-            return Component.translatable("screen.justenoughstructures.override.no_permission");
-        }
-        Component reply = LootOverrides.save(Players.server(player).getResourceManager(), id, json);
-        if (replyIs(reply, "override.saved")) {
-            PackToolsServer.waiting(PackToolsState.tableKey(id));
-        }
-        return reply;
-    }
-
-    /**
-     * Points one container in a template at another loot table, after checking the container is
-     * really there and the table exists. It applies from the next /reload.
-     */
-    public static Component patchContainer(ServerPlayer player, ResourceLocation template, BlockPos pos, ResourceLocation table) {
-        if (!canEdit(player)) {
-            return Component.translatable("screen.justenoughstructures.override.no_permission");
-        }
-        MinecraftServer server = Players.server(player);
-        Optional<StructureTemplate> loaded = server.getStructureManager().get(template);
-        if (loaded.isEmpty()) {
-            return Component.translatable("screen.justenoughstructures.container.no_template");
-        }
-        StructureTemplate.StructureBlockInfo container = null;
-        for (StructureTemplate.Palette palette : ((StructureTemplateAccessor) loaded.get()).justenoughstructures$palettes()) {
-            for (StructureTemplate.StructureBlockInfo info : palette.blocks()) {
-                if (info.pos().equals(pos) && ContainerPatches.hasTable(info)) {
-                    container = info;
-                }
-            }
-        }
-        if (container == null) {
-            return Component.translatable("screen.justenoughstructures.container.not_there");
-        }
-        if (!LootOverrides.exists(server, table)) {
-            return Component.translatable("screen.justenoughstructures.container.no_table", table.toString());
-        }
-        if (!ServerConfig.get().containerChanges()) {
-            return Component.translatable("screen.justenoughstructures.container.turned_off");
-        }
-        // If the spot is already patched, keep the original that patch recorded.
-        ContainerPatches.Patch existing = ContainerPatches.find(template, pos);
-        String original = existing != null ? existing.original() : ContainerPatches.ownTable(template, pos, ContainerPatches.tableOf(container));
-        Component reply = ContainerPatches.save(new ContainerPatches.Patch(template, pos, BuiltInRegistries.BLOCK.getKey(container.state().getBlock()), original, table));
-        if (replyIs(reply, "container.saved")) {
-            PackToolsServer.waiting(PackToolsState.chestKey(template, pos));
-        }
-        return reply;
-    }
-
-    public static Component unpatchContainer(ServerPlayer player, ResourceLocation template, BlockPos pos) {
-        if (!canEdit(player)) {
-            return Component.translatable("screen.justenoughstructures.override.no_permission");
-        }
-        Component reply = ContainerPatches.remove(template, pos);
-        if (replyIs(reply, "container.removed")) {
-            PackToolsServer.waiting(PackToolsState.chestKey(template, pos));
-        }
-        return reply;
-    }
-
-    /**
-     * Gives one spawner in a template another mob, or none when {@code mob} is empty, after checking
-     * the spawner is really there and the mob is one a spawner can make. It applies from the next /reload.
-     */
-    public static Component patchSpawner(ServerPlayer player, ResourceLocation template, BlockPos pos, String mob) {
-        return patchSpawner(player, template, pos, mob, null);
-    }
-
-    /**
-     * The same, and makes the spawner {@code block}: a spawner or a trial spawner, or what it was in
-     * its template. Null leaves it the block it's set to be now.
-     */
-    public static Component patchSpawner(ServerPlayer player, ResourceLocation template, BlockPos pos, String mob, ResourceLocation block) {
-        if (!canEdit(player)) {
-            return Component.translatable("screen.justenoughstructures.override.no_permission");
-        }
-        MinecraftServer server = Players.server(player);
-        Optional<StructureTemplate> loaded = server.getStructureManager().get(template);
-        if (loaded.isEmpty()) {
-            return Component.translatable("screen.justenoughstructures.container.no_template");
-        }
-        StructureTemplate.StructureBlockInfo spawner = null;
-        for (StructureTemplate.Palette palette : ((StructureTemplateAccessor) loaded.get()).justenoughstructures$palettes()) {
-            for (StructureTemplate.StructureBlockInfo info : palette.blocks()) {
-                if (info.pos().equals(pos) && SpawnerPatches.isSpawner(info)) {
-                    spawner = info;
-                }
-            }
-        }
-        if (spawner == null) {
-            return Component.translatable("screen.justenoughstructures.spawner.not_there");
-        }
-        ResourceLocation id = mob.isEmpty() ? null : ResourceLocation.tryParse(mob);
-        if (!mob.isEmpty() && (id == null || !BuiltInRegistries.ENTITY_TYPE.containsKey(id) || !SpawnerPatches.spawnable(Regs.value(BuiltInRegistries.ENTITY_TYPE, id)))) {
-            return Component.translatable("screen.justenoughstructures.spawner.not_a_mob", mob);
-        }
-        // If the spot is already patched, keep the original that patch recorded.
-        SpawnerPatches.Patch existing = SpawnerPatches.find(template, pos);
-        ResourceManager resources = server.getResourceManager();
-        ResourceLocation own = existing != null ? existing.block() : SpawnerPatches.ownBlock(template, pos, spawner, resources);
-        ResourceLocation target = block != null ? block : existing != null ? existing.target() : own;
-        if (!target.equals(own) && !SpawnerPatches.canBecome(target)) {
-            return Component.translatable("screen.justenoughstructures.spawner.cant_become", target.toString());
-        }
-        if (!ServerConfig.get().containerChanges()) {
-            return Component.translatable("screen.justenoughstructures.spawner.turned_off");
-        }
-        String original = existing != null ? existing.original() : SpawnerPatches.ownMob(template, pos, spawner, resources);
-        int others = existing != null ? existing.others() : SpawnerPatches.ownOthers(template, pos, spawner, resources);
-        Component reply = SpawnerPatches.save(new SpawnerPatches.Patch(template, pos, own, original, others, id == null ? "" : id.toString(),
-                target.equals(own) ? null : target));
-        if (replyIs(reply, "spawner.saved")) {
-            PackToolsServer.waiting(PackToolsState.spawnerKey(template, pos));
-        }
-        return reply;
-    }
-
-    public static Component unpatchSpawner(ServerPlayer player, ResourceLocation template, BlockPos pos) {
-        if (!canEdit(player)) {
-            return Component.translatable("screen.justenoughstructures.override.no_permission");
-        }
-        Component reply = SpawnerPatches.remove(template, pos);
-        if (replyIs(reply, "spawner.removed")) {
-            PackToolsServer.waiting(PackToolsState.spawnerKey(template, pos));
-        }
-        return reply;
-    }
-
-    // ------------------------------------------------------------------ Pack tools
-
-    /** Everything Pack tools shows, for a player allowed to use it. */
-    public static void onRequestTools(ServerPlayer player) {
-        if (!canEdit(player)) {
-            return;
-        }
-        PackToolsState state = PackToolsServer.state(Players.server(player));
-        sendBlob(player, JesNetwork.KIND_TOOLS, 0, Blobs.deflate(Blobs.toBytes(player.level().registryAccess(), buf -> Codecs.writeTools(buf, state))));
-    }
-
-    public static void onSaveRules(ServerPlayer player, int requestId, ServerConfig.Settings settings) {
-        Component reply = canEdit(player) ? PackToolsServer.saveRules(Players.server(player), settings)
-                : Component.translatable("screen.justenoughstructures.override.no_permission");
-        sendEditReply(player, requestId, reply, null);
-    }
-
-    public static void onSaveStructure(ServerPlayer player, int requestId, ResourceLocation id, String notes, boolean secret) {
-        Component reply = canEdit(player) ? PackToolsServer.saveStructure(Players.server(player), id, notes, secret)
-                : Component.translatable("screen.justenoughstructures.override.no_permission");
-        sendEditReply(player, requestId, reply, null);
-    }
-
-    public static void onSaveName(ServerPlayer player, int requestId, ResourceLocation id, String language, String name) {
-        Component reply = canEdit(player) ? PackToolsServer.saveName(Players.server(player), id, language, name)
-                : Component.translatable("screen.justenoughstructures.override.no_permission");
-        sendEditReply(player, requestId, reply, null);
-    }
-
-    public static void onReload(ServerPlayer player, int requestId) {
-        Component reply = canEdit(player) ? PackToolsServer.reload(Players.server(player))
-                : Component.translatable("screen.justenoughstructures.override.no_permission");
-        sendEditReply(player, requestId, reply, null);
-    }
-
-    public static void onContainerAction(ServerPlayer player, int requestId, ResourceLocation template, BlockPos pos, ResourceLocation table) {
-        Component reply = table == null ? unpatchContainer(player, template, pos) : patchContainer(player, template, pos, table);
-        sendEditReply(player, requestId, reply, null);
-    }
-
-    public static void onSpawnerAction(ServerPlayer player, int requestId, ResourceLocation template, BlockPos pos, String mob, ResourceLocation block) {
-        Component reply = mob == null ? unpatchSpawner(player, template, pos) : patchSpawner(player, template, pos, mob, block);
-        sendEditReply(player, requestId, reply, null);
-    }
-
-    /**
-     * A part of an upload. Once it's all in, it's dealt with on the server thread. Every upload is a
-     * Pack tools edit, so one from a player who can't use Pack tools is turned down before anything
-     * is unpacked, and unpacking stops well short of filling the memory.
-     */
-    public static void onUploadPart(MinecraftServer server, ServerPlayer player, Blobs.Part part) {
-        Uploads.Done done = Uploads.accept(player.getUUID(), part);
-        if (done == null) {
-            return;
-        }
-        server.execute(() -> {
-            if (!canEdit(player)) {
-                JesLog.warnOnce("upload-refused:" + player.getUUID(), "Ignoring an upload from {}, who can't use Pack tools", player.getName().getString());
-                if (done.kind() == JesNetwork.KIND_DRAFT_ROLL) {
-                    FriendlyByteBuf buf = Blobs.buffer(server.registryAccess());
-                    buf.writeVarInt(done.requestId());
-                    Codecs.writeItems(buf, List.of());
-                    JesNetwork.send(player, JesNetwork.LOOT, buf);
-                } else {
-                    sendEditReply(player, done.requestId(), Component.translatable("screen.justenoughstructures.override.no_permission"), null);
-                }
-                return;
-            }
-            if (done.kind() == JesNetwork.KIND_DRAFT_ROLL) {
-                Codecs.DraftRoll roll;
-                try {
-                    roll = Codecs.readDraftRoll(Blobs.fromBytes(server.registryAccess(), Blobs.inflate(done.bytes(), Uploads.MOST_UNPACKED)));
-                } catch (RuntimeException e) {
-                    JesLog.warnOnce("upload:" + player.getUUID(), "Ignoring an upload from {} that didn't read: {}", player.getName().getString(), e.getMessage());
-                    return;
-                }
-                FriendlyByteBuf buf = Blobs.buffer(server.registryAccess());
-                buf.writeVarInt(done.requestId());
-                Codecs.writeItems(buf, draftRoll(player, roll));
-                JesNetwork.send(player, JesNetwork.LOOT, buf);
-                return;
-            }
-            Codecs.Draft draft;
-            try {
-                draft = Codecs.readDraft(Blobs.fromBytes(server.registryAccess(), Blobs.inflate(done.bytes(), Uploads.MOST_UNPACKED)));
-            } catch (RuntimeException e) {
-                JesLog.warnOnce("upload:" + player.getUUID(), "Ignoring an upload from {} that didn't read: {}", player.getName().getString(), e.getMessage());
-                return;
-            }
-            if (done.kind() == JesNetwork.KIND_DRAFT) {
-                draftOdds(player, draft.id(), draft.json(), result -> sendEditReply(player, done.requestId(), result.problem(), result.odds()));
-            } else if (done.kind() == JesNetwork.KIND_SAVE) {
-                sendEditReply(player, done.requestId(), saveTable(player, draft.id(), draft.json()), null);
-            }
-        });
-    }
-
-    private static void sendEditReply(ServerPlayer player, int requestId, Component message, LootOdds odds) {
-        FriendlyByteBuf buf = Blobs.buffer(player.level().registryAccess());
-        Codecs.writeEditReply(buf, new Codecs.EditReply(requestId, message, odds));
-        JesNetwork.send(player, JesNetwork.EDIT_REPLY, buf);
     }
 
     /** Set by the loader when a structure compass mod is installed. */
@@ -1156,7 +829,7 @@ public final class JesServer {
      * answer, but {@code done} is told they're not to be kept, as they stop short. Once {@code stop}
      * says so it stops at once, and {@code done} is told the same way.
      */
-    private static void rollInSlices(MinecraftServer server, LootRolls.Roller roller, long budget, BooleanSupplier stop,
+    static void rollInSlices(MinecraftServer server, LootRolls.Roller roller, long budget, BooleanSupplier stop,
                                      BiConsumer<LootOdds, Boolean> done) {
         SpareTime.addWaitedFor(server, new SpareTime.Job() {
             private long left = budget;
@@ -1466,7 +1139,7 @@ public final class JesServer {
         return false;
     }
 
-    private static void sendBlob(ServerPlayer player, int kind, int requestId, byte[] compressed) {
+    static void sendBlob(ServerPlayer player, int kind, int requestId, byte[] compressed) {
         List<byte[]> parts = Blobs.split(compressed);
         int transferId = TRANSFER_IDS.incrementAndGet();
         for (int i = 0; i < parts.size(); i++) {

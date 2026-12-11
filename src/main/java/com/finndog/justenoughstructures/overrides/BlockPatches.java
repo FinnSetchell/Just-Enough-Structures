@@ -5,6 +5,7 @@ import com.finndog.justenoughstructures.Nbt;
 import com.finndog.justenoughstructures.Regs;
 import com.finndog.justenoughstructures.mixin.StructureTemplateAccessor;
 import com.finndog.justenoughstructures.mixin.StructureTemplatePaletteAccessor;
+import com.finndog.justenoughstructures.server.PackToolsState;
 import com.finndog.justenoughstructures.server.ServerConfig;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
@@ -55,7 +56,7 @@ import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemp
  */
 public final class BlockPatches {
     private static final String VOID = "void";
-    private static final PatchStore<Patch> STORE = new PatchStore<>("blocks.json", "block", BlockPatches::parse, BlockPatches::toJson);
+    private static final PatchStore<Patch> STORE = new PatchStore<>("blocks.json", "block", BlockPatches::parse, BlockPatches::toJson, PackToolsState::blockKey);
 
     /**
      * Puts {@code block} at {@code pos} in palette {@code palette} of {@code template}, with {@code nbt}

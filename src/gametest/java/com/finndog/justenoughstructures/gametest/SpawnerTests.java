@@ -18,7 +18,7 @@ import com.finndog.justenoughstructures.network.Codecs;
 import com.finndog.justenoughstructures.overrides.ContainerPatches;
 import com.finndog.justenoughstructures.overrides.LootOverrides;
 import com.finndog.justenoughstructures.overrides.SpawnerPatches;
-import com.finndog.justenoughstructures.server.JesServer;
+import com.finndog.justenoughstructures.server.PackToolsServer;
 import com.finndog.justenoughstructures.server.PackToolsState;
 import com.finndog.justenoughstructures.server.ServerConfig;
 import com.google.gson.JsonObject;
@@ -113,7 +113,7 @@ public final class SpawnerTests {
         ResourceLocation block = BuiltInRegistries.BLOCK.getKey(spawner.state().getBlock());
         Path dir = freshFolder();
         try {
-            expect(helper, SpawnerPatches.save(new SpawnerPatches.Patch(BASIN, spawner.pos(), block, original, 0, HUSK)), "spawner.saved");
+            expect(helper, SpawnerPatches.save(new SpawnerPatches.Patch(BASIN, spawner.pos(), block, original, 0, HUSK)).message(), "spawner.saved");
             StructureTemplate patched = copy(basin);
             // A rule about light, which belongs to the spot rather than the mob, is kept.
             CompoundTag rules = new CompoundTag();
@@ -129,7 +129,7 @@ public final class SpawnerTests {
             helper.assertTrue(ContainerPatches.byTemplate().isEmpty(), "a changed spawner made the loot index think a container changed");
 
             // No mob at all: an empty spawner.
-            expect(helper, SpawnerPatches.save(new SpawnerPatches.Patch(BASIN, spawner.pos(), block, original, 0, "")), "spawner.saved");
+            expect(helper, SpawnerPatches.save(new SpawnerPatches.Patch(BASIN, spawner.pos(), block, original, 0, "")).message(), "spawner.saved");
             StructureTemplate emptied = copy(basin);
             SpawnerPatches.apply(BASIN, emptied, server.getResourceManager());
             helper.assertTrue(Nbt.compound(Nbt.compound(spawnerAt(emptied, spawner.pos()).nbt(), "SpawnData"), "entity").isEmpty(),
@@ -157,19 +157,19 @@ public final class SpawnerTests {
             StructureTemplate untouched = copy(basin);
             SpawnerPatches.apply(BASIN, untouched, server.getResourceManager());
             helper.assertTrue(MAGMA_CUBE.equals(SpawnerPatches.mobOf(spawnerAt(untouched, spawner.pos()).nbt())), "a broken file changed a spawner");
-            Component refused = SpawnerPatches.save(new SpawnerPatches.Patch(BASIN, spawner.pos(), block, original, 0, HUSK));
+            Component refused = SpawnerPatches.save(new SpawnerPatches.Patch(BASIN, spawner.pos(), block, original, 0, HUSK)).message();
             helper.assertTrue(key(refused).endsWith("override.save_failed"), "saving over a broken file got " + refused.getString());
             helper.assertTrue(Files.readString(file).equals("{ not json"), "saving wrote over a file it couldn't read");
 
             // Undoing keeps the patch in the file's list of removed ones.
             Files.delete(file);
             SpawnerPatches.save(new SpawnerPatches.Patch(BASIN, spawner.pos(), block, original, 0, HUSK));
-            expect(helper, SpawnerPatches.remove(BASIN, spawner.pos()), "spawner.removed");
+            expect(helper, SpawnerPatches.remove(BASIN, spawner.pos()).message(), "spawner.removed");
             helper.assertTrue(SpawnerPatches.find(BASIN, spawner.pos()) == null, "an undone patch is still used");
             JsonObject json = JsonParser.parseString(Files.readString(file)).getAsJsonObject();
             helper.assertTrue(json.getAsJsonArray("removed").size() == 1 && json.getAsJsonArray("patches").isEmpty(),
                     "the undone patch wasn't kept aside: " + json);
-            expect(helper, SpawnerPatches.remove(BASIN, spawner.pos()), "spawner.none");
+            expect(helper, SpawnerPatches.remove(BASIN, spawner.pos()).message(), "spawner.none");
         } catch (IOException e) {
             throw new AssertionError("couldn't write the test's files", e);
         } finally {
@@ -219,29 +219,29 @@ public final class SpawnerTests {
         freshFolder();
         try {
             ServerConfig.set(packToolsFor(4));
-            expect(helper, JesServer.patchSpawner(player, BASIN, pos, HUSK), "no_permission");
+            expect(helper, PackToolsServer.patchSpawner(player, BASIN, pos, HUSK), "no_permission");
 
             ServerConfig.set(packToolsFor(0));
-            expect(helper, JesServer.patchSpawner(player, Ids.of("justenoughstructures", "no/such/template"), pos, HUSK), "no_template");
-            expect(helper, JesServer.patchSpawner(player, BASIN, pos.above(60), HUSK), "spawner.not_there");
+            expect(helper, PackToolsServer.patchSpawner(player, Ids.of("justenoughstructures", "no/such/template"), pos, HUSK), "no_template");
+            expect(helper, PackToolsServer.patchSpawner(player, BASIN, pos.above(60), HUSK), "spawner.not_there");
             for (String notMob : List.of("minecraft:no_such_mob", "minecraft:armor_stand", "minecraft:item", "minecraft:player", "Not An Id!")) {
-                expect(helper, JesServer.patchSpawner(player, BASIN, pos, notMob), "spawner.not_a_mob");
+                expect(helper, PackToolsServer.patchSpawner(player, BASIN, pos, notMob), "spawner.not_a_mob");
             }
             helper.assertTrue(SpawnerPatches.find(BASIN, pos) == null, "a refused patch was saved");
 
             // No mob at all is allowed, and changing it again still remembers the mob it had first.
-            expect(helper, JesServer.patchSpawner(player, BASIN, pos, ""), "spawner.saved");
-            expect(helper, JesServer.patchSpawner(player, BASIN, pos, HUSK), "spawner.saved");
+            expect(helper, PackToolsServer.patchSpawner(player, BASIN, pos, ""), "spawner.saved");
+            expect(helper, PackToolsServer.patchSpawner(player, BASIN, pos, HUSK), "spawner.saved");
             SpawnerPatches.Patch patch = SpawnerPatches.find(BASIN, pos);
             helper.assertTrue(patch != null && HUSK.equals(patch.mob()) && MAGMA_CUBE.equals(patch.original()),
                     "the second change lost the first mob, got " + patch);
 
             ServerConfig.set(packToolsFor(0, false));
-            expect(helper, JesServer.patchSpawner(player, BASIN, pos, HUSK), "spawner.turned_off");
+            expect(helper, PackToolsServer.patchSpawner(player, BASIN, pos, HUSK), "spawner.turned_off");
             ServerConfig.set(packToolsFor(0));
 
-            expect(helper, JesServer.unpatchSpawner(player, BASIN, pos), "spawner.removed");
-            expect(helper, JesServer.unpatchSpawner(player, BASIN, pos), "spawner.none");
+            expect(helper, PackToolsServer.unpatchSpawner(player, BASIN, pos), "spawner.removed");
+            expect(helper, PackToolsServer.unpatchSpawner(player, BASIN, pos), "spawner.none");
         } finally {
             ServerConfig.set(before);
             leaveFolder();
@@ -265,19 +265,19 @@ public final class SpawnerTests {
         freshFolder();
         try {
             ServerConfig.set(packToolsFor(0));
-            expect(helper, JesServer.patchSpawner(player, BASIN, pos, HUSK, Ids.parse("chest")), "spawner.cant_become");
+            expect(helper, PackToolsServer.patchSpawner(player, BASIN, pos, HUSK, Ids.parse("chest")), "spawner.cant_become");
             if (!TrialSpawners.exist()) {
-                expect(helper, JesServer.patchSpawner(player, BASIN, pos, HUSK, TrialSpawners.BLOCK), "spawner.cant_become");
+                expect(helper, PackToolsServer.patchSpawner(player, BASIN, pos, HUSK, TrialSpawners.BLOCK), "spawner.cant_become");
                 helper.assertTrue(SpawnerPatches.find(BASIN, pos) == null, "a refused switch was saved");
             } else {
-                expect(helper, JesServer.patchSpawner(player, BASIN, pos, HUSK, TrialSpawners.BLOCK), "spawner.saved");
+                expect(helper, PackToolsServer.patchSpawner(player, BASIN, pos, HUSK, TrialSpawners.BLOCK), "spawner.saved");
                 SpawnerPatches.Patch patch = SpawnerPatches.find(BASIN, pos);
                 helper.assertTrue(patch != null && SpawnerPatches.SPAWNER.equals(patch.block()) && TrialSpawners.BLOCK.equals(patch.to())
                         && MAGMA_CUBE.equals(patch.original()) && HUSK.equals(patch.mob()), "the switch was saved as " + patch);
-                expect(helper, JesServer.patchSpawner(player, BASIN, pos, ZOMBIE), "spawner.saved");
+                expect(helper, PackToolsServer.patchSpawner(player, BASIN, pos, ZOMBIE), "spawner.saved");
                 patch = SpawnerPatches.find(BASIN, pos);
                 helper.assertTrue(patch != null && TrialSpawners.BLOCK.equals(patch.to()) && ZOMBIE.equals(patch.mob()), "changing the mob undid the switch: " + patch);
-                expect(helper, JesServer.patchSpawner(player, BASIN, pos, ZOMBIE, SpawnerPatches.SPAWNER), "spawner.saved");
+                expect(helper, PackToolsServer.patchSpawner(player, BASIN, pos, ZOMBIE, SpawnerPatches.SPAWNER), "spawner.saved");
                 patch = SpawnerPatches.find(BASIN, pos);
                 helper.assertTrue(patch != null && patch.to() == null && ZOMBIE.equals(patch.mob()), "making it a spawner again still switches it: " + patch);
             }
@@ -401,7 +401,7 @@ public final class SpawnerTests {
         ServerPlayer player = TestPlayers.mock(helper);
         ServerConfig.Settings settings = ServerConfig.get();
         ServerConfig.set(packToolsFor(0));
-        Component saved = JesServer.patchSpawner(player, source.template(), source.pos(), HUSK);
+        Component saved = PackToolsServer.patchSpawner(player, source.template(), source.pos(), HUSK);
         ServerConfig.set(settings);
         if (!key(saved).endsWith("spawner.saved")) {
             leaveFolder();
@@ -420,7 +420,7 @@ public final class SpawnerTests {
                 SpawnerPatches.remove(source.template(), source.pos());
                 // Changed again before the /reload that undoes it, while the loaded template still has the husk.
                 ServerConfig.set(packToolsFor(0));
-                JesServer.patchSpawner(player, source.template(), source.pos(), "minecraft:zombie");
+                PackToolsServer.patchSpawner(player, source.template(), source.pos(), "minecraft:zombie");
                 ServerConfig.set(settings);
                 again[0] = SpawnerPatches.find(source.template(), source.pos());
                 SpawnerPatches.remove(source.template(), source.pos());

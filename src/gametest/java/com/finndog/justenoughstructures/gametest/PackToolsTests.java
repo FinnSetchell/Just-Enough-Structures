@@ -169,9 +169,9 @@ public final class PackToolsTests {
             StructureTemplate.StructureBlockInfo chest = firstBlock(tower, info -> info.nbt() != null && Nbt.hasString(info.nbt(), "LootTable"));
             helper.assertTrue(chest != null, "the watchtower has no container with a loot table");
             String original = Nbt.string(chest.nbt(), "LootTable");
-            expect(helper, JesServer.patchContainer(player, TOWER, chest.pos(), IGLOO_TABLE), "container.saved");
-            expect(helper, JesServer.unpatchContainer(player, TOWER, chest.pos()), "container.removed");
-            expect(helper, JesServer.saveTable(player, IGLOO_TABLE, DIAMONDS_ONLY), "override.saved");
+            expect(helper, PackToolsServer.patchContainer(player, TOWER, chest.pos(), IGLOO_TABLE), "container.saved");
+            expect(helper, PackToolsServer.unpatchContainer(player, TOWER, chest.pos()), "container.removed");
+            expect(helper, PackToolsServer.saveTable(player, IGLOO_TABLE, DIAMONDS_ONLY), "override.saved");
             helper.assertTrue(original.equals(ContainerPatches.ownTable(TOWER, chest.pos(), IGLOO_TABLE.toString())),
                     "the undone patch isn't known before the settings are saved");
 
@@ -268,7 +268,7 @@ public final class PackToolsTests {
         try {
             ServerConfig.set(packToolsFor(0));
             String waiting = PackToolsState.tableKey(IGLOO_TABLE);
-            Component saved = JesServer.saveTable(player, IGLOO_TABLE, DIAMONDS_ONLY);
+            Component saved = PackToolsServer.saveTable(player, IGLOO_TABLE, DIAMONDS_ONLY);
             helper.assertTrue(key(saved).endsWith("override.saved"), "saving got " + saved.getString());
             PackToolsState state = PackToolsServer.state(server);
             helper.assertTrue(state.pending().contains(waiting), "a saved table isn't waiting for a /reload");
@@ -277,7 +277,7 @@ public final class PackToolsTests {
 
             PackToolsServer.reloaded();
             helper.assertTrue(PackToolsServer.state(server).pending().isEmpty(), "a /reload should leave nothing waiting");
-            Component removed = JesServer.tableAction(player, IGLOO_TABLE, com.finndog.justenoughstructures.network.JesNetwork.ACTION_REMOVE);
+            Component removed = PackToolsServer.tableAction(player, IGLOO_TABLE, com.finndog.justenoughstructures.network.JesNetwork.ACTION_REMOVE);
             helper.assertTrue(key(removed).endsWith("override.removed"), "turning the edit off got " + removed.getString());
             helper.assertTrue(PackToolsServer.state(server).pending().contains(waiting), "turning an edit off isn't waiting for a /reload");
         } finally {
@@ -324,14 +324,14 @@ public final class PackToolsTests {
         ServerConfig.Settings before = ServerConfig.get();
         try {
             ServerConfig.set(packToolsFor(0));
-            List<ItemStack> items = JesServer.draftRoll(player, new Codecs.DraftRoll(new Codecs.Draft(IGLOO_TABLE, DIAMONDS_ONLY), 42L, 27));
+            List<ItemStack> items = PackToolsServer.draftRoll(player, new Codecs.DraftRoll(new Codecs.Draft(IGLOO_TABLE, DIAMONDS_ONLY), 42L, 27));
             helper.assertTrue(items.size() == 27, "a chest has 27 slots, got " + items.size());
             helper.assertTrue(items.stream().anyMatch(stack -> stack.is(Items.DIAMOND)), "a table of only diamonds rolled no diamond: " + items);
-            List<ItemStack> broken = JesServer.draftRoll(player, new Codecs.DraftRoll(new Codecs.Draft(IGLOO_TABLE, "{\"pools\": [}"), 42L, 27));
+            List<ItemStack> broken = PackToolsServer.draftRoll(player, new Codecs.DraftRoll(new Codecs.Draft(IGLOO_TABLE, "{\"pools\": [}"), 42L, 27));
             helper.assertTrue(broken.size() == 27 && broken.stream().allMatch(ItemStack::isEmpty), "an edit that doesn't load filled the chest");
 
             ServerConfig.set(packToolsFor(4));
-            List<ItemStack> refused = JesServer.draftRoll(player, new Codecs.DraftRoll(new Codecs.Draft(IGLOO_TABLE, DIAMONDS_ONLY), 42L, 27));
+            List<ItemStack> refused = PackToolsServer.draftRoll(player, new Codecs.DraftRoll(new Codecs.Draft(IGLOO_TABLE, DIAMONDS_ONLY), 42L, 27));
             helper.assertTrue(refused.stream().allMatch(ItemStack::isEmpty), "a player who can't use Pack tools rolled an edit");
         } finally {
             ServerConfig.set(before);

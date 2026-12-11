@@ -9,6 +9,8 @@ import com.finndog.justenoughstructures.SafeFiles;
 import com.finndog.justenoughstructures.TrailingCommas;
 import com.finndog.justenoughstructures.loot.LootRolls;
 import com.finndog.justenoughstructures.server.JesServer;
+import com.finndog.justenoughstructures.server.PackToolsServer;
+import com.finndog.justenoughstructures.server.PackToolsState;
 import com.google.common.hash.Hasher;
 import com.google.common.hash.Hashing;
 import com.google.gson.Gson;
@@ -492,14 +494,14 @@ public final class LootOverrides {
     }
     *///?}
 
-    /** Saves an edit, remembering the table it was made from. It applies after /reload. */
-    public static Component save(ResourceManager resources, ResourceLocation id, String json) {
+    /** Saves an edit, remembering the table it was made from. It applies after /reload, and waits for one in Pack tools. */
+    public static Outcome save(ResourceManager resources, ResourceLocation id, String json) {
         if (!Ids.fileSafe(id)) {
-            return Component.translatable("screen.justenoughstructures.override.bad_id", id.toString());
+            return refused(Component.translatable("screen.justenoughstructures.override.bad_id", id.toString()));
         }
         Component problem = check(id, json);
         if (problem != null) {
-            return problem;
+            return refused(problem);
         }
         Path root = folder();
         Path file = file(root, id);
@@ -520,16 +522,17 @@ public final class LootOverrides {
         } catch (IOException | RuntimeException e) {
             JustEnoughStructures.LOGGER.warn("Couldn't save the loot override for {}: {}", id, e.toString());
             JesLog.debug("Couldn't save the loot override for {}", id, e);
-            return Component.translatable("screen.justenoughstructures.override.save_failed", message(e));
+            return refused(Component.translatable("screen.justenoughstructures.override.save_failed", message(e)));
         }
-        return Component.translatable("screen.justenoughstructures.override.saved");
+        PackToolsServer.waiting(PackToolsState.tableKey(id));
+        return new Outcome(true, Component.translatable("screen.justenoughstructures.override.saved"));
     }
 
     /** Keeps an override as it is after its original changed, and stops flagging it until it changes again. */
-    public static Component keep(ResourceManager resources, ResourceLocation id) {
+    public static Outcome keep(ResourceManager resources, ResourceLocation id) {
         Path root = folder();
         if (!Ids.fileSafe(id) || !Files.exists(file(root, id))) {
-            return Component.translatable("screen.justenoughstructures.override.none");
+            return refused(Component.translatable("screen.justenoughstructures.override.none"));
         }
         String original = original(resources, id);
         try {
@@ -541,23 +544,23 @@ public final class LootOverrides {
             writeMeta(root, meta);
             writeBaseText(root, id, original);
         } catch (IOException | RuntimeException e) {
-            return Component.translatable("screen.justenoughstructures.override.save_failed", message(e));
+            return refused(Component.translatable("screen.justenoughstructures.override.save_failed", message(e)));
         }
-        return Component.translatable("screen.justenoughstructures.override.kept");
+        return new Outcome(true, Component.translatable("screen.justenoughstructures.override.kept"));
     }
 
     /**
-     * Turns an override off. The file is moved aside into a dated folder, never deleted, so an
-     * override removed by mistake can always be put back.
+     * Turns an override off, from the next /reload, which it waits for in Pack tools. The file is moved
+     * aside into a dated folder, never deleted, so an override removed by mistake can always be put back.
      */
-    public static Component remove(ResourceLocation id) {
+    public static Outcome remove(ResourceLocation id) {
         Path root = folder();
         if (!Ids.fileSafe(id)) {
-            return Component.translatable("screen.justenoughstructures.override.none");
+            return refused(Component.translatable("screen.justenoughstructures.override.none"));
         }
         Path file = file(root, id);
         if (!Files.exists(file)) {
-            return Component.translatable("screen.justenoughstructures.override.none");
+            return refused(Component.translatable("screen.justenoughstructures.override.none"));
         }
         Path kept = inside(root, root.resolve("removed").resolve(LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd_HH-mm-ss")))
                 .resolve(id.getNamespace()).resolve(id.getPath() + ".json"));
@@ -568,9 +571,14 @@ public final class LootOverrides {
             meta.remove(id.toString());
             writeMeta(root, meta);
         } catch (IOException | RuntimeException e) {
-            return Component.translatable("screen.justenoughstructures.override.save_failed", message(e));
+            return refused(Component.translatable("screen.justenoughstructures.override.save_failed", message(e)));
         }
-        return Component.translatable("screen.justenoughstructures.override.removed", root.relativize(kept).toString().replace('\\', '/'));
+        PackToolsServer.waiting(PackToolsState.tableKey(id));
+        return new Outcome(true, Component.translatable("screen.justenoughstructures.override.removed", root.relativize(kept).toString().replace('\\', '/')));
+    }
+
+    private static Outcome refused(Component message) {
+        return new Outcome(false, message);
     }
 
     /** Writes pack.mcmeta, which makes the folder a datapack, if it isn't there yet. */

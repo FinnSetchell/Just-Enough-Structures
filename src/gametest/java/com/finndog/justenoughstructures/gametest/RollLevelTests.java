@@ -12,6 +12,7 @@ import com.finndog.justenoughstructures.network.Codecs;
 import com.finndog.justenoughstructures.network.JesNetwork;
 import com.finndog.justenoughstructures.overrides.LootOverrides;
 import com.finndog.justenoughstructures.server.JesServer;
+import com.finndog.justenoughstructures.server.PackToolsServer;
 import com.finndog.justenoughstructures.server.ServerConfig;
 import com.google.gson.JsonParser;
 import com.mojang.authlib.GameProfile;
@@ -68,7 +69,7 @@ public final class RollLevelTests {
         } catch (IOException e) {
             throw new AssertionError("couldn't make a temporary folder", e);
         }
-        Component saved = LootOverrides.save(server.getResourceManager(), TABLE, sent);
+        Component saved = LootOverrides.save(server.getResourceManager(), TABLE, sent).message();
         helper.assertTrue(TestSupport.key(saved).endsWith("override.saved"), "the table wasn't saved: " + saved.getString());
         CompletableFuture<Void> loaded = reload(server);
 
@@ -77,7 +78,7 @@ public final class RollLevelTests {
         JesNetwork.ServerSender sender = JesNetwork.serverSender();
         List<byte[]> odds = new ArrayList<>();
         List<byte[]> preview = new ArrayList<>();
-        AtomicReference<JesServer.DraftOdds> draftOdds = new AtomicReference<>();
+        AtomicReference<PackToolsServer.DraftOdds> draftOdds = new AtomicReference<>();
         List<List<ItemStack>> draftRoll = new ArrayList<>();
         AtomicReference<CompletableFuture<Void>> unloaded = new AtomicReference<>();
         boolean[] logged = new boolean[1];
@@ -101,8 +102,8 @@ public final class RollLevelTests {
                     try {
                         ServerConfig.set(packToolsFor(0));
                         JesServer.onRequestOdds(player, 1, TABLE);
-                        JesServer.draftOdds(player, TABLE, sent, draftOdds::set);
-                        draftRoll.add(JesServer.draftRoll(player, new Codecs.DraftRoll(new Codecs.Draft(TABLE, sent), 3L, 27)));
+                        PackToolsServer.draftOdds(player, TABLE, sent, draftOdds::set);
+                        draftRoll.add(PackToolsServer.draftRoll(player, new Codecs.DraftRoll(new Codecs.Draft(TABLE, sent), 3L, 27)));
                         JesServer.answerLoot(player, 2, TABLE, LootOverrides.parse(sent), 3L, 27);
                     } finally {
                         ServerConfig.set(before);

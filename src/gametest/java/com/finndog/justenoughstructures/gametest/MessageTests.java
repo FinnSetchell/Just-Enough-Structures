@@ -13,6 +13,7 @@ import com.finndog.justenoughstructures.network.JesNetwork;
 import com.finndog.justenoughstructures.overrides.LootOverrides;
 import com.finndog.justenoughstructures.server.CompassSearch;
 import com.finndog.justenoughstructures.server.JesServer;
+import com.finndog.justenoughstructures.server.PackToolsServer;
 import com.finndog.justenoughstructures.server.ServerConfig;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -256,12 +257,12 @@ public final class MessageTests {
         try {
             ServerConfig.set(packToolsFor(0));
             Map<ResourceLocation, LootOverrides.Status> there = LootOverrides.statuses(helper.getLevel().getServer().getResourceManager());
-            Map<ResourceLocation, LootOverrides.Status> told = read(helper, only(helper, sent(player, JesNetwork.OVERRIDES, () -> JesServer.onRequestOverrides(player)), "overrides"),
+            Map<ResourceLocation, LootOverrides.Status> told = read(helper, only(helper, sent(player, JesNetwork.OVERRIDES, () -> PackToolsServer.onRequestOverrides(player)), "overrides"),
                     Codecs::readOverrides);
             helper.assertTrue(told.equals(there), "the server has " + there + " but told a player who can use Pack tools " + told);
 
             ServerConfig.set(packToolsFor(4));
-            told = read(helper, only(helper, sent(player, JesNetwork.OVERRIDES, () -> JesServer.onRequestOverrides(player)), "overrides"), Codecs::readOverrides);
+            told = read(helper, only(helper, sent(player, JesNetwork.OVERRIDES, () -> PackToolsServer.onRequestOverrides(player)), "overrides"), Codecs::readOverrides);
             helper.assertTrue(told.isEmpty(), "a player who can't use Pack tools was told " + told);
         } finally {
             ServerConfig.set(before);
@@ -312,7 +313,7 @@ public final class MessageTests {
         try {
             ServerConfig.set(packToolsFor(4));
             Codecs.EditReply told = read(helper,
-                    only(helper, sent(player, JesNetwork.EDIT_REPLY, () -> JesServer.onTableAction(player, 9, igloo, JesNetwork.ACTION_KEEP)), "edit reply"),
+                    only(helper, sent(player, JesNetwork.EDIT_REPLY, () -> PackToolsServer.onTableAction(player, 9, igloo, JesNetwork.ACTION_KEEP)), "edit reply"),
                     Codecs::readEditReply);
             helper.assertTrue(told.requestId() == 9 && key(told.message()).endsWith("override.no_permission") && told.odds() == null,
                     "a player who can't use Pack tools was answered with " + told);

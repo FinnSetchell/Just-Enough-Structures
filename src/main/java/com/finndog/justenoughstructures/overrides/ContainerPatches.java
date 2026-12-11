@@ -3,6 +3,7 @@ package com.finndog.justenoughstructures.overrides;
 import com.finndog.justenoughstructures.JesLog;
 import com.finndog.justenoughstructures.Nbt;
 import com.finndog.justenoughstructures.mixin.StructureTemplateAccessor;
+import com.finndog.justenoughstructures.server.PackToolsState;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import java.util.ArrayList;
@@ -12,7 +13,6 @@ import java.util.TreeMap;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate;
@@ -27,7 +27,8 @@ import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemp
  * removed is kept in the file's list of removed patches. Nothing here can stop a template loading.
  */
 public final class ContainerPatches {
-    private static final PatchStore<Patch> STORE = new PatchStore<>("containers.json", "container", ContainerPatches::parse, ContainerPatches::toJson);
+    private static final PatchStore<Patch> STORE = new PatchStore<>("containers.json", "container", ContainerPatches::parse, ContainerPatches::toJson,
+            (template, palette, pos) -> PackToolsState.chestKey(template, pos));
 
     /** Points the container at {@code pos} in {@code template} at {@code table}. {@code block} and {@code original} are what the template had there. */
     public record Patch(ResourceLocation template, BlockPos pos, ResourceLocation block, String original, ResourceLocation table) implements PatchStore.Spot {
@@ -158,12 +159,12 @@ public final class ContainerPatches {
     }
 
     /** Saves a patch, replacing any for the same container. It applies from the next /reload. */
-    public static Component save(Patch patch) {
+    public static Outcome save(Patch patch) {
         return STORE.save(patch);
     }
 
     /** Stops patching a container. See {@link PatchStore#remove}. */
-    public static Component remove(ResourceLocation template, BlockPos pos) {
+    public static Outcome remove(ResourceLocation template, BlockPos pos) {
         return STORE.remove(template, pos);
     }
 

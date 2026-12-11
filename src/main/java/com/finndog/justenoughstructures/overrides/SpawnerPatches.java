@@ -5,6 +5,7 @@ import com.finndog.justenoughstructures.JesLog;
 import com.finndog.justenoughstructures.Nbt;
 import com.finndog.justenoughstructures.capture.TrialSpawners;
 import com.finndog.justenoughstructures.mixin.StructureTemplateAccessor;
+import com.finndog.justenoughstructures.server.PackToolsState;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import java.util.ArrayList;
@@ -18,7 +19,6 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
-import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.packs.resources.ResourceManager;
 import net.minecraft.world.entity.EntityType;
@@ -38,7 +38,8 @@ import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemp
  * ominous, keeping the rest of its settings.
  */
 public final class SpawnerPatches {
-    private static final PatchStore<Patch> STORE = new PatchStore<>("spawners.json", "spawner", SpawnerPatches::parse, SpawnerPatches::toJson);
+    private static final PatchStore<Patch> STORE = new PatchStore<>("spawners.json", "spawner", SpawnerPatches::parse, SpawnerPatches::toJson,
+            (template, palette, pos) -> PackToolsState.spawnerKey(template, pos));
     public static final ResourceLocation SPAWNER = Ids.of("minecraft", "spawner");
 
     /**
@@ -242,12 +243,12 @@ public final class SpawnerPatches {
     }
 
     /** Saves a patch, replacing any for the same spawner. It applies from the next /reload. */
-    public static Component save(Patch patch) {
+    public static Outcome save(Patch patch) {
         return STORE.save(patch);
     }
 
     /** Stops patching a spawner. See {@link PatchStore#remove}. */
-    public static Component remove(ResourceLocation template, BlockPos pos) {
+    public static Outcome remove(ResourceLocation template, BlockPos pos) {
         return STORE.remove(template, pos);
     }
 

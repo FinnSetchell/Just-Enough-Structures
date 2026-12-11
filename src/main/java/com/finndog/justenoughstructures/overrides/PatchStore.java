@@ -40,11 +40,18 @@ final class PatchStore<P extends PatchStore.Spot> {
         }
     }
 
+    /** What Pack tools lists a changed spot under while it waits for a /reload. */
+    interface WaitingKey {
+        String of(ResourceLocation template, int palette, BlockPos pos);
+    }
+
     private final PatchFile file;
     /** "container", "spawner" or "block", for the log and the lang file. */
     private final String kind;
     private final Function<JsonElement, P> parse;
     private final Function<P, JsonObject> toJson;
+    /** Null for a kind whose saves note what waits themselves. */
+    private final WaitingKey waitingKey;
     private volatile Map<ResourceLocation, List<P>> byTemplate;
     /**
      * Patches undone or replaced since the last /reload, by template, palette and spot, oldest first.
@@ -52,8 +59,11 @@ final class PatchStore<P extends PatchStore.Spot> {
      */
     private final Map<List<Object>, List<P>> undone = new ConcurrentHashMap<>();
 
-    /** {@code parse} returns null for an invalid entry, which is then skipped. */
-    PatchStore(String fileName, String kind, Function<JsonElement, P> parse, Function<P, JsonObject> toJson) {
+    /**
+     * {@code parse} returns null for an invalid entry, which is then skipped. Each spot saved or taken
+     * back is noted as waiting for a /reload under {@code waitingKey}, unless that's null.
+     */
+    PatchStore(String fileName, String kind, Function<JsonElement, P> parse, Function<P, JsonObject> toJson, WaitingKey waitingKey) {
         if (!LootOverrides.PATCH_FILES.contains(fileName)) {
             throw new IllegalArgumentException(fileName + " isn't in LootOverrides.PATCH_FILES, so changes to it wouldn't refresh pictures");
         }
@@ -61,6 +71,7 @@ final class PatchStore<P extends PatchStore.Spot> {
         this.kind = kind;
         this.parse = parse;
         this.toJson = toJson;
+        this.waitingKey = waitingKey;
     }
 
     /**
@@ -147,8 +158,8 @@ final class PatchStore<P extends PatchStore.Spot> {
     }
 
     /** Saves a patch, replacing any for the same spot. It applies from the next /reload. */
-    Component save(P patch) {
-        return save(List.of(patch)).message();
+    Outcome save(P patch) {
+        return save(List.of(patch));
     }
 
     /** Saves patches all at once, each replacing any for the same spot. They apply from the next /reload. */
@@ -171,12 +182,13 @@ final class PatchStore<P extends PatchStore.Spot> {
         }
         replaced.forEach(this::displaced);
         load();
+        patches.forEach(patch -> waiting(patch.template(), patch.palette(), patch.pos()));
         return new Outcome(true, Component.translatable("screen.justenoughstructures." + kind + ".saved"));
     }
 
     /** Stops patching a spot. The patch moves to the file's removed list instead of being deleted. */
-    Component remove(ResourceLocation template, BlockPos pos) {
-        return remove(template, Spot.EVERY_PALETTE, List.of(pos)).message();
+    Outcome remove(ResourceLocation template, BlockPos pos) {
+        return remove(template, Spot.EVERY_PALETTE, List.of(pos));
     }
 
     /**
@@ -200,6 +212,7 @@ final class PatchStore<P extends PatchStore.Spot> {
         }
         removing.forEach(this::displaced);
         load();
+        wanted.forEach(pos -> waiting(template, palette, pos));
         return new Outcome(true, Component.translatable("screen.justenoughstructures." + kind + ".removed"));
     }
 
@@ -223,6 +236,12 @@ final class PatchStore<P extends PatchStore.Spot> {
     /** Every patch undone or replaced at a spot since the last /reload, oldest first. */
     List<P> undone(ResourceLocation template, int palette, BlockPos pos) {
         return undone.getOrDefault(List.of(template, palette, pos), List.of());
+    }
+
+    private void waiting(ResourceLocation template, int palette, BlockPos pos) {
+        if (waitingKey != null) {
+            PackToolsServer.waiting(waitingKey.of(template, palette, pos));
+        }
     }
 
     private void displaced(P patch) {

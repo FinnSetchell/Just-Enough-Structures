@@ -94,7 +94,7 @@ public final class ChestKindsTests {
                 return;
             }
             if (stage[0] == 0) {
-                var said = LootOverrides.save(server.getResourceManager(), TABLE, LootFormat.forGame(JsonParser.parseString(table()).getAsJsonObject()).toString());
+                var said = LootOverrides.save(server.getResourceManager(), TABLE, LootFormat.forGame(JsonParser.parseString(table()).getAsJsonObject()).toString()).message();
                 if (!(said.getContents() instanceof TranslatableContents saved) || !saved.getKey().equals("screen.justenoughstructures.override.saved")) {
                     failed[0] = "the test's table wasn't saved: " + said.getString();
                     helper.assertTrue(false, "taking the table out again after: " + failed[0]);
