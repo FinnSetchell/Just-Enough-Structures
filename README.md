@@ -29,9 +29,9 @@ Both are redone when your mods or datapacks change. The first loot scan runs in 
 
 <table>
   <tr>
-    <td width="33%"><img src="https://i.moogsmods.com/images/2d5a72200ce4465d8f0f946710bab3a4.gif" alt="Browsing structures"></td>
-    <td width="33%"><img src="https://i.moogsmods.com/images/1317c3e3f612438b9aedc30fa0d9a68b.gif" alt="Searching"></td>
-    <td width="33%"><img src="https://i.moogsmods.com/images/53beead31d4a4b9699f601f9bbeb1196.gif" alt="Moving the preview"></td>
+    <td width="33%"><img src="https://i.moogsmods.com/images/ade25ff6127e47018b7bc8f63bba7d42.webp" alt="Browsing structures"></td>
+    <td width="33%"><img src="https://i.moogsmods.com/images/520ee5c7f3554bf4b444ce9147b76077.webp" alt="Searching"></td>
+    <td width="33%"><img src="https://i.moogsmods.com/images/8d39f875f39a4134af37e3b81b0cdcf2.webp" alt="Moving the preview"></td>
   </tr>
   <tr valign="top">
     <td>Press <b>K</b> to browse every structure in your game, from vanilla, mods and datapacks</td>
@@ -39,9 +39,9 @@ Both are redone when your mods or datapacks change. The first loot scan runs in 
     <td>Turn, zoom and move the preview, and cut it down layer by layer to see inside. Drag to turn, right-drag to move, scroll to zoom</td>
   </tr>
   <tr>
-    <td><img src="https://i.moogsmods.com/images/91c29b47e1d04cbf9980c64ad843b09a.gif" alt="A new layout"></td>
-    <td><img src="https://i.moogsmods.com/images/74e402dddb634a1e9ca1c8afe789b61a.gif" alt="Where structures spawn"></td>
-    <td><img src="https://i.moogsmods.com/images/98a3a4334dcd464891e02a5ab18089d5.gif" alt="Favourites"></td>
+    <td><img src="https://i.moogsmods.com/images/599dc6e558004d76aeffa4c26e490f7d.webp" alt="A new layout"></td>
+    <td><img src="https://i.moogsmods.com/images/a6814c64bd92411db9b63af7eff525a6.webp" alt="Where structures spawn"></td>
+    <td><img src="https://i.moogsmods.com/images/9882c21a8fcc4dd1a1063f00d2e506a3.webp" alt="Favourites"></td>
   </tr>
   <tr valign="top">
     <td><b>New layout</b> builds the structure again from a new seed</td>
@@ -54,9 +54,9 @@ Both are redone when your mods or datapacks change. The first loot scan runs in 
 
 <table>
   <tr>
-    <td width="33%"><img src="https://i.moogsmods.com/images/45e8bee33bc74b35bcb45d355aa06ab6.gif" alt="Chest loot"></td>
-    <td width="33%"><img src="https://i.moogsmods.com/images/516f85ccfb7e4c9989131ee62a498217.gif" alt="Going from chest to chest"></td>
-    <td width="33%"><img src="https://i.moogsmods.com/images/222d21df0da34788855a5f9728671695.gif" alt="The Loot tab"></td>
+    <td width="33%"><img src="https://i.moogsmods.com/images/6150b9ec63e640d88adfcef6d0c4a152.webp" alt="Chest loot"></td>
+    <td width="33%"><img src="https://i.moogsmods.com/images/6f5c1d902acd44f88566eeafc04083cf.webp" alt="Going from chest to chest"></td>
+    <td width="33%"><img src="https://i.moogsmods.com/images/ca614fddb50a4d3c9b379fa1448d2600.webp" alt="The Loot tab"></td>
   </tr>
   <tr valign="top">
     <td>Click a chest to see a real roll of its loot, roll it again, or see every item's chance</td>
@@ -64,9 +64,9 @@ Both are redone when your mods or datapacks change. The first loot scan runs in 
     <td>The Loot tab lights up each kind of container and lists every item's chance across the whole structure</td>
   </tr>
   <tr>
-    <td><img src="https://i.moogsmods.com/images/df6637ed8f394b769a550b28fdd6a370.gif" alt="The Mobs tab"></td>
-    <td><img src="https://i.moogsmods.com/images/7b7467b21f7d49809b2aef564540b065.gif" alt="The Blocks tab"></td>
-    <td><img src="https://i.moogsmods.com/images/7f436c45dc164349810f247dd20ffba6.gif" alt="Found in structures"></td>
+    <td><img src="https://i.moogsmods.com/images/1f2bf4afd88e49f1932902aa295c2d55.webp" alt="The Mobs tab"></td>
+    <td><img src="https://i.moogsmods.com/images/461f625924354a60b4c2d8e02116d931.webp" alt="The Blocks tab"></td>
+    <td><img src="https://i.moogsmods.com/images/961789e1f793483daee523772713e73b.webp" alt="Found in structures"></td>
   </tr>
   <tr valign="top">
     <td>The Mobs tab shows what a structure places and what its spawners can spawn</td>
@@ -98,10 +98,10 @@ For pack makers and server owners: in singleplayer with cheats on, and on a serv
 
 <table>
   <tr>
-    <td width="25%"><img src="https://i.moogsmods.com/images/929e3d6b65a447758dae4bc89a200d68.gif" alt="Editing a loot table"></td>
-    <td width="25%"><img src="https://i.moogsmods.com/images/551f4f91b42a41d18959684dd315abf1.gif" alt="Changing a chest"></td>
-    <td width="25%"><img src="https://i.moogsmods.com/images/a488120edffc4f66a9c147522c33503a.gif" alt="Changing a spawner"></td>
-    <td width="25%"><img src="https://i.moogsmods.com/images/f5324f7a3baa47eb99b7bb9860463ddd.gif" alt="Notes and hiding"></td>
+    <td width="25%"><img src="https://i.moogsmods.com/images/eca97939d00c457b97b9fe3450d70bc7.webp" alt="Editing a loot table"></td>
+    <td width="25%"><img src="https://i.moogsmods.com/images/fca80d8c2293417c968ff02e7d17d411.webp" alt="Changing a chest"></td>
+    <td width="25%"><img src="https://i.moogsmods.com/images/cb15e3914dd940a39bd33172e26d8aec.webp" alt="Changing a spawner"></td>
+    <td width="25%"><img src="https://i.moogsmods.com/images/15a63cec0bfd479382e075747a127aa8.webp" alt="Notes and hiding"></td>
   </tr>
   <tr valign="top">
     <td>Edit any loot table. Saved as a datapack in <code>loot_overrides</code></td>
