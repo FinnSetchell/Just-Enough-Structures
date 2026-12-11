@@ -23,7 +23,6 @@ import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.blockentity.BlockEntityRenderer;
 import net.minecraft.client.renderer.entity.EntityRenderDispatcher;
 import net.minecraft.core.BlockPos;
-import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.level.BlockGetter;
@@ -82,17 +81,10 @@ import java.util.OptionalDouble;
 *///?}
 
 /**
- * Draws a {@link SnapshotView} with an orbit camera into its own render target, then blits that
+ * Draws a {@link SnapshotView} with an {@link OrbitCamera} into its own render target, then blits that
  * into the screen. Also turns mouse positions into the block or entity under the cursor.
  */
 public final class StructureViewport implements AutoCloseable {
-    private static final float FOV = 50f;
-    /**
-     * How far from the view's centre a fitted structure may reach, as a fraction of the way to the
-     * edge, and how many yaw angles are checked (every 15 degrees) so it stays in view while spinning.
-     */
-    private static final float FIT_EDGE = 0.9f;
-    private static final int FIT_ANGLES = 24;
     /** Opacity of the ground under the structure. It fades to zero across a margin around it. */
     private static final float GROUND_ALPHA = 0.35f;
     /** Minimum and maximum time per frame for building the mesh, while there's some left to build. */
@@ -116,39 +108,13 @@ public final class StructureViewport implements AutoCloseable {
     private long lastRender;
     private long lastBuild;
 
-    private float yaw;
-    private float pitch;
-    private float distance;
-    private final Vector3f focus = new Vector3f();
-    /** The glide's target camera, or null, and when the glide started and last stepped. */
-    private Camera glide;
-    private long glideStarted;
-    private long glidedAt;
-    private float homeDistance;
-    /**
-     * Flying through the structure. The camera is still an orbit one, its focus kept a fixed way in
-     * front of the eye: the same view as a first-person camera, and markers keep a sensible size.
-     */
-    private boolean flying;
-    /**
-     * Whether the player has turned, panned, zoomed or flown the camera since it was last put at the
-     * default view. Only the default view spins.
-     */
-    private boolean moved;
-    /**
-     * How far the mouse has turned or panned the camera since the last press in the preview, in GUI
-     * pixels. A click can wobble the mouse a pixel or two, which turns it a little but isn't a move.
-     */
-    private double nudged;
-    private static final double NUDGE = 3;
-    /** How far in front of the eye the focus is kept while flying, in blocks. */
-    private static final float FLY_LOOK = 8f;
+    /** The camera drawn from. Swapped for a copy while a thumbnail is drawn. */
+    private OrbitCamera camera = new OrbitCamera();
+    /** Fit the structure to the view before the next frame. */
+    private boolean needsFit;
 
     private int x, y, width, height;
     private int groundY = -1;
-    private final Matrix4f viewMatrix = new Matrix4f();
-    private final Matrix4f projection = new Matrix4f();
-    private final Vector3f eye = new Vector3f();
     //? if >=26.1 {
     /*// Preview positions aren't in the real world, so everything is drawn at full brightness,
     // like the blocks.
@@ -235,7 +201,7 @@ public final class StructureViewport implements AutoCloseable {
     /** Builds more of the mesh without drawing, for previews made off screen. */
     public void buildSome(long nanos) {
         if (mesh != null && mesh.building()) {
-            mesh.buildSome(nanos, eye);
+            mesh.buildSome(nanos, camera.eye());
         }
     }
 
@@ -248,7 +214,7 @@ public final class StructureViewport implements AutoCloseable {
     }
 
     public Camera camera() {
-        return new Camera(yaw, pitch, distance, focus.x, focus.y, focus.z, moved);
+        return camera.state();
     }
 
     /**
@@ -260,12 +226,7 @@ public final class StructureViewport implements AutoCloseable {
         if (view == null) {
             return false;
         }
-        Vector3f eye = new Matrix4f()
-                .translate(0, 0, -camera.distance())
-                .rotateX((float) Math.toRadians(camera.pitch()))
-                .rotateY((float) Math.toRadians(camera.yaw()))
-                .translate(-camera.focusX(), -camera.focusY(), -camera.focusZ())
-                .invert().transformPosition(new Vector3f());
+        Vector3f eye = OrbitCamera.eyeOf(camera);
         Vec3 from = new Vec3(eye.x(), eye.y(), eye.z());
         Vec3 to = new Vec3(camera.focusX(), camera.focusY(), camera.focusZ());
         Boolean hit = BlockGetter.traverseBlocks(from, to, (Object) null, (ctx, pos) -> {
@@ -299,50 +260,26 @@ public final class StructureViewport implements AutoCloseable {
 
     /** Moves the camera smoothly to {@code to} over a fraction of a second, leaving whether the player moved it as it is. Not while flying. */
     public void glideTo(Camera to) {
-        if (flying) {
-            return;
-        }
-        glide = to;
-        glideStarted = glidedAt = System.nanoTime();
+        camera.glideTo(to);
     }
 
     /** Restores a position from {@link #camera()}, and skips fitting the structure to the view. Stops flying. */
     public void setCamera(Camera camera) {
-        flying = false;
-        glide = null;
-        yaw = camera.yaw();
-        pitch = camera.pitch();
-        distance = camera.distance();
-        focus.set(camera.focusX(), camera.focusY(), camera.focusZ());
-        moved = camera.moved();
-        nudged = 0;
+        this.camera.set(camera);
         needsFit = false;
     }
 
     /** Back to the default view of the whole structure. Stops flying. */
     public void resetCamera() {
-        flying = false;
-        moved = false;
-        nudged = 0;
-        glide = null;
-        yaw = 225f;
-        pitch = 30f;
-        if (view == null) {
-            return;
+        camera.reset(view == null ? null : view.size());
+        if (view != null) {
+            needsFit = true;
         }
-        float sx = view.size().getX(), sy = view.size().getY(), sz = view.size().getZ();
-        focus.set(sx / 2f, sy / 2f, sz / 2f);
-        float radius = (float) Math.sqrt(sx * sx + sy * sy + sz * sz) / 2f;
-        homeDistance = Math.max(6f, radius / (float) Math.sin(Math.toRadians(FOV / 2f)));
-        distance = homeDistance;
-        needsFit = true;
     }
-
-    private boolean needsFit;
 
     /** Zooms to fit again at the current angle, for when the preview changes size. Not while flying, as it would move the eye. */
     public void refit() {
-        if (view != null && !flying) {
+        if (view != null && !camera.flying()) {
             needsFit = true;
         }
     }
@@ -353,44 +290,7 @@ public final class StructureViewport implements AutoCloseable {
      * whose corners are often empty, and keeps the ground under the structure in view too.
      */
     private void fitToView() {
-        float[] points = fitPointsWithGround();
-        float keepYaw = yaw;
-        float low = 2f;
-        float high = homeDistance;
-        // The bounding sphere only just fits at the home distance, so it may need to go further.
-        for (int i = 0; i < 8 && !fitsAt(points, keepYaw, high); i++) {
-            high *= 1.25f;
-        }
-        for (int i = 0; i < 24; i++) {
-            float mid = (low + high) / 2f;
-            if (fitsAt(points, keepYaw, mid)) {
-                high = mid;
-            } else {
-                low = mid;
-            }
-        }
-        yaw = keepYaw;
-        distance = high;
-        homeDistance = Math.max(homeDistance, high);
-        updateMatrices();
-    }
-
-    /** Whether every point stays within {@link #FIT_EDGE} of the centre at distance {@code at}, at every checked angle. */
-    private boolean fitsAt(float[] points, float startYaw, float at) {
-        Vector4f v = new Vector4f();
-        distance = at;
-        for (int step = 0; step < FIT_ANGLES; step++) {
-            yaw = startYaw + step * 360f / FIT_ANGLES;
-            updateMatrices();
-            Matrix4f combined = new Matrix4f(projection).mul(viewMatrix);
-            for (int p = 0; p < points.length; p += 3) {
-                combined.transform(v.set(points[p], points[p + 1], points[p + 2], 1f));
-                if (v.w() <= 0 || Math.abs(v.x() / v.w()) > FIT_EDGE || Math.abs(v.y() / v.w()) > FIT_EDGE) {
-                    return false;
-                }
-            }
-        }
-        return true;
+        camera.fit(fitPointsWithGround());
     }
 
     /** The structure's fit points, plus the corners of the ground under it when the ground shows. */
@@ -408,71 +308,34 @@ public final class StructureViewport implements AutoCloseable {
 
     /** Turns the camera around its focus for a drag, or while flying, around the eye. */
     public void rotate(double dx, double dy) {
-        nudge(dx, dy);
-        if (flying) {
-            look((float) dx * 0.6f, (float) dy * 0.6f);
-            return;
-        }
-        glide = null;
-        yaw += (float) dx * 0.6f;
-        pitch = Math.max(-89f, Math.min(89f, pitch + (float) dy * 0.6f));
+        camera.rotate(dx, dy);
     }
 
     /** Turns the camera on its own, by degrees. Only at the default view: once the player has moved it, it stays where they left it. */
     public void spin(float degrees) {
-        if (!flying && !moved) {
-            yaw += degrees;
-        }
+        camera.spin(degrees);
     }
 
     public void pan(double dx, double dy) {
-        if (flying) {
-            return;
-        }
-        nudge(dx, dy);
-        glide = null;
-        float scale = distance * (float) Math.tan(Math.toRadians(FOV / 2f)) * 2f / Math.max(1, height);
-        Matrix4f inverse = new Matrix4f(viewMatrix).invert();
-        Vector3f right = inverse.transformDirection(new Vector3f(1, 0, 0)).normalize();
-        Vector3f up = inverse.transformDirection(new Vector3f(0, 1, 0)).normalize();
-        focus.add(right.mul((float) -dx * scale)).add(up.mul((float) dy * scale));
+        camera.pan(dx, dy);
     }
 
     /** A press in the preview starts a new drag, so the wobble of earlier clicks doesn't add up to a move. */
     public void pressed() {
-        nudged = 0;
-    }
-
-    private void nudge(double dx, double dy) {
-        nudged += Math.abs(dx) + Math.abs(dy);
-        moved |= nudged > NUDGE;
+        camera.pressed();
     }
 
     public void zoom(double amount) {
-        if (flying) {
-            return;
-        }
-        moved = true;
-        float factor = (float) Math.pow(0.88, amount);
-        if (glide != null) {
-            // During a glide, zooming changes the glide's target distance, so it still ends centred on its target.
-            glide = new Camera(glide.yaw(), glide.pitch(), zoomed(glide.distance(), factor), glide.focusX(), glide.focusY(), glide.focusZ(), glide.moved());
-            return;
-        }
-        distance = zoomed(distance, factor);
-    }
-
-    private float zoomed(float from, float factor) {
-        return Math.max(2f, Math.min(homeDistance * 4f, from * factor));
+        camera.zoom(amount);
     }
 
     /** The camera's distance from its focus, or the glide's target distance during a glide. */
     public float targetDistance() {
-        return glide != null ? glide.distance() : distance;
+        return camera.targetDistance();
     }
 
     public boolean flying() {
-        return flying;
+        return camera.flying();
     }
 
     /**
@@ -480,18 +343,14 @@ public final class StructureViewport implements AutoCloseable {
      * Does nothing before the preview has been drawn.
      */
     public void startFlying() {
-        if (view == null || flying || width <= 0 || height <= 0) {
+        if (view == null || camera.flying() || width <= 0 || height <= 0) {
             return;
         }
         if (needsFit) {
             needsFit = false;
             fitToView();
         }
-        glide = null;
-        Vector3f from = eyeNow();
-        flying = true;
-        moved = true;
-        refocus(from, FLY_LOOK);
+        camera.startFlying();
     }
 
     /**
@@ -500,42 +359,17 @@ public final class StructureViewport implements AutoCloseable {
      * allows. A negative {@code ahead} keeps the point it has.
      */
     public void stopFlying(float ahead) {
-        if (!flying) {
-            return;
-        }
-        flying = false;
-        if (ahead > 0) {
-            refocus(eyeNow(), Math.max(2f, Math.min(homeDistance * 4f, ahead)));
-        }
+        camera.stopFlying(ahead);
     }
 
     /** Turns the camera on the spot while flying, by degrees. Right and down are positive, as with the mouse. */
     public void look(float yawBy, float pitchBy) {
-        if (!flying) {
-            return;
-        }
-        Vector3f from = eyeNow();
-        yaw += yawBy;
-        pitch = Math.max(-89f, Math.min(89f, pitch + pitchBy));
-        refocus(from, distance);
+        camera.look(yawBy, pitchBy);
     }
 
     /** Turns the camera on the spot while flying, to look at a point. */
     public void face(double px, double py, double pz) {
-        if (!flying) {
-            return;
-        }
-        Vector3f from = eyeNow();
-        float dx = (float) px - from.x();
-        float dy = (float) py - from.y();
-        float dz = (float) pz - from.z();
-        float level = (float) Math.sqrt(dx * dx + dz * dz);
-        if (level < 1e-4f && Math.abs(dy) < 1e-4f) {
-            return;
-        }
-        yaw = (float) Math.toDegrees(Math.atan2(dx, -dz));
-        pitch = Math.max(-89f, Math.min(89f, (float) Math.toDegrees(Math.atan2(-dy, level))));
-        refocus(from, distance);
+        camera.face(px, py, pz);
     }
 
     /**
@@ -544,73 +378,19 @@ public final class StructureViewport implements AutoCloseable {
      * camera already further out can still come back.
      */
     public void move(float forward, float right, float up) {
-        if (!flying || view == null) {
-            return;
+        if (view != null) {
+            camera.move(forward, right, up);
         }
-        float sin = (float) Math.sin(Math.toRadians(yaw));
-        float cos = (float) Math.cos(Math.toRadians(yaw));
-        Vector3f from = eyeNow();
-        float sx = view.size().getX(), sy = view.size().getY(), sz = view.size().getZ();
-        float margin = Math.max(8f, Math.max(sx, Math.max(sy, sz)) / 2f);
-        float toX = within(from.x() + sin * forward + cos * right, from.x(), -margin, sx + margin);
-        float toY = within(from.y() + up, from.y(), -margin, sy + margin);
-        float toZ = within(from.z() - cos * forward + sin * right, from.z(), -margin, sz + margin);
-        focus.add(toX - from.x(), toY - from.y(), toZ - from.z());
-        updateMatrices();
-    }
-
-    /** {@code to} kept between {@code low} and {@code high}, widened to take in {@code from}. */
-    private static float within(float to, float from, float low, float high) {
-        return Math.max(Math.min(low, from), Math.min(Math.max(high, from), to));
-    }
-
-    /** Where the camera is looking: a unit vector, from yaw and pitch. */
-    private Vector3f forward() {
-        double y = Math.toRadians(yaw);
-        double p = Math.toRadians(pitch);
-        return new Vector3f((float) (Math.sin(y) * Math.cos(p)), (float) -Math.sin(p), (float) (-Math.cos(y) * Math.cos(p)));
-    }
-
-    /** The eye as the camera is now, which the eye field is only once the matrices are worked out again. */
-    private Vector3f eyeNow() {
-        return forward().mul(-distance).add(focus);
-    }
-
-    /** Puts the focus {@code ahead} blocks in front of {@code from}, which leaves the eye there and the view the same. */
-    private void refocus(Vector3f from, float ahead) {
-        distance = ahead;
-        focus.set(forward().mul(ahead).add(from));
-        updateMatrices();
     }
 
     /** Where the camera is, in the structure's own block positions. Test hook for the scripted scenarios. */
     public Vector3f eye() {
-        return eyeNow();
+        return camera.eyeNow();
     }
 
     /** A copy of the view matrix as last worked out. Test hook for the scripted scenarios. */
     public Matrix4f viewMatrix() {
-        return new Matrix4f(viewMatrix);
-    }
-
-    /**
-     * Steps a glide by one frame, at the same pace at any frame rate: most of the way in about a fifth
-     * of a second. It ends after half a second, since spinning would keep the yaw from ever arriving.
-     */
-    private void glideStep() {
-        long now = System.nanoTime();
-        float step = 1f - (float) Math.exp(-(now - glidedAt) / 1e9 * 12);
-        glidedAt = now;
-        yaw += Mth.wrapDegrees(glide.yaw() - yaw) * step;
-        pitch += (glide.pitch() - pitch) * step;
-        distance += (glide.distance() - distance) * step;
-        focus.lerp(new Vector3f(glide.focusX(), glide.focusY(), glide.focusZ()), step);
-        if (now - glideStarted > 500_000_000L) {
-            pitch = glide.pitch();
-            distance = glide.distance();
-            focus.set(glide.focusX(), glide.focusY(), glide.focusZ());
-            glide = null;
-        }
+        return new Matrix4f(camera.viewMatrix());
     }
 
     public boolean contains(double mouseX, double mouseY) {
@@ -627,6 +407,7 @@ public final class StructureViewport implements AutoCloseable {
         this.y = y;
         this.width = width;
         this.height = height;
+        camera.setSize(width, height);
         if (view == null || width <= 0 || height <= 0) {
             return;
         }
@@ -634,10 +415,7 @@ public final class StructureViewport implements AutoCloseable {
             needsFit = false;
             fitToView();
         }
-        if (glide != null) {
-            glideStep();
-        }
-        updateMatrices();
+        camera.frame();
 
         double scale = minecraft.getWindow().getGuiScale();
         int pixelWidth = Math.max(1, (int) Math.round(width * scale));
@@ -657,7 +435,7 @@ public final class StructureViewport implements AutoCloseable {
             // A slow frame, like one full of chests, still gives the mesh a fair share.
             long rest = lastRender == 0 ? 0 : now - lastRender - lastBuild;
             long budget = Math.max(MIN_BUILD_NANOS, Math.min(MAX_BUILD_NANOS, rest / 2));
-            mesh.buildSome(budget, eye);
+            mesh.buildSome(budget, camera.eye());
             lastBuild = System.nanoTime() - now;
         } else {
             lastBuild = 0;
@@ -689,20 +467,20 @@ public final class StructureViewport implements AutoCloseable {
             projectionBuffer = new ProjectionMatrixBuffer("Just Enough Structures preview");
         }
         RenderSystem.backupProjectionMatrix();
-        RenderSystem.setProjectionMatrix(projectionBuffer.getBuffer(projection), ProjectionType.PERSPECTIVE);
+        RenderSystem.setProjectionMatrix(projectionBuffer.getBuffer(camera.projection()), ProjectionType.PERSPECTIVE);
         // The camera turns the world in the model-view matrix, as when the game draws the world, so
         // mobs are lit and things that face the camera turn to it as they would there.
         Matrix4fStack modelView = RenderSystem.getModelViewStack();
         modelView.pushMatrix();
-        modelView.set(viewMatrix);
+        modelView.set(camera.viewMatrix());
         GpuBufferSlice keepFog = RenderSystem.getShaderFog();
         GpuBufferSlice keepLights = RenderSystem.getShaderLights();
         RenderSystem.setShaderFog(noFog());
         try {
-            mesh.draw(color, depth, viewMatrix, eye);
+            mesh.draw(color, depth, camera.viewMatrix(), camera.eye());
             drawDynamic(color, depth, partialTick, outlines, everything);
             if (highlight != null) {
-                highlight.draw(color, depth, viewMatrix, view.sliceY());
+                highlight.draw(color, depth, camera.viewMatrix(), view.sliceY());
             }
         } finally {
             RenderSystem.setShaderFog(keepFog);
@@ -727,14 +505,16 @@ public final class StructureViewport implements AutoCloseable {
 
     // Where the camera is, for things the game turns towards it, like name tags.
     private CameraRenderState cameraState() {
-        CameraRenderState camera = new CameraRenderState();
-        camera.pos = new Vec3(eye.x(), eye.y(), eye.z());
-        camera.blockPos = BlockPos.containing(camera.pos);
-        camera.xRot = pitch;
-        camera.yRot = yaw;
-        camera.orientation = new Quaternionf().rotationX((float) Math.toRadians(pitch)).rotateY((float) Math.toRadians(yaw)).conjugate();
-        camera.initialized = true;
-        return camera;
+        CameraRenderState state = new CameraRenderState();
+        Vector3f eye = camera.eye();
+        float pitch = camera.pitch(), yaw = camera.yaw();
+        state.pos = new Vec3(eye.x(), eye.y(), eye.z());
+        state.blockPos = BlockPos.containing(state.pos);
+        state.xRot = pitch;
+        state.yRot = yaw;
+        state.orientation = new Quaternionf().rotationX((float) Math.toRadians(pitch)).rotateY((float) Math.toRadians(yaw)).conjugate();
+        state.initialized = true;
+        return state;
     }
 
     /^* Returns false if it failed, which can leave {@code pose} pushed or popped. ^/
@@ -802,7 +582,7 @@ public final class StructureViewport implements AutoCloseable {
         into.bindWrite(true);
 
         RenderSystem.backupProjectionMatrix();
-        RenderSystem.setProjectionMatrix(projection, VertexSorting.DISTANCE_TO_ORIGIN);
+        RenderSystem.setProjectionMatrix(camera.projection(), VertexSorting.DISTANCE_TO_ORIGIN);
         //? if >=1.21 {
         /*Matrix4fStack modelView = RenderSystem.getModelViewStack();
         modelView.pushMatrix();
@@ -824,10 +604,10 @@ public final class StructureViewport implements AutoCloseable {
             // then switches back to the main one, which would take them, and everything drawn after
             // them, out of the preview. Vanilla draws the player in the inventory as Fancy for the same reason.
             RenderSystem.runAsFancy(() -> {
-                mesh.draw(viewMatrix, projection, eye);
+                mesh.draw(camera.viewMatrix(), camera.projection(), camera.eye());
                 drawDynamic(partialTick, outlines, everything);
                 if (highlight != null) {
-                    highlight.draw(viewMatrix, projection, view.sliceY());
+                    highlight.draw(camera.viewMatrix(), camera.projection(), view.sliceY());
                 }
             });
         } finally {
@@ -1198,27 +978,16 @@ public final class StructureViewport implements AutoCloseable {
         if (view == null || mesh == null || mesh.building()) {
             return null;
         }
-        float keepYaw = yaw, keepPitch = pitch, keepDistance = distance, keepHome = homeDistance;
-        Vector3f keepFocus = new Vector3f(focus);
-        int keepWidth = width, keepHeight = height;
         TextureTarget thumbnail = newTarget(pixels, pixels);
+        OrbitCamera keep = camera;
         try {
-            yaw = 225f;
-            pitch = 30f;
-            focus.set(view.size().getX() / 2f, view.size().getY() / 2f, view.size().getZ() / 2f);
-            width = pixels;
-            height = pixels;
+            camera = keep.copy();
+            camera.home();
+            camera.setSize(pixels, pixels);
             fitToView();
             drawScene(thumbnail, 0f, List.of(), null, true);
         } finally {
-            yaw = keepYaw;
-            pitch = keepPitch;
-            distance = keepDistance;
-            homeDistance = keepHome;
-            focus.set(keepFocus);
-            width = keepWidth;
-            height = keepHeight;
-            updateMatrices();
+            camera = keep;
         }
         return thumbnail;
     }
@@ -1228,7 +997,7 @@ public final class StructureViewport implements AutoCloseable {
         //? if >=1.21 {
         /*Lighting.setupLevel();
         *///?} else {
-        Lighting.setupLevel(new Matrix4f(viewMatrix));
+        Lighting.setupLevel(new Matrix4f(camera.viewMatrix()));
         //?}
         // A renderer that fails can leave its poses pushed or popped, so the rest start from a new stack.
         PoseStack[] partPose = {cameraPose()};
@@ -1293,9 +1062,9 @@ public final class StructureViewport implements AutoCloseable {
     private PoseStack cameraPose() {
         PoseStack pose = new PoseStack();
         //? if >=1.21 {
-        /*pose.mulPose(viewMatrix);
+        /*pose.mulPose(camera.viewMatrix());
         *///?} else {
-        pose.mulPoseMatrix(viewMatrix);
+        pose.mulPoseMatrix(camera.viewMatrix());
         //?}
         return pose;
     }
@@ -1331,40 +1100,9 @@ public final class StructureViewport implements AutoCloseable {
     }
     //?}
 
-    private void updateMatrices() {
-        viewMatrix.identity()
-                .translate(0, 0, -distance)
-                .rotateX((float) Math.toRadians(pitch))
-                .rotateY((float) Math.toRadians(yaw))
-                .translate(-focus.x(), -focus.y(), -focus.z());
-        new Matrix4f(viewMatrix).invert().transformPosition(eye.set(0, 0, 0));
-
-        // The depth buffer is most precise just past the near plane, so a near plane right at the
-        // camera wastes it on empty space. From far away that leaves too little for water surfaces,
-        // which sit a thousandth of a block inside their blocks, and they flicker. So the near plane
-        // goes just in front of the closest point the structure and its ground can be.
-        float near = 0.05f;
-        float far = 4000f;
-        if (view != null) {
-            float sx = view.size().getX(), sy = view.size().getY(), sz = view.size().getZ();
-            float margin = Math.max(2f, Math.min(sx, sz) * 0.15f);
-            float radius = (float) Math.sqrt((sx + 2 * margin) * (sx + 2 * margin) + sy * sy + (sz + 2 * margin) * (sz + 2 * margin)) / 2f + 2f;
-            float fromCentre = eye.distance(sx / 2f, sy / 2f, sz / 2f);
-            near = Math.max(0.05f, (fromCentre - radius) * 0.8f);
-            far = Math.max(far, fromCentre + radius * 2f);
-        }
-        float aspect = (float) width / Math.max(1, height);
-        //? if >=26.2 {
-        /*// From 26.2 depth is reversed, with the nearest depth the largest, so near and far swap.
-        projection.setPerspective((float) Math.toRadians(FOV), aspect, far, near, RenderSystem.getDevice().getDeviceInfo().isZZeroToOne());
-        *///?} else {
-        projection.setPerspective((float) Math.toRadians(FOV), aspect, near, far);
-        //?}
-    }
-
     /** Where a point lands on screen, as {x, y, distance from the camera}, or empty if it's behind it. */
     public Optional<float[]> project(double px, double py, double pz) {
-        Vector4f v = new Matrix4f(projection).mul(viewMatrix).transform(new Vector4f((float) px, (float) py, (float) pz, 1f));
+        Vector4f v = new Matrix4f(camera.projection()).mul(camera.viewMatrix()).transform(new Vector4f((float) px, (float) py, (float) pz, 1f));
         if (v.w() <= 0f) {
             return Optional.empty();
         }
@@ -1375,7 +1113,7 @@ public final class StructureViewport implements AutoCloseable {
 
     /** On-screen height of one block at the orbit focus, in GUI pixels. Depends on camera distance and preview height. */
     public float pixelsPerBlock() {
-        return height / (2f * distance * (float) Math.tan(Math.toRadians(FOV / 2f)));
+        return camera.pixelsPerBlock();
     }
 
     /**
@@ -1386,7 +1124,7 @@ public final class StructureViewport implements AutoCloseable {
         if (view == null || !contains(mouseX, mouseY)) {
             return Optional.empty();
         }
-        Matrix4f inverse = new Matrix4f(projection).mul(viewMatrix).invert();
+        Matrix4f inverse = new Matrix4f(camera.projection()).mul(camera.viewMatrix()).invert();
         float ndcX = (float) ((mouseX - x) / width * 2.0 - 1.0);
         float ndcY = (float) (1.0 - (mouseY - y) / height * 2.0);
         //? if >=26.2 {
