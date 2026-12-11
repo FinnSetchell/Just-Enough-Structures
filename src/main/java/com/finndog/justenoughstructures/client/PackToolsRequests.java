@@ -1,20 +1,39 @@
 package com.finndog.justenoughstructures.client;
 
 import com.finndog.justenoughstructures.loot.LootOdds;
+import com.finndog.justenoughstructures.network.Blobs;
+import com.finndog.justenoughstructures.network.JesNetwork;
 import com.finndog.justenoughstructures.network.PackToolsCodecs;
+import com.finndog.justenoughstructures.network.Requests;
 import com.finndog.justenoughstructures.overrides.LootOverrides;
+import com.finndog.justenoughstructures.overrides.StructureNameFiles;
 import com.finndog.justenoughstructures.server.PackToolsState;
 import com.finndog.justenoughstructures.server.ServerConfig;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
+import java.util.function.Consumer;
 import net.minecraft.core.BlockPos;
+import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
 
-/** Pack tools' requests: its state, saving rules, notes and names, loot table edits and changed containers and spawners. */
+/**
+ * Pack tools' requests: its state, saving rules, notes and names, loot table edits and changed
+ * containers and spawners. Client thread only, like {@link ClientRequests}.
+ */
 public final class PackToolsRequests {
+    private static boolean packTools;
+    private static Map<ResourceLocation, LootOverrides.Status> overrides = Map.of();
+    private static int nextUploadId = 1;
+    private static final Map<Integer, CompletableFuture<PackToolsCodecs.TableReply>> TABLES = new HashMap<>();
+    private static final Map<Integer, CompletableFuture<EditReply>> EDITS = new HashMap<>();
+    /** Pending request for the Pack tools state, and the last state received. */
+    private static CompletableFuture<PackToolsState> tools;
+    private static PackToolsState lastTools;
+
     private PackToolsRequests() {
     }
 
@@ -22,53 +41,84 @@ public final class PackToolsRequests {
     public record EditReply(Component message, LootOdds odds) {
     }
 
+    /** Forgets everything Pack tools had from the server, as on leaving it. */
+    static void reset() {
+        packTools = false;
+        overrides = Map.of();
+        ClientRequests.cancelAll(TABLES);
+        ClientRequests.cancelAll(EDITS);
+        if (tools != null) {
+            tools.cancel(false);
+        }
+        tools = null;
+        lastTools = null;
+    }
+
     /** Asks for everything Pack tools shows: the server's rules, edited tables, changed containers and more. */
     public static CompletableFuture<PackToolsState> tools() {
-        return ClientRequests.tools();
+        if (tools == null || tools.isDone()) {
+            tools = new CompletableFuture<>();
+            ClientRequests.send(JesNetwork.REQUEST_TOOLS, buf -> {
+            });
+        }
+        return tools;
     }
 
     /** The last Pack tools state received, or null if none has arrived. */
     public static PackToolsState lastTools() {
-        return ClientRequests.lastTools();
+        return lastTools;
     }
 
     /** Saves the server's rules to server.json5. They apply at once, except using changed containers and spawners, which waits for /reload. */
     public static CompletableFuture<EditReply> saveRules(ServerConfig.Settings settings) {
-        return ClientRequests.saveRules(settings);
+        return ClientRequests.ask(EDITS, id -> ClientRequests.send(new Requests.SaveRules(id, settings)));
     }
 
     /** Saves what players are told about a structure: its notes, and whether it's secret. Applies at once. */
     public static CompletableFuture<EditReply> saveStructure(ResourceLocation id, String notes, boolean secret) {
-        return ClientRequests.saveStructure(id, notes, secret);
+        return ClientRequests.ask(EDITS, requestId -> ClientRequests.send(new Requests.SaveStructure(requestId, id, notes, secret)));
     }
 
     /** Sets a structure's name in one language, or removes it when blank. Applies at once. */
     public static CompletableFuture<EditReply> saveName(ResourceLocation id, String language, String name) {
-        return ClientRequests.saveName(id, language, name);
+        if (!StructureNameFiles.isLanguage(language)) {
+            return CompletableFuture.completedFuture(new EditReply(Component.translatable("screen.justenoughstructures.tools.no_language", language), null));
+        }
+        String kept = StructureNameFiles.tidy(name);
+        return ClientRequests.ask(EDITS, requestId -> ClientRequests.send(new Requests.SaveName(requestId, id, language, kept)));
     }
 
     /** Runs /reload on the server, which Pack tools users can do even without the command. */
     public static CompletableFuture<EditReply> reloadServer() {
-        return ClientRequests.reloadServer();
+        return ClientRequests.ask(EDITS, id -> ClientRequests.send(new Requests.Reload(id)));
     }
 
     /** Asks which loot tables have an override, for players who can edit them. The answer marks them in the browser. */
     public static void requestOverrides() {
-        ClientRequests.requestOverrides();
+        if (ClientRequests.serverSupported() && canUsePackTools()) {
+            ClientRequests.send(JesNetwork.REQUEST_OVERRIDES, buf -> {
+            });
+        }
     }
 
     public static void onOverrides(Map<ResourceLocation, LootOverrides.Status> statuses) {
-        ClientRequests.onOverrides(statuses);
+        overrides = Map.copyOf(statuses);
     }
 
     /** The status of a loot table's override, or null if it isn't edited or this player can't edit loot. */
     public static LootOverrides.Status overrideStatus(String table) {
-        return ClientRequests.overrideStatus(table);
+        ResourceLocation id = table == null ? null : ResourceLocation.tryParse(table);
+        return id == null ? null : overrides.get(id);
     }
 
     /** Whether the server lets this player use Pack tools: edit loot tables and chests, hide structures and change its settings. */
     public static boolean canUsePackTools() {
-        return ClientRequests.canUsePackTools();
+        return packTools;
+    }
+
+    /** Whether the server's settings let this player use Pack tools. */
+    static void allow(boolean allowed) {
+        packTools = allowed;
     }
 
     /**
@@ -76,37 +126,37 @@ public final class PackToolsRequests {
      * tables. Not for players who can't use it, nor for those who've hidden it in the settings.
      */
     public static boolean showsPackTools() {
-        return ClientRequests.showsPackTools();
+        return packTools && !ClientState.hidePackTools;
     }
 
     /** A loot table for the editor: as it is now, as the mods have it, and whether it's overridden. */
     public static CompletableFuture<PackToolsCodecs.TableReply> table(ResourceLocation id) {
-        return ClientRequests.table(id);
+        return ClientRequests.ask(TABLES, requestId -> ClientRequests.send(new Requests.Table(requestId, id)));
     }
 
     /** Gets the odds of an edit that isn't saved yet. */
     public static CompletableFuture<EditReply> draftOdds(ResourceLocation id, String json) {
-        return ClientRequests.draftOdds(id, json);
+        return upload(JesNetwork.KIND_DRAFT, id, json);
     }
 
     /** Saves an edit as an override. It applies after /reload. */
     public static CompletableFuture<EditReply> saveTable(ResourceLocation id, String json) {
-        return ClientRequests.saveTable(id, json);
+        return upload(JesNetwork.KIND_SAVE, id, json);
     }
 
     /** Keeps an override whose original changed, or turns one off. */
     public static CompletableFuture<EditReply> tableAction(ResourceLocation id, int action) {
-        return ClientRequests.tableAction(id, action);
+        return ClientRequests.ask(EDITS, requestId -> ClientRequests.send(new Requests.TableAction(requestId, id, action)));
     }
 
     /** Points a container in a template at another loot table, or back at its original one when {@code table} is null. */
     public static CompletableFuture<EditReply> containerAction(ResourceLocation template, BlockPos pos, ResourceLocation table) {
-        return ClientRequests.containerAction(template, pos, table);
+        return ClientRequests.ask(EDITS, id -> ClientRequests.send(new Requests.ContainerAction(id, template, pos, table)));
     }
 
     /** Undoes the change to a spawner in a template. */
     public static CompletableFuture<EditReply> undoSpawner(ResourceLocation template, BlockPos pos) {
-        return ClientRequests.undoSpawner(template, pos);
+        return spawnerAction(template, pos, null, null);
     }
 
     /**
@@ -114,15 +164,46 @@ public final class PackToolsRequests {
      * trial spawner. A null mob undoes the change.
      */
     public static CompletableFuture<EditReply> spawnerAction(ResourceLocation template, BlockPos pos, String mob, ResourceLocation block) {
-        return ClientRequests.spawnerAction(template, pos, mob, block);
+        return ClientRequests.ask(EDITS, id -> ClientRequests.send(new Requests.SpawnerAction(id, template, pos, mob, block)));
     }
 
-    /** Fills a container of {@code size} slots from an edit that isn't saved yet, as {@link #loot} does from a saved table. */
+    /** Fills a container of {@code size} slots from an edit that isn't saved yet, as {@link ClientRequests#loot} does from a saved table. */
     public static CompletableFuture<List<ItemStack>> draftRoll(ResourceLocation id, String json, long seed, int size) {
-        return ClientRequests.draftRoll(id, json, seed, size);
+        return ClientRequests.askLoot(requestId -> sendUpload(JesNetwork.KIND_DRAFT_ROLL, requestId, buf -> PackToolsCodecs.writeDraftRoll(buf, id, json, seed, size)));
+    }
+
+    private static CompletableFuture<EditReply> upload(int kind, ResourceLocation id, String json) {
+        return ClientRequests.ask(EDITS, requestId -> sendUpload(kind, requestId, buf -> PackToolsCodecs.writeDraft(buf, id, json)));
+    }
+
+    /** Sends a payload that may not fit in one packet, compressed and split into parts. */
+    private static void sendUpload(int kind, int requestId, Consumer<FriendlyByteBuf> writer) {
+        byte[] compressed = Blobs.deflate(Blobs.toBytes(ClientRequests.registries(), writer::accept));
+        List<byte[]> parts = Blobs.split(compressed, Blobs.UPLOAD_PART_SIZE);
+        int transferId = nextUploadId++;
+        for (int i = 0; i < parts.size(); i++) {
+            Blobs.Part part = new Blobs.Part(transferId, kind, requestId, i, parts.size(), parts.get(i));
+            ClientRequests.send(JesNetwork.UPLOAD, part::write);
+        }
     }
 
     public static void onEditReply(int requestId, Component message, LootOdds odds) {
-        ClientRequests.onEditReply(requestId, message, odds);
+        ClientRequests.answer(EDITS, requestId, new EditReply(message, odds));
+    }
+
+    /** Everything Pack tools shows, as the server sent it. */
+    static void onTools(FriendlyByteBuf buf) {
+        lastTools = PackToolsCodecs.readTools(buf);
+        if (tools != null) {
+            tools.complete(lastTools);
+        }
+    }
+
+    /** A loot table for the editor, for the request with this id. */
+    static void onTable(int requestId, FriendlyByteBuf buf) {
+        CompletableFuture<PackToolsCodecs.TableReply> future = TABLES.remove(requestId);
+        if (future != null) {
+            future.complete(PackToolsCodecs.readTable(buf));
+        }
     }
 }
