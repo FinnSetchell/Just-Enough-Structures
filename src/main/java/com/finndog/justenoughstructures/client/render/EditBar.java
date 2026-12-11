@@ -16,8 +16,8 @@ import net.minecraft.network.chat.TextColor;
 
 /**
  * The slim bar along the top of the screen while editing a structure: the structure, the piece the
- * player is in, named in its outline's colour, how many changed blocks a save would keep, the seed and
- * a pointer to {@code /jes edit help}, as the server sent them. Like the outlines it belongs to the
+ * player is in, named in its outline's colour, how many changed blocks a save would keep and the seed,
+ * as the server sent them. Like the outlines it belongs to the
  * level it arrived in, so it goes with a move to another dimension or leaving the game.
  */
 public final class EditBar {
@@ -68,20 +68,20 @@ public final class EditBar {
     }
 
     /**
-     * The bar's text, the most that fits: the help pointer goes first, then the seed, then the piece is
-     * named by the last part of its template's path only.
+     * The bar's text, the most that fits: the seed goes first, then the piece is named by the last part
+     * of its template's path only.
      */
     static Component fit(Font font, Codecs.EditBar shown, int room) {
-        for (int step = 0; step < 4; step++) {
-            Component line = line(shown, step < 1, step < 2, step < 3);
-            if (step == 3 || font.width(line) <= room) {
+        for (int step = 0; step < 3; step++) {
+            Component line = line(shown, step < 1, step < 2);
+            if (step == 2 || font.width(line) <= room) {
                 return line;
             }
         }
         throw new IllegalStateException();
     }
 
-    private static Component line(Codecs.EditBar shown, boolean help, boolean seed, boolean wholePiece) {
+    private static Component line(Codecs.EditBar shown, boolean seed, boolean wholePiece) {
         List<Component> parts = new ArrayList<>();
         parts.add(Component.translatable(KEYS + "structure", StructureNames.structure(shown.structure())));
         if (shown.unsaved() < 0) {
@@ -94,9 +94,6 @@ public final class EditBar {
         }
         if (seed) {
             parts.add(Component.translatable(KEYS + "seed", String.valueOf(shown.seed())).withStyle(ChatFormatting.GRAY));
-        }
-        if (help) {
-            parts.add(Component.translatable(KEYS + "help").withStyle(ChatFormatting.GRAY));
         }
         MutableComponent line = Component.empty();
         for (int i = 0; i < parts.size(); i++) {

@@ -76,9 +76,12 @@ public final class EditVoidsTests {
             helper.assertTrue(!sent.isEmpty(), "waiting for the voids' view as the player arrives in " + OUTPOST);
             try {
                 check(sent.get(0).equals(new Codecs.EditVoids(true, false)), "on arriving, voids aren't shown and clicked through: " + sent);
-                EditSessions.showVoids(player, false);
+                EditSessions.Result hidden = EditSessions.showVoids(player, false);
+                check(hidden.done() && hidden.message() == null, "hiding the voids says " + (hidden.message() == null ? "nothing but failed" : hidden.message().getString()));
                 check(last(sent).equals(new Codecs.EditVoids(false, false)), "hiding the voids sent " + last(sent));
-                EditSessions.voidHitbox(player, true);
+                EditSessions.Result clickable = EditSessions.voidHitbox(player, true);
+                check(clickable.done() && clickable.message() == null, "turning the voids' hitbox on says "
+                        + (clickable.message() == null ? "nothing but failed" : clickable.message().getString()));
                 check(last(sent).equals(new Codecs.EditVoids(false, true)), "turning the voids' hitbox on sent " + last(sent));
                 EditSessions.showVoids(player, true);
                 check(last(sent).equals(new Codecs.EditVoids(true, true)), "showing the voids again sent " + last(sent));

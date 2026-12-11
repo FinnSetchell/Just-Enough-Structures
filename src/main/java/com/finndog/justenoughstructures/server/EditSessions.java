@@ -139,7 +139,7 @@ public final class EditSessions {
         }
     }
 
-    /** The result of a command: what to tell the player, and whether it worked. */
+    /** The result of a command: what to tell the player, or null for nothing, and whether it worked. */
     public record Result(boolean done, Component message) {
     }
 
@@ -438,9 +438,8 @@ public final class EditSessions {
             VOIDS_HIDDEN.add(player.getUUID());
         }
         sendVoids(player, voids(player));
-        return shown
-                ? new Result(true, Component.translatableWithFallback(KEYS + "voids_shown", "Structure voids are shown"))
-                : new Result(true, Component.translatableWithFallback(KEYS + "voids_hidden", "Structure voids are hidden"));
+        // Nothing said: the player sees the voids come or go.
+        return new Result(true, null);
     }
 
     /** {@code /jes edit voids hitbox on|off}: whether clicks stop at structure voids, for this player. */
@@ -455,9 +454,8 @@ public final class EditSessions {
             VOIDS_CLICKABLE.remove(player.getUUID());
         }
         sendVoids(player, voids(player));
-        return on
-                ? new Result(true, Component.translatableWithFallback(KEYS + "voids_clickable", "Clicks stop at structure voids"))
-                : new Result(true, Component.translatableWithFallback(KEYS + "voids_through", "Clicks go through structure voids"));
+        // Nothing said: the player finds out with the next click.
+        return new Result(true, null);
     }
 
     private static void warn(List<Component> warnings, int count, String key, String fallback) {

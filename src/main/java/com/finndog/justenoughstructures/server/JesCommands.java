@@ -203,7 +203,9 @@ public final class JesCommands {
 
     private static int reply(CommandSourceStack source, EditSessions.Result result) {
         if (result.done()) {
-            source.sendSuccess(result::message, false);
+            if (result.message() != null) {
+                source.sendSuccess(result::message, false);
+            }
             return 1;
         }
         source.sendFailure(result.message());
