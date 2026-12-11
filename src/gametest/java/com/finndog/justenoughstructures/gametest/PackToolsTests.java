@@ -170,7 +170,10 @@ public final class PackToolsTests {
             StructureTemplate.StructureBlockInfo chest = firstBlock(tower, info -> info.nbt() != null && Nbt.hasString(info.nbt(), "LootTable"));
             helper.assertTrue(chest != null, "the watchtower has no container with a loot table");
             String original = Nbt.string(chest.nbt(), "LootTable");
+            PackToolsServer.reloaded();
             expect(helper, PackToolsServer.patchContainer(player, TOWER, chest.pos(), IGLOO_TABLE), "container.saved");
+            helper.assertTrue(PackToolsServer.state(server).pending().contains(PackToolsState.chestKey(TOWER, chest.pos())),
+                    "a changed container isn't waiting for a /reload");
             expect(helper, PackToolsServer.unpatchContainer(player, TOWER, chest.pos()), "container.removed");
             expect(helper, PackToolsServer.saveTable(player, IGLOO_TABLE, DIAMONDS_ONLY), "override.saved");
             helper.assertTrue(original.equals(ContainerPatches.ownTable(TOWER, chest.pos(), IGLOO_TABLE.toString())),

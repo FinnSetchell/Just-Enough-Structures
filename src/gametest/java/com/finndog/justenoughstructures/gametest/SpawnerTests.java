@@ -222,12 +222,14 @@ public final class SpawnerTests {
             expect(helper, PackToolsServer.patchSpawner(player, BASIN, pos, HUSK), "no_permission");
 
             ServerConfig.set(packToolsFor(0));
+            PackToolsServer.reloaded();
             expect(helper, PackToolsServer.patchSpawner(player, Ids.of("justenoughstructures", "no/such/template"), pos, HUSK), "no_template");
             expect(helper, PackToolsServer.patchSpawner(player, BASIN, pos.above(60), HUSK), "spawner.not_there");
             for (String notMob : List.of("minecraft:no_such_mob", "minecraft:armor_stand", "minecraft:item", "minecraft:player", "Not An Id!")) {
                 expect(helper, PackToolsServer.patchSpawner(player, BASIN, pos, notMob), "spawner.not_a_mob");
             }
             helper.assertTrue(SpawnerPatches.find(BASIN, pos) == null, "a refused patch was saved");
+            helper.assertTrue(!PackToolsServer.anyWaiting(), "a refused patch waits for a /reload");
 
             // No mob at all is allowed, and changing it again still remembers the mob it had first.
             expect(helper, PackToolsServer.patchSpawner(player, BASIN, pos, ""), "spawner.saved");
@@ -235,14 +237,19 @@ public final class SpawnerTests {
             SpawnerPatches.Patch patch = SpawnerPatches.find(BASIN, pos);
             helper.assertTrue(patch != null && HUSK.equals(patch.mob()) && MAGMA_CUBE.equals(patch.original()),
                     "the second change lost the first mob, got " + patch);
+            String waiting = PackToolsState.spawnerKey(BASIN, pos);
+            helper.assertTrue(PackToolsServer.state(server).pending().contains(waiting), "a changed spawner isn't waiting for a /reload");
 
             ServerConfig.set(packToolsFor(0, false));
             expect(helper, PackToolsServer.patchSpawner(player, BASIN, pos, HUSK), "spawner.turned_off");
             ServerConfig.set(packToolsFor(0));
 
+            PackToolsServer.reloaded();
             expect(helper, PackToolsServer.unpatchSpawner(player, BASIN, pos), "spawner.removed");
+            helper.assertTrue(PackToolsServer.state(server).pending().contains(waiting), "a spawner put back isn't waiting for a /reload");
             expect(helper, PackToolsServer.unpatchSpawner(player, BASIN, pos), "spawner.none");
         } finally {
+            PackToolsServer.reloaded();
             ServerConfig.set(before);
             leaveFolder();
         }

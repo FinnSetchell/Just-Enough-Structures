@@ -28,6 +28,7 @@ import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.function.Consumer;
 import java.util.function.Function;
+import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.locale.Language;
 import net.minecraft.network.FriendlyByteBuf;
@@ -322,6 +323,48 @@ public final class MessageTests {
             ServerConfig.set(before);
         }
         helper.succeed();
+    }
+
+    /**
+     * Pack tools' requests that save something each answer the request they came with: turned down for
+     * a player who can't use Pack tools, and for one who can, with how a change to a container or a
+     * spawner went, or putting one back. Tools and a table are only sent to a player allowed them.
+     */
+    public static void packToolsRequestsAnswerThemselves(GameTestHelper helper) {
+        ServerPlayer player = TestPlayers.mock(helper);
+        ServerConfig.Settings before = ServerConfig.get();
+        ResourceLocation none = Ids.of("justenoughstructures", "no/such/template");
+        ResourceLocation igloo = Ids.parse("chests/igloo_chest");
+        try {
+            ServerConfig.set(packToolsFor(4));
+            answers(helper, player, 1, "override.no_permission", () -> PackToolsServer.onSaveRules(player, 1, before));
+            answers(helper, player, 2, "override.no_permission", () -> PackToolsServer.onSaveStructure(player, 2, Ids.parse("igloo"), "", false));
+            answers(helper, player, 3, "override.no_permission", () -> PackToolsServer.onSaveName(player, 3, Ids.parse("igloo"), "en_us", "Igloo"));
+            answers(helper, player, 4, "override.no_permission", () -> PackToolsServer.onReload(player, 4));
+            answers(helper, player, 5, "override.no_permission", () -> PackToolsServer.onContainerAction(player, 5, none, BlockPos.ZERO, igloo));
+            answers(helper, player, 6, "override.no_permission", () -> PackToolsServer.onSpawnerAction(player, 6, none, BlockPos.ZERO, "minecraft:husk", null));
+            helper.assertTrue(sent(player, JesNetwork.TRANSFER, () -> PackToolsServer.onRequestTools(player)).isEmpty(),
+                    "a player who can't use Pack tools was sent its tools");
+
+            ServerConfig.set(packToolsFor(0));
+            answers(helper, player, 7, "no_template", () -> PackToolsServer.onContainerAction(player, 7, none, BlockPos.ZERO, igloo));
+            answers(helper, player, 8, "container.none", () -> PackToolsServer.onContainerAction(player, 8, none, BlockPos.ZERO, null));
+            answers(helper, player, 9, "no_template", () -> PackToolsServer.onSpawnerAction(player, 9, none, BlockPos.ZERO, "minecraft:husk", null));
+            answers(helper, player, 10, "spawner.none", () -> PackToolsServer.onSpawnerAction(player, 10, none, BlockPos.ZERO, null, null));
+            helper.assertTrue(!sent(player, JesNetwork.TRANSFER, () -> PackToolsServer.onRequestTools(player)).isEmpty(),
+                    "a player who can use Pack tools wasn't sent its tools");
+            helper.assertTrue(!sent(player, JesNetwork.TRANSFER, () -> PackToolsServer.onRequestTable(player, 11, igloo)).isEmpty(),
+                    "a player who can use Pack tools wasn't sent the table they asked for");
+        } finally {
+            ServerConfig.set(before);
+        }
+        helper.succeed();
+    }
+
+    private static void answers(GameTestHelper helper, ServerPlayer player, int requestId, String keyEnd, Runnable request) {
+        Codecs.EditReply told = read(helper, only(helper, sent(player, JesNetwork.EDIT_REPLY, request), "edit reply"), Codecs::readEditReply);
+        helper.assertTrue(told.requestId() == requestId && key(told.message()).endsWith(keyEnd) && told.odds() == null,
+                "request " + requestId + " was answered with " + told.requestId() + " " + key(told.message()) + ", not " + keyEnd);
     }
 
     public static void locateRepliesReadBack(GameTestHelper helper) {

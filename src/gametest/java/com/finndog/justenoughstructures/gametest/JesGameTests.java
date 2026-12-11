@@ -1231,6 +1231,11 @@ public final class JesGameTests {
     }
 
     @GameTest(template = EMPTY_STRUCTURE)
+    public void packToolsRequestsAnswerThemselves(GameTestHelper helper) {
+        MessageTests.packToolsRequestsAnswerThemselves(helper);
+    }
+
+    @GameTest(template = EMPTY_STRUCTURE)
     public void locateRepliesReadBack(GameTestHelper helper) {
         MessageTests.locateRepliesReadBack(helper);
     }
