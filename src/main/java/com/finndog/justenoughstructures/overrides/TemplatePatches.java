@@ -61,7 +61,7 @@ public final class TemplatePatches {
     /** Hashes the files as they are now, missing ones by name only: what templates are changed with from the next /reload. */
     public static void hashFiles(Hasher hasher) throws IOException {
         for (String name : fileNames()) {
-            Path file = LootOverrides.folder().resolve(name);
+            Path file = JesPack.folder().resolve(name);
             hasher.putString(name, StandardCharsets.UTF_8);
             if (Files.exists(file)) {
                 hasher.putBytes(Files.readAllBytes(file));

@@ -16,6 +16,7 @@ import com.finndog.justenoughstructures.loot.LootOdds;
 import com.finndog.justenoughstructures.loot.LootRolls;
 import com.finndog.justenoughstructures.overrides.JsonMerge;
 import com.finndog.justenoughstructures.overrides.LootOverrides;
+import com.finndog.justenoughstructures.overrides.LootTableCheck;
 import com.finndog.justenoughstructures.overrides.OverridePack;
 import com.finndog.justenoughstructures.server.PackToolsServer;
 import com.finndog.justenoughstructures.server.ServerConfig;
@@ -173,12 +174,12 @@ public final class OverrideTests {
                 {"pools": [{"rolls": 1, "entries": [{"type": "minecraft:item", "name": "minecraft:book",
                   "functions": [{"function": "minecraft:set_enchantments", "enchantments": {"somemod:frostbite": 1}}]}]}]}
                 """).getAsJsonObject()).toString();
-        helper.assertTrue(LootOverrides.check(IGLOO, modded, true) == null, "a table naming a mod's enchantment was left out before the world loaded");
-        helper.assertTrue(LootOverrides.check(IGLOO, modded, false) != null, "a table naming an enchantment the world doesn't have counted as loading");
+        helper.assertTrue(LootTableCheck.check(IGLOO, modded, true) == null, "a table naming a mod's enchantment was left out before the world loaded");
+        helper.assertTrue(LootTableCheck.check(IGLOO, modded, false) != null, "a table naming an enchantment the world doesn't have counted as loading");
         String vanilla = modded.replace("somemod:frostbite", "minecraft:sharpness");
-        helper.assertTrue(LootOverrides.check(IGLOO, vanilla, false) == null, "a table naming one of the game's own enchantments didn't load");
+        helper.assertTrue(LootTableCheck.check(IGLOO, vanilla, false) == null, "a table naming one of the game's own enchantments didn't load");
         String broken = "{\"pools\": [{\"rolls\": 1, \"entries\": [{\"type\": \"minecraft:nonsense\"}]}]}";
-        helper.assertTrue(LootOverrides.check(IGLOO, broken, true) != null, "a table with an unknown entry type passed before the world loaded");
+        helper.assertTrue(LootTableCheck.check(IGLOO, broken, true) != null, "a table with an unknown entry type passed before the world loaded");
         helper.succeed();
     }
     *///?}
@@ -278,7 +279,7 @@ public final class OverrideTests {
             String json = LootOverrides.original(server.getResourceManager(), id);
             helper.assertTrue(json != null, "the game has no " + name + " to try");
             for (boolean beforeWorld : new boolean[]{false, true}) {
-                Component problem = LootOverrides.check(id, json, beforeWorld);
+                Component problem = LootTableCheck.check(id, json, beforeWorld);
                 helper.assertTrue(problem == null, name + " as the game has it doesn't pass the check" + (beforeWorld ? " before a world has loaded: " : ": ")
                         + (problem == null ? "" : problem.getString()));
             }

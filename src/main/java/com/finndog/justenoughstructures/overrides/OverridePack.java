@@ -15,17 +15,10 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.packs.PackType;
 import net.minecraft.server.packs.PathPackResources;
 import net.minecraft.server.packs.repository.Pack;
-import net.minecraft.server.packs.repository.PackSource;
 import net.minecraft.server.packs.repository.RepositorySource;
 import net.minecraft.server.packs.resources.IoSupplier;
 //? if >=1.21 {
-/*import java.util.Optional;
-import net.minecraft.server.packs.PackLocationInfo;
-import net.minecraft.server.packs.PackResources;
-import net.minecraft.server.packs.PackSelectionConfig;
-*///?}
-//? if >=26.3 {
-/*import net.minecraft.server.packs.PackMetadataResources;
+/*import net.minecraft.server.packs.PackLocationInfo;
 *///?}
 
 /**
@@ -36,12 +29,12 @@ import net.minecraft.server.packs.PackSelectionConfig;
 public final class OverridePack implements RepositorySource {
     @Override
     public void loadPacks(Consumer<Pack> out) {
-        Path root = LootOverrides.folder();
+        Path root = JesPack.folder();
         if (!Files.isDirectory(root.resolve("data"))) {
             return;
         }
         try {
-            LootOverrides.ensurePack(root);
+            JesPack.ensurePack(root);
         } catch (IOException e) {
             JesLog.warnOnce("override-pack", "Couldn't set up the loot override pack in {}: {}", root, e.toString());
             JesLog.debug("Couldn't set up the loot override pack in {}", root, e);
@@ -49,38 +42,8 @@ public final class OverridePack implements RepositorySource {
         }
         // The game opens the pack once to read its details and again to load it, so check once for both.
         Set<ResourceLocation> broken = CheckedResources.findBroken(root);
-        //? if >=26.3 {
-        /*PackLocationInfo info = new PackLocationInfo(LootOverrides.PACK_ID, Component.translatable("pack.justenoughstructures.loot_overrides"),
-                PackSource.BUILT_IN, Optional.empty());
-        Pack pack = Pack.readMetaAndCreate(info, new Pack.ResourcesSupplier() {
-            @Override
-            public PackMetadataResources openMetadata(PackLocationInfo location) {
-                return new CheckedResources(location, root, broken);
-            }
-
-            @Override
-            public Stream<PackResources> openResources(PackLocationInfo location, Pack.Metadata metadata) {
-                return Stream.of(new CheckedResources(location, root, broken));
-            }
-        }, PackType.SERVER_DATA, new PackSelectionConfig(true, Pack.Position.TOP, false));
-        *///?} else if >=1.21 {
-        /*PackLocationInfo info = new PackLocationInfo(LootOverrides.PACK_ID, Component.translatable("pack.justenoughstructures.loot_overrides"),
-                PackSource.BUILT_IN, Optional.empty());
-        Pack pack = Pack.readMetaAndCreate(info, new Pack.ResourcesSupplier() {
-            @Override
-            public PackResources openPrimary(PackLocationInfo location) {
-                return new CheckedResources(location, root, broken);
-            }
-
-            @Override
-            public PackResources openFull(PackLocationInfo location, Pack.Metadata metadata) {
-                return openPrimary(location);
-            }
-        }, PackType.SERVER_DATA, new PackSelectionConfig(true, Pack.Position.TOP, false));
-        *///?} else {
-        Pack pack = Pack.readMetaAndCreate(LootOverrides.PACK_ID, Component.translatable("pack.justenoughstructures.loot_overrides"),
-                true, id -> new CheckedResources(id, root, broken), PackType.SERVER_DATA, Pack.Position.TOP, PackSource.BUILT_IN);
-        //?}
+        Pack pack = JesPack.alwaysOn(JesPack.ID, Component.translatable("pack.justenoughstructures.loot_overrides"), PackType.SERVER_DATA,
+                location -> new CheckedResources(location, root, broken));
         if (pack != null) {
             out.accept(pack);
         }
@@ -135,7 +98,7 @@ public final class OverridePack implements RepositorySource {
                     ResourceLocation table = ResourceLocation.tryBuild(namespace, tablePath);
                     Component problem;
                     try {
-                        problem = table == null ? Component.literal(path) : LootOverrides.check(table, Files.readString(file));
+                        problem = table == null ? Component.literal(path) : LootTableCheck.check(table, Files.readString(file));
                     } catch (IOException e) {
                         problem = Component.literal(String.valueOf(e.getMessage()));
                     }

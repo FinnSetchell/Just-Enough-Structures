@@ -9,6 +9,7 @@ import com.finndog.justenoughstructures.network.Codecs;
 import com.finndog.justenoughstructures.network.JesNetwork;
 import com.finndog.justenoughstructures.overrides.JsonMerge;
 import com.finndog.justenoughstructures.overrides.LootOverrides;
+import com.finndog.justenoughstructures.overrides.LootTableCheck;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonArray;
@@ -1740,7 +1741,7 @@ public final class LootEditorScreen extends BackdropScreen implements Nav.Page, 
         if (previewProblem != null) {
             int below = Gui.fineWrapped(g, font, previewProblem, x + 2, top, oddsW - 4, bad());
             // If the problem names a pool or entry, add a link that selects it.
-            LootOverrides.Fault fault = raw || draft == null ? null : LootOverrides.Fault.of(previewProblem);
+            LootTableCheck.Fault fault = raw || draft == null ? null : LootTableCheck.Fault.of(previewProblem);
             if (fault != null && JsonPaths.object(draft, fault.entry() < 0 ? JsonPaths.join("pools", fault.pool())
                     : EntryTree.path(fault.pool(), fault.entry(), fault.child())) != null) {
                 ui.link(g, Component.translatable("screen.justenoughstructures.editor.show_fault"), x + 2, below + 3, true,

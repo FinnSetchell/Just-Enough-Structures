@@ -4,11 +4,8 @@ import com.finndog.justenoughstructures.FileFormat;
 import com.finndog.justenoughstructures.Ids;
 import com.finndog.justenoughstructures.JesLog;
 import com.finndog.justenoughstructures.JustEnoughStructures;
-import com.finndog.justenoughstructures.SafeFiles;
 import com.finndog.justenoughstructures.TextJson;
 import com.finndog.justenoughstructures.catalog.StructureInfo;
-import com.google.gson.Gson;
-import com.google.gson.GsonBuilder;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import java.io.IOException;
@@ -36,7 +33,6 @@ import net.minecraft.server.packs.resources.ResourceManager;
  * gets no file at all, so the mod's own stays in charge.
  */
 public final class StructureInfoFiles {
-    private static final Gson PRETTY = new GsonBuilder().setPrettyPrinting().disableHtmlEscaping().create();
 
     private StructureInfoFiles() {
     }
@@ -47,7 +43,7 @@ public final class StructureInfoFiles {
 
     /** Whether the JES pack has a file for this structure. */
     public static boolean written(ResourceLocation id) {
-        return Files.exists(file(LootOverrides.folder(), id));
+        return Files.exists(file(JesPack.folder(), id));
     }
 
     /** What the mods and datapacks say about a structure, leaving out the JES pack. */
@@ -56,7 +52,7 @@ public final class StructureInfoFiles {
         List<Resource> stack = resources.getResourceStack(location);
         for (int i = stack.size() - 1; i >= 0; i--) {
             Resource resource = stack.get(i);
-            if (LootOverrides.PACK_ID.equals(resource.sourcePackId())) {
+            if (JesPack.ID.equals(resource.sourcePackId())) {
                 continue;
             }
             try (InputStream in = resource.open()) {
@@ -90,7 +86,7 @@ public final class StructureInfoFiles {
         } else {
             info = new StructureInfo(Component.literal(text), null, secret);
         }
-        Path root = LootOverrides.folder();
+        Path root = JesPack.folder();
         Path file = file(root, id);
         try {
             if (same(info, mods)) {
@@ -100,9 +96,8 @@ public final class StructureInfoFiles {
                 if (Files.exists(file)) {
                     FileFormat.check(JsonParser.parseString(Files.readString(file)).getAsJsonObject(), file);
                 }
-                LootOverrides.ensurePack(root);
-                Files.createDirectories(file.getParent());
-                SafeFiles.write(file, PRETTY.toJson(FileFormat.stamped(toJson(info))));
+                JesPack.ensurePack(root);
+                JsonFiles.writeStamped(file, toJson(info));
             }
         } catch (IOException | RuntimeException e) {
             JustEnoughStructures.LOGGER.warn("Couldn't save what players are told about {}: {}", id, e.toString());

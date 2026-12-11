@@ -1,10 +1,7 @@
 package com.finndog.justenoughstructures.overrides;
 
 import com.finndog.justenoughstructures.FileFormat;
-import com.finndog.justenoughstructures.SafeFiles;
 import com.finndog.justenoughstructures.TrailingCommas;
-import com.google.gson.Gson;
-import com.google.gson.GsonBuilder;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
@@ -26,7 +23,6 @@ import net.minecraft.resources.ResourceLocation;
  * can find, replace and set aside entries without knowing what else they hold. A file that can't be read is never written over.
  */
 final class PatchFile {
-    private static final Gson PRETTY = new GsonBuilder().setPrettyPrinting().disableHtmlEscaping().create();
 
     private final String name;
 
@@ -35,7 +31,7 @@ final class PatchFile {
     }
 
     Path path() {
-        return LootOverrides.folder().resolve(name);
+        return JesPack.folder().resolve(name);
     }
 
     /** The entries in use, in the order they were saved. Throws if the file can't be read. */
@@ -155,7 +151,6 @@ final class PatchFile {
 
     private void write(JsonObject json) throws IOException {
         Path file = path();
-        Files.createDirectories(file.getParent());
-        SafeFiles.write(file, PRETTY.toJson(FileFormat.stamped(json)));
+        JsonFiles.writeStamped(file, json);
     }
 }

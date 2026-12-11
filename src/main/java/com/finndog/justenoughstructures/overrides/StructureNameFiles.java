@@ -2,9 +2,6 @@ package com.finndog.justenoughstructures.overrides;
 
 import com.finndog.justenoughstructures.JesLog;
 import com.finndog.justenoughstructures.JustEnoughStructures;
-import com.finndog.justenoughstructures.SafeFiles;
-import com.google.gson.Gson;
-import com.google.gson.GsonBuilder;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
@@ -34,7 +31,6 @@ public final class StructureNameFiles {
     /** The longest a language's code can be, like en_us. */
     public static final int MAX_LANGUAGE = 16;
     private static final Pattern LANGUAGE = Pattern.compile("[a-z0-9_]{2," + MAX_LANGUAGE + "}");
-    private static final Gson PRETTY = new GsonBuilder().setPrettyPrinting().disableHtmlEscaping().create();
     /** Every language's names by lang key, read when first asked for, and again after a save or a /reload. */
     private static volatile Map<String, Map<String, String>> names;
 
@@ -64,7 +60,7 @@ public final class StructureNameFiles {
     public static Map<String, Map<String, String>> all() {
         Map<String, Map<String, String>> known = names;
         if (known == null) {
-            known = read(folder(LootOverrides.folder()));
+            known = read(folder(JesPack.folder()));
             names = known;
         }
         return known;
@@ -83,7 +79,7 @@ public final class StructureNameFiles {
      */
     public static Map<String, String> laidOver(Map<String, String> strings, List<String> languages) {
         try {
-            Map<String, Map<String, String>> saved = read(folder(LootOverrides.folder()));
+            Map<String, Map<String, String>> saved = read(folder(JesPack.folder()));
             Map<String, String> out = strings;
             for (String language : languages) {
                 Map<String, String> inLanguage = saved.get(language);
@@ -146,7 +142,7 @@ public final class StructureNameFiles {
         if (!isLanguage(language)) {
             return Component.translatable("screen.justenoughstructures.tools.no_language", String.valueOf(language));
         }
-        Path root = LootOverrides.folder();
+        Path root = JesPack.folder();
         Path file = folder(root).resolve(language + ".json");
         String text = tidy(name);
         try {
@@ -163,9 +159,8 @@ public final class StructureNameFiles {
             if (json.size() == 0) {
                 Files.deleteIfExists(file);
             } else {
-                LootOverrides.ensurePack(root);
-                Files.createDirectories(file.getParent());
-                SafeFiles.write(file, PRETTY.toJson(json));
+                JesPack.ensurePack(root);
+                JsonFiles.write(file, json);
             }
         } catch (IOException | RuntimeException e) {
             JustEnoughStructures.LOGGER.warn("Couldn't save the name of {}: {}", id, e.toString());

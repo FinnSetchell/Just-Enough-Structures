@@ -5,7 +5,7 @@ import com.finndog.justenoughstructures.capture.CaptureResult;
 import com.finndog.justenoughstructures.capture.StructureCapture;
 import com.finndog.justenoughstructures.capture.StructureSnapshot;
 import com.finndog.justenoughstructures.mixin.StructureTemplateAccessor;
-import com.finndog.justenoughstructures.overrides.LootOverrides;
+import com.finndog.justenoughstructures.overrides.JesPack;
 import com.finndog.justenoughstructures.server.ServerConfig;
 import java.util.List;
 import java.util.Set;
@@ -65,7 +65,7 @@ public final class TestSupport {
     public static void leaveOutUnusedPacks(MinecraftServer server) {
         PackRepository packs = server.getPackRepository();
         List<String> used = List.copyOf(packs.getSelectedIds());
-        List<String> unused = packs.getAvailableIds().stream().filter(id -> !used.contains(id) && !id.equals(LootOverrides.PACK_ID)).toList();
+        List<String> unused = packs.getAvailableIds().stream().filter(id -> !used.contains(id) && !id.equals(JesPack.ID)).toList();
         WorldData world = server.getWorldData();
         world.setDataConfiguration(new WorldDataConfiguration(new DataPackConfig(used, unused), world.enabledFeatures()));
     }
