@@ -54,7 +54,8 @@ public final class TableHashTests {
 
     /**
      * A table that nests itself hashes, and the same each time, rather than going round for ever: the
-     * game rolls such a nested table as nothing, so its name alone goes into the hash.
+     * game rolls such a nested table as nothing, so its name alone goes into the hash. Up to 26.2: from
+     * 26.3 the game refuses to load such a table.
      */
     public static void tableNestingItselfHashes(GameTestHelper helper) {
         ResourceLocation table = Ids.parse("justenoughstructures_gametest:chests/nests_itself");

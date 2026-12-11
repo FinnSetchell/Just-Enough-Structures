@@ -275,10 +275,13 @@ public final class JesGameTests {
         TableHashTests.tableHashIgnoresKeyOrder(helper);
     }
 
+    // From 26.3 the game won't load a table that nests itself (the build leaves the test's table out).
+    //? if <26.3 {
     @GameTest(template = EMPTY_STRUCTURE)
     public void tableNestingItselfHashes(GameTestHelper helper) {
         TableHashTests.tableNestingItselfHashes(helper);
     }
+    //?}
 
 
     // Reloads the server's datapacks, so it runs on its own rather than alongside other tests.

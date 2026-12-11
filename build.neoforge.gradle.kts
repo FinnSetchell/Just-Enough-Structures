@@ -42,6 +42,8 @@ val gametest: SourceSet = sourceSets.create("gametest") {
     // From 26.1 the tests' environments are registered along with the tests, as NeoForge offers no
     // way to look up the ones in data.
     resources.exclude("data/justenoughstructures_gametest/test_environment/**")
+    // From 26.3 the game refuses a loot table that nests itself, and won't start, so the test of one stays out.
+    if (sc.current.parsed >= "26.3") resources.exclude("data/justenoughstructures_gametest/loot_table/chests/nests_itself.json")
     resources.srcDir(rootProject.file("src/neoforge/gametest-resources"))
     compileClasspath += sourceSets.main.get().compileClasspath + sourceSets.main.get().output
     runtimeClasspath += sourceSets.main.get().runtimeClasspath + sourceSets.main.get().output

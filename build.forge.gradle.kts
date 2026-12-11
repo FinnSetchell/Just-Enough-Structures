@@ -49,6 +49,8 @@ val gametest: SourceSet = sourceSets.create("gametest") {
     java.exclude("**/fabric/**", "**/neoforge/**")
     java.exclude(withoutIntegrations)
     resources.exclude("fabric.mod.json")
+    // From 26.3 the game refuses a loot table that nests itself, and won't start, so the test of one stays out.
+    if (sc.current.parsed >= "26.3") resources.exclude("data/justenoughstructures_gametest/loot_table/chests/nests_itself.json")
     resources.srcDir(rootProject.file("src/forge/gametest-resources"))
     compileClasspath += sourceSets.main.get().compileClasspath + sourceSets.main.get().output
     runtimeClasspath += sourceSets.main.get().runtimeClasspath + sourceSets.main.get().output
