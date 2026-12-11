@@ -23,7 +23,6 @@ import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -153,7 +152,7 @@ public final class PackToolsServer {
      */
     public static Component saveRules(MinecraftServer server, ServerConfig.Settings asked) {
         ServerConfig.Settings before = ServerConfig.get();
-        ServerConfig.Settings settings = checked(asked);
+        ServerConfig.Settings settings = ServerConfig.checked(asked);
         try {
             ServerConfig.save(ServerConfig.file(), settings);
         } catch (IOException e) {
@@ -202,29 +201,6 @@ public final class PackToolsServer {
             JustEnoughStructures.LOGGER.warn("Couldn't save {}: {}", ServerConfig.file(), e.toString());
             JesLog.debug("Couldn't save {}", ServerConfig.file(), e);
         }
-    }
-
-    /** Only what server.json5 allows: levels from 0 to 4, or -1 to 4 for Pack tools, and real player names. */
-    static ServerConfig.Settings checked(ServerConfig.Settings s) {
-        Set<String> names = new LinkedHashSet<>();
-        for (String name : s.packTools().players()) {
-            String trimmed = name.trim();
-            if (ServerConfig.isPlayerName(trimmed) && names.stream().noneMatch(trimmed::equalsIgnoreCase)) {
-                names.add(trimmed);
-            }
-        }
-        Set<String> mods = new TreeSet<>();
-        for (String mod : s.hiddenMods()) {
-            if (ResourceLocation.tryParse(mod + ":any") != null) {
-                mods.add(mod);
-            }
-        }
-        return new ServerConfig.Settings(Set.copyOf(s.hiddenStructures()), Set.copyOf(mods), clamp(s.locatePermission(), 0), clamp(s.teleportPermission(), 0),
-                s.showLootLocations(), new ServerConfig.PackTools(List.copyOf(names), clamp(s.packTools().permissionLevel(), -1)), s.containerChanges());
-    }
-
-    private static int clamp(int level, int lowest) {
-        return Math.max(lowest, Math.min(4, level));
     }
 
     /** Saves what players are told about a structure: its notes, and whether where its loot is stays a secret. */

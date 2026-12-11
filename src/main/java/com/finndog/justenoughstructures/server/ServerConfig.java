@@ -18,6 +18,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.TreeSet;
 import net.minecraft.resources.ResourceLocation;
 import org.slf4j.helpers.MessageFormatter;
 
@@ -97,6 +98,30 @@ public final class ServerConfig {
 
         public boolean hides(ResourceLocation id) {
             return hiddenMods.contains(id.getNamespace()) || hiddenStructures.contains(id);
+        }
+
+        public Settings withHidden(Set<ResourceLocation> structures, Set<String> mods) {
+            return new Settings(structures, mods, locatePermission, teleportPermission, showLootLocations, packTools, containerChanges);
+        }
+
+        public Settings withLocatePermission(int level) {
+            return new Settings(hiddenStructures, hiddenMods, level, teleportPermission, showLootLocations, packTools, containerChanges);
+        }
+
+        public Settings withTeleportPermission(int level) {
+            return new Settings(hiddenStructures, hiddenMods, locatePermission, level, showLootLocations, packTools, containerChanges);
+        }
+
+        public Settings withShowLootLocations(boolean show) {
+            return new Settings(hiddenStructures, hiddenMods, locatePermission, teleportPermission, show, packTools, containerChanges);
+        }
+
+        public Settings withPackTools(PackTools tools) {
+            return new Settings(hiddenStructures, hiddenMods, locatePermission, teleportPermission, showLootLocations, tools, containerChanges);
+        }
+
+        public Settings withContainerChanges(boolean use) {
+            return new Settings(hiddenStructures, hiddenMods, locatePermission, teleportPermission, showLootLocations, packTools, use);
         }
     }
 
@@ -373,6 +398,29 @@ public final class ServerConfig {
             }
         }
         return new PackTools(List.copyOf(players), level);
+    }
+
+    /** Only what server.json5 allows: levels from 0 to 4, or -1 to 4 for Pack tools, and real player names. */
+    public static Settings checked(Settings s) {
+        Set<String> names = new LinkedHashSet<>();
+        for (String name : s.packTools().players()) {
+            String trimmed = name.trim();
+            if (isPlayerName(trimmed) && names.stream().noneMatch(trimmed::equalsIgnoreCase)) {
+                names.add(trimmed);
+            }
+        }
+        Set<String> mods = new TreeSet<>();
+        for (String mod : s.hiddenMods()) {
+            if (ResourceLocation.tryParse(mod + ":any") != null) {
+                mods.add(mod);
+            }
+        }
+        return new Settings(Set.copyOf(s.hiddenStructures()), Set.copyOf(mods), clamp(s.locatePermission(), 0), clamp(s.teleportPermission(), 0),
+                s.showLootLocations(), new PackTools(List.copyOf(names), clamp(s.packTools().permissionLevel(), -1)), s.containerChanges());
+    }
+
+    private static int clamp(int level, int lowest) {
+        return Math.max(lowest, Math.min(4, level));
     }
 
     /** Letters, digits and underscores, 1 to 16 of them, as Minecraft allows. */

@@ -78,8 +78,8 @@ final class ToolsRules extends ToolsSection {
         int top = scroller.begin(g, ui, x, y, Math.min(w, Math.max(READABLE, codeW) + 8), h);
         int cw = scroller.width();
         int cy = ui.heading(g, Component.translatable("screen.justenoughstructures.tools.who_can"), x, top, cw);
-        cy = levelRow(g, ui, x, cy, cw, "locate", s.locatePermission(), 0, level -> with(s, level, s.teleportPermission(), s.packTools()));
-        cy = levelRow(g, ui, x, cy, cw, "teleport", s.teleportPermission(), 0, level -> with(s, s.locatePermission(), level, s.packTools()));
+        cy = levelRow(g, ui, x, cy, cw, "locate", s.locatePermission(), 0, level -> s.withLocatePermission(level));
+        cy = levelRow(g, ui, x, cy, cw, "teleport", s.teleportPermission(), 0, level -> s.withTeleportPermission(level));
 
         cy = ui.heading(g, Component.translatable("screen.justenoughstructures.tools.who_tools"), x, cy + HEADING_GAP, cw);
         cy = label(g, ui, x, cy, cw, "singleplayer", Component.translatable("screen.justenoughstructures.tools.cheats_on"));
@@ -107,13 +107,11 @@ final class ToolsRules extends ToolsSection {
         cy += LINE + 4;
         cy = label(g, ui, x, cy, cw, "node", Component.literal(PackToolsAccess.NODE));
         cy = levelRow(g, ui, x, cy, cw, "tools_level", s.packTools().permissionLevel(), -1,
-                level -> with(s, s.locatePermission(), s.teleportPermission(), new ServerConfig.PackTools(players, level)));
+                level -> s.withPackTools(new ServerConfig.PackTools(players, level)));
 
         cy = ui.heading(g, Component.translatable("screen.justenoughstructures.tools.players_see"), x, cy + HEADING_GAP, cw);
-        cy = switchRow(g, ui, x, cy, cw, "show_loot", s.showLootLocations(), () -> save(new ServerConfig.Settings(s.hiddenStructures(),
-                s.hiddenMods(), s.locatePermission(), s.teleportPermission(), !s.showLootLocations(), s.packTools(), s.containerChanges())), null);
-        cy = switchRow(g, ui, x, cy, cw, "use_changes", s.containerChanges(), () -> save(new ServerConfig.Settings(s.hiddenStructures(),
-                        s.hiddenMods(), s.locatePermission(), s.teleportPermission(), s.showLootLocations(), s.packTools(), !s.containerChanges())),
+        cy = switchRow(g, ui, x, cy, cw, "show_loot", s.showLootLocations(), () -> save(s.withShowLootLocations(!s.showLootLocations())), null);
+        cy = switchRow(g, ui, x, cy, cw, "use_changes", s.containerChanges(), () -> save(s.withContainerChanges(!s.containerChanges())),
                 screen.waiting(PackToolsState.RULES) ? Component.translatable("screen.justenoughstructures.tools.from_next_reload") : null);
 
         cy = ui.heading(g, Component.translatable("screen.justenoughstructures.tools.hide_mods"), x, cy + HEADING_GAP, cw);
@@ -258,8 +256,7 @@ final class ToolsRules extends ToolsSection {
         } else {
             mods.remove(namespace);
         }
-        return new ServerConfig.Settings(s.hiddenStructures(), mods, s.locatePermission(), s.teleportPermission(), s.showLootLocations(),
-                s.packTools(), s.containerChanges());
+        return s.withHidden(s.hiddenStructures(), mods);
     }
 
     static ServerConfig.Settings hideStructure(ServerConfig.Settings s, ResourceLocation id, boolean hide) {
@@ -270,12 +267,7 @@ final class ToolsRules extends ToolsSection {
         } else {
             structures.remove(id);
         }
-        return new ServerConfig.Settings(structures, mods, s.locatePermission(), s.teleportPermission(), s.showLootLocations(),
-                s.packTools(), s.containerChanges());
-    }
-
-    private static ServerConfig.Settings with(ServerConfig.Settings s, int locate, int teleport, ServerConfig.PackTools tools) {
-        return new ServerConfig.Settings(s.hiddenStructures(), s.hiddenMods(), locate, teleport, s.showLootLocations(), tools, s.containerChanges());
+        return s.withHidden(structures, mods);
     }
 
     private void addPlayer() {
@@ -293,14 +285,14 @@ final class ToolsRules extends ToolsSection {
         if (nameBox != null) {
             nameBox.setValue("");
         }
-        save(with(s, s.locatePermission(), s.teleportPermission(), new ServerConfig.PackTools(players, s.packTools().permissionLevel())));
+        save(s.withPackTools(new ServerConfig.PackTools(players, s.packTools().permissionLevel())));
     }
 
     private void removePlayer(String name) {
         ServerConfig.Settings s = screen.state().settings();
         List<String> players = new ArrayList<>(s.packTools().players());
         players.removeIf(name::equalsIgnoreCase);
-        save(with(s, s.locatePermission(), s.teleportPermission(), new ServerConfig.PackTools(players, s.packTools().permissionLevel())));
+        save(s.withPackTools(new ServerConfig.PackTools(players, s.packTools().permissionLevel())));
     }
 
     private void save(ServerConfig.Settings settings) {

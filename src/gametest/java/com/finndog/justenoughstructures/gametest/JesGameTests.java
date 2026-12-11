@@ -1098,6 +1098,11 @@ public final class JesGameTests {
     }
 
     @GameTest(template = EMPTY_STRUCTURE)
+    public void settingsChangeOneAtATime(GameTestHelper helper) {
+        SettingsTests.settingsChangeOneAtATime(helper);
+    }
+
+    @GameTest(template = EMPTY_STRUCTURE)
     public void oldSettingsFilesGainNewSettings(GameTestHelper helper) {
         SettingsTests.oldSettingsFilesGainNewSettings(helper);
     }

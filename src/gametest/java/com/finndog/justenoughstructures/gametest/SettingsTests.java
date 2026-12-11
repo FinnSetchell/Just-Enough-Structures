@@ -358,6 +358,31 @@ public final class SettingsTests {
         helper.succeed();
     }
 
+    /** Each wither changes its own setting and keeps the rest. */
+    public static void settingsChangeOneAtATime(GameTestHelper helper) {
+        ServerConfig.PackTools tools = new ServerConfig.PackTools(List.of("Steve"), 2);
+        ServerConfig.Settings s = new ServerConfig.Settings(Set.of(Ids.parse("igloo")), Set.of("somemod"), 1, 3, true, tools, false);
+        ServerConfig.PackTools others = new ServerConfig.PackTools(List.of("Alex"), -1);
+        Map<String, ServerConfig.Settings[]> pairs = new LinkedHashMap<>();
+        pairs.put("hidden", new ServerConfig.Settings[] {s.withHidden(Set.of(), Set.of("other")),
+                new ServerConfig.Settings(Set.of(), Set.of("other"), 1, 3, true, tools, false)});
+        pairs.put("locate", new ServerConfig.Settings[] {s.withLocatePermission(4), new ServerConfig.Settings(s.hiddenStructures(), s.hiddenMods(), 4, 3, true, tools, false)});
+        pairs.put("teleport", new ServerConfig.Settings[] {s.withTeleportPermission(0), new ServerConfig.Settings(s.hiddenStructures(), s.hiddenMods(), 1, 0, true, tools, false)});
+        pairs.put("loot", new ServerConfig.Settings[] {s.withShowLootLocations(false), new ServerConfig.Settings(s.hiddenStructures(), s.hiddenMods(), 1, 3, false, tools, false)});
+        pairs.put("tools", new ServerConfig.Settings[] {s.withPackTools(others), new ServerConfig.Settings(s.hiddenStructures(), s.hiddenMods(), 1, 3, true, others, false)});
+        pairs.put("containers", new ServerConfig.Settings[] {s.withContainerChanges(true), new ServerConfig.Settings(s.hiddenStructures(), s.hiddenMods(), 1, 3, true, tools, true)});
+        pairs.forEach((what, pair) -> helper.assertTrue(pair[0].equals(pair[1]), what + ": got " + pair[0] + ", wanted " + pair[1]));
+
+        ServerConfig.Settings asked = new ServerConfig.Settings(Set.of(Ids.parse("igloo")), Set.of("somemod", "Bad Mod"), -3, 9, false,
+                new ServerConfig.PackTools(List.of(" Steve ", "steve", "not a name", "Alex_2"), -5), true);
+        ServerConfig.Settings checked = ServerConfig.checked(asked);
+        ServerConfig.Settings wanted = new ServerConfig.Settings(Set.of(Ids.parse("igloo")), Set.of("somemod"), 0, 4, false,
+                new ServerConfig.PackTools(List.of("Steve", "Alex_2"), -1), true);
+        helper.assertTrue(checked.equals(wanted), "checked " + asked + " into " + checked + ", wanted " + wanted);
+        helper.assertTrue(ServerConfig.checked(wanted).equals(wanted), "checking settings that were already fine changed them");
+        helper.succeed();
+    }
+
     /** Hidden structures are left out of the list and can't be located. */
     public static void hiddenStructuresStayHidden(GameTestHelper helper) {
         ServerConfig.Settings before = ServerConfig.get();
