@@ -114,6 +114,7 @@ public final class Scenarios {
             case "modifier_items" -> ModifierItemsScenario.build(mc);
             case "placed" -> PlacedScenario.build(mc);
             case "ui_clicks" -> UiClicksScenario.build(mc);
+            case "edit_screens" -> EditScreensScenario.build(mc);
             //? if ftbquests {
             case "ftb_quests" -> FtbQuestsScenario.build(mc);
             //?}
