@@ -7,6 +7,7 @@ import com.finndog.justenoughstructures.capture.CaptureResult;
 import com.finndog.justenoughstructures.network.Blobs;
 import com.finndog.justenoughstructures.network.Codecs;
 import com.finndog.justenoughstructures.network.JesNetwork;
+import com.finndog.justenoughstructures.server.Captures;
 import com.finndog.justenoughstructures.server.JesServer;
 import java.io.ByteArrayOutputStream;
 import java.util.HashMap;
@@ -57,8 +58,8 @@ public final class PreviewGuardTests {
                 }
             }
         });
-        JesServer.Capturer real = JesServer.capturer();
-        JesServer.setCapturer((server, structure, seed, preview, unwanted) -> {
+        Captures.Capturer real = Captures.capturer();
+        Captures.setCapturer((server, structure, seed, preview, unwanted) -> {
             if (seed < FIRST_SEED || seed >= FIRST_SEED + failures.size()) {
                 return real.capture(server, structure, seed, preview, unwanted);
             }
@@ -70,7 +71,7 @@ public final class PreviewGuardTests {
         });
         // One at a time: a player's newer preview takes the place of the one before.
         int[] asked = {1};
-        JesServer.onRequestCapture(player, 1, igloo, FIRST_SEED, true, 0);
+        Captures.onRequestCapture(player, 1, igloo, FIRST_SEED, true, 0);
         helper.succeedWhen(() -> {
             while (true) {
                 byte[] answer = answers.get(asked[0]);
@@ -86,9 +87,9 @@ public final class PreviewGuardTests {
                     break;
                 }
                 asked[0]++;
-                JesServer.onRequestCapture(player, asked[0], igloo, FIRST_SEED + asked[0] - 1, true, 0);
+                Captures.onRequestCapture(player, asked[0], igloo, FIRST_SEED + asked[0] - 1, true, 0);
             }
-            JesServer.setCapturer(real);
+            Captures.setCapturer(real);
             JesNetwork.setServerSender(sender);
             JesServer.left(player);
         });

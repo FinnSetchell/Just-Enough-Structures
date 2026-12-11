@@ -237,7 +237,7 @@ public final class SavedPreviews {
 
     /** A structure's capture as players are sent it for its preview. */
     static byte[] payloadOf(MinecraftServer server, ResourceLocation id, long seed, CaptureResult result) {
-        CaptureResult sent = JesServer.forPlayers(id, result);
+        CaptureResult sent = Captures.forPlayers(id, result);
         return Codecs.packCapture(server.registryAccess(), id, seed, sent);
     }
 

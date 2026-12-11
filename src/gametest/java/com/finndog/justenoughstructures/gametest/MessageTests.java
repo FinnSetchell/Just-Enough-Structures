@@ -13,6 +13,7 @@ import com.finndog.justenoughstructures.network.JesNetwork;
 import com.finndog.justenoughstructures.overrides.LootOverrides;
 import com.finndog.justenoughstructures.server.CompassSearch;
 import com.finndog.justenoughstructures.server.JesServer;
+import com.finndog.justenoughstructures.server.Locating;
 import com.finndog.justenoughstructures.server.PackToolsServer;
 import com.finndog.justenoughstructures.server.ServerConfig;
 import java.util.ArrayList;
@@ -198,22 +199,22 @@ public final class MessageTests {
 
         ServerPlayer player = TestPlayers.mock(helper);
         ServerConfig.Settings before = ServerConfig.get();
-        CompassSearch compass = JesServer.compassSearch();
+        CompassSearch compass = Locating.compassSearch();
         try {
             // Anyone can locate and operators teleport, there's a compass to search with, and Pack tools is for operators.
             ServerConfig.set(new ServerConfig.Settings(Set.of(), Set.of(), 0, 3, true, ServerConfig.PackTools.level(4)));
-            JesServer.setCompassSearch((who, structure) -> Component.empty());
+            Locating.setCompassSearch((who, structure) -> Component.empty());
             Codecs.BrowserSettings told = read(helper, only(helper, sent(player, JesNetwork.SETTINGS, () -> JesServer.onRequestCatalog(player)), "settings"),
                     Codecs::readBrowserSettings);
             helper.assertTrue(told.equals(new Codecs.BrowserSettings(0, 3, false, true, false, false)), "a player who can't use Pack tools, with a compass, was told " + told);
 
             // No compass, and Pack tools for everyone.
             ServerConfig.set(new ServerConfig.Settings(Set.of(), Set.of(), 2, 4, true, ServerConfig.PackTools.level(0)));
-            JesServer.setCompassSearch(null);
+            Locating.setCompassSearch(null);
             told = read(helper, only(helper, sent(player, JesNetwork.SETTINGS, () -> JesServer.onRequestCatalog(player)), "settings"), Codecs::readBrowserSettings);
             helper.assertTrue(told.equals(new Codecs.BrowserSettings(2, 4, false, false, true, false)), "a player who can use Pack tools, with no compass, was told " + told);
         } finally {
-            JesServer.setCompassSearch(compass);
+            Locating.setCompassSearch(compass);
             ServerConfig.set(before);
             JesServer.left(player);
         }
@@ -340,7 +341,7 @@ public final class MessageTests {
         ServerConfig.Settings before = ServerConfig.get();
         try {
             ServerConfig.set(new ServerConfig.Settings(Set.of(igloo), Set.of(), 0, 2, true, ServerConfig.PackTools.level(4)));
-            Codecs.LocateReply told = read(helper, only(helper, sent(player, JesNetwork.LOCATE, () -> JesServer.onRequestLocate(player, 11, igloo, false)), "locate"),
+            Codecs.LocateReply told = read(helper, only(helper, sent(player, JesNetwork.LOCATE, () -> Locating.onRequestLocate(player, 11, igloo, false)), "locate"),
                     Codecs::readLocateReply);
             helper.assertTrue(told.requestId() == 11 && key(told.reply()).endsWith("locate_hidden"), "locating a hidden structure was answered with " + told);
         } finally {
@@ -358,7 +359,7 @@ public final class MessageTests {
         ServerPlayer player = TestPlayers.mock(helper);
         ResourceLocation igloo = Ids.parse("igloo");
         ServerConfig.Settings before = ServerConfig.get();
-        JesServer.forgetLocateTimes();
+        Locating.forgetLocateTimes();
         try {
             ServerConfig.set(new ServerConfig.Settings(Set.of(), Set.of(), 0, 2, true, ServerConfig.PackTools.level(4)));
             Codecs.LocateReply first = locate(helper, player, 21, igloo);
@@ -372,7 +373,7 @@ public final class MessageTests {
         } finally {
             setOperator(player, false);
             ServerConfig.set(before);
-            JesServer.forgetLocateTimes();
+            Locating.forgetLocateTimes();
         }
         helper.succeed();
     }
@@ -386,14 +387,14 @@ public final class MessageTests {
         try {
             ServerConfig.set(new ServerConfig.Settings(Set.of(), Set.of(), 0, 2, true, ServerConfig.PackTools.level(4)));
             locate(helper, first, 41, igloo);
-            helper.assertTrue(JesServer.keepsLocateWait(first), "a locate didn't start the player's wait");
+            helper.assertTrue(Locating.keepsLocateWait(first), "a locate didn't start the player's wait");
             // As if the first player had located 11 s ago, and the wait of 10 s were over.
-            JesServer.backdateLocateWait(first, 11_000);
+            Locating.backdateLocateWait(first, 11_000);
             locate(helper, second, 42, igloo);
-            helper.assertFalse(JesServer.keepsLocateWait(first), "a player's wait was kept after it was over");
+            helper.assertFalse(Locating.keepsLocateWait(first), "a player's wait was kept after it was over");
         } finally {
             ServerConfig.set(before);
-            JesServer.forgetLocateTimes();
+            Locating.forgetLocateTimes();
         }
         helper.succeed();
     }
@@ -409,7 +410,7 @@ public final class MessageTests {
         ResourceLocation igloo = Ids.parse("igloo");
         ServerConfig.Settings before = ServerConfig.get();
         Language language = Language.getInstance();
-        JesServer.forgetLocateTimes();
+        Locating.forgetLocateTimes();
         try {
             ServerConfig.set(new ServerConfig.Settings(Set.of(), Set.of(), 0, 2, true, ServerConfig.PackTools.level(4)));
             locate(helper, player, 31, igloo);
@@ -426,7 +427,7 @@ public final class MessageTests {
         } finally {
             Language.inject(language);
             ServerConfig.set(before);
-            JesServer.forgetLocateTimes();
+            Locating.forgetLocateTimes();
         }
         helper.succeed();
     }
@@ -522,7 +523,7 @@ public final class MessageTests {
     /** A locate asked for the way the browser asks for one, and the server's answer to it. */
     private static Codecs.LocateReply locate(GameTestHelper helper, ServerPlayer player, int requestId, ResourceLocation id) {
         var server = helper.getLevel().getServer();
-        return read(helper, only(helper, sent(player, JesNetwork.LOCATE, () -> JesServer.queueLocate(server, player, requestId, id, false)), "locate"),
+        return read(helper, only(helper, sent(player, JesNetwork.LOCATE, () -> Locating.queueLocate(server, player, requestId, id, false)), "locate"),
                 Codecs::readLocateReply);
     }
 

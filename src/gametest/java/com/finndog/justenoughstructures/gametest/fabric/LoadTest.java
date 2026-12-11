@@ -8,6 +8,7 @@ import com.finndog.justenoughstructures.loot.LootRolls;
 import com.finndog.justenoughstructures.network.Blobs;
 import com.finndog.justenoughstructures.network.Codecs;
 import com.finndog.justenoughstructures.network.JesNetwork;
+import com.finndog.justenoughstructures.server.Captures;
 import com.finndog.justenoughstructures.server.JesServer;
 import com.finndog.justenoughstructures.server.LootIndexStore;
 import com.finndog.justenoughstructures.server.SavedPreviews;
@@ -233,7 +234,7 @@ public final class LoadTest implements DedicatedServerModInitializer {
                 built.add(new Built(id, false, 0, 0, nanos, 0, List.of(), result.error()));
                 continue;
             }
-            CaptureResult sent = JesServer.forPlayers(id, result);
+            CaptureResult sent = Captures.forPlayers(id, result);
             int bytes = Codecs.packCapture(server.registryAccess(), id, seed, sent).length;
             List<ResourceLocation> tables = result.snapshot().containers().stream()
                     .map(StructureSnapshot.Container::lootTable)
@@ -502,7 +503,7 @@ public final class LoadTest implements DedicatedServerModInitializer {
             sim.waiting.put(requestId, new Req(kind, id, now));
             phase.asked(kind);
             boolean preview = kind != Kind.PICTURE;
-            server.execute(() -> JesServer.onRequestCapture(sim.player, requestId, id, seed, preview, 0L));
+            server.execute(() -> Captures.onRequestCapture(sim.player, requestId, id, seed, preview, 0L));
             return requestId;
         }
 

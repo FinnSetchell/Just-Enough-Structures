@@ -3,15 +3,10 @@ package com.finndog.justenoughstructures.server;
 import com.finndog.justenoughstructures.Ids;
 import com.finndog.justenoughstructures.JesLog;
 import com.finndog.justenoughstructures.JustEnoughStructures;
-import com.finndog.justenoughstructures.Memory;
-import com.finndog.justenoughstructures.Levels;
 import com.finndog.justenoughstructures.Players;
 import com.finndog.justenoughstructures.Regs;
-import com.finndog.justenoughstructures.Threads;
-import com.finndog.justenoughstructures.capture.CaptureResult;
 import com.finndog.justenoughstructures.capture.StructureCapture;
 import com.finndog.justenoughstructures.catalog.StructureCatalog;
-import com.finndog.justenoughstructures.catalog.StructureInfo;
 import com.finndog.justenoughstructures.loot.LootMath;
 import com.finndog.justenoughstructures.loot.LootOdds;
 import com.finndog.justenoughstructures.loot.LootRolls;
@@ -22,36 +17,21 @@ import com.finndog.justenoughstructures.network.JesNetwork;
 import com.finndog.justenoughstructures.overrides.LootOverrides;
 import com.finndog.justenoughstructures.overrides.StructureNameFiles;
 import com.finndog.justenoughstructures.overrides.TemplatePatches;
-import com.mojang.datafixers.util.Pair;
-import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.Iterator;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.function.BiConsumer;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
-import net.minecraft.Util;
-import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
-import net.minecraft.core.HolderSet;
-import net.minecraft.core.SectionPos;
-import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceKey;
-import net.minecraft.server.level.ServerLevel;
-import net.minecraft.world.level.dimension.DimensionType;
 import net.minecraft.world.level.levelgen.structure.Structure;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.ExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import net.minecraft.core.registries.Registries;
@@ -59,43 +39,20 @@ import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.tags.FluidTags;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.storage.loot.LootTable;
 
 /**
- * Answers client requests, besides Pack tools' own ({@link PackToolsServer}). ServerPackets calls these. Most run
- * on the server thread; queueLocate and queueCompass are called on the thread the packet arrives on and hand work
- * to the server thread.
+ * The server's side of JES as the game runs: starting, reloading and stopping, and the browser's list,
+ * loot and loot chances. ServerPackets calls the requests on the server thread. Previews are
+ * {@link Captures}', locating {@link Locating}'s and Pack tools' requests {@link PackToolsServer}'s.
  */
 public final class JesServer {
     static final int MAX_CONTAINER_SLOTS = 54;
     static final int ODDS_ROLLS = 2000;
     /** How long one table's odds roll in all. A table some mod makes slow to roll gets fewer rolls. */
     static final long ODDS_BUDGET_NANOS = TimeUnit.SECONDS.toNanos(3);
-    private static final int CACHED_CAPTURES = 32;
-    private static final int MAX_QUEUED_PER_PLAYER = 3;
-
-    // Structure generation normally runs on worker threads, so structure code expects to run off the
-    // server thread. A thread for the structures players are looking at and one for the list's
-    // pictures keep a busy screen from flooding the server with work. Only one capture runs at a time
-    // either way, and a picture stops for a preview that's waiting, to be made again after it.
-    private static final ExecutorService PREVIEWS = Threads.single("Just Enough Structures capture");
-    private static final ExecutorService PICTURES = Threads.single("Just Enough Structures pictures");
-    /** Each player's newest preview, so ones they've already moved on from stop. */
-    private static final Map<UUID, Integer> LATEST_PREVIEW = new ConcurrentHashMap<>();
-    private static volatile Capturer capturer = JesServer::capture;
-
     private static final AtomicInteger TRANSFER_IDS = new AtomicInteger();
-    /** Captures already sent, newest use last, kept to {@link #CACHED_CAPTURES} and {@link #CACHE_BYTES}. */
-    private static final Map<String, Ready> CAPTURE_CACHE = new LinkedHashMap<>(16, 0.75f, true);
-    /** Goes up whenever the kept captures are dropped, so one started before isn't kept after. */
-    private static int captureGeneration;
-    /** A few big structures can be megabytes each, so the cache is limited by size as well as count. */
-    private static final long CACHE_BYTES = 48L << 20;
-    private static long cachedBytes;
-    private static final Map<UUID, AtomicInteger> QUEUED = new ConcurrentHashMap<>();
     private static byte[] catalog;
     /** The fingerprint {@link #catalog} was sent with, which tells clients which saved pictures still match. */
     private static String catalogFingerprint;
@@ -103,10 +60,8 @@ public final class JesServer {
     private static final Map<ResourceLocation, LootOdds> ODDS_CACHE = new ConcurrentHashMap<>();
     /** Odds still being rolled, with everyone waiting for each. Only touched on the server thread. */
     private static final Map<ResourceLocation, List<Consumer<LootOdds>>> ROLLING = new HashMap<>();
-    private static final Set<UUID> LOCATING = ConcurrentHashMap.newKeySet();
     // Players who've opened the browser this session, so they have the mod and hear about a /reload.
     private static final Set<UUID> BROWSING = ConcurrentHashMap.newKeySet();
-    private static CompassSearch compassSearch;
 
     private JesServer() {
     }
@@ -170,7 +125,7 @@ public final class JesServer {
         running = server;
         if (everything) {
             StructureNameFiles.forget();
-            clearCaptures();
+            Captures.clear();
             catalog = null;
             SavedPreviews.forgetAndWipe();
         }
@@ -302,7 +257,7 @@ public final class JesServer {
      */
     public static void structuresChanged(MinecraftServer server) {
         catalog = null;
-        clearCaptures();
+        Captures.clear();
         SavedPreviews.use(server, LootIndexStore.knownFingerprint());
         LootIndexStore.hiddenChanged(server);
         Players.forEachOnline(server, BROWSING, player -> sendSettings(player, false, true));
@@ -322,7 +277,7 @@ public final class JesServer {
     public static void invalidate() {
         TemplatePatches.reloadAll();
         StructureNameFiles.forget();
-        clearCaptures();
+        Captures.clear();
         catalog = null;
         ODDS_CACHE.clear();
         ROLLING.clear();
@@ -344,15 +299,6 @@ public final class JesServer {
         Players.forEachOnline(server, BROWSING, player -> sendSettings(player, false, true));
     }
 
-    /** Drops the captures kept to send again, along with any still being made from before. */
-    private static void clearCaptures() {
-        synchronized (CAPTURE_CACHE) {
-            captureGeneration++;
-            CAPTURE_CACHE.clear();
-            cachedBytes = 0;
-        }
-    }
-
     /**
      * When a player leaves, as the game removes them and before it saves them (Forge's and NeoForge's
      * logout event, Fabric API's leave event, or on Fabric 1.20.1 a mixin at the same place): sends them
@@ -364,10 +310,9 @@ public final class JesServer {
         UUID id = player.getUUID();
         Uploads.forget(id);
         RequestLimits.forget(id);
-        LATEST_PREVIEW.remove(id);
+        Captures.left(id);
         PackToolsServer.left(id);
         BROWSING.remove(id);
-        QUEUED.remove(id);
         LootIndexStore.left(id);
     }
 
@@ -389,10 +334,14 @@ public final class JesServer {
         SpareTime.clear();
         SavedPreviews.stop();
         BROWSING.clear();
-        LATEST_PREVIEW.clear();
+        Captures.stop();
         PackToolsServer.stopped();
-        QUEUED.clear();
-        LOCATING.clear();
+        Locating.clear();
+    }
+
+    /** Whether the player has opened the browser this session and is still in the game. */
+    static boolean browsing(UUID player) {
+        return BROWSING.contains(player);
     }
 
     public static void onRequestIndex(ServerPlayer player) {
@@ -437,16 +386,6 @@ public final class JesServer {
         }
     }
 
-    /** Set by the loader when a structure compass mod is installed. */
-    public static void setCompassSearch(CompassSearch search) {
-        compassSearch = search;
-    }
-
-    /** The current compass search, so a test can restore it after replacing it. */
-    public static CompassSearch compassSearch() {
-        return compassSearch;
-    }
-
     /**
      * Who can locate and teleport, and whether this player can use Pack tools, so the browser only
      * offers what the server will allow. {@code reloaded} drops everything the client has from before
@@ -456,7 +395,7 @@ public final class JesServer {
         ServerConfig.Settings settings = ServerConfig.get();
         FriendlyByteBuf buf = Blobs.buffer(player.level().registryAccess());
         Codecs.writeBrowserSettings(buf, new Codecs.BrowserSettings(settings.locatePermission(), settings.teleportPermission(), reloaded,
-                compassSearch != null, PackToolsAccess.allowed(player), structuresChanged));
+                Locating.compassUsable(), PackToolsAccess.allowed(player), structuresChanged));
         JesNetwork.send(player, JesNetwork.SETTINGS, buf);
     }
 
@@ -485,234 +424,6 @@ public final class JesServer {
             }
         });
         return tags;
-    }
-
-    /** Whether players are kept from seeing where this structure's loot is, by its datapack file or the server settings. */
-    public static boolean hidesLootLocations(ResourceLocation structure) {
-        return !ServerConfig.get().showLootLocations() || StructureInfo.forStructure(structure).hideLootLocations();
-    }
-
-    /** A capture as players get it: without where its loot is, when that's hidden. */
-    public static CaptureResult forPlayers(ResourceLocation structure, CaptureResult result) {
-        return hidesLootLocations(structure) ? result.withoutLoot() : result;
-    }
-
-    /**
-     * {@code kept} is the {@link Blobs#hash} of the first view the player's game kept from before, or 0, so
-     * it's only sent again if it's changed.
-     */
-    public static void onRequestCapture(ServerPlayer player, int requestId, ResourceLocation structure, long seed, boolean preview, long kept) {
-        MinecraftServer server = Players.server(player);
-        if (ServerConfig.hides(structure)) {
-            CaptureResult hidden = CaptureResult.failure(Component.translatable("screen.justenoughstructures.error.hidden"), List.of(), 0);
-            sendBlob(player, JesNetwork.KIND_CAPTURE, requestId,
-                    Codecs.packCapture(player.level().registryAccess(), structure, seed, hidden));
-            return;
-        }
-        String key = cacheKey(structure, seed, !preview);
-        Ready cached;
-        synchronized (CAPTURE_CACHE) {
-            cached = CAPTURE_CACHE.get(key);
-        }
-        if (cached != null) {
-            sendCapture(player, requestId, structure, seed, cached, kept);
-            return;
-        }
-
-        // Only the list's pictures count towards a player's limit: the preview they're looking at is
-        // never turned away, and a newer one replaces any they haven't been shown yet.
-        AtomicInteger queued = QUEUED.computeIfAbsent(player.getUUID(), id -> new AtomicInteger());
-        if (!preview && queued.incrementAndGet() > MAX_QUEUED_PER_PLAYER) {
-            queued.decrementAndGet();
-            CaptureResult busy = CaptureResult.temporaryFailure(Component.translatable("screen.justenoughstructures.error.too_many"), List.of(), 0);
-            sendBlob(player, JesNetwork.KIND_CAPTURE, requestId,
-                    Codecs.packCapture(player.level().registryAccess(), structure, seed, busy));
-            return;
-        }
-
-        UUID playerId = player.getUUID();
-        if (preview) {
-            LATEST_PREVIEW.put(playerId, requestId);
-        }
-        int generation;
-        synchronized (CAPTURE_CACHE) {
-            generation = captureGeneration;
-        }
-        // A preview stops once its player has moved on to another or left, a picture once its player
-        // has left, and both when the world closes, instead of holding on to the old world.
-        BooleanSupplier unwanted = preview
-                ? () -> !server.isRunning() || !Integer.valueOf(requestId).equals(LATEST_PREVIEW.get(playerId))
-                : () -> !server.isRunning() || !BROWSING.contains(playerId);
-        // A first view is usually saved already. It's read on a separate thread, so it never waits
-        // behind a structure someone else is having made.
-        Path saved = seed == StructureCapture.defaultSeed(structure) ? SavedPreviews.current() : null;
-        Runnable build = () -> make(server, player, playerId, requestId, structure, seed, preview, key, generation, unwanted, queued, saved, kept);
-        if (saved == null) {
-            build.run();
-            return;
-        }
-        SavedPreviews.load(saved, structure, !preview, payload -> {
-            if (payload == null) {
-                build.run();
-                return;
-            }
-            if (!preview) {
-                queued.decrementAndGet();
-            }
-            Ready ready = Ready.of(payload);
-            cache(key, ready, generation);
-            server.execute(() -> {
-                ServerPlayer target = server.getPlayerList().getPlayer(playerId);
-                if (target != null) {
-                    sendCapture(target, requestId, structure, seed, ready, kept);
-                }
-            });
-        });
-    }
-
-    /** What makes the capture a player asked for: a preview, or a picture nobody is waiting on. */
-    public interface Capturer {
-        CaptureResult capture(MinecraftServer server, ResourceLocation structure, long seed, boolean preview, BooleanSupplier unwanted);
-    }
-
-    private static CaptureResult capture(MinecraftServer server, ResourceLocation structure, long seed, boolean preview, BooleanSupplier unwanted) {
-        return preview ? StructureCapture.capture(server, structure, seed, unwanted) : StructureCapture.captureInBackground(server, structure, seed, unwanted);
-    }
-
-    public static Capturer capturer() {
-        return capturer;
-    }
-
-    /** Swaps what makes captures, which a test does for one that fails as another mod's structure can. */
-    public static void setCapturer(Capturer to) {
-        capturer = to;
-    }
-
-    /** Has a capture made on the thread for previews or the one for the list's pictures, and sends it. */
-    private static void make(MinecraftServer server, ServerPlayer player, UUID playerId, int requestId, ResourceLocation structure, long seed,
-                             boolean preview, String key, int generation, BooleanSupplier unwanted, AtomicInteger queued, Path saved, long kept) {
-        (preview ? PREVIEWS : PICTURES).execute(() -> {
-            Ready payload;
-            try {
-                CaptureResult result;
-                if (unwanted.getAsBoolean()) {
-                    result = null;
-                } else if (Memory.low()) {
-                    result = CaptureResult.temporaryFailure(Component.translatable("screen.justenoughstructures.error.low_memory"), List.of(), 0);
-                } else {
-                    result = capturer.capture(server, structure, seed, preview, unwanted);
-                }
-                // Nobody wants it any more. Only a player who's moved on to another preview is still
-                // there to be told.
-                CaptureResult reply = result != null ? result
-                        : CaptureResult.temporaryFailure(Component.translatable("screen.justenoughstructures.error.superseded"), List.of(), 0);
-                if (reply.succeeded()) {
-                    // A first view is made into both the preview and the list picture, whichever was asked for.
-                    boolean first = seed == StructureCapture.defaultSeed(structure);
-                    Ready full = preview || first ? Ready.of(SavedPreviews.payloadOf(server, structure, seed, reply)) : null;
-                    Ready picture = !preview || first ? Ready.of(SavedPreviews.pictureOf(server, structure, seed, reply)) : null;
-                    if (full != null) {
-                        cache(cacheKey(structure, seed, false), full, generation);
-                    }
-                    if (picture != null) {
-                        cache(cacheKey(structure, seed, true), picture, generation);
-                    }
-                    // Not into a folder that's no longer in use, as what's sent may have changed meanwhile.
-                    if (saved != null && first && saved.equals(SavedPreviews.current())) {
-                        SavedPreviews.save(saved, structure, false, full.payload());
-                        SavedPreviews.save(saved, structure, true, picture.payload());
-                    }
-                    payload = preview ? full : picture;
-                } else {
-                    payload = Ready.of(Codecs.packCapture(player.level().registryAccess(), structure, seed, reply));
-                }
-            } catch (OutOfMemoryError e) {
-                // Everything the capture held is garbage once this returns, so the server can carry on.
-                JustEnoughStructures.LOGGER.error("Ran out of memory previewing {}; it's too big for this server's memory", structure);
-                CaptureResult failed = CaptureResult.temporaryFailure(Component.translatable("screen.justenoughstructures.error.out_of_memory"), List.of(), 0);
-                payload = Ready.of(Codecs.packCapture(player.level().registryAccess(), structure, seed, failed));
-            } catch (Throwable e) {
-                // Catch everything, including other mods' errors. Otherwise the player would never get
-                // an answer, and would see "Generating" forever.
-                JesLog.errorOnce("preview:" + structure, "Previewing {} failed", structure, e);
-                CaptureResult failed = CaptureResult.failure(Component.translatable("screen.justenoughstructures.error.went_wrong", String.valueOf(e)), List.of(), 0);
-                payload = Ready.of(Codecs.packCapture(player.level().registryAccess(), structure, seed, failed));
-            } finally {
-                if (!preview) {
-                    queued.decrementAndGet();
-                }
-            }
-            Ready done = payload;
-            server.execute(() -> {
-                ServerPlayer target = server.getPlayerList().getPlayer(playerId);
-                if (target == null) {
-                    return;
-                }
-                if (done.hash() == kept) {
-                    sendBlob(target, JesNetwork.KIND_SAME, requestId, new byte[0]);
-                } else {
-                    sendBlob(target, JesNetwork.KIND_CAPTURE, requestId, done.payload());
-                }
-            });
-        });
-    }
-
-    /** What a capture is kept under in memory: its structure and seed, and whether it's the version for a list picture. */
-    private static String cacheKey(ResourceLocation structure, long seed, boolean picture) {
-        return structure + "@" + seed + (picture ? "#picture" : "");
-    }
-
-    /**
-     * A capture ready to send, with its {@link Blobs#hash} to tell whether a player's game kept the
-     * same one. Computed once, off the server thread, as a big structure takes a few milliseconds.
-     */
-    private record Ready(byte[] payload, long hash) {
-        static Ready of(byte[] payload) {
-            return new Ready(payload, Blobs.hash(payload));
-        }
-    }
-
-    /**
-     * Sends a capture that's ready, unless the player's game kept the same one from before, which it's
-     * told to use instead, or the player is asking for them far faster than the browser does.
-     */
-    private static void sendCapture(ServerPlayer player, int requestId, ResourceLocation structure, long seed, Ready ready, long kept) {
-        if (ready.hash() == kept) {
-            sendBlob(player, JesNetwork.KIND_SAME, requestId, new byte[0]);
-        } else if (maySend(player, ready.payload())) {
-            sendBlob(player, JesNetwork.KIND_CAPTURE, requestId, ready.payload());
-        } else {
-            CaptureResult busy = CaptureResult.temporaryFailure(Component.translatable("screen.justenoughstructures.error.too_many"), List.of(), 0);
-            sendBlob(player, JesNetwork.KIND_CAPTURE, requestId,
-                    Codecs.packCapture(player.level().registryAccess(), structure, seed, busy));
-        }
-    }
-
-    /**
-     * Keeps a capture to send again, dropping the least recently sent ones once there are too many
-     * or they take too much room. One bigger than the whole limit isn't kept, nor one started before
-     * the kept ones were last dropped, as it may be from before a /reload.
-     */
-    private static void cache(String key, Ready ready, int generation) {
-        if (ready.payload().length > CACHE_BYTES) {
-            return;
-        }
-        synchronized (CAPTURE_CACHE) {
-            if (generation != captureGeneration) {
-                return;
-            }
-            Ready old = CAPTURE_CACHE.put(key, ready);
-            cachedBytes += ready.payload().length - (old == null ? 0 : old.payload().length);
-            Iterator<Map.Entry<String, Ready>> eldest = CAPTURE_CACHE.entrySet().iterator();
-            while ((cachedBytes > CACHE_BYTES || CAPTURE_CACHE.size() > CACHED_CAPTURES) && eldest.hasNext()) {
-                Map.Entry<String, Ready> entry = eldest.next();
-                if (entry.getKey().equals(key)) {
-                    break;
-                }
-                cachedBytes -= entry.getValue().payload().length;
-                eldest.remove();
-            }
-        }
     }
 
     public static void onRequestLoot(ServerPlayer player, int requestId, ResourceLocation table, long seed, int size) {
@@ -856,272 +567,11 @@ public final class JesServer {
         });
     }
 
-    private static final String[] DIRECTIONS = {"north", "north_east", "east", "south_east", "south", "south_west", "west", "north_west"};
-
-    /** How long a player below operator level waits between locates, as each is a full structure search. */
-    private static final long LOCATE_COOLDOWN_MILLIS = 10_000L;
-    /** The permission level operators have, who aren't kept waiting. */
-    private static final int OPERATOR_LEVEL = 2;
-    /** When each player below operator level last started a locate, while they still have to wait. Server thread only. */
-    private static final Map<UUID, Long> LAST_LOCATE = new HashMap<>();
-
-    /**
-     * Queues a locate on the server thread, unless this player already has one waiting: each is a
-     * full structure search, so repeated clicks mustn't pile them up. A player below operator level
-     * also waits {@link #LOCATE_COOLDOWN_MILLIS} between them, so locating can't be used to slow the
-     * server down.
-     */
-    public static void queueLocate(MinecraftServer server, ServerPlayer player, int requestId, ResourceLocation id, boolean teleport) {
-        UUID uuid = player.getUUID();
-        if (!LOCATING.add(uuid)) {
-            FriendlyByteBuf buf = Blobs.buffer(server.registryAccess());
-            Codecs.writeLocateReply(buf, new Codecs.LocateReply(requestId, Component.translatable("screen.justenoughstructures.locate_busy")));
-            JesNetwork.send(player, JesNetwork.LOCATE, buf);
-            return;
-        }
-        server.execute(() -> {
-            try {
-                Component wait = locateCooldown(player);
-                if (wait != null) {
-                    FriendlyByteBuf buf = Blobs.buffer(server.registryAccess());
-                    Codecs.writeLocateReply(buf, new Codecs.LocateReply(requestId, wait));
-                    JesNetwork.send(player, JesNetwork.LOCATE, buf);
-                    return;
-                }
-                onRequestLocate(player, requestId, id, teleport);
-            } finally {
-                LOCATING.remove(uuid);
-            }
-        });
-    }
-
-    /**
-     * What to tell a player below operator level who located less than {@link #LOCATE_COOLDOWN_MILLIS}
-     * ago, or null when they can locate now, which starts their wait again. Players who can't locate
-     * at all aren't counted, so they're told that instead. Server thread only.
-     */
-    private static Component locateCooldown(ServerPlayer player) {
-        if (Players.hasPermission(player, OPERATOR_LEVEL) || !Players.hasPermission(player, ServerConfig.get().locatePermission())) {
-            return null;
-        }
-        long now = Util.getMillis();
-        // Waits that are over are dropped, so players who have left aren't kept.
-        LAST_LOCATE.values().removeIf(started -> now - started >= LOCATE_COOLDOWN_MILLIS);
-        Long last = LAST_LOCATE.get(player.getUUID());
-        if (last != null && now - last < LOCATE_COOLDOWN_MILLIS) {
-            long seconds = (LOCATE_COOLDOWN_MILLIS - (now - last) + 999) / 1000;
-            // Newer than 1.2.0, whose players can join: their lang file hasn't the line, so it comes along.
-            return Component.translatableWithFallback("screen.justenoughstructures.locate_cooldown", "You can find another structure in %s s", seconds);
-        }
-        LAST_LOCATE.put(player.getUUID(), now);
-        return null;
-    }
-
-    /** Whether the player's wait between locates is kept. Test hook. */
-    public static boolean keepsLocateWait(ServerPlayer player) {
-        return LAST_LOCATE.containsKey(player.getUUID());
-    }
-
-    /** Moves the start of the player's wait between locates back by {@code millis}, as if it began that much earlier. Test hook. */
-    public static void backdateLocateWait(ServerPlayer player, long millis) {
-        LAST_LOCATE.computeIfPresent(player.getUUID(), (uuid, started) -> started - millis);
-    }
-
-    /** Forgets when players last located, so a test starts with none waiting. */
-    public static void forgetLocateTimes() {
-        LAST_LOCATE.clear();
-    }
-
-    /** Sets the player's compass searching for a structure, on the server thread, and answers like a locate. */
-    public static void queueCompass(MinecraftServer server, ServerPlayer player, int requestId, ResourceLocation id) {
-        server.execute(() -> {
-            FriendlyByteBuf buf = Blobs.buffer(server.registryAccess());
-            Codecs.writeLocateReply(buf, new Codecs.LocateReply(requestId, compassFor(player, id)));
-            JesNetwork.send(player, JesNetwork.LOCATE, buf);
-        });
-    }
-
-    /** What to tell the player after trying to set their compass searching. */
-    public static Component compassFor(ServerPlayer player, ResourceLocation id) {
-        if (compassSearch == null) {
-            return Component.translatable("screen.justenoughstructures.compass_unsupported");
-        }
-        if (ServerConfig.hides(id)) {
-            return Component.translatable("screen.justenoughstructures.locate_hidden");
-        }
-        try {
-            return compassSearch.search(player, id);
-        } catch (LinkageError e) {
-            // A compass build that's missing something the search calls. Turn the search off instead
-            // of letting the error stop the server.
-            JesLog.warnOnce("compass-linkage", "Explorer's Compass is missing something the browser calls, so it won't set the compass searching any more: {}",
-                    e.toString());
-            compassSearch = null;
-            return Component.translatable("screen.justenoughstructures.compass_unsupported");
-        }
-    }
-
-    public static void onRequestLocate(ServerPlayer player, int requestId, ResourceLocation id, boolean teleport) {
-        Component reply = locateFor(player, id, teleport);
-        FriendlyByteBuf buf = Blobs.buffer(player.level().registryAccess());
-        Codecs.writeLocateReply(buf, new Codecs.LocateReply(requestId, reply));
-        JesNetwork.send(player, JesNetwork.LOCATE, buf);
-    }
-
-    /**
-     * Finds the nearest structure of this kind, like /locate, and with {@code teleport} takes the
-     * player there, like /tp. It looks in the player's dimension, or for one that can't generate
-     * there, in the dimension where it does, from where a portal would take them, and teleports them
-     * across. Each needs the permission level the server settings give it; a player who can locate
-     * but not teleport just gets told where it is. Returns what to tell the player. Runs on the
-     * server thread because structure lookups load chunk data.
-     */
-    public static Component locateFor(ServerPlayer player, ResourceLocation id, boolean teleport) {
-        ServerConfig.Settings settings = ServerConfig.get();
-        if (!Players.hasPermission(player, settings.locatePermission())) {
-            return Component.translatable("screen.justenoughstructures.locate_no_permission");
-        }
-        if (settings.hides(id)) {
-            return Component.translatable("screen.justenoughstructures.locate_hidden");
-        }
-        ServerLevel level = Players.level(player);
-        BlockPos from = player.blockPosition();
-        ServerLevel searched = searchedIn(level, id);
-        ServerLevel elsewhere = searched != null && searched != level ? searched : null;
-        if (elsewhere != null) {
-            double scale = DimensionType.getTeleportationScale(level.dimensionType(), elsewhere.dimensionType());
-            from = BlockPos.containing(from.getX() * scale, from.getY(), from.getZ() * scale);
-            level = elsewhere;
-        }
-        Located found = find(level, from, id, elsewhere == null ? null : dimensionName(elsewhere));
-        if (!teleport || !Players.hasPermission(player, settings.teleportPermission()) || found.pos() == null) {
-            return found.message();
-        }
-        Optional<BlockPos> spot = standingSpot(level, found.pos().getX(), found.pos().getZ());
-        if (spot.isEmpty()) {
-            return Component.translatable("screen.justenoughstructures.locate_no_ground", found.pos().getX(), found.pos().getZ());
-        }
-        BlockPos to = spot.get();
-        Players.teleport(player, level, to.getX() + 0.5, to.getY(), to.getZ() + 0.5);
-        return elsewhere == null ? Component.translatable("screen.justenoughstructures.locate_teleported", to.getX(), to.getY(), to.getZ())
-                : Component.translatable("screen.justenoughstructures.locate_teleported_to", dimensionName(elsewhere), to.getX(), to.getY(), to.getZ());
-    }
-
-    /** Whether this structure can generate in this dimension at all. */
-    private static boolean canGenerate(ServerLevel level, ResourceLocation id) {
-        Optional<Holder.Reference<Structure>> holder = Regs.holder(level.registryAccess().registryOrThrow(Registries.STRUCTURE),
-                ResourceKey.create(Registries.STRUCTURE, id));
-        return holder.isPresent() && !level.getChunkSource().getGeneratorState().getPlacementsForStructure(holder.get()).isEmpty();
-    }
-
-    /**
-     * The dimension a structure is looked for in from {@code level}: that one if it can generate
-     * there, otherwise the first where it can, the Overworld, the Nether and the End first, or null
-     * if it can't generate anywhere.
-     */
-    public static ServerLevel searchedIn(ServerLevel level, ResourceLocation id) {
-        if (canGenerate(level, id)) {
-            return level;
-        }
-        for (ServerLevel other : level.getServer().getAllLevels()) {
-            if (canGenerate(other, id)) {
-                return other;
-            }
-        }
-        return null;
-    }
-
-    /** "The End", or for a mod's dimension, its name if the mod gives one, otherwise its id tidied up. */
-    private static Component dimensionName(ServerLevel level) {
-        ResourceLocation id = Ids.of(level.dimension());
-        String vanilla = switch (id.toString()) {
-            case "minecraft:overworld" -> "overworld";
-            case "minecraft:the_nether" -> "nether";
-            case "minecraft:the_end" -> "end";
-            default -> null;
-        };
-        return vanilla != null ? Component.translatable("screen.justenoughstructures.dimension." + vanilla)
-                : Component.translatableWithFallback("dimension." + id.getNamespace() + "." + id.getPath().replace('/', '.'), Ids.pretty(id.getPath()));
-    }
-
-    /** Where a locate ended up, or a null position and the reason why not. */
-    private record Located(BlockPos pos, Component message) {
-    }
-
-    /** The nearest structure of this kind to {@code from}, as a sentence for the player. */
-    public static Component locate(ServerLevel level, BlockPos from, ResourceLocation id) {
-        return find(level, from, id, null).message();
-    }
-
-    /** {@code elsewhere} names the dimension searched when it isn't the player's dimension, to say where it is. */
-    private static Located find(ServerLevel level, BlockPos from, ResourceLocation id, Component elsewhere) {
-        Optional<Holder.Reference<Structure>> holder = Regs.holder(level.registryAccess().registryOrThrow(Registries.STRUCTURE),
-                ResourceKey.create(Registries.STRUCTURE, id));
-        // Searching for something that can't generate here makes the game generate chunk after
-        // chunk looking for it, which can stall the server for minutes, so rule that out first.
-        //? if >=26.1 {
-        /*boolean structures = level.getServer().getWorldGenSettings().options().generateStructures();
-        *///?} else {
-        boolean structures = level.getServer().getWorldData().worldGenOptions().generateStructures();
-        //?}
-        if (!structures) {
-            return new Located(null, Component.translatable("screen.justenoughstructures.locate_structures_off"));
-        }
-        if (holder.isEmpty() || level.getChunkSource().getGeneratorState().getPlacementsForStructure(holder.get()).isEmpty()) {
-            return new Located(null, Component.translatable("screen.justenoughstructures.locate_wrong_dimension"));
-        }
-        Pair<BlockPos, Holder<Structure>> found = level.getChunkSource().getGenerator()
-                .findNearestMapStructure(level, HolderSet.direct(holder.get()), from, 100, false);
-        if (found == null) {
-            return new Located(null, Component.translatable("screen.justenoughstructures.locate_none"));
-        }
-        BlockPos at = found.getFirst();
-        int dx = at.getX() - from.getX();
-        int dz = at.getZ() - from.getZ();
-        double angle = Math.toDegrees(Math.atan2(dx, -dz));
-        String direction = DIRECTIONS[Math.floorMod((int) Math.round(angle / 45.0), 8)];
-        String distance = String.format(Locale.ROOT, "%,d", (int) Math.sqrt((double) dx * dx + (double) dz * dz));
-        Component way = Component.translatable("screen.justenoughstructures.direction." + direction);
-        return new Located(at, elsewhere == null ? Component.translatable("screen.justenoughstructures.locate_found", distance, way, at.getX(), at.getZ())
-                : Component.translatable("screen.justenoughstructures.locate_found_in", elsewhere, distance, way, at.getX(), at.getZ()));
-    }
-
-    /**
-     * Somewhere safe to stand at this x and z: on the top block (water counts), or in
-     * a dimension with a roof like the Nether, on the highest floor beneath it. Empty if there's
-     * only lava or nothing at all, like over the End's void. Loads or generates the chunk, as /tp would.
-     */
-    public static Optional<BlockPos> standingSpot(ServerLevel level, int x, int z) {
-        level.getChunk(SectionPos.blockToSectionCoord(x), SectionPos.blockToSectionCoord(z));
-        int bottom = Levels.minY(level);
-        if (!level.dimensionType().hasCeiling()) {
-            BlockPos feet = new BlockPos(x, level.getHeight(Heightmap.Types.MOTION_BLOCKING, x, z), z);
-            boolean safe = feet.getY() > bottom && !level.getFluidState(feet.below()).is(FluidTags.LAVA);
-            return safe ? Optional.of(feet) : Optional.empty();
-        }
-        int top = bottom + level.dimensionType().logicalHeight() - 1;
-        for (int y = top - 2; y > bottom; y--) {
-            BlockPos feet = new BlockPos(x, y, z);
-            if (solid(level, feet.below()) && open(level, feet) && open(level, feet.above())) {
-                return Optional.of(feet);
-            }
-        }
-        return Optional.empty();
-    }
-
-    private static boolean solid(ServerLevel level, BlockPos pos) {
-        return !level.getBlockState(pos).getCollisionShape(level, pos).isEmpty();
-    }
-
-    private static boolean open(ServerLevel level, BlockPos pos) {
-        return !solid(level, pos) && !level.getFluidState(pos).is(FluidTags.LAVA);
-    }
-
     /**
      * Whether the player may be sent this big answer now, as each player is only sent so much so
      * quickly. A client that asks for more than it could be reading is the only one that's refused.
      */
-    private static boolean maySend(ServerPlayer player, byte[] compressed) {
+    static boolean maySend(ServerPlayer player, byte[] compressed) {
         if (RequestLimits.send(player.getUUID(), compressed.length)) {
             return true;
         }

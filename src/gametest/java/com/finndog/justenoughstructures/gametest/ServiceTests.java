@@ -21,6 +21,8 @@ import com.finndog.justenoughstructures.loot.StructureScan;
 import com.finndog.justenoughstructures.network.Blobs;
 import com.finndog.justenoughstructures.network.Codecs;
 import com.finndog.justenoughstructures.network.JesNetwork;
+import com.finndog.justenoughstructures.server.Captures;
+import com.finndog.justenoughstructures.server.Locating;
 import com.google.common.hash.Hashing;
 import com.google.gson.JsonObject;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
@@ -98,7 +100,7 @@ public final class ServiceTests {
         }
         // Each says which dimensions it's found in, from where the world's generators place it.
         ServerLevel nether = helper.getLevel().getServer().getLevel(Level.NETHER);
-        if (nether != null && JesServer.searchedIn(nether, Ids.parse("fortress")) == nether) {
+        if (nether != null && Locating.searchedIn(nether, Ids.parse("fortress")) == nether) {
             helper.assertTrue(byId.get(Ids.parse("fortress")).dimensions().contains(Ids.of(Level.NETHER)),
                     "the fortress doesn't say it's found in the Nether: " + byId.get(Ids.parse("fortress")).dimensions());
         }
@@ -919,7 +921,7 @@ public final class ServiceTests {
                 answers.put(part.requestId(), new Answer(part.kind(), bytes.toByteArray()));
             }
         });
-        JesServer.onRequestCapture(player, 1, igloo, seed, true, 0);
+        Captures.onRequestCapture(player, 1, igloo, seed, true, 0);
         boolean[] askedAgain = new boolean[1];
         helper.succeedWhen(() -> {
             Answer whole = answers.get(1);
@@ -927,8 +929,8 @@ public final class ServiceTests {
             if (!askedAgain[0]) {
                 askedAgain[0] = true;
                 helper.assertTrue(whole.kind() == JesNetwork.KIND_CAPTURE && whole.bytes().length > 0, "the igloo was sent as " + whole.kind());
-                JesServer.onRequestCapture(player, 2, igloo, seed, true, Blobs.hash(whole.bytes()));
-                JesServer.onRequestCapture(player, 3, igloo, seed, true, Blobs.hash(whole.bytes()) ^ 1);
+                Captures.onRequestCapture(player, 2, igloo, seed, true, Blobs.hash(whole.bytes()));
+                Captures.onRequestCapture(player, 3, igloo, seed, true, Blobs.hash(whole.bytes()) ^ 1);
             }
             Answer same = answers.get(2);
             Answer changed = answers.get(3);
@@ -979,7 +981,7 @@ public final class ServiceTests {
     /** Looking for something that can't generate here must answer straight away, not search for minutes. */
     public static void impossibleLocateIsQuick(GameTestHelper helper) {
         long started = System.nanoTime();
-        Component reply = JesServer.locate(helper.getLevel(), helper.absolutePos(BlockPos.ZERO), Ids.parse("end_city"));
+        Component reply = Locating.locate(helper.getLevel(), helper.absolutePos(BlockPos.ZERO), Ids.parse("end_city"));
         long millis = (System.nanoTime() - started) / 1_000_000L;
         helper.assertTrue(millis < 2_000, "locating an end city in the overworld took " + millis + " ms");
         // The test world has structures turned off, and an end city can't be in the overworld anyway.
@@ -996,15 +998,15 @@ public final class ServiceTests {
      */
     public static void locateLooksInOtherDimensions(GameTestHelper helper) {
         ServerLevel overworld = helper.getLevel();
-        ServerLevel endCity = JesServer.searchedIn(overworld, Ids.parse("end_city"));
+        ServerLevel endCity = Locating.searchedIn(overworld, Ids.parse("end_city"));
         //? if >=26.3 {
         /*// From 26.3 every dimension of the test world is a desert superflat, with only villages and
         // strongholds, so no end city can generate anywhere.
         helper.assertTrue(endCity == null, "an end city is looked for in " + (endCity == null ? "nowhere" : endCity.dimension()) + ", where none can generate");
-        ServerLevel village = JesServer.searchedIn(overworld, Ids.parse("village_desert"));
+        ServerLevel village = Locating.searchedIn(overworld, Ids.parse("village_desert"));
         *///?} else {
         helper.assertTrue(endCity != null && endCity.dimension() == Level.END, "an end city is looked for in " + (endCity == null ? "nowhere" : endCity.dimension()));
-        ServerLevel village = JesServer.searchedIn(overworld, Ids.parse("village_plains"));
+        ServerLevel village = Locating.searchedIn(overworld, Ids.parse("village_plains"));
         //?}
         helper.assertTrue(village == overworld, "a village is looked for in " + (village == null ? "nowhere" : village.dimension()) + ", not here");
         helper.succeed();
@@ -1023,7 +1025,7 @@ public final class ServiceTests {
 
     private static void checkStandingSpot(GameTestHelper helper, ServerLevel level, int x, int z) {
         String where = x + ", " + z + " in " + Ids.of(level.dimension());
-        Optional<BlockPos> spot = JesServer.standingSpot(level, x, z);
+        Optional<BlockPos> spot = Locating.standingSpot(level, x, z);
         helper.assertTrue(spot.isPresent(), "nowhere to stand at " + where);
         BlockPos feet = spot.get();
         helper.assertFalse(level.getBlockState(feet.below()).getCollisionShape(level, feet.below()).isEmpty(), "nothing solid under " + feet + " at " + where);
@@ -1040,7 +1042,7 @@ public final class ServiceTests {
     public static void onlyOperatorsCanTeleport(GameTestHelper helper) {
         ServerPlayer player = TestPlayers.mock(helper);
         Vec3 before = player.position();
-        Component reply = JesServer.locateFor(player, Ids.parse("village_plains"), true);
+        Component reply = Locating.locateFor(player, Ids.parse("village_plains"), true);
         helper.assertTrue(reply.getContents() instanceof TranslatableContents t && t.getKey().endsWith("locate_no_permission"),
                 "a player who isn't an operator got " + reply.getString());
         helper.assertTrue(player.position().equals(before), "a player who isn't an operator was moved");

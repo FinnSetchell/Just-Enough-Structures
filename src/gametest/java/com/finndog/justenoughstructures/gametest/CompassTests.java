@@ -5,7 +5,7 @@ import static com.finndog.justenoughstructures.gametest.TestSupport.key;
 import com.finndog.justenoughstructures.Ids;
 import com.finndog.justenoughstructures.Nbt;
 import com.finndog.justenoughstructures.Regs;
-import com.finndog.justenoughstructures.server.JesServer;
+import com.finndog.justenoughstructures.server.Locating;
 import com.finndog.justenoughstructures.server.ServerConfig;
 import java.util.List;
 import java.util.Set;
@@ -37,21 +37,21 @@ public final class CompassTests {
             return;
         }
         ServerPlayer player = TestPlayers.mock(helper);
-        helper.assertTrue(key(JesServer.compassFor(player, PYRAMID)).endsWith("compass_not_held"), "a player without a compass wasn't told to hold one");
+        helper.assertTrue(key(Locating.compassFor(player, PYRAMID)).endsWith("compass_not_held"), "a player without a compass wasn't told to hold one");
 
         ItemStack compass = new ItemStack(Regs.value(BuiltInRegistries.ITEM, COMPASS));
         player.setItemInHand(InteractionHand.MAIN_HAND, compass);
         player.giveExperienceLevels(30);
 
         // An end city can't generate here, and trying would cost levels and wipe the compass's target.
-        Component reply = JesServer.compassFor(player, Ids.parse("end_city"));
+        Component reply = Locating.compassFor(player, Ids.parse("end_city"));
         helper.assertTrue(key(reply).endsWith("locate_wrong_dimension"), "searching for an end city in the overworld got " + reply.getString());
         helper.assertTrue(target(compass) == null, "a refused search still changed the compass");
 
         ServerConfig.Settings before = ServerConfig.get();
         try {
             ServerConfig.set(new ServerConfig.Settings(Set.of(PYRAMID), Set.of(), 2, 2, true, ServerConfig.PackTools.level(4)));
-            helper.assertTrue(key(JesServer.compassFor(player, PYRAMID)).endsWith("locate_hidden"), "the compass was set searching for a hidden structure");
+            helper.assertTrue(key(Locating.compassFor(player, PYRAMID)).endsWith("locate_hidden"), "the compass was set searching for a hidden structure");
         } finally {
             ServerConfig.set(before);
         }
@@ -63,7 +63,7 @@ public final class CompassTests {
         *///?} else {
         ResourceLocation village = Ids.parse("village_plains");
         //?}
-        reply = JesServer.compassFor(player, village);
+        reply = Locating.compassFor(player, village);
         helper.assertTrue(key(reply).endsWith("compass_now_searching"), "the compass didn't start searching, got " + reply.getString());
         helper.assertTrue(village.toString().equals(target(compass)), "the compass is set to " + target(compass) + " instead of the village");
 

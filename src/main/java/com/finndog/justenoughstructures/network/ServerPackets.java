@@ -2,7 +2,9 @@ package com.finndog.justenoughstructures.network;
 
 import com.finndog.justenoughstructures.JesLog;
 import com.finndog.justenoughstructures.overrides.StructureNameFiles;
+import com.finndog.justenoughstructures.server.Captures;
 import com.finndog.justenoughstructures.server.JesServer;
+import com.finndog.justenoughstructures.server.Locating;
 import com.finndog.justenoughstructures.server.PackToolsServer;
 import com.finndog.justenoughstructures.server.RequestLimits;
 import com.finndog.justenoughstructures.server.ServerConfig;
@@ -39,7 +41,7 @@ public final class ServerPackets {
             long seed = buf.readLong();
             boolean preview = buf.readBoolean();
             long kept = buf.readLong();
-            server.execute(() -> JesServer.onRequestCapture(player, requestId, structure, seed, preview, kept));
+            server.execute(() -> Captures.onRequestCapture(player, requestId, structure, seed, preview, kept));
         });
 
         on(JesNetwork.REQUEST_LOOT, (server, player, buf) -> {
@@ -124,14 +126,14 @@ public final class ServerPackets {
         on(JesNetwork.REQUEST_COMPASS, SEARCH, (server, player, buf) -> {
             int requestId = buf.readVarInt();
             ResourceLocation structure = buf.readResourceLocation();
-            JesServer.queueCompass(server, player, requestId, structure);
+            Locating.queueCompass(server, player, requestId, structure);
         });
 
         on(JesNetwork.REQUEST_LOCATE, SEARCH, (server, player, buf) -> {
             int requestId = buf.readVarInt();
             ResourceLocation structure = buf.readResourceLocation();
             boolean teleport = buf.readBoolean();
-            JesServer.queueLocate(server, player, requestId, structure, teleport);
+            Locating.queueLocate(server, player, requestId, structure, teleport);
         });
     }
 

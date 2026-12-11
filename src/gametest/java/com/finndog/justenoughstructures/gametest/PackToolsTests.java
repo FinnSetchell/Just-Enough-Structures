@@ -18,6 +18,7 @@ import com.finndog.justenoughstructures.network.Codecs;
 import com.finndog.justenoughstructures.network.JesNetwork;
 import com.finndog.justenoughstructures.overrides.ContainerPatches;
 import com.finndog.justenoughstructures.overrides.LootOverrides;
+import com.finndog.justenoughstructures.server.Captures;
 import com.finndog.justenoughstructures.server.JesServer;
 import com.finndog.justenoughstructures.server.LootIndexStore;
 import com.finndog.justenoughstructures.server.PackToolsServer;
@@ -241,7 +242,7 @@ public final class PackToolsTests {
                     "the file doesn't read back as what's in use");
             PackToolsState.Written written = PackToolsServer.state(server).structures().get(IGLOO);
             helper.assertTrue(written != null && written.fromPack(), "Pack tools doesn't see its own notes");
-            helper.assertTrue(JesServer.hidesLootLocations(IGLOO), "the loot isn't kept a secret");
+            helper.assertTrue(Captures.hidesLootLocations(IGLOO), "the loot isn't kept a secret");
 
             Component missing = PackToolsServer.saveStructure(server, Ids.parse("no_such_structure"), "x", false);
             helper.assertTrue(key(missing).endsWith("tools.no_structure"), "notes for a structure that isn't there got " + missing.getString());
@@ -394,7 +395,7 @@ public final class PackToolsTests {
                         LootOverrides.setFolder(temp("jes-overrides"));
                         JesNetwork.setServerSender(captures(player, sender, answers));
                         PackToolsServer.saveStructure(server, DESERT_PYRAMID, "", true);
-                        JesServer.onRequestCapture(player, 1, DESERT_PYRAMID, seed, true, 0);
+                        Captures.onRequestCapture(player, 1, DESERT_PYRAMID, seed, true, 0);
                         step[0] = 1;
                     }
                     case 1 -> {
@@ -409,7 +410,7 @@ public final class PackToolsTests {
                         checkContainers(seen, wrong, "and the saved first view", containers(registries, readSaved(helper, reads, step[0], saved, DESERT_PYRAMID)), false, true);
                         PackToolsServer.saveStructure(server, DESERT_PYRAMID, "", false);
                         PackToolsServer.saveRules(server, noLootShown);
-                        JesServer.onRequestCapture(player, 2, DESERT_PYRAMID, seed, true, 0);
+                        Captures.onRequestCapture(player, 2, DESERT_PYRAMID, seed, true, 0);
                         step[0] = 3;
                     }
                     case 3 -> {
@@ -423,7 +424,7 @@ public final class PackToolsTests {
                         waitFor(helper, saved != null, "no folder of saved first views is in use after turning show_loot_locations off");
                         checkContainers(seen, wrong, "and the saved first view", containers(registries, readSaved(helper, reads, step[0], saved, DESERT_PYRAMID)), false, true);
                         PackToolsServer.saveRules(server, before);
-                        JesServer.onRequestCapture(player, 3, DESERT_PYRAMID, seed, true, 0);
+                        Captures.onRequestCapture(player, 3, DESERT_PYRAMID, seed, true, 0);
                         step[0] = 5;
                     }
                     case 5 -> {

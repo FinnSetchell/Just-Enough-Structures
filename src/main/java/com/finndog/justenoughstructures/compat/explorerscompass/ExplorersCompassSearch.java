@@ -11,7 +11,7 @@ import com.finndog.justenoughstructures.JustEnoughStructures;
 import com.finndog.justenoughstructures.Players;
 import com.finndog.justenoughstructures.Regs;
 import com.finndog.justenoughstructures.server.CompassSearch;
-import com.finndog.justenoughstructures.server.JesServer;
+import com.finndog.justenoughstructures.server.Locating;
 import java.lang.reflect.Method;
 import java.util.Optional;
 import net.minecraft.core.Holder;
@@ -49,7 +49,7 @@ public final class ExplorersCompassSearch implements CompassSearch {
             JustEnoughStructures.LOGGER.warn("This Explorer's Compass is older than the one the browser works with, so it won't set the compass searching. Updating it brings that back");
             return;
         }
-        JesServer.setCompassSearch(new ExplorersCompassSearch());
+        Locating.setCompassSearch(new ExplorersCompassSearch());
     }
 
     /**

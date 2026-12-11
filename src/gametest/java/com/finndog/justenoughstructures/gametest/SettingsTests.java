@@ -12,7 +12,9 @@ import com.finndog.justenoughstructures.catalog.StructureInfo;
 import com.finndog.justenoughstructures.client.ClientState;
 import com.finndog.justenoughstructures.network.Blobs;
 import com.finndog.justenoughstructures.network.Codecs;
+import com.finndog.justenoughstructures.server.Captures;
 import com.finndog.justenoughstructures.server.JesServer;
+import com.finndog.justenoughstructures.server.Locating;
 import com.finndog.justenoughstructures.server.PackToolsAccess;
 import com.finndog.justenoughstructures.server.ServerConfig;
 import com.google.gson.JsonParseException;
@@ -366,7 +368,7 @@ public final class SettingsTests {
             helper.assertTrue(ids.contains(Ids.parse("desert_pyramid")), "a structure that isn't hidden is missing");
 
             ServerPlayer player = TestPlayers.mock(helper);
-            Component reply = JesServer.locateFor(player, Ids.parse("igloo"), false);
+            Component reply = Locating.locateFor(player, Ids.parse("igloo"), false);
             helper.assertTrue(key(reply).endsWith("locate_hidden"), "locating a hidden structure got " + reply.getString());
 
             ServerConfig.set(new ServerConfig.Settings(Set.of(), Set.of("minecraft"), 2, 2, true, ServerConfig.PackTools.level(4)));
@@ -385,12 +387,12 @@ public final class SettingsTests {
             ServerPlayer player = TestPlayers.mock(helper);
             Vec3 start = player.position();
             ServerConfig.set(new ServerConfig.Settings(Set.of(), Set.of(), 0, 2, true, ServerConfig.PackTools.level(4)));
-            Component reply = JesServer.locateFor(player, Ids.parse("village_plains"), true);
+            Component reply = Locating.locateFor(player, Ids.parse("village_plains"), true);
             helper.assertFalse(key(reply).endsWith("locate_no_permission"), "locating was refused with locate_permission at 0");
             helper.assertTrue(player.position().equals(start), "a player who isn't an operator was moved");
 
             ServerConfig.set(new ServerConfig.Settings(Set.of(), Set.of(), 3, 3, true, ServerConfig.PackTools.level(4)));
-            reply = JesServer.locateFor(player, Ids.parse("village_plains"), false);
+            reply = Locating.locateFor(player, Ids.parse("village_plains"), false);
             helper.assertTrue(key(reply).endsWith("locate_no_permission"), "locating wasn't refused at level 3, got " + reply.getString());
         } finally {
             ServerConfig.set(before);
@@ -425,10 +427,10 @@ public final class SettingsTests {
         ResourceLocation id = Ids.parse("jungle_pyramid");
         CaptureResult raw = StructureCapture.capture(helper.getLevel().getServer(), id, CaptureTests.SEED);
         helper.assertTrue(raw.succeeded() && !raw.snapshot().containers().isEmpty(), "the jungle pyramid has no loot to hide: " + raw.error());
-        CaptureResult sent = JesServer.forPlayers(id, raw);
+        CaptureResult sent = Captures.forPlayers(id, raw);
         helper.assertTrue(sent.snapshot().containers().isEmpty(), "the preview players get still has " + sent.snapshot().containers().size() + " containers");
         helper.assertTrue(sent.snapshot().blockCount() == raw.snapshot().blockCount(), "hiding the loot took blocks away");
-        helper.assertTrue(JesServer.forPlayers(Ids.parse("desert_pyramid"), raw) == raw, "a structure that doesn't hide its loot lost it");
+        helper.assertTrue(Captures.forPlayers(Ids.parse("desert_pyramid"), raw) == raw, "a structure that doesn't hide its loot lost it");
 
         // The catalog tells the client, and survives the trip.
         List<StructureCatalog.Entry> decoded = Codecs.readCatalog(Blobs.fromBytes(helper.getLevel().registryAccess(),
@@ -441,7 +443,7 @@ public final class SettingsTests {
         ServerConfig.Settings before = ServerConfig.get();
         try {
             ServerConfig.set(new ServerConfig.Settings(Set.of(), Set.of(), 2, 2, false, ServerConfig.PackTools.level(4)));
-            helper.assertTrue(JesServer.hidesLootLocations(Ids.parse("desert_pyramid")), "show_loot_locations false didn't hide the desert pyramid's");
+            helper.assertTrue(Captures.hidesLootLocations(Ids.parse("desert_pyramid")), "show_loot_locations false didn't hide the desert pyramid's");
             helper.assertTrue(JesServer.visibleCatalog(helper.getLevel().getServer()).stream().allMatch(e -> e.info().hideLootLocations()),
                     "show_loot_locations false left some structures' loot locations showing");
         } finally {
