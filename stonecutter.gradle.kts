@@ -156,7 +156,7 @@ stonecutter parameters {
             // key's code rather than its scancode, and whether a key is down needs no window.
             replace("pass.setPipeline(seen ? FACES_SEEN : FACES_THROUGH)", "pass.setPipeline(RenderSystem.getCompiledPipeline(seen ? FACES_SEEN : FACES_THROUGH$subpass))")
             replace("pass.setPipeline(seen ? EDGES_SEEN : EDGES_THROUGH)", "pass.setPipeline(RenderSystem.getCompiledPipeline(seen ? EDGES_SEEN : EDGES_THROUGH$subpass))")
-            replace("pass.setPipeline(pipeline(layer))", "pass.setPipeline(RenderSystem.getCompiledPipeline(pipeline(layer)$subpass))")
+            replace("pass.setPipeline(MeshQuads.pipeline(layer))", "pass.setPipeline(RenderSystem.getCompiledPipeline(MeshQuads.pipeline(layer)$subpass))")
             replace("pass.bindTexture(", "pass.setUniform(")
             replace("event.scancode()", "event.keycode()")
             replace("InputConstants.isKeyDown(window, ", "InputConstants.isKeyDown(")
@@ -166,7 +166,7 @@ stonecutter parameters {
         }
 
         // 26.4 names the layout of a render pass, and textures are handles. Chunk sections have a packed
-        // vertex format of their own, so the preview builds its meshes in BlockMesh. Widgets hide their
+        // vertex format of their own, so the preview builds its meshes in BlockMesh (see MeshQuads). Widgets hide their
         // visible flag, screens and widgets read the mouse from the graphics (see the bridges in
         // BackdropScreen, JesButton and Gui), and a few classes moved or lost an argument. Only on these
         // nodes, as elsewhere Stonecutter would run the rules backwards.
@@ -177,17 +177,6 @@ stonecutter parameters {
             replace("getTexture(TextureAtlas.LOCATION_BLOCKS).getTextureView()", "getTexture(TextureAtlas.LOCATION_BLOCKS).textureView()")
             replace("import net.minecraft.client.renderer.RenderPipelines;", "import net.minecraft.client.renderer.pipeline.RenderPipelines;")
             replace("RenderPipelines.GUI_TEXTURED", "net.minecraft.client.gui.GuiPipeline.TEXTURED")
-            replace("RenderPipelines.SOLID_BLOCK", "BlockMesh.SOLID")
-            replace("RenderPipelines.CUTOUT_BLOCK", "BlockMesh.CUTOUT")
-            replace("RenderPipelines.TRANSLUCENT_BLOCK", "BlockMesh.TRANSLUCENT")
-            replace("begin(started, quad.materialInfo().layer()).putBlockBakedQuad(qx, qy, qz, quad, instance)",
-                    "BlockMesh.put(begin(started, quad.materialInfo().layer()), qx, qy, qz, quad, instance)")
-            replace("begin(started, ChunkSectionLayer.SOLID).putBlockBakedQuad(qx, qy, qz, quad, instance)",
-                    "BlockMesh.put(begin(started, ChunkSectionLayer.SOLID), qx, qy, qz, quad, instance)")
-            replace("layer -> new OffsetConsumer(begin(started, layer)).at(fx, y, fz)", "BlockMesh.fluid(layer -> begin(started, layer), fx, y, fz)")
-            replace("built = e.getValue().build();", "built = BlockMesh.of(e.getValue().build());")
-            replace("VertexSorting.byDistance(eye.x(), eye.y(), eye.z())) : null;", "VertexSorting.byDistance(eye.x(), eye.y(), eye.z()), ChunkSectionLayer.TRANSLUCENT) : null;")
-            replace("l.vertexFormat()", "com.mojang.blaze3d.vertex.DefaultVertexFormat.BLOCK")
             replace("DynamicTexture", "ThumbnailTexture")
             replace("encoder.copyTextureToBuffer(source, buffer, 0L, () -> {", "encoder.copyTextureToBuffer(source, buffer, 0L, 0);\n        RenderSystem.queueFencedTask(() -> {")
             replace("}, 0);", "});")
