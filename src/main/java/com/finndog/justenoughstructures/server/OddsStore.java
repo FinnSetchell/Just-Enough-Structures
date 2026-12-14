@@ -155,7 +155,7 @@ public final class OddsStore {
             return null;
         }
         OddsFiles.Kept k = kept.get(table);
-        return k != null && k.hash().equals(hash(server, table)) && !k.hash().isEmpty() ? k : null;
+        return k != null && LootTables.sameTable(k.hash(), hash(server, table)) ? k : null;
     }
 
     private static String hash(MinecraftServer server, ResourceLocation table) {

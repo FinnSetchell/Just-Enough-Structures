@@ -151,7 +151,7 @@ public record StructureScan(Map<ResourceLocation, Entry> entries,
         for (ResourceLocation table : usedTables()) {
             String hash = hashes.get(table);
             Rolled kept = rolled.get(table);
-            if (kept == null || !kept.hash().equals(hash)) {
+            if (kept == null || !LootTables.sameTable(kept.hash(), hash)) {
                 out.put(table, hash);
             }
         }

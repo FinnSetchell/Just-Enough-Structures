@@ -75,7 +75,7 @@ public record LootIndex(Map<ResourceLocation, Set<ResourceLocation>> tablesByStr
             }
             scan.rolled().forEach((table, rolled) -> {
                 Set<ResourceLocation> read = items.get(table);
-                if (read != null && rolled.hash().equals(hashes.get(table))) {
+                if (read != null && LootTables.sameTable(rolled.hash(), hashes.get(table))) {
                     read.addAll(rolled.items());
                 }
             });

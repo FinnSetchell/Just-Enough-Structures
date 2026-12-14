@@ -44,6 +44,9 @@ import net.minecraft.world.level.storage.loot.parameters.LootContextParamSets;
 public final class LootTables {
     /** The game's functions that turn a plain book into an enchanted one. */
     private static final List<String> ENCHANTING = List.of("enchant_randomly", "enchant_with_levels", "set_enchantments");
+    /** The hash of a table that can't be written out, or that nests one: it may have changed or not. */
+    private static final String UNKNOWN = "?";
+    private static volatile Set<ResourceLocation> failingForTests = Set.of();
 
     private LootTables() {
     }
@@ -330,7 +333,7 @@ public final class LootTables {
 
     /**
      * A hash of the loaded table, which its rolls are kept under, so they're made again once it
-     * changes. The same for every table that can't be read.
+     * changes: whether they still hold is for {@link #sameTable} to say. Empty for a table that's missing.
      *
      * <p>The game writes some of a table's maps out in an order that changes from one start to the
      * next, like set_enchantments' enchantments (keyed by object identity on 1.20.1, and copied with
@@ -345,6 +348,14 @@ public final class LootTables {
      */
     public static String tableHash(MinecraftServer server, ResourceLocation tableId) {
         return tableHash(server, tableId, new HashMap<>(), new HashSet<>());
+    }
+
+    /**
+     * Whether a table hashed as {@code now} is the one rolls were kept of under the hash {@code kept}. Never
+     * for a table that can't be written out, so that one is rolled again at each start.
+     */
+    public static boolean sameTable(String kept, String now) {
+        return kept.equals(now) && !now.equals(UNKNOWN);
     }
 
     /** {@link #tableHash}, with the hashes worked out so far in {@code done}, and the tables being hashed, which a loop leads back to, in {@code open}. */
@@ -366,7 +377,7 @@ public final class LootTables {
                 hash = pulledIn.isEmpty() ? hashOf(json) : WorldgenJson.hash(hashOf(json) + pulledIn);
             }
         } catch (RuntimeException e) {
-            hash = "";
+            hash = UNKNOWN;
         }
         done.put(tableId, hash);
         return hash;
@@ -394,7 +405,11 @@ public final class LootTables {
         ResourceLocation name = named(object, type);
         if (name != null && isNestedTable(type)) {
             // A table within itself is named alone, as the game won't roll it.
-            out.append("|table ").append(name).append('=').append(open.contains(name) ? "" : tableHash(server, name, done, open));
+            String nested = open.contains(name) ? "" : tableHash(server, name, done, open);
+            if (nested.equals(UNKNOWN)) {
+                throw new IllegalStateException("The nested loot table " + name + " can't be written out");
+            }
+            out.append("|table ").append(name).append('=').append(nested);
         } else if (name != null && isTag(type)) {
             out.append("|tag ").append(name).append('=');
             new TreeSet<>(tagItems(name)).forEach(item -> out.append(item).append(','));
@@ -459,11 +474,19 @@ public final class LootTables {
         if (table == LootTable.EMPTY) {
             return null;
         }
+        if (failingForTests.contains(tableId)) {
+            throw new IllegalStateException("broken for the test");
+        }
         //? if >=1.21 {
         /*return LootTable.DIRECT_CODEC.encodeStart(RegistryOps.create(JsonOps.INSTANCE, server.registryAccess()), table).getOrThrow();
         *///?} else {
         return LootDataType.TABLE.parser().toJsonTree(table);
         //?}
+    }
+
+    /** Makes these tables fail as they're written out, as some mods' do, or none if empty. Test hook. */
+    public static void failWritingOut(Set<ResourceLocation> tables) {
+        failingForTests = Set.copyOf(tables);
     }
 
     /** If this is an entry, adds what it gives to {@code out}: its item, its tag's items, or what the table it names gives. */

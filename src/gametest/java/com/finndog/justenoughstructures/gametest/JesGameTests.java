@@ -283,6 +283,20 @@ public final class JesGameTests {
     }
     //?}
 
+    @GameTest(template = EMPTY_STRUCTURE)
+    public void aTableThatCantBeWrittenOutIsRolledAgain(GameTestHelper helper) {
+        TableHashTests.aTableThatCantBeWrittenOutIsRolledAgain(helper);
+    }
+
+    @GameTest(template = EMPTY_STRUCTURE)
+    public void aMissingTableIsRolledOnceUntilItsThere(GameTestHelper helper) {
+        TableHashTests.aMissingTableIsRolledOnceUntilItsThere(helper);
+    }
+
+    @GameTest(template = EMPTY_STRUCTURE)
+    public void tablesHashTheSameTogether(GameTestHelper helper) {
+        TableHashTests.tablesHashTheSameTogether(helper);
+    }
 
     // Reloads the server's datapacks, so it runs on its own rather than alongside other tests.
     @GameTest(template = EMPTY_STRUCTURE, batch = "table_hash_reload", timeoutTicks = 1200)
