@@ -465,7 +465,7 @@ public final class PlacedStructure {
                 jigsaws++;
                 continue;
             }
-            BlockState block = inTemplate(spot.piece(), here);
+            BlockState block = inTemplate(spot.piece(), settled(spot, here));
             out.add(new Change(spot.piece(), spot.world(), spot.local(), block, block == null ? null : data(level, spot.world())));
         }
         int outsideChanges = 0;
@@ -476,7 +476,7 @@ public final class PlacedStructure {
             if (owned.containsKey(key) || !level.isInWorldBounds(pos)) {
                 continue;
             }
-            if (!level.getBlockState(pos).equals(outside.getOrDefault(key, air))) {
+            if (!EditSwitches.same(level.getBlockState(pos), outside.getOrDefault(key, air))) {
                 if (inCodeBuilt(pos)) {
                     codeBuiltChanges++;
                 } else {
@@ -546,7 +546,7 @@ public final class PlacedStructure {
         if (lockedJigsaw(here, expected(spot), jigsawsUnlocked)) {
             return 0;
         }
-        BlockState template = inTemplate(spot.piece(), here);
+        BlockState template = inTemplate(spot.piece(), settled(spot, here));
         int written = 0;
         for (Piece copy : copies().get(copyKey(spot.piece()))) {
             if (copy == spot.piece()) {
@@ -559,7 +559,7 @@ public final class PlacedStructure {
             }
             BlockState state = template == null ? Blocks.STRUCTURE_VOID.defaultBlockState()
                     : template.mirror(copy.settings().getMirror()).rotate(copy.settings().getRotation());
-            if (!level.getBlockState(at).equals(state) || byHand && !BlockData.same(data, data(level, at))) {
+            if (!EditSwitches.same(level.getBlockState(at), state) || byHand && !BlockData.same(data, data(level, at))) {
                 EditCopies.quietly(() -> {
                     level.setBlock(at, state, FLAGS);
                     if (data != null) {
@@ -585,8 +585,13 @@ public final class PlacedStructure {
         }
     }
 
+    /** The block a spot holds, as it is with whatever switched itself on in it off again: as placed if only that is different. */
+    private static BlockState settled(Change spot, BlockState here) {
+        return EditSwitches.same(here, spot.block()) ? spot.block() : EditSwitches.off(here);
+    }
+
     private boolean differs(Change spot, BlockState here) {
-        return !here.equals(expected(spot)) || editedData.contains(spot.world().asLong());
+        return !EditSwitches.same(here, expected(spot)) || editedData.contains(spot.world().asLong());
     }
 
     /** Notes whether the data a spot was just given by hand is something other than it should hold. */

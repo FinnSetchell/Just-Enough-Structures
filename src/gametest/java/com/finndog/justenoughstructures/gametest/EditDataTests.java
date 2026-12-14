@@ -57,7 +57,7 @@ import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemp
  */
 public final class EditDataTests {
     static final ResourceLocation OUTPOST = Ids.parse("pillager_outpost");
-    private static final int FLAGS = Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE;
+    static final int FLAGS = Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE;
     /** Ticks between two steps: a change is copied at the end of the tick it's made in. */
     private static final int STEP_TICKS = 2;
 
@@ -451,10 +451,14 @@ public final class EditDataTests {
 
     /** {@code count} spots holding full blocks without data, each shown by at least two copies of its piece. */
     private static List<Target> solid(Plot plot, int count) {
-        List<Target> solid = copied(plot, spot -> !spot.expected().isAir() && !spot.expected().is(Blocks.JIGSAW) && !spot.expected().hasBlockEntity()
-                && spot.expected().isCollisionShapeFullBlock(plot.level(), BlockPos.ZERO));
+        List<Target> solid = copied(plot, spot -> isSolid(plot, spot));
         check(solid.size() >= count, "the outpost has only " + solid.size() + " solid spots in two copies");
         return solid.subList(0, count);
+    }
+
+    static boolean isSolid(Plot plot, EditPlaceTests.Spot spot) {
+        return !spot.expected().isAir() && !spot.expected().is(Blocks.JIGSAW) && !spot.expected().hasBlockEntity()
+                && spot.expected().isCollisionShapeFullBlock(plot.level(), BlockPos.ZERO);
     }
 
     /** The template's own loot chest, shown by at least two copies of its piece. */
@@ -468,7 +472,7 @@ public final class EditDataTests {
     }
 
     /** The template spots wanted, with each place in the plot that shows one, lowest first so it's the same each time. */
-    private static Map<Target, List<BlockPos>> found(Plot plot, Predicate<EditPlaceTests.Spot> wanted) {
+    static Map<Target, List<BlockPos>> found(Plot plot, Predicate<EditPlaceTests.Spot> wanted) {
         Map<Target, List<BlockPos>> found = new LinkedHashMap<>();
         EditPlaceTests.owned(plot.placed()).entrySet().stream().sorted(Map.Entry.comparingByKey()).forEach(entry -> {
             EditPlaceTests.Spot spot = entry.getValue();

@@ -1665,6 +1665,11 @@ public final class JesGameTests {
         EditUseTests.editBedsKeepTheRespawnPoint(helper);
     }
 
+    @GameTest(template = EMPTY_STRUCTURE, batch = "edit_switches", timeoutTicks = 1600)
+    public void editBlocksSwitchedOnAreNotChanges(GameTestHelper helper) {
+        EditUseTests.editBlocksSwitchedOnAreNotChanges(helper);
+    }
+
     @GameTest(template = EMPTY_STRUCTURE, batch = "edit_mob_replaced", timeoutTicks = 1800)
     public void editMobsPutInPlaceOfAnotherAreKept(GameTestHelper helper) {
         EditMobSaveTests.editMobsPutInPlaceOfAnotherAreKept(helper);

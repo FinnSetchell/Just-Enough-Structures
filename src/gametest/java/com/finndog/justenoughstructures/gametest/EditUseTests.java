@@ -4,14 +4,38 @@ import static com.finndog.justenoughstructures.gametest.EditDataTests.at;
 import static com.finndog.justenoughstructures.gametest.EditDataTests.check;
 
 import com.finndog.justenoughstructures.gametest.EditDataTests.Plot;
+import com.finndog.justenoughstructures.gametest.EditDataTests.Target;
+import com.finndog.justenoughstructures.server.EditSessions;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeSet;
+import java.util.function.BiConsumer;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.entity.projectile.Projectile;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.LightLayer;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.DaylightDetectorBlock;
+import net.minecraft.world.level.block.LecternBlock;
+import net.minecraft.world.level.block.TripWireHookBlock;
+import net.minecraft.world.level.block.entity.SculkShriekerBlockEntity;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.gameevent.GameEvent;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.Vec3;
 
 /** Using blocks in an edit plot doesn't change what's outside it, or what a save keeps. */
 public final class EditUseTests {
@@ -53,6 +77,177 @@ public final class EditUseTests {
                     check(respawn(player).contains("structure_edit"), "/spawnpoint in the plot left the respawn point at " + respawn(player));
                     return true;
                 }), () -> { });
+    }
+
+    /** A block that switches itself on: how its state says so, whether it goes off again, and what sets it off, if it needs anything. */
+    private record Switch(Block block, String on, boolean goesOff, BiConsumer<Plot, BlockPos> use) {
+        boolean isOn(BlockState state) {
+            return state.is(block) && state.toString().contains(on) && !state.toString().contains("power=0");
+        }
+    }
+
+    private static List<Switch> switches() {
+        List<Switch> switches = new ArrayList<>(List.of(
+                new Switch(Blocks.STONE_BUTTON, "powered=true", true, (plot, pos) -> EditContainerTests.use(plot.player(), plot.level(), pos, ItemStack.EMPTY)),
+                new Switch(Blocks.OAK_PRESSURE_PLATE, "powered=true", true, (plot, pos) -> plot.command("summon item " + middle(pos) + ITEM)),
+                new Switch(Blocks.TRIPWIRE, "powered=true", true, (plot, pos) -> plot.command("summon item " + middle(pos) + ITEM)),
+                new Switch(Blocks.DETECTOR_RAIL, "powered=true", true, (plot, pos) -> plot.command("summon minecart " + middle(pos))),
+                new Switch(Blocks.LECTERN, "powered=true", true, (plot, pos) -> LecternBlock.signalPageChange(plot.level(), pos, plot.level().getBlockState(pos))),
+                new Switch(Blocks.TARGET, "power=15", true, (plot, pos) -> {
+                    plot.command("summon arrow " + middle(pos));
+                    BlockState state = plot.level().getBlockState(pos);
+                    state.onProjectileHit(plot.level(), state, new BlockHitResult(Vec3.atCenterOf(pos).add(0, 0.5, 0), Direction.UP, pos, false),
+                            plot.level().getEntitiesOfClass(Projectile.class, new AABB(pos)).get(0));
+                }),
+                new Switch(Blocks.SCULK_SENSOR, "sculk_sensor_phase=active", true, (plot, pos) -> plot.level().gameEvent(plot.player(), GameEvent.BLOCK_PLACE, pos.above(2))),
+                new Switch(Blocks.SCULK_SHRIEKER, "shrieking=true", false,
+                        (plot, pos) -> ((SculkShriekerBlockEntity) plot.level().getBlockEntity(pos)).tryShriek(plot.level(), plot.player())),
+                // As the wire between two hooks does.
+                new Switch(Blocks.TRIPWIRE_HOOK, "powered=true", false,
+                        (plot, pos) -> plot.level().setBlock(pos, plot.level().getBlockState(pos).setValue(TripWireHookBlock.POWERED, true), EditDataTests.FLAGS)),
+                // Goes by the light, so it switches on by itself; turned over where it's dark.
+                new Switch(Blocks.DAYLIGHT_DETECTOR, "power=", false, (plot, pos) -> { })));
+        //? if >=1.21 {
+        /*switches.add(new Switch(Blocks.VAULT, "vault_state=active", false, (plot, pos) -> plot.player().teleportTo(pos.getX() + 0.5, pos.getY() + 1, pos.getZ() + 0.5)));
+        // It waits for players as soon as it has a mob to spawn, which it's given before it's saved.
+        switches.add(new Switch(Blocks.TRIAL_SPAWNER, "trial_spawner_state=waiting_for_players", false, (plot, pos) -> { }));
+        *///?}
+        return switches;
+    }
+
+    /** An item that stays where it's put. */
+    private static final String ITEM = " {Item:{id:\"minecraft:stone\",Count:1b},PickupDelay:32767,NoGravity:1b}";
+    /** Longer than any of the blocks takes to switch on, or off again. */
+    private static final int SWITCH_TICKS = 100;
+
+    /** Spots with only air and full blocks beside them, and none beside another, so what's put in one changes nothing around it. */
+    private static List<Target> apart(Plot plot, int count) {
+        List<Target> apart = new ArrayList<>();
+        List<BlockPos> taken = new ArrayList<>();
+        for (Map.Entry<Target, List<BlockPos>> spot : EditDataTests.found(plot, owned -> EditDataTests.isSolid(plot, owned)).entrySet()) {
+            BlockPos pos = spot.getValue().get(0);
+            boolean plain = spot.getValue().size() > 1;
+            for (Direction side : Direction.values()) {
+                BlockState beside = plot.level().getBlockState(pos.relative(side));
+                plain &= beside.isAir() || beside.isCollisionShapeFullBlock(plot.level(), pos.relative(side)) && !beside.hasBlockEntity();
+            }
+            if (plain && taken.stream().allMatch(other -> other.distManhattan(pos) > 2)) {
+                apart.add(spot.getKey());
+                taken.add(pos);
+            }
+        }
+        check(apart.size() >= count, "the outpost has only " + apart.size() + " spots away from others");
+        return apart.subList(0, count);
+    }
+
+    /**
+     * A block that switches itself on, as a pressed button, a sculk sensor that hears something or a
+     * vault a player comes near, isn't changed by the pack maker: it doesn't count as unsaved, isn't
+     * switched on in the other copies, and a new one saved while it's on is saved switched off. Those
+     * that go off by themselves in the game do so here, and so does a lamp one of them lit.
+     */
+    public static void editBlocksSwitchedOnAreNotChanges(GameTestHelper helper) {
+        List<Switch> switches = switches();
+        List<Target> spots = new ArrayList<>();
+        Set<Block> wereOn = new HashSet<>();
+        Set<String> counted = new TreeSet<>();
+        long[] since = {0};
+        EditDataTests.play(helper, List.of(
+                plot -> {
+                    spots.addAll(apart(plot, switches.size() + 1));
+                    for (int i = 0; i < switches.size(); i++) {
+                        plot.level().setBlock(plot.first(spots.get(i)), switches.get(i).block().defaultBlockState(), EditDataTests.FLAGS);
+                    }
+                    return true;
+                },
+                plot -> {
+                    for (int i = 0; i < switches.size(); i++) {
+                        BlockPos pos = plot.first(spots.get(i));
+                        if (switches.get(i).block() == Blocks.DAYLIGHT_DETECTOR && plot.level().getBrightness(LightLayer.SKY, pos) == 0) {
+                            plot.level().setBlock(pos, Blocks.DAYLIGHT_DETECTOR.defaultBlockState().setValue(DaylightDetectorBlock.INVERTED, true), EditDataTests.FLAGS);
+                        }
+                        //? if >=1.21 {
+                        /*if (switches.get(i).block() == Blocks.TRIAL_SPAWNER) {
+                            EditContainerTests.use(plot.player(), plot.level(), pos, new ItemStack(Items.ZOMBIE_SPAWN_EGG));
+                        }
+                        *///?}
+                    }
+                    return true;
+                },
+                plot -> {
+                    plot.save(switches.size(), "the new blocks");
+                    for (int i = 0; i < switches.size(); i++) {
+                        check(!switches.get(i).isOn(spots.get(i).patch().block()), "a new block was saved switched on: " + spots.get(i).patch().block());
+                        switches.get(i).use().accept(plot, plot.first(spots.get(i)));
+                    }
+                    // Some are only on for two ticks.
+                    look(plot, switches, spots, wereOn, counted);
+                    since[0] = plot.level().getGameTime();
+                    return true;
+                },
+                plot -> {
+                    look(plot, switches, spots, wereOn, counted);
+                    if (wereOn.size() < switches.size() && plot.level().getGameTime() - since[0] < SWITCH_TICKS) {
+                        return false;
+                    }
+                    check(counted.isEmpty(), "blocks switched on count as changed: " + counted);
+                    check(wereOn.size() == switches.size(), "only these were ever on: " + wereOn);
+                    check(plot.unsaved() == 0, "blocks switched on count as " + plot.unsaved() + " unsaved");
+                    plot.save(0, "a save with blocks switched on");
+                    for (Target spot : spots.subList(0, switches.size())) {
+                        plot.level().getEntitiesOfClass(Entity.class, new AABB(plot.first(spot)).inflate(1), entity -> !(entity instanceof Player)).forEach(Entity::discard);
+                    }
+                    since[0] = plot.level().getGameTime();
+                    return true;
+                },
+                plot -> {
+                    List<BlockState> stillOn = new ArrayList<>();
+                    for (int i = 0; i < switches.size(); i++) {
+                        BlockState state = plot.level().getBlockState(plot.first(spots.get(i)));
+                        if (switches.get(i).goesOff() && switches.get(i).isOn(state)) {
+                            stillOn.add(state);
+                        }
+                    }
+                    if (!stillOn.isEmpty() && plot.level().getGameTime() - since[0] < SWITCH_TICKS) {
+                        return false;
+                    }
+                    check(stillOn.isEmpty(), "still on: " + stillOn);
+                    // A new button with a lamp under it, saved while it's pressed.
+                    BlockPos button = plot.first(spots.get(switches.size()));
+                    plot.level().setBlock(button.below(), Blocks.REDSTONE_LAMP.defaultBlockState(), EditDataTests.FLAGS);
+                    plot.level().setBlock(button, Blocks.OAK_BUTTON.defaultBlockState(), EditDataTests.FLAGS);
+                    EditContainerTests.use(plot.player(), plot.level(), button, ItemStack.EMPTY);
+                    check(plot.level().getBlockState(button).toString().contains("powered=true"), "the new button isn't pressed: " + plot.level().getBlockState(button));
+                    check(plot.level().getBlockState(button.below()).toString().contains("lit=true"), "the lamp under the pressed button isn't lit");
+                    check(EditSessions.save(plot.player()).done(), "saving was refused");
+                    String kept = String.valueOf(spots.get(switches.size()).patch().block());
+                    check(kept.contains("oak_button") && kept.contains("powered=false"), "a button saved while it's pressed is kept as " + kept);
+                    since[0] = plot.level().getGameTime();
+                    return true;
+                },
+                plot -> {
+                    BlockPos lamp = plot.first(spots.get(switches.size())).below();
+                    if (plot.level().getBlockState(lamp).toString().contains("lit=true") && plot.level().getGameTime() - since[0] < SWITCH_TICKS) {
+                        return false;
+                    }
+                    check(plot.level().getBlockState(lamp).toString().contains("lit=false"), "the lamp is still lit after the button went off: " + plot.level().getBlockState(lamp.above()));
+                    return true;
+                }), () -> { });
+    }
+
+    /** Notes which blocks are on now, and what counts as changed. */
+    private static void look(Plot plot, List<Switch> switches, List<Target> spots, Set<Block> on, Set<String> changed) {
+        for (int i = 0; i < switches.size(); i++) {
+            BlockState state = plot.level().getBlockState(plot.first(spots.get(i)));
+            if (switches.get(i).isOn(state)) {
+                on.add(state.getBlock());
+            }
+        }
+        plot.placed().changes(plot.level(), false).inPieces().forEach(change -> changed.add(String.valueOf(change.block())));
+    }
+
+    private static String middle(BlockPos pos) {
+        return pos.getX() + 0.5 + " " + (pos.getY() + 0.1) + " " + (pos.getZ() + 0.5);
     }
 
     /** Uses the block with nothing in hand, and checks it's the block named before and after. */
