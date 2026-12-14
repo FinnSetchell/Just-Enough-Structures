@@ -1,6 +1,7 @@
 package com.finndog.justenoughstructures.client.screen;
 
 import com.finndog.justenoughstructures.client.Captures;
+import com.finndog.justenoughstructures.client.ClientRequests;
 import com.finndog.justenoughstructures.client.Thumbnails;
 import com.finndog.justenoughstructures.client.render.SnapshotView;
 import com.finndog.justenoughstructures.client.render.StructureViewport;
@@ -21,6 +22,8 @@ final class ThumbnailQueue {
     private ResourceLocation current;
     private StructureViewport viewport;
     private boolean waiting;
+    /** {@link ClientRequests#reloads} when the current one was asked for. */
+    private int askedAt;
 
     /** Called every frame on the render thread. */
     void tick(List<ResourceLocation> visible, boolean busy) {
@@ -29,7 +32,8 @@ final class ThumbnailQueue {
                 viewport.buildSome(3_000_000L);
                 return;
             }
-            TextureTarget thumbnail = viewport.renderThumbnail(Thumbnails.renderSize());
+            // Asked for before a /reload, it may show the structure as it was, so it's asked for again.
+            TextureTarget thumbnail = askedAt == ClientRequests.reloads() ? viewport.renderThumbnail(Thumbnails.renderSize()) : null;
             if (thumbnail != null) {
                 Thumbnails.put(current, thumbnail);
             }
@@ -51,6 +55,7 @@ final class ThumbnailQueue {
 
     private void start(ResourceLocation id) {
         waiting = true;
+        askedAt = ClientRequests.reloads();
         current = id;
         // Laid out off the render thread, as the preview is.
         Captures.picture(id)

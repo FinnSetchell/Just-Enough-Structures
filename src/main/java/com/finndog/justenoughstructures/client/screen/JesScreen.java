@@ -2926,7 +2926,8 @@ public class JesScreen extends BackdropScreen implements Nav.Page {
             outlines.add(hover.pos());
         }
         viewport.render(g, viewX, viewY, viewW, viewH, partialTick, outlines, highlight());
-        if (!viewport.meshing() && !Thumbnails.has(selected.id())) {
+        // After a /reload the preview may show the structure as it was, until tick() asks for it again.
+        if (!viewport.meshing() && ClientRequests.reloads() == seenReloads && !Thumbnails.has(selected.id())) {
             TextureTarget thumbnail = viewport.renderThumbnail(Thumbnails.renderSize());
             if (thumbnail != null) {
                 Thumbnails.put(selected.id(), thumbnail);

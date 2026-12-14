@@ -54,10 +54,13 @@ public final class Thumbnails {
     private static final int SHOWN_AT = 18;
 
     /**
-     * Pictures in memory made for a GUI scale or resource packs other than the current ones. They're
-     * still shown until a picture for the current ones is read or drawn, but don't count as there.
+     * Pictures in memory made for another GUI scale, other resource packs or the structure as it was
+     * before a /reload changed it. They're still shown until a current picture is read or drawn, but
+     * don't count as there.
      */
     private static final Set<ResourceLocation> STALE = new HashSet<>();
+    /** What {@link #keys} had for each structure when its picture in memory was made, or null without the server's fingerprint. */
+    private static final Map<ResourceLocation, String> MADE_FOR = new HashMap<>();
     private static final Map<ResourceLocation, DynamicTexture> CACHE = new LinkedHashMap<>(64, 0.75f, true) {
         @Override
         protected boolean removeEldestEntry(Map.Entry<ResourceLocation, DynamicTexture> eldest) {
@@ -105,8 +108,8 @@ public final class Thumbnails {
     }
 
     /**
-     * The thumbnail's texture for the current GUI scale and resource packs, read from disk if there's
-     * a saved one, or null if there's none.
+     * The thumbnail's texture for the structure, GUI scale and resource packs as they are now, read
+     * from disk if there's a saved one, or null if there's none.
      */
     private static DynamicTexture texture(ResourceLocation id) {
         checkLook();
@@ -117,7 +120,7 @@ public final class Thumbnails {
         return STALE.contains(id) ? null : texture;
     }
 
-    /** Whether the structure has a thumbnail for the current GUI scale and resource packs, or one on its way. */
+    /** Whether the structure has a thumbnail for how it, the GUI scale and the resource packs are now, or one on its way. */
     public static boolean has(ResourceLocation id) {
         checkLook();
         return PENDING.contains(id) || texture(id) != null;
@@ -150,8 +153,9 @@ public final class Thumbnails {
     }
 
     /**
-     * Draws the structure's thumbnail {@code size} square, or the one from before a GUI scale or
-     * resource pack change until it's replaced. Returns false, drawing nothing, if there isn't one.
+     * Draws the structure's thumbnail {@code size} square, or the one from before a GUI scale,
+     * resource pack or structure change until it's replaced. Returns false, drawing nothing, if there
+     * isn't one.
      */
     public static boolean draw(GuiGraphics g, ResourceLocation id, int x, int y, int size) {
         DynamicTexture texture = texture(id);
@@ -235,6 +239,7 @@ public final class Thumbnails {
             retire(old);
         }
         STALE.remove(id);
+        MADE_FOR.put(id, keys.get(id));
         NOT_SAVED.remove(id);
         LATER.remove(id);
         save(id, copy);
@@ -315,7 +320,9 @@ public final class Thumbnails {
     /**
      * Sets what each structure's saved thumbnail must match, when the structure list arrives. Without
      * the server's fingerprint, which it sends once it has computed it, nothing saved is used and
-     * nothing new is saved, since there'd be no way to tell what a picture shows.
+     * nothing new is saved, since there'd be no way to tell what a picture shows. With it, the
+     * pictures in memory made for anything else are out of date, those made without one too. Pictures
+     * still being copied back from the GPU were drawn before the list came, so they're discarded.
      */
     static void onCatalog(String fingerprint, List<StructureCatalog.Entry> entries) {
         Map<ResourceLocation, String> out = new HashMap<>();
@@ -325,6 +332,14 @@ public final class Thumbnails {
             }
         }
         keys = out;
+        for (ResourceLocation id : CACHE.keySet()) {
+            String key = keys.get(id);
+            if (key != null && !key.equals(MADE_FOR.get(id))) {
+                STALE.add(id);
+            }
+        }
+        PENDING.clear();
+        generation++;
         NOT_SAVED.clear();
         FAILED.clear();
         LATER.clear();
@@ -367,6 +382,7 @@ public final class Thumbnails {
         CACHE.values().forEach(DynamicTexture::close);
         CACHE.clear();
         STALE.clear();
+        MADE_FOR.clear();
         PENDING.clear();
         generation++;
         NOT_SAVED.clear();
@@ -430,6 +446,7 @@ public final class Thumbnails {
                 retire(old);
             }
             STALE.remove(id);
+            MADE_FOR.put(id, keys.get(id));
             return true;
         } catch (IOException | RuntimeException e) {
             JesLog.debug("Couldn't read the saved thumbnail {}", file, e);
