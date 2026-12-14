@@ -6,6 +6,7 @@ import com.finndog.justenoughstructures.Ids;
 import com.finndog.justenoughstructures.JustEnoughStructures;
 import com.finndog.justenoughstructures.Levels;
 import com.finndog.justenoughstructures.Players;
+import com.finndog.justenoughstructures.network.Messages;
 import com.finndog.justenoughstructures.server.EditPlots;
 import com.finndog.justenoughstructures.server.EditSessions;
 import com.finndog.justenoughstructures.server.ServerConfig;
@@ -29,6 +30,7 @@ import net.minecraft.core.registries.Registries;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.NbtIo;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
@@ -493,6 +495,105 @@ public final class EditTests {
             assertBack(helper, player, had, true);
             helper.succeed();
         });
+    }
+
+    /**
+     * How a player has the plot shown is theirs alone and lasts until they stop editing: hidden outlines
+     * and changed voids are back to the usual the next time, after leaving and after the server stops.
+     */
+    public static void editViewSettingsStartAgainEachTime(GameTestHelper helper) {
+        MinecraftServer server = helper.getLevel().getServer();
+        ServerConfig.Settings before = ServerConfig.get();
+        ServerConfig.set(packToolsFor(0));
+        Messages.EditVoids usual = new Messages.EditVoids(true, false);
+        ServerPlayer player = survivor(helper, 0);
+        ServerPlayer other = survivor(helper, 1);
+        try {
+            helper.assertTrue(EditSessions.enter(other, IGLOO).done(), "the other player couldn't edit the igloo");
+            for (String end : List.of("leaving", "the server stopping", "leaving again")) {
+                helper.assertTrue(EditSessions.enter(player, IGLOO).done(), "the player couldn't edit the igloo before " + end);
+                helper.assertTrue(EditSessions.boxesShown(player) && EditSessions.voids(player).equals(usual),
+                        "before " + end + ", the player starts with outlines " + EditSessions.boxesShown(player) + " and " + EditSessions.voids(player));
+                EditSessions.boxes(player, false);
+                EditSessions.showVoids(player, false);
+                EditSessions.voidHitbox(player, true);
+                helper.assertTrue(!EditSessions.boxesShown(player) && EditSessions.voids(player).equals(new Messages.EditVoids(false, true)),
+                        "the player's view didn't change: outlines " + EditSessions.boxesShown(player) + " and " + EditSessions.voids(player));
+                helper.assertTrue(EditSessions.boxesShown(other) && EditSessions.voids(other).equals(usual), "one player's view changed another's");
+                EditSessions.boxes(player, true);
+                helper.assertTrue(EditSessions.boxesShown(player), "the outlines didn't come back");
+                EditSessions.boxes(player, false);
+                if (end.equals("the server stopping")) {
+                    EditSessions.stopping(server);
+                    helper.assertTrue(!EditSessions.editing(player) && EditSessions.plot(IGLOO) == -1, "the igloo is still being edited after the server stopped");
+                } else {
+                    helper.assertTrue(EditSessions.leave(player).done(), "the player couldn't leave");
+                }
+            }
+        } finally {
+            EditSessions.leave(player);
+            EditSessions.leave(other);
+            ServerConfig.set(before);
+        }
+        helper.succeed();
+    }
+
+    /**
+     * A player another mod keeps in the edit dimension is told so once, however often they're tried
+     * again, and once more after they leave the game and come back.
+     */
+    public static void stuckPlayersAreToldOnce(GameTestHelper helper) {
+        ServerConfig.Settings before = ServerConfig.get();
+        ServerConfig.set(packToolsFor(0));
+        ServerPlayer player = survivor(helper, 0);
+        try {
+            Had had = had(player);
+            assertInside(helper, player, IGLOO, EditSessions.enter(player, IGLOO), had);
+            RefusedTeleports.refuse(player, true);
+            EditSessions.joined(player);
+            EditSessions.joined(player);
+            long told = stuckMessages(player);
+            helper.assertTrue(told == 1, "a player who can't be sent back was told " + told + " times, not once");
+            EditSessions.left(player);
+            helper.assertTrue(EditSessions.editing(player), "a player who couldn't be sent back as they left the game isn't kept as editing");
+            EditSessions.joined(player);
+            told = stuckMessages(player);
+            helper.assertTrue(told == 2, "a player who still can't be sent back on joining again was told " + told + " times in all, not twice");
+            RefusedTeleports.refuse(player, false);
+            EditSessions.joined(player);
+            assertBack(helper, player, had, true);
+        } finally {
+            RefusedTeleports.refuse(player, false);
+            EditSessions.leave(player);
+            ServerConfig.set(before);
+        }
+        helper.succeed();
+    }
+
+    /** Saving, discarding or rerolling before the structure is placed says to wait, and changes nothing. */
+    public static void editCommandsWaitForTheStructure(GameTestHelper helper) {
+        ServerConfig.Settings before = ServerConfig.get();
+        ServerConfig.set(packToolsFor(0));
+        ServerPlayer player = survivor(helper, 0);
+        try {
+            helper.assertTrue(EditSessions.enter(player, IGLOO).done(), "the player couldn't edit the igloo");
+            // Placing takes at least until the next tick.
+            EditSessions.Saved saved = EditSessions.save(player);
+            EditSessions.Result discarded = EditSessions.discard(player);
+            EditSessions.Result rerolled = EditSessions.reroll(player, null);
+            helper.assertTrue(!saved.done() && !discarded.done() && !rerolled.done(), "a command worked before the structure was placed");
+            for (Component message : List.of(saved.message(), discarded.message(), rerolled.message())) {
+                helper.assertTrue(TestSupport.key(message).endsWith("edit.not_placed_yet"), "before the structure was placed a command said " + message);
+            }
+        } finally {
+            EditSessions.leave(player);
+            ServerConfig.set(before);
+        }
+        helper.succeed();
+    }
+
+    private static long stuckMessages(ServerPlayer player) {
+        return TestPlayers.told(player).stream().filter(message -> TestSupport.key(message).endsWith("edit.stuck")).count();
     }
 
     /** Leaving the dimension another way, as /tp does, puts the player's game mode back where they land, through the dimension change hook. */

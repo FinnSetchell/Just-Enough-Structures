@@ -17,6 +17,7 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.level.chunk.LevelChunkSection;
 import net.minecraft.world.level.dimension.LevelStem;
+import net.minecraft.world.level.levelgen.structure.BoundingBox;
 import net.minecraft.world.phys.AABB;
 
 /**
@@ -36,7 +37,7 @@ public final class EditPlots {
     /** How far apart plots are, in blocks: twice the biggest structure, so one in the middle of a plot keeps out of the next. */
     public static final int SPACING = 2 * StructureSnapshot.MAX_SIZE;
     /** How far a plot reaches either side of its middle, in blocks. */
-    static final int HALF = SPACING / 2;
+    private static final int HALF = SPACING / 2;
     /** How many chunks around a plot's middle stay loaded while it is in use. */
     static final int HELD_CHUNKS = 2;
     /** The height players arrive at, flying, until a structure is placed there. */
@@ -60,9 +61,17 @@ public final class EditPlots {
         return Math.floorDiv((int) Math.floor(x) + HALF, SPACING);
     }
 
-    /** Whether chunk row {@code chunkZ} is inside the plots, which all lie along z = 0. */
-    static boolean inPlot(int chunkZ) {
-        return chunkZ >= -HALF >> 4 && chunkZ <= (HALF - 1) >> 4;
+    /** The ground plot {@code index} covers, at any height. */
+    static BoundingBox bounds(int index) {
+        BlockPos middle = middle(index);
+        return new BoundingBox(middle.getX() - HALF, Integer.MIN_VALUE, middle.getZ() - HALF,
+                middle.getX() + HALF - 1, Integer.MAX_VALUE, middle.getZ() + HALF - 1);
+    }
+
+    /** Whether the chunk is on plot {@code index}'s ground. */
+    static boolean inPlot(int index, int chunkX, int chunkZ) {
+        BoundingBox bounds = bounds(index);
+        return chunkX >= bounds.minX() >> 4 && chunkX <= bounds.maxX() >> 4 && chunkZ >= bounds.minZ() >> 4 && chunkZ <= bounds.maxZ() >> 4;
     }
 
     /** Empties the plot and lets all its chunks go, when no one is editing in it any more. */
@@ -70,9 +79,6 @@ public final class EditPlots {
         clear(level, index);
         hold(level, index, false);
         // And any held for a structure placed there, as a crash leaves them held.
-        int middleX = middle(index).getX();
-        int fromChunk = (middleX - HALF) >> 4;
-        int toChunk = (middleX + HALF - 1) >> 4;
         //? if >=26.1 {
         /*long[] forced = level.getForceLoadedChunks().toLongArray();
         *///?} else {
@@ -82,14 +88,14 @@ public final class EditPlots {
             // Packed as the game packs a chunk's place: x in the low half, z in the high.
             int x = (int) chunk;
             int z = (int) (chunk >>> 32);
-            if (x >= fromChunk && x <= toChunk && inPlot(z)) {
+            if (inPlot(index, x, z)) {
                 level.setChunkForced(x, z, false);
             }
         }
     }
 
     /** Keeps every chunk a placed structure covers loaded, so it's all there while the plot is in use and all emptied after. */
-    static void hold(ServerLevel level, net.minecraft.world.level.levelgen.structure.BoundingBox area) {
+    static void hold(ServerLevel level, BoundingBox area) {
         for (int x = area.minX() >> 4; x <= area.maxX() >> 4; x++) {
             for (int z = area.minZ() >> 4; z <= area.maxZ() >> 4; z++) {
                 level.setChunkForced(x, z, true);
@@ -98,7 +104,7 @@ public final class EditPlots {
     }
 
     /** Whether every chunk under {@code area} is loaded and ticking its entities, as a held chunk soon is. */
-    static boolean entitiesTicking(ServerLevel level, net.minecraft.world.level.levelgen.structure.BoundingBox area) {
+    static boolean entitiesTicking(ServerLevel level, BoundingBox area) {
         for (int x = area.minX() >> 4; x <= area.maxX() >> 4; x++) {
             for (int z = area.minZ() >> 4; z <= area.maxZ() >> 4; z++) {
                 if (!level.isPositionEntityTicking(new BlockPos(x << 4, 0, z << 4))) {
@@ -132,16 +138,15 @@ public final class EditPlots {
     }
 
     private static void clearAll(ServerLevel level, int index) {
-        int middleX = middle(index).getX();
-        int fromChunk = (middleX - HALF) >> 4;
-        int toChunk = (middleX + HALF - 1) >> 4;
+        BoundingBox bounds = bounds(index);
+        int middleChunkX = middle(index).getX() >> 4;
         int minY = Levels.minY(level);
         BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
         int flags = Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE | Block.UPDATE_SUPPRESS_DROPS;
-        for (int chunkX = fromChunk; chunkX <= toChunk; chunkX++) {
-            for (int chunkZ = -HALF >> 4; chunkZ <= (HALF - 1) >> 4; chunkZ++) {
+        for (int chunkX = bounds.minX() >> 4; chunkX <= bounds.maxX() >> 4; chunkX++) {
+            for (int chunkZ = bounds.minZ() >> 4; chunkZ <= bounds.maxZ() >> 4; chunkZ++) {
                 // The held chunks are loaded if they aren't yet, as just after a start; the rest only if they are.
-                boolean held = Math.abs(chunkX - (middleX >> 4)) <= HELD_CHUNKS && Math.abs(chunkZ) <= HELD_CHUNKS;
+                boolean held = Math.abs(chunkX - middleChunkX) <= HELD_CHUNKS && Math.abs(chunkZ) <= HELD_CHUNKS;
                 LevelChunk chunk = held ? level.getChunk(chunkX, chunkZ) : level.getChunkSource().getChunkNow(chunkX, chunkZ);
                 if (chunk == null) {
                     continue;
@@ -169,7 +174,7 @@ public final class EditPlots {
                 }
             }
         }
-        AABB box = new AABB(middleX - HALF, minY, -HALF, middleX + HALF, Levels.maxY(level) + 1, HALF);
+        AABB box = new AABB(bounds.minX(), minY, bounds.minZ(), bounds.maxX() + 1, Levels.maxY(level) + 1, bounds.maxZ() + 1);
         for (Entity entity : level.getEntities((Entity) null, box, entity -> !(entity instanceof Player))) {
             entity.discard();
         }

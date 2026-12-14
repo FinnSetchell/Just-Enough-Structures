@@ -15,6 +15,7 @@ import com.finndog.justenoughstructures.Levels;
 import com.finndog.justenoughstructures.Nbt;
 import com.finndog.justenoughstructures.Players;
 import com.finndog.justenoughstructures.SafeFiles;
+import com.finndog.justenoughstructures.Servers;
 import com.finndog.justenoughstructures.mixin.PlayerListAccessor;
 import com.finndog.justenoughstructures.network.Blobs;
 import com.finndog.justenoughstructures.network.JesNetwork;
@@ -45,7 +46,6 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
-import net.minecraft.server.TickTask;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.GameType;
@@ -96,16 +96,8 @@ public final class EditSessions {
     private static final Map<UUID, EditRecord> RECORDS = new HashMap<>();
     /** The plot each structure being edited has, and who's in it. Plots in use are kept on disk too. */
     private static final Map<ResourceLocation, Plot> PLOTS = new HashMap<>();
-    /** Players already told that another mod stopped them being sent back, so it's said once. */
-    private static final Set<UUID> TOLD_STUCK = new HashSet<>();
-    /** Players editing who've hidden the piece outlines. */
-    private static final Set<UUID> BOXES_HIDDEN = new HashSet<>();
-    /** Players editing who've hidden the structure voids. */
-    private static final Set<UUID> VOIDS_HIDDEN = new HashSet<>();
-    /** Players editing who've made clicks stop at structure voids. */
-    private static final Set<UUID> VOIDS_CLICKABLE = new HashSet<>();
-    /** What each player editing was last sent for the bar along the top, so it's only sent when it changes. */
-    private static final Map<UUID, Messages.EditBar> BARS = new HashMap<>();
+    /** How each player editing sees their plot, from when it's first asked for until they stop editing or leave the game. */
+    private static final Map<UUID, Viewer> VIEWERS = new HashMap<>();
     private static int ticks;
     /** Set when a file that couldn't be read couldn't be moved aside either, so it isn't written over. */
     private static boolean keepFile;
@@ -137,6 +129,20 @@ public final class EditSessions {
             this.index = index;
             this.seed = seed;
         }
+    }
+
+    /** How one player editing has the plot shown, and what they've been told and sent. */
+    private static final class Viewer {
+        /** Whether they've hidden the piece outlines. */
+        boolean boxesHidden;
+        /** Whether they've hidden the structure voids. */
+        boolean voidsHidden;
+        /** Whether they've made clicks stop at structure voids. */
+        boolean voidsClickable;
+        /** What they were last sent for the bar along the top, so it's only sent when it changes. */
+        Messages.EditBar lastBar;
+        /** Whether they've been told that another mod stopped them being sent back, so it's said once. */
+        boolean toldStuck;
     }
 
     /** The result of a command: what to tell the player, or null for nothing, and whether it worked. */
@@ -202,7 +208,7 @@ public final class EditSessions {
         use(Players.server(player));
         EditRecord record = RECORDS.get(player.getUUID());
         if (record == null) {
-            return failed("not_editing", "You're not editing a structure");
+            return notEditing();
         }
         if (!sendBack(player, record)) {
             return failed("refused_leave", "Another mod stopped you leaving the structure edit dimension. You're still editing; try /jes edit leave again");
@@ -221,14 +227,12 @@ public final class EditSessions {
      * out, with a warning for each kind; the rest is still saved.
      */
     public static Saved save(ServerPlayer player) {
-        use(Players.server(player));
-        EditRecord record = RECORDS.get(player.getUUID());
-        Plot plot = record == null ? null : PLOTS.get(record.structure());
+        Plot plot = plotOf(player);
         if (plot == null) {
-            return new Saved(false, failed("not_editing", "You're not editing a structure").message(), List.of());
+            return new Saved(false, notEditing().message(), List.of());
         }
         if (plot.placed == null) {
-            return new Saved(false, failed("not_placed_yet", "The structure isn't placed yet. Try again in a moment").message(), List.of());
+            return new Saved(false, notPlacedYet().message(), List.of());
         }
         MinecraftServer server = Players.server(player);
         ServerLevel level = EditPlots.level(server);
@@ -304,20 +308,18 @@ public final class EditSessions {
         plot.placed.mobsSettled(level);
         count += mobChanges.size();
         plot.recount = true;
-        JustEnoughStructures.LOGGER.info("{} saved {} change(s) to {}", player.getScoreboardName(), count, record.structure());
+        JustEnoughStructures.LOGGER.info("{} saved {} change(s) to {}", player.getScoreboardName(), count, structure(player));
         return new Saved(true, Component.translatableWithFallback(KEYS + "saved", "Saved %s changes. They're used from the next /reload", count), warnings);
     }
 
     /** {@code /jes edit discard}: throws away the changes not saved, placing the structure again as it was laid out. */
     public static Result discard(ServerPlayer player) {
-        use(Players.server(player));
-        EditRecord record = RECORDS.get(player.getUUID());
-        Plot plot = record == null ? null : PLOTS.get(record.structure());
+        Plot plot = plotOf(player);
         if (plot == null) {
-            return failed("not_editing", "You're not editing a structure");
+            return notEditing();
         }
         if (plot.placed == null) {
-            return failed("not_placed_yet", "The structure isn't placed yet. Try again in a moment");
+            return notPlacedYet();
         }
         ServerLevel level = EditPlots.level(Players.server(player));
         PlacedStructure again = plot.placed.again();
@@ -330,13 +332,11 @@ public final class EditSessions {
 
     /** {@code /jes edit status}: what the player is editing, how many changes a save would keep and leave out, and whether jigsaw blocks are locked. */
     public static Result status(ServerPlayer player) {
-        use(Players.server(player));
-        EditRecord record = RECORDS.get(player.getUUID());
-        Plot plot = record == null ? null : PLOTS.get(record.structure());
+        Plot plot = plotOf(player);
         if (plot == null) {
-            return failed("not_editing", "You're not editing a structure");
+            return notEditing();
         }
-        String structure = record.structure().toString();
+        String structure = structure(player).toString();
         if (plot.placed == null) {
             return new Result(true, Component.translatableWithFallback(KEYS + "status_placing", "You're editing %s. It's still being placed", structure));
         }
@@ -353,11 +353,9 @@ public final class EditSessions {
 
     /** {@code /jes edit jigsaws unlock|lock}: whether saves keep changes to jigsaw blocks, for everyone editing the structure. */
     public static Result jigsaws(ServerPlayer player, boolean unlocked) {
-        use(Players.server(player));
-        EditRecord record = RECORDS.get(player.getUUID());
-        Plot plot = record == null ? null : PLOTS.get(record.structure());
+        Plot plot = plotOf(player);
         if (plot == null) {
-            return failed("not_editing", "You're not editing a structure");
+            return notEditing();
         }
         plot.jigsawsUnlocked = unlocked;
         plot.recount = true;
@@ -374,14 +372,12 @@ public final class EditSessions {
      */
     public static Result reroll(ServerPlayer player, Long wanted) {
         MinecraftServer server = Players.server(player);
-        use(server);
-        EditRecord record = RECORDS.get(player.getUUID());
-        Plot plot = record == null ? null : PLOTS.get(record.structure());
+        Plot plot = plotOf(player);
         if (plot == null) {
-            return failed("not_editing", "You're not editing a structure");
+            return notEditing();
         }
         if (plot.placed == null) {
-            return failed("not_placed_yet", "The structure isn't placed yet. Try again in a moment");
+            return notPlacedYet();
         }
         ServerLevel level = EditPlots.level(server);
         copyChanges(level, Integer.MAX_VALUE);
@@ -400,28 +396,26 @@ public final class EditSessions {
                 sendOutlines(inside, List.of());
             }
         }
-        JustEnoughStructures.LOGGER.info("{} rerolled {} in plot {} with seed {}", player.getScoreboardName(), record.structure(), plot.index, plot.seed);
-        startPlacing(server, record.structure(), plot);
+        ResourceLocation structure = structure(player);
+        JustEnoughStructures.LOGGER.info("{} rerolled {} in plot {} with seed {}", player.getScoreboardName(), structure, plot.index, plot.seed);
+        startPlacing(server, structure, plot);
         return new Result(true, Component.translatableWithFallback(KEYS + "rerolled",
-                "Placing %s again with seed %s", record.structure().toString(), String.valueOf(plot.seed)));
+                "Placing %s again with seed %s", structure.toString(), String.valueOf(plot.seed)));
     }
 
     /** {@code /jes edit boxes on|off}: shows or hides the piece outlines, for this player. */
     public static Result boxes(ServerPlayer player, boolean shown) {
-        use(Players.server(player));
-        EditRecord record = RECORDS.get(player.getUUID());
-        Plot plot = record == null ? null : PLOTS.get(record.structure());
+        Plot plot = plotOf(player);
         if (plot == null) {
-            return failed("not_editing", "You're not editing a structure");
+            return notEditing();
         }
+        viewer(player).boxesHidden = !shown;
         if (shown) {
-            BOXES_HIDDEN.remove(player.getUUID());
             if (plot.placed != null) {
                 sendOutlines(player, plot.placed.outlines());
             }
             return new Result(true, Component.translatableWithFallback(KEYS + "boxes_shown", "The pieces' outlines are shown"));
         }
-        BOXES_HIDDEN.add(player.getUUID());
         sendOutlines(player, List.of());
         return new Result(true, Component.translatableWithFallback(KEYS + "boxes_hidden", "The pieces' outlines are hidden. Type /jes edit boxes on to show them"));
     }
@@ -430,13 +424,9 @@ public final class EditSessions {
     public static Result showVoids(ServerPlayer player, boolean shown) {
         use(Players.server(player));
         if (!editing(player)) {
-            return failed("not_editing", "You're not editing a structure");
+            return notEditing();
         }
-        if (shown) {
-            VOIDS_HIDDEN.remove(player.getUUID());
-        } else {
-            VOIDS_HIDDEN.add(player.getUUID());
-        }
+        viewer(player).voidsHidden = !shown;
         sendVoids(player, voids(player));
         // Nothing said: the player sees the voids come or go.
         return new Result(true, null);
@@ -446,16 +436,27 @@ public final class EditSessions {
     public static Result voidHitbox(ServerPlayer player, boolean on) {
         use(Players.server(player));
         if (!editing(player)) {
-            return failed("not_editing", "You're not editing a structure");
+            return notEditing();
         }
-        if (on) {
-            VOIDS_CLICKABLE.add(player.getUUID());
-        } else {
-            VOIDS_CLICKABLE.remove(player.getUUID());
-        }
+        viewer(player).voidsClickable = on;
         sendVoids(player, voids(player));
         // Nothing said: the player finds out with the next click.
         return new Result(true, null);
+    }
+
+    /** The plot of the structure the player is editing, or null if they aren't, or it has none since the server last stopped. */
+    private static Plot plotOf(ServerPlayer player) {
+        use(Players.server(player));
+        ResourceLocation structure = structure(player);
+        return structure == null ? null : PLOTS.get(structure);
+    }
+
+    private static Result notEditing() {
+        return failed("not_editing", "You're not editing a structure");
+    }
+
+    private static Result notPlacedYet() {
+        return failed("not_placed_yet", "The structure isn't placed yet. Try again in a moment");
     }
 
     private static void warn(List<Component> warnings, int count, String key, String fallback) {
@@ -468,7 +469,6 @@ public final class EditSessions {
 
     /** When the server has started: empties and lets go of plots a crash left in use. */
     public static void started(MinecraftServer started) {
-        EditCopies.forget();
         CompoundTag file = load(started);
         ServerLevel level = EditPlots.level(started);
         if (level != null && file != null) {
@@ -516,7 +516,7 @@ public final class EditSessions {
             // Sent back or not, they no longer hold the plot; if they weren't, they're sent back when they join.
             leavePlot(player.getUUID(), record);
         }
-        TOLD_STUCK.remove(player.getUUID());
+        VIEWERS.remove(player.getUUID());
     }
 
     /** As the server stops, while players are still in it: sends everyone back and empties the plots. */
@@ -536,16 +536,10 @@ public final class EditSessions {
                 EditPlots.release(level, plot.index);
             }
         }
-        PLOTS.values().forEach(plot -> plot.closed = true);
-        PLOTS.clear();
+        closePlots();
+        // Before the rest is forgotten, so anyone who couldn't be sent back is still in the file.
         write();
-        server = null;
-        RECORDS.clear();
-        TOLD_STUCK.clear();
-        BOXES_HIDDEN.clear();
-        VOIDS_HIDDEN.clear();
-        VOIDS_CLICKABLE.clear();
-        BARS.clear();
+        reset();
     }
 
     /**
@@ -642,28 +636,18 @@ public final class EditSessions {
 
     /** Whether saves of the structure the player is editing keep changes to jigsaw blocks. */
     public static boolean jigsawsUnlocked(ServerPlayer player) {
-        EditRecord record = RECORDS.get(player.getUUID());
-        Plot plot = record == null ? null : PLOTS.get(record.structure());
+        Plot plot = plotOf(player);
         return plot != null && plot.jigsawsUnlocked;
     }
 
     /** Whether the player has the piece outlines shown. */
     public static boolean boxesShown(ServerPlayer player) {
-        return !BOXES_HIDDEN.contains(player.getUUID());
+        return !viewer(player).boxesHidden;
     }
 
     /** Forgets everything but the file, as a server stopping without its hooks would. For tests. */
     public static void forget() {
-        server = null;
-        RECORDS.clear();
-        PLOTS.values().forEach(plot -> plot.closed = true);
-        PLOTS.clear();
-        TOLD_STUCK.clear();
-        BOXES_HIDDEN.clear();
-        VOIDS_HIDDEN.clear();
-        VOIDS_CLICKABLE.clear();
-        BARS.clear();
-        keepFile = false;
+        reset();
     }
 
     /** The file each world keeps them in. */
@@ -672,6 +656,27 @@ public final class EditSessions {
     }
 
     // ------------------------------------------------------------------ inside
+
+    /** Forgets everything kept for one server, as it stops and before the next one's file is read. */
+    private static void reset() {
+        server = null;
+        RECORDS.clear();
+        closePlots();
+        VIEWERS.clear();
+        EditCopies.forget();
+        ticks = 0;
+        keepFile = false;
+    }
+
+    /** Forgets every plot, so a placement still being worked out for one is dropped. */
+    private static void closePlots() {
+        PLOTS.values().forEach(plot -> plot.closed = true);
+        PLOTS.clear();
+    }
+
+    private static Viewer viewer(ServerPlayer player) {
+        return VIEWERS.computeIfAbsent(player.getUUID(), id -> new Viewer());
+    }
 
     /**
      * Moves the player back to where they were and puts their game mode back. Says whether that
@@ -734,16 +739,12 @@ public final class EditSessions {
         // between the two can't leave them saved in creative with nothing to send them back.
         ((PlayerListAccessor) Players.server(player).getPlayerList()).justenoughstructures$save(player);
         RECORDS.remove(player.getUUID());
-        TOLD_STUCK.remove(player.getUUID());
         leavePlot(player.getUUID(), record);
         write();
         sendOutlines(player, List.of());
-        BOXES_HIDDEN.remove(player.getUUID());
-        VOIDS_HIDDEN.remove(player.getUUID());
-        VOIDS_CLICKABLE.remove(player.getUUID());
         sendVoids(player, Messages.EditVoids.NONE);
         sendBar(player, Messages.EditBar.NONE);
-        BARS.remove(player.getUUID());
+        VIEWERS.remove(player.getUUID());
         JustEnoughStructures.LOGGER.info("{} stopped editing {}", player.getScoreboardName(), record.structure());
     }
 
@@ -774,11 +775,7 @@ public final class EditSessions {
                 capture = null;
             }
             StructureCapture.ForEdit done = capture;
-            //? if >=26.1 {
-            /*server.schedule(new TickTask(server.getTickCount(), () -> placeLaidOut(server, structure, plot, done)));
-            *///?} else {
-            server.tell(new TickTask(server.getTickCount(), () -> placeLaidOut(server, structure, plot, done)));
-            //?}
+            Servers.nextTick(server, () -> placeLaidOut(server, structure, plot, done));
         });
     }
 
@@ -868,13 +865,14 @@ public final class EditSessions {
             player.getAbilities().flying = true;
             player.onUpdateAbilities();
         }
-        sendOutlines(player, BOXES_HIDDEN.contains(player.getUUID()) ? List.of() : placed.outlines());
+        sendOutlines(player, viewer(player).boxesHidden ? List.of() : placed.outlines());
         sendVoids(player, voids(player));
     }
 
     /** How the player has the structure voids. */
     public static Messages.EditVoids voids(ServerPlayer player) {
-        return new Messages.EditVoids(!VOIDS_HIDDEN.contains(player.getUUID()), VOIDS_CLICKABLE.contains(player.getUUID()));
+        Viewer viewer = viewer(player);
+        return new Messages.EditVoids(!viewer.voidsHidden, viewer.voidsClickable);
     }
 
     private static void sendVoids(ServerPlayer player, Messages.EditVoids voids) {
@@ -902,8 +900,7 @@ public final class EditSessions {
         for (long chunk : EditCopies.chunks()) {
             int x = (int) chunk;
             int z = (int) (chunk >>> 32);
-            int index = EditPlots.plotAt(x << 4);
-            if (EditPlots.inPlot(z) && PLOTS.values().stream().anyMatch(plot -> plot.index == index)) {
+            if (PLOTS.values().stream().anyMatch(plot -> EditPlots.inPlot(plot.index, x, z))) {
                 level.setChunkForced(x, z, true);
             }
         }
@@ -973,13 +970,14 @@ public final class EditSessions {
 
     /** Sends the player what the bar shows, unless it's what they were sent last. */
     private static void sendBar(ServerPlayer player, Messages.EditBar bar) {
-        if (bar.equals(BARS.get(player.getUUID())) || player.hasDisconnected() || !JesNetwork.canSend(player, JesNetwork.EDIT_BAR)) {
+        Viewer viewer = viewer(player);
+        if (bar.equals(viewer.lastBar) || player.hasDisconnected() || !JesNetwork.canSend(player, JesNetwork.EDIT_BAR)) {
             return;
         }
         FriendlyByteBuf buf = Blobs.buffer(Players.level(player).registryAccess());
         Messages.writeEditBar(buf, bar);
         JesNetwork.send(player, JesNetwork.EDIT_BAR, buf);
-        BARS.put(player.getUUID(), bar);
+        viewer.lastBar = bar;
     }
 
     private static void tellPlot(MinecraftServer server, Plot plot, Component message) {
@@ -1021,7 +1019,9 @@ public final class EditSessions {
     }
 
     private static void stuck(ServerPlayer player) {
-        if (TOLD_STUCK.add(player.getUUID())) {
+        Viewer viewer = viewer(player);
+        if (!viewer.toldStuck) {
+            viewer.toldStuck = true;
             player.sendSystemMessage(Component.translatableWithFallback(KEYS + "stuck",
                     "Another mod stopped you leaving the structure edit dimension. Where you were is kept until you can leave"));
         }
@@ -1066,16 +1066,8 @@ public final class EditSessions {
 
     /** Forgets the last world's sessions and reads this one's file. Returns the file, or null if there's none to use. */
     private static CompoundTag load(MinecraftServer current) {
+        reset();
         server = current;
-        RECORDS.clear();
-        PLOTS.values().forEach(plot -> plot.closed = true);
-        PLOTS.clear();
-        TOLD_STUCK.clear();
-        BOXES_HIDDEN.clear();
-        VOIDS_HIDDEN.clear();
-        VOIDS_CLICKABLE.clear();
-        BARS.clear();
-        keepFile = false;
         CompoundTag file = read(current);
         if (file != null) {
             CompoundTag players = Nbt.compound(file, "players");

@@ -1751,6 +1751,21 @@ public final class JesGameTests {
         EditTests.releasedPlotsAreEmptiedFarOut(helper);
     }
 
+    @GameTest(template = EMPTY_STRUCTURE, batch = "edit_view")
+    public void editViewSettingsStartAgainEachTime(GameTestHelper helper) {
+        EditTests.editViewSettingsStartAgainEachTime(helper);
+    }
+
+    @GameTest(template = EMPTY_STRUCTURE, batch = "edit_early")
+    public void editCommandsWaitForTheStructure(GameTestHelper helper) {
+        EditTests.editCommandsWaitForTheStructure(helper);
+    }
+
+    @GameTest(template = EMPTY_STRUCTURE, batch = "edit_stuck")
+    public void stuckPlayersAreToldOnce(GameTestHelper helper) {
+        EditTests.stuckPlayersAreToldOnce(helper);
+    }
+
     @GameTest(template = EMPTY_STRUCTURE, batch = "edit_restart")
     public void restartsSendPlayersBack(GameTestHelper helper) {
         EditTests.restartsSendPlayersBack(helper);

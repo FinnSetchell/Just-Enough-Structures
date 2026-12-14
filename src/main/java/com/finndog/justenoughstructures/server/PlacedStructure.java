@@ -157,9 +157,7 @@ public final class PlacedStructure {
         int centreZ = snapshot.origin().getZ() + snapshot.size().getZ() / 2;
         int dx = Math.round((middle.getX() - centreX) / 16.0F) * 16;
         int dz = Math.round((middle.getZ() - centreZ) / 16.0F) * 16;
-        BoundingBox plot = new BoundingBox(middle.getX() - EditPlots.HALF, Integer.MIN_VALUE, middle.getZ() - EditPlots.HALF,
-                middle.getX() + EditPlots.HALF - 1, Integer.MAX_VALUE, middle.getZ() + EditPlots.HALF - 1);
-        return new PlacedStructure(layout, dx, dz, gridTemplates, plot);
+        return new PlacedStructure(layout, dx, dz, gridTemplates, EditPlots.bounds(index));
     }
 
     /** The same layout and grid, to place again as they were. */
