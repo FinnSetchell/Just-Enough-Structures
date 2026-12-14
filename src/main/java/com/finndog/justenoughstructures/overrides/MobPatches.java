@@ -10,9 +10,13 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.WeakHashMap;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
@@ -32,6 +36,8 @@ import net.minecraft.world.phys.Vec3;
  */
 public final class MobPatches {
     private static final PatchStore<Patch> STORE = new PatchStore<>(TemplatePatches.MOBS, "mob", MobPatches::parse, MobPatches::toJson, null);
+    /** The changes each loaded template was given as it loaded, for as long as it's in use. */
+    private static final Map<StructureTemplate, List<Patch>> APPLIED = Collections.synchronizedMap(new WeakHashMap<>());
     /** How near, in blocks, a mob must stand to where a template has one to be taken for it. */
     public static final double NEAR = 0.5;
 
@@ -62,9 +68,9 @@ public final class MobPatches {
     }
 
     /**
-     * Saves changes to one template's mobs. Adding a mob takes back a saved taking-out of the same
-     * mob, and taking one out takes back a saved adding, so the file holds only what differs from the
-     * mod's own template. Each mob saved waits for a /reload in Pack tools, under where it was asked to stand.
+     * Saves changes to one template's mobs. Taking a mob out takes back a saved adding of it, so the file
+     * doesn't hold both. Adding one never takes back a saved taking-out: what's added needn't be the
+     * mob the mod's own template had there. Each mob saved waits for a /reload in Pack tools, under where it was asked to stand.
      */
     public static Outcome save(ResourceLocation id, List<Edit> edits) {
         List<Patch> saved = new ArrayList<>(all().stream().filter(patch -> patch.template().equals(id)).toList());
@@ -73,16 +79,12 @@ public final class MobPatches {
         List<BlockPos> takenBack = new ArrayList<>();
         List<Patch> patches = new ArrayList<>();
         for (Edit edit : edits) {
-            Patch opposite = null;
-            for (Patch patch : saved) {
-                if (patch.added() != (edit.nbt() != null) && patch.type().equals(edit.type()) && patch.at().distanceToSqr(edit.at()) <= NEAR * NEAR) {
-                    opposite = patch;
-                    break;
-                }
-            }
-            if (opposite != null) {
-                saved.remove(opposite);
-                takenBack.add(opposite.pos());
+            Patch added = edit.nbt() != null ? null : saved.stream()
+                    .filter(patch -> patch.added() && patch.type().equals(edit.type()) && patch.at().distanceToSqr(edit.at()) <= NEAR * NEAR)
+                    .min(Comparator.comparingDouble(patch -> patch.at().distanceToSqr(edit.at()))).orElse(null);
+            if (added != null) {
+                saved.remove(added);
+                takenBack.add(added.pos());
                 continue;
             }
             BlockPos spot = BlockPos.containing(edit.at());
@@ -112,25 +114,51 @@ public final class MobPatches {
         if (patches == null) {
             return;
         }
-        List<StructureTemplate.StructureEntityInfo> entities = ((StructureTemplateAccessor) template).justenoughstructures$entities();
+        APPLIED.put(template, patches);
+        change(id, ((StructureTemplateAccessor) template).justenoughstructures$entities(), patches);
+    }
+
+    /**
+     * The mobs {@code template} has from the next /reload: the ones it was loaded with, with the changes
+     * saved since and without the ones taken back since. An edit plot places these, so a save shows
+     * there before the /reload.
+     */
+    public static List<StructureTemplate.StructureEntityInfo> pending(ResourceLocation id, StructureTemplate template) {
+        List<Patch> applied = APPLIED.getOrDefault(template, List.of());
+        List<Patch> inUse = STORE.patches().getOrDefault(id, List.of());
+        List<StructureTemplate.StructureEntityInfo> entities = new ArrayList<>(((StructureTemplateAccessor) template).justenoughstructures$entities());
+        // Only an adding is ever taken back.
+        for (Patch patch : applied) {
+            if (patch.added() && !inUse.contains(patch)) {
+                StructureTemplate.StructureEntityInfo mob = entity(patch);
+                entities.stream().filter(info -> info.pos.equals(mob.pos) && info.nbt.equals(mob.nbt)).findFirst().ifPresent(entities::remove);
+            }
+        }
+        change(id, entities, inUse.stream().filter(patch -> !applied.contains(patch)).toList());
+        return entities;
+    }
+
+    /** Takes mobs out of {@code entities} and then adds others, in that order so that no added mob is taken for one of the template's own. */
+    private static void change(ResourceLocation id, List<StructureTemplate.StructureEntityInfo> entities, List<Patch> patches) {
         for (Patch patch : patches) {
-            try {
-                if (patch.added()) {
-                    CompoundTag nbt = patch.nbt().copy();
-                    nbt.putString("id", patch.type().toString());
-                    entities.add(new StructureTemplate.StructureEntityInfo(patch.at(), BlockPos.containing(patch.at()), nbt));
-                    continue;
-                }
+            if (!patch.added()) {
                 int index = indexOf(entities, patch.type(), patch.at());
                 if (index < 0) {
-                    JesLog.warnOnce(skippedKey(patch), "Not taking the {} at {} out of {}: the template has no such mob there", patch.type(), patch.at(), id);
+                    JesLog.warnOnce("mob-patch:" + patch.template() + "@" + patch.pos().toShortString(),
+                            "Not taking the {} at {} out of {}: the template has no such mob there", patch.type(), patch.at(), id);
                 } else {
                     entities.remove(index);
                 }
-            } catch (RuntimeException e) {
-                JesLog.warnOnce(skippedKey(patch), "Couldn't change the mobs of {}", id, e);
             }
         }
+        patches.stream().filter(Patch::added).map(MobPatches::entity).forEach(entities::add);
+    }
+
+    /** An added mob as a template keeps one. */
+    private static StructureTemplate.StructureEntityInfo entity(Patch patch) {
+        CompoundTag nbt = patch.nbt().copy();
+        nbt.putString("id", patch.type().toString());
+        return new StructureTemplate.StructureEntityInfo(patch.at(), BlockPos.containing(patch.at()), nbt);
     }
 
     /** Where in {@code entities} a mob of {@code type} stands at {@code at}, or -1. */
@@ -142,10 +170,6 @@ public final class MobPatches {
             }
         }
         return -1;
-    }
-
-    private static String skippedKey(Patch patch) {
-        return "mob-patch:" + patch.template() + "@" + patch.pos().toShortString();
     }
 
     private static JsonObject toJson(Patch patch) {

@@ -1655,6 +1655,26 @@ public final class JesGameTests {
         EditDataTests.editDataGoesBackToTheModsOwn(helper);
     }
 
+    @GameTest(template = EMPTY_STRUCTURE, batch = "edit_mob_replaced", timeoutTicks = 1800)
+    public void editMobsPutInPlaceOfAnotherAreKept(GameTestHelper helper) {
+        EditMobSaveTests.editMobsPutInPlaceOfAnotherAreKept(helper);
+    }
+
+    @GameTest(template = EMPTY_STRUCTURE, batch = "edit_mob_copies", timeoutTicks = 1800)
+    public void editMobsKilledInEveryCopyAreOneChange(GameTestHelper helper) {
+        EditMobSaveTests.editMobsKilledInEveryCopyAreOneChange(helper);
+    }
+
+    @GameTest(template = EMPTY_STRUCTURE, batch = "edit_mob_next_copy", timeoutTicks = 1800)
+    public void editMobsKilledAgainInAnotherCopyAreSaved(GameTestHelper helper) {
+        EditMobSaveTests.editMobsKilledAgainInAnotherCopyAreSaved(helper);
+    }
+
+    @GameTest(template = EMPTY_STRUCTURE, batch = "edit_mobs_kept", timeoutTicks = 1800)
+    public void editSavedMobsStayAfterDiscardAndReroll(GameTestHelper helper) {
+        EditMobSaveTests.editSavedMobsStayAfterDiscardAndReroll(helper);
+    }
+
     // Waits for a /reload and places the outpost twice.
     @GameTest(template = EMPTY_STRUCTURE, batch = "edit_mob_owner", timeoutTicks = 1800)
     public void editMobRemovalsGoToTheirOwnPiece(GameTestHelper helper) {

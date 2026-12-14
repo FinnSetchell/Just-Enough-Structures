@@ -1,6 +1,7 @@
 package com.finndog.justenoughstructures.mixin;
 
 import java.util.List;
+import net.minecraft.core.Vec3i;
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.gen.Accessor;
@@ -13,11 +14,20 @@ import org.spongepowered.asm.mixin.gen.Invoker;
  */
 @Mixin(StructureTemplate.class)
 public interface StructureTemplateAccessor {
+    /** A template with nothing in it, whose constructor is private from 26.4. */
+    @Invoker("<init>")
+    static StructureTemplate justenoughstructures$create() {
+        throw new AssertionError();
+    }
+
     @Accessor("palettes")
     List<StructureTemplate.Palette> justenoughstructures$palettes();
 
     @Accessor("entityInfoList")
     List<StructureTemplate.StructureEntityInfo> justenoughstructures$entities();
+
+    @Accessor("size")
+    void justenoughstructures$size(Vec3i size);
 
     /** Puts a block in the list of full blocks, block entities or other blocks, as loading a template does. */
     @Invoker("addToLists")

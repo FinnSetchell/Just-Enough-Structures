@@ -5,8 +5,10 @@ import com.finndog.justenoughstructures.capture.EditLayout;
 import com.finndog.justenoughstructures.capture.SandboxTerrain;
 import com.finndog.justenoughstructures.capture.StructureSnapshot;
 import com.finndog.justenoughstructures.mixin.StructureTemplateAccessor;
+import com.finndog.justenoughstructures.mixin.StructureTemplatePaletteAccessor;
 import com.finndog.justenoughstructures.network.Messages;
 import com.finndog.justenoughstructures.overrides.BlockPatches;
+import com.finndog.justenoughstructures.overrides.MobPatches;
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import java.util.ArrayList;
@@ -20,6 +22,7 @@ import java.util.Set;
 import java.util.TreeSet;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Vec3i;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.FloatTag;
@@ -90,6 +93,8 @@ public final class PlacedStructure {
     private final Map<UUID, MobChange> mobs = new HashMap<>();
     /** The piece that placed each of the structure's own mobs, by their ids, which overlapping boxes don't tell. */
     private final Map<UUID, Piece> placedBy = new HashMap<>();
+    /** The templates' own mobs taken out of copies of their piece and saved. */
+    private final List<Gone> savedGone = new ArrayList<>();
     /** Each template's outline colour. */
     private final Map<ResourceLocation, Integer> colours;
     /** Every spot inside a template's box, with the piece that owns it and what it held as placed. Worked out when first wanted. */
@@ -116,6 +121,10 @@ public final class PlacedStructure {
         public StructurePlaceSettings settings() {
             return template.settings();
         }
+    }
+
+    /** A template's own mob, and the copies of its piece it was taken out of: one change, however many those are. */
+    private record Gone(MobChange mob, Set<Piece> from) {
     }
 
     /** A container's data with its loot table, and with the loot rolled from it. */
@@ -373,14 +382,17 @@ public final class PlacedStructure {
             *///?} else {
             StructurePlaceSettings settings = piece.settings().setKeepLiquids(false).setKnownShape(true).setRandom(RandomSource.create(piece.seed()));
             //?}
-            boolean hasMobs = !((StructureTemplateAccessor) piece.template().template()).justenoughstructures$entities().isEmpty();
+            StructureTemplate template = piece.template().template();
+            List<StructureTemplate.StructureEntityInfo> mobs = MobPatches.pending(piece.template().id(), template);
+            boolean hasMobs = !mobs.isEmpty();
             AABB around = AABB.of(piece.box()).inflate(1);
             Set<UUID> before = new HashSet<>();
             if (hasMobs) {
                 level.getEntitiesOfClass(Mob.class, around).forEach(mob -> before.add(mob.getUUID()));
             }
-            piece.template().template().placeInWorld(level, piece.offset(), piece.offset(), settings, RandomSource.create(piece.seed()), FLAGS);
+            template.placeInWorld(level, piece.offset(), piece.offset(), settings.setIgnoreEntities(true), RandomSource.create(piece.seed()), FLAGS);
             if (hasMobs) {
+                only(mobs).placeInWorld(level, piece.offset(), piece.offset(), settings.setIgnoreEntities(false), RandomSource.create(piece.seed()), FLAGS);
                 for (Mob mob : level.getEntitiesOfClass(Mob.class, around)) {
                     if (!before.contains(mob.getUUID())) {
                         placedBy.put(mob.getUUID(), piece);
@@ -406,6 +418,16 @@ public final class PlacedStructure {
                 }
             }
         }
+    }
+
+    /** A template with no blocks and these mobs, to place the mobs a template has from the next /reload as the game places its own. */
+    private static StructureTemplate only(List<StructureTemplate.StructureEntityInfo> mobs) {
+        StructureTemplate template = StructureTemplateAccessor.justenoughstructures$create();
+        StructureTemplateAccessor parts = (StructureTemplateAccessor) template;
+        parts.justenoughstructures$size(new Vec3i(1, 1, 1));
+        parts.justenoughstructures$palettes().add(StructureTemplatePaletteAccessor.justenoughstructures$create(new ArrayList<>()));
+        parts.justenoughstructures$entities().addAll(mobs);
+        return template;
     }
 
     /** One changed spot of a piece: where in the world, where in the template, and what it holds now in the template's turn. */
@@ -722,8 +744,12 @@ public final class PlacedStructure {
 
     /** Remembers the mobs standing in the pieces now, as placed or just saved, to compare later ones with. */
     public void mobsSettled(ServerLevel level) {
+        List<Mob> here = mobs(level);
+        List<Gone> gone = gone(here);
+        savedGone.clear();
+        savedGone.addAll(gone);
         mobs.clear();
-        for (Mob mob : mobs(level)) {
+        for (Mob mob : here) {
             MobChange spot = mobSpot(mob, false);
             if (spot != null) {
                 mobs.put(mob.getUUID(), spot);
@@ -734,13 +760,13 @@ public final class PlacedStructure {
     /**
      * The mobs added to the pieces or taken out of them since they were placed or last saved. A mob
      * belongs to the piece holding the block it stands in; one outside every piece, or in a piece built
-     * by code, is left out. A mob is known by its id, so one that only moved isn't a change.
+     * by code, is left out. A mob is known by its id, so one that only moved isn't a change. One of the
+     * template's own is one change, in however many copies of the piece it's taken out.
      */
     public List<MobChange> mobChanges(ServerLevel level) {
         List<MobChange> out = new ArrayList<>();
-        Set<UUID> here = new HashSet<>();
-        for (Mob mob : mobs(level)) {
-            here.add(mob.getUUID());
+        List<Mob> here = mobs(level);
+        for (Mob mob : here) {
             if (!mobs.containsKey(mob.getUUID())) {
                 MobChange added = mobSpot(mob, true);
                 if (added != null) {
@@ -748,10 +774,30 @@ public final class PlacedStructure {
                 }
             }
         }
+        List<Gone> gone = gone(here);
+        gone.subList(savedGone.size(), gone.size()).forEach(one -> out.add(one.mob()));
+        return out;
+    }
+
+    /** The mobs taken out of the pieces, given which ones are still there: the saved ones first, then the others. */
+    private List<Gone> gone(List<Mob> here) {
+        Set<UUID> left = new HashSet<>();
+        here.forEach(mob -> left.add(mob.getUUID()));
+        List<Gone> out = new ArrayList<>();
+        savedGone.forEach(one -> out.add(new Gone(one.mob(), new HashSet<>(one.from()))));
         mobs.forEach((id, spot) -> {
-            if (!here.contains(id)) {
-                out.add(spot);
+            if (left.contains(id)) {
+                return;
             }
+            // Only the template's own mobs are in every copy. One a player added is in the copy it was added to.
+            boolean own = placedBy.containsKey(id);
+            for (Gone one : out) {
+                if (own && one.mob().type().equals(spot.type()) && one.mob().piece().template().id().equals(spot.piece().template().id())
+                        && one.mob().local().distanceToSqr(spot.local()) <= MobPatches.NEAR * MobPatches.NEAR && !one.from().isEmpty() && one.from().add(spot.piece())) {
+                    return;
+                }
+            }
+            out.add(new Gone(spot, own ? new HashSet<>(Set.of(spot.piece())) : Set.of()));
         });
         return out;
     }

@@ -8,6 +8,7 @@ import com.finndog.justenoughstructures.mixin.StructureTemplateAccessor;
 import com.finndog.justenoughstructures.mixin.StructureTemplateManagerAccessor;
 import com.finndog.justenoughstructures.overrides.BlockPatches;
 import com.finndog.justenoughstructures.overrides.LootOverrides;
+import com.finndog.justenoughstructures.overrides.MobPatches;
 import com.finndog.justenoughstructures.server.EditPlots;
 import com.finndog.justenoughstructures.server.EditSessions;
 import com.finndog.justenoughstructures.server.JesServer;
@@ -55,7 +56,7 @@ import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemp
  * the game does by itself, as burning fuel or rolling loot, isn't taken for one.
  */
 public final class EditDataTests {
-    private static final ResourceLocation OUTPOST = Ids.parse("pillager_outpost");
+    static final ResourceLocation OUTPOST = Ids.parse("pillager_outpost");
     private static final int FLAGS = Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE;
     /** Ticks between two steps: a change is copied at the end of the tick it's made in. */
     private static final int STEP_TICKS = 2;
@@ -64,14 +65,14 @@ public final class EditDataTests {
     }
 
     /** One template spot, which several copies of its piece show. */
-    private record Target(ResourceLocation template, int palette, BlockPos local) {
+    record Target(ResourceLocation template, int palette, BlockPos local) {
         BlockPatches.Patch patch() {
             return BlockPatches.find(template, palette, local);
         }
     }
 
     /** The outpost's plot, as each step of a test finds it. */
-    private record Plot(MinecraftServer server, ServerLevel level, ServerPlayer player, Path folder) {
+    record Plot(MinecraftServer server, ServerLevel level, ServerPlayer player, Path folder) {
         PlacedStructure placed() {
             return EditSessions.placed(OUTPOST);
         }
@@ -338,7 +339,7 @@ public final class EditDataTests {
      * structure is placed, if the player is editing, again each tick while it says false. {@code after}
      * tidies up, however it ends.
      */
-    private static void play(GameTestHelper helper, List<Predicate<Plot>> steps, Runnable after) {
+    static void play(GameTestHelper helper, List<Predicate<Plot>> steps, Runnable after) {
         MinecraftServer server = helper.getLevel().getServer();
         ServerConfig.Settings before = ServerConfig.get();
         ServerConfig.set(packToolsFor(0));
@@ -350,6 +351,7 @@ public final class EditDataTests {
         }
         LootOverrides.setFolder(folder);
         BlockPatches.reloaded();
+        MobPatches.reloaded();
         ServerPlayer player = TestPlayers.mock(helper);
         player.setGameMode(GameType.CREATIVE);
         ServerLevel level = EditPlots.level(server);
@@ -362,6 +364,7 @@ public final class EditDataTests {
             EditSessions.leave(player);
             LootOverrides.setFolder(null);
             BlockPatches.reloaded();
+            MobPatches.reloaded();
             ServerConfig.set(before);
             after.run();
         };
@@ -396,7 +399,7 @@ public final class EditDataTests {
         });
     }
 
-    private static void check(boolean ok, String problem) {
+    static void check(boolean ok, String problem) {
         if (!ok) {
             throw new IllegalStateException(problem);
         }
@@ -416,7 +419,7 @@ public final class EditDataTests {
                 .findFirst().orElseThrow(() -> new IllegalStateException("the outpost has no loot chest in two copies"));
     }
 
-    private static List<Target> copied(Plot plot, Predicate<EditPlaceTests.Spot> wanted) {
+    static List<Target> copied(Plot plot, Predicate<EditPlaceTests.Spot> wanted) {
         return found(plot, wanted).entrySet().stream().filter(entry -> entry.getValue().size() > 1).map(Map.Entry::getKey).toList();
     }
 
