@@ -821,8 +821,9 @@ public final class EditSessions {
     }
 
     /**
-     * Places a plot's structure once its chunks tick their entities, so each loader sees the mobs it
-     * brings join while they're being placed (Fabric's event waits for that), or after {@link #WAIT_TICKS}.
+     * Places a plot's structure once its chunks tick their entities, or after {@link #WAIT_TICKS}. Until
+     * then the level doesn't find the mobs in them, so the ones placed would count as changes and the
+     * ones a player adds wouldn't.
      */
     private static void placeWhenTicking(MinecraftServer server, ServerLevel level, ResourceLocation structure, Plot plot) {
         PlacedStructure placed = plot.waiting;

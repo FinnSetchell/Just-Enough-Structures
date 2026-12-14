@@ -1354,83 +1354,48 @@ public final class EditPlaceTests {
     }
 
     /**
-     * A mob the structure brings as it's placed, or a player adds, stays, frozen: no AI, can't be hurt,
-     * silent, and isn't despawned, even on Peaceful. One the dimension adds as it ticks, as a spawner
-     * adds its mobs, is turned away (on Fabric, removed on the next tick).
+     * A mob the structure brings as it's placed, or a player adds, is let in, frozen: no AI, can't be
+     * hurt, silent, and isn't despawned, even on Peaceful. One the dimension adds as it ticks, as a
+     * spawner adds its mobs, is turned away. All as the mob is added, so nothing here waits for a tick.
      */
     public static void editMobsAreFrozenAndOthersTurnedAway(GameTestHelper helper) {
         ServerLevel level = EditPlots.level(helper.getLevel().getServer());
         BlockPos at = EditPlots.middle(60);
-        // Held as a plot's chunks are, and filled once they tick, as plots are.
         level.setChunkForced(at.getX() >> 4, at.getZ() >> 4, true);
-        // Peaceful takes monsters out of every other level on their next tick.
         Difficulty difficulty = level.getDifficulty();
-        level.getServer().setDifficulty(Difficulty.PEACEFUL, true);
-        whenTicking(helper, level, at, () -> {
-            Zombie placed = new Zombie(level);
-            placed.setPos(at.getX() + 0.5, at.getY(), at.getZ() + 0.5);
-            Zombie spawned = new Zombie(level);
-            spawned.setPos(at.getX() + 2.5, at.getY(), at.getZ() + 0.5);
-            // Frozen already, as one placed earlier is when its chunk loads again.
-            Zombie reloaded = new Zombie(level);
-            reloaded.setPos(at.getX() + 4.5, at.getY(), at.getZ() + 0.5);
-            EditMobs.freeze(reloaded);
-            // Added outside the dimension's own tick, as a spawn egg or /summon adds one.
-            Zombie added = new Zombie(level);
-            added.setPos(at.getX() + 6.5, at.getY(), at.getZ() + 0.5);
-            EditMobs.placing(() -> level.addFreshEntity(placed));
-            // As a spawner adds one, while the dimension ticks.
+        Zombie placed = new Zombie(level);
+        placed.setPos(at.getX() + 0.5, at.getY(), at.getZ() + 0.5);
+        Zombie spawned = new Zombie(level);
+        spawned.setPos(at.getX() + 2.5, at.getY(), at.getZ() + 0.5);
+        Zombie added = new Zombie(level);
+        added.setPos(at.getX() + 4.5, at.getY(), at.getZ() + 0.5);
+        try {
             EditMobs.ticking(true);
             try {
-                level.addFreshEntity(spawned);
+                // As a spawner adds one, while the dimension ticks.
+                helper.assertTrue(!level.addFreshEntity(spawned), "a mob the edit dimension spawned itself was let in");
+                EditMobs.placing(() -> helper.assertTrue(level.addFreshEntity(placed), "a mob placed with the structure was turned away"));
             } finally {
                 EditMobs.ticking(false);
             }
-            // Refused outright, or on Fabric still there until the next tick, marked so the plot leaves it out of its mobs.
-            boolean marked = level.getEntity(spawned.getUUID()) == null || EditMobs.turnedAway(spawned);
-            level.addFreshEntity(reloaded);
-            level.addFreshEntity(added);
-            helper.runAfterDelay(3, () -> {
-                try {
-                    helper.assertTrue(!placed.isRemoved() && level.getEntity(placed.getUUID()) == placed, "a mob placed with the structure was turned away");
-                    helper.assertTrue(placed.isNoAi() && placed.isInvulnerable() && placed.isSilent(), "a mob placed with the structure isn't frozen");
-                    helper.assertTrue(marked, "a mob turned away was left in the level until the next tick without being marked as turned away");
-                    helper.assertTrue(level.getEntity(spawned.getUUID()) == null, "a mob added to the edit dimension outside a placement is still there");
-                    helper.assertTrue(!reloaded.isRemoved() && level.getEntity(reloaded.getUUID()) == reloaded, "a frozen mob coming back with its chunk was turned away");
-                    helper.assertTrue(!added.isRemoved() && added.isNoAi() && added.isInvulnerable(), "a mob a player added wasn't let in frozen");
-                } finally {
-                    added.discard();
-                    placed.discard();
-                    spawned.discard();
-                    reloaded.discard();
-                    level.setChunkForced(at.getX() >> 4, at.getZ() >> 4, false);
-                    level.getServer().setDifficulty(difficulty, true);
-                }
-                helper.succeed();
-            });
-        });
-    }
-
-    /**
-     * Runs {@code then} once {@code at} ticks its entities. The chunk and its entities load on other
-     * threads, in real time, while game test servers on 26.1 and later run ticks as fast as they can, so
-     * a test's whole timeout can pass in under a second. Each tick spent waiting is held to
-     * {@link #WAIT_MILLIS}, so the wait is real time on every build.
-     */
-    private static void whenTicking(GameTestHelper helper, ServerLevel level, BlockPos at, Runnable then) {
-        if (level.isPositionEntityTicking(at)) {
-            then.run();
-            return;
+            // Outside the dimension's own tick, as a spawn egg or /summon adds one.
+            helper.assertTrue(level.addFreshEntity(added), "a mob a player added was turned away");
+            // Peaceful takes monsters out of every other level.
+            level.getServer().setDifficulty(Difficulty.PEACEFUL, true);
+            for (Zombie zombie : List.of(placed, added)) {
+                String which = zombie == placed ? "placed with the structure" : "a player added";
+                helper.assertTrue(zombie.isNoAi() && zombie.isInvulnerable() && zombie.isSilent(), "a mob " + which + " isn't frozen");
+                zombie.checkDespawn();
+                helper.assertTrue(!zombie.isRemoved(), "a mob " + which + " was despawned on Peaceful");
+            }
+        } finally {
+            placed.discard();
+            added.discard();
+            level.setChunkForced(at.getX() >> 4, at.getZ() >> 4, false);
+            level.getServer().setDifficulty(difficulty, true);
         }
-        try {
-            Thread.sleep(WAIT_MILLIS);
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-        }
-        helper.runAfterDelay(1, () -> whenTicking(helper, level, at, then));
+        helper.succeed();
     }
-
-    private static final long WAIT_MILLIS = 50;
 
     private static void check(GameTestHelper helper, ServerLevel level, ServerPlayer player, ResourceLocation structure, PlacedStructure placed,
                               boolean jigsaws, boolean hasVoids) {

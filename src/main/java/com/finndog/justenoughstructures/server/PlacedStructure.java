@@ -690,7 +690,7 @@ public final class PlacedStructure {
     }
 
     private List<Mob> mobs(ServerLevel level) {
-        return level.getEntitiesOfClass(Mob.class, AABB.of(area), mob -> mob.isAlive() && !EditMobs.turnedAway(mob));
+        return level.getEntitiesOfClass(Mob.class, AABB.of(area), Mob::isAlive);
     }
 
     /** Where a mob stands in its piece's template: the piece that placed it, or for one added since, the last piece whose box holds it. */
