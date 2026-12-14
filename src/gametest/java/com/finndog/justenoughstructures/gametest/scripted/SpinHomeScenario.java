@@ -264,8 +264,7 @@ final class SpinHomeScenario {
 
     private static boolean anyPopup(Minecraft mc) {
         JesScreen b = browser(mc);
-        return b != null && (Reflect.get(b, "popup") != null || Reflect.get(b, "spawnerPopup") != null || Reflect.get(b, "mobPopup") != null
-                || Reflect.get(b, "blockPopup") != null);
+        return b != null && (Reflect.get(b, "popup") != null || Reflect.get(b, "sidePopup") != null);
     }
 
     private static StructureViewport viewport(Minecraft mc) {
