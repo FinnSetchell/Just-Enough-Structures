@@ -1,0 +1,343 @@
+package com.finndog.justenoughstructures.gametest;
+
+import com.finndog.justenoughstructures.Folders;
+import com.finndog.justenoughstructures.Ids;
+import com.finndog.justenoughstructures.JustEnoughStructures;
+import com.finndog.justenoughstructures.Regs;
+import com.finndog.justenoughstructures.loot.LootIndex;
+import com.finndog.justenoughstructures.loot.LootOdds;
+import com.finndog.justenoughstructures.loot.RemovedItems;
+import com.finndog.justenoughstructures.loot.ScanParts;
+import com.finndog.justenoughstructures.loot.StructureScan;
+import com.finndog.justenoughstructures.network.Blobs;
+import com.finndog.justenoughstructures.network.Codecs;
+import com.finndog.justenoughstructures.overrides.LootOverrides;
+import com.finndog.justenoughstructures.server.LootIndexStore;
+import com.finndog.justenoughstructures.server.OddsStore;
+import com.google.common.hash.Hasher;
+import com.google.common.hash.Hashing;
+import com.google.gson.JsonElement;
+import com.mojang.serialization.DynamicOps;
+import com.mojang.serialization.JsonOps;
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeMap;
+import java.util.TreeSet;
+import net.minecraft.SharedConstants;
+import net.minecraft.core.Registry;
+import net.minecraft.core.RegistryAccess;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.resources.RegistryOps;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.packs.resources.Resource;
+import net.minecraft.world.level.levelgen.structure.Structure;
+import net.minecraft.world.level.levelgen.structure.pools.StructureTemplatePool;
+import net.minecraft.world.level.levelgen.structure.templatesystem.StructureProcessorList;
+import net.minecraft.world.level.levelgen.structure.templatesystem.StructureProcessorType;
+
+/**
+ * The loot index and loot chances kept on disk: files saved before 1.4.0 are still read and still
+ * written the same, and what they're kept under is still worked out the same. Otherwise a tidy-up
+ * would have every player's structures scanned and tables rolled again. The keys are set out here by
+ * hand as they were made then.
+ */
+public final class SavedLootTests {
+    private static final String SAVED = "data/justenoughstructures_gametest/saved/";
+
+    private SavedLootTests() {
+    }
+
+    /**
+     * A scan saved by a 1.20.1 game with only vanilla's structures reads back with everything in it, and
+     * is written again byte for byte. Ids and hashes are all it holds, so any version can read it.
+     */
+    public static void aScanSavedBeforeReadsBack(GameTestHelper helper) {
+        byte[] file = resource("scan.bin");
+        StructureScan scan = scanFrom(file);
+        helper.assertTrue(scan != null, "the saved scan wasn't read");
+        helper.assertTrue(scan.tables().size() == 30 && scan.templates().size() == 16 && scan.placed().size() == 5 && scan.rolled().size() == 46
+                        && scan.parts().size() == 33 && scan.patches().isEmpty() && scan.retry().isEmpty(),
+                "the saved scan read back with " + scan.tables().size() + " tables, " + scan.templates().size() + " templates, " + scan.placed().size()
+                        + " placed, " + scan.rolled().size() + " rolled, " + scan.parts().size() + " parts");
+        helper.assertTrue(scan.tables().get(Ids.parse("igloo")).equals(Set.of(Ids.parse("chests/igloo_chest"))), "the igloo's tables read back as "
+                + scan.tables().get(Ids.parse("igloo")));
+        helper.assertTrue(scan.placed().get(Ids.parse("end_city")).equals(Set.of(Ids.parse("elytra"), Ids.parse("potion"))), "the End city's items read back as "
+                + scan.placed().get(Ids.parse("end_city")));
+        helper.assertTrue(scan.parts().get(Ids.parse("igloo")).containsKey("mod:minecraft"), "the igloo's parts read back as " + scan.parts().get(Ids.parse("igloo")));
+        helper.assertTrue(Arrays.equals(Blobs.inflate(file), written(scan)), "the saved scan is written differently than it was");
+        helper.succeed();
+    }
+
+    /** A scan with something in every place it has is written as before 1.4.0, and reads back the same. */
+    public static void aScanIsWrittenAsBefore(GameTestHelper helper) {
+        ResourceLocation both = Ids.of("test", "both");
+        ResourceLocation tower = Ids.of("test", "tower");
+        ResourceLocation waiting = Ids.of("test", "waiting");
+        ResourceLocation table = Ids.of("test", "chests/tower");
+        Map<ResourceLocation, Set<ResourceLocation>> tables = new TreeMap<>(Map.of(both, Set.of(table), waiting, Set.of(table)));
+        Map<ResourceLocation, Set<ResourceLocation>> templates = new TreeMap<>(Map.of(both, Set.of(Ids.of("test", "top"))));
+        Map<ResourceLocation, String> patches = new TreeMap<>(Map.of(Ids.of("test", "top"), "1, 2, 3 minecraft:chest"));
+        Set<ResourceLocation> retry = new TreeSet<>(Set.of(waiting, Ids.of("test", "unseen")));
+        Map<ResourceLocation, Set<ResourceLocation>> placed = new TreeMap<>(Map.of(tower, Set.of(Ids.parse("elytra"))));
+        Map<ResourceLocation, StructureScan.Rolled> rolled = new TreeMap<>(Map.of(table, new StructureScan.Rolled("a1b2", Set.of(Ids.parse("nether_star")))));
+        Map<ResourceLocation, Map<String, String>> parts = new TreeMap<>(Map.of(both, new TreeMap<>(Map.of("structure", "c3", "mod:test", "1.0")),
+                tower, new TreeMap<>(Map.of("structure", "d4"))));
+        byte[] before = Blobs.toBytes(RegistryAccess.EMPTY, buf -> {
+            idMap(buf, tables);
+            idMap(buf, templates);
+            buf.writeVarInt(patches.size());
+            patches.forEach((template, changes) -> {
+                buf.writeResourceLocation(template);
+                buf.writeUtf(changes);
+            });
+            buf.writeVarInt(retry.size());
+            retry.forEach(buf::writeResourceLocation);
+            idMap(buf, placed);
+            buf.writeVarInt(rolled.size());
+            rolled.forEach((id, r) -> {
+                buf.writeResourceLocation(id);
+                buf.writeUtf(r.hash());
+                buf.writeVarInt(r.items().size());
+                r.items().forEach(buf::writeResourceLocation);
+            });
+            buf.writeUtf("e5");
+            buf.writeVarInt(parts.size());
+            parts.forEach((id, of) -> {
+                buf.writeResourceLocation(id);
+                buf.writeVarInt(of.size());
+                of.forEach((part, hash) -> {
+                    buf.writeUtf(part);
+                    buf.writeUtf(hash);
+                });
+            });
+        });
+        StructureScan scan = new StructureScan(tables, templates, patches, retry, placed, rolled, "e5", parts);
+        helper.assertTrue(Arrays.equals(before, written(scan)), "the scan is written differently than it was");
+        StructureScan read = scanFrom(Blobs.deflate(before));
+        helper.assertTrue(read != null && read.tables().equals(tables) && read.templates().equals(templates) && read.patches().equals(patches)
+                && read.retry().equals(retry) && read.placed().equals(placed) && read.rolled().equals(rolled) && read.rolledUnder().equals("e5")
+                && read.parts().equals(parts), "the scan read back as " + read);
+        helper.succeed();
+    }
+
+    //? if fabric && <1.21 {
+    /**
+     * Nothing in the saved scan counts as changed: every part of every structure, and every loot table,
+     * has the hash saved with it. Only on the build that saved it: on Forge
+     * the same loot tables have other hashes.
+     */
+    public static void aScanSavedBeforeIsUpToDate(GameTestHelper helper) {
+        MinecraftServer server = helper.getLevel().getServer();
+        StructureScan scan = scanFrom(resource("scan.bin"));
+        ScanParts partsOf = new ScanParts(server);
+        scan.parts().forEach((structure, saved) -> {
+            Set<String> changed = ScanParts.changed(saved, partsOf.again(structure, saved));
+            helper.assertTrue(changed.isEmpty(), structure + " would be scanned again, for " + changed);
+        });
+        scan.rolled().forEach((table, rolled) -> helper.assertTrue(rolled.hash().equals(LootIndex.tableHash(server, table)),
+                table + " would be rolled again"));
+        helper.succeed();
+    }
+    //?}
+
+    /**
+     * A table's chances kept on disk read back, and are written again byte for byte: a chest given
+     * every kind of potion in turn.
+     */
+    public static void oddsSavedBeforeReadBack(GameTestHelper helper) {
+        RegistryAccess registries = helper.getLevel().getServer().registryAccess();
+        //? if >=26.1 {
+        /*byte[] file = Blobs.inflate(resource("odds_26_3.bin"));
+        *///?} else if >=1.21 {
+        /*byte[] file = Blobs.inflate(resource("odds_1_21_1.bin"));
+        *///?} else {
+        byte[] file = Blobs.inflate(resource("odds_1_20_1.bin"));
+        //?}
+        FriendlyByteBuf buf = Blobs.fromBytes(registries, file);
+        helper.assertTrue(buf.readVarInt() == 1 && buf.readResourceLocation().equals(Ids.parse("chests/igloo_chest")), "the file holds other tables");
+        buf.readUtf();
+        helper.assertTrue(buf.readBoolean(), "the chances weren't kept for players");
+        byte[] saved = buf.readByteArray();
+        LootOdds odds = Codecs.readSavedOdds(Blobs.fromBytes(registries, saved));
+        helper.assertTrue(odds.tableId().equals(Ids.parse("chests/igloo_chest")) && odds.rows().size() == 2 && odds.rows().get(0).kinds().size() > 10,
+                "the saved chances read back as " + odds);
+        helper.assertTrue(Arrays.equals(saved, Blobs.toBytes(registries, b -> Codecs.writeSavedOdds(b, odds))), "the saved chances are written differently than they were");
+        helper.succeed();
+    }
+
+    /**
+     * What the scan, its rolls, the kept chances and the saved first views are kept under is what it
+     * was before 1.4.0, and so is the hash of each template pool, processor list, structure and template.
+     */
+    public static void savedLootIsKeptUnderTheSameKeys(GameTestHelper helper) {
+        MinecraftServer server = helper.getLevel().getServer();
+        //? if >=26.1 {
+        /*String game = SharedConstants.getCurrentVersion().name();
+        *///?} else {
+        String game = SharedConstants.getCurrentVersion().getName();
+        //?}
+        Map<String, String> mods = new TreeMap<>(JustEnoughStructures.modVersions());
+
+        StringBuilder pack = new StringBuilder("8|" + game + "|" + mods.get("justenoughstructures") + "|");
+        mods.keySet().forEach(mod -> pack.append(mod).append('|'));
+        same(helper, "the scan", Hashing.sha256().hashString(pack, StandardCharsets.UTF_8).toString(), LootIndexStore.packKeyOf());
+
+        Hasher rolls = Hashing.sha256().newHasher();
+        mods.forEach((id, version) -> text(rolls, id + "@" + version + "|"));
+        files(server, rolls, "loot_modifiers");
+        same(helper, "the scan's rolls", rolls.hash().toString(), LootIndexStore.rollsKeyOf(server));
+
+        Hasher odds = Hashing.sha256().newHasher();
+        text(odds, "3|" + game + "|");
+        mods.forEach((id, version) -> text(odds, id + "@" + version + "|"));
+        files(server, odds, "loot_modifiers", "loot");
+        text(odds, RemovedItems.fingerprint());
+        same(helper, "the kept chances", odds.hash().toString(), OddsStore.keyOf(server));
+
+        Hasher fingerprint = Hashing.sha256().newHasher();
+        text(fingerprint, "8|" + game + "|");
+        mods.forEach((id, version) -> text(fingerprint, id + "@" + version + "|"));
+        files(server, fingerprint, Folders.STRUCTURES, "worldgen/structure", "worldgen/template_pool", "worldgen/processor_list", "loot_modifiers");
+        try {
+            LootOverrides.hashPatches(fingerprint);
+        } catch (IOException e) {
+            throw new AssertionError("couldn't read the template changes", e);
+        }
+        same(helper, "the first views", fingerprint.hash().toString(), LootIndexStore.fingerprintOf(server));
+
+        Registry<Structure> structures = server.registryAccess().registryOrThrow(Registries.STRUCTURE);
+        Registry<StructureTemplatePool> pools = server.registryAccess().registryOrThrow(Registries.TEMPLATE_POOL);
+        Registry<StructureProcessorList> lists = server.registryAccess().registryOrThrow(Registries.PROCESSOR_LIST);
+        DynamicOps<JsonElement> ops = RegistryOps.create(JsonOps.INSTANCE, server.registryAccess());
+        Map<String, String> before = new TreeMap<>();
+        for (ResourceLocation id : pools.keySet()) {
+            before.put("pool:" + id, hash(StructureTemplatePool.DIRECT_CODEC.encodeStart(ops, Regs.value(pools, id)).result().orElse(null)));
+        }
+        for (ResourceLocation id : lists.keySet()) {
+            before.put("processors:" + id, hash(StructureProcessorType.DIRECT_CODEC.encodeStart(ops, Regs.value(lists, id)).result().orElse(null)));
+        }
+        ResourceLocation template = Ids.parse("igloo/top");
+        server.getResourceManager().listResources(Folders.STRUCTURES + "/igloo", path -> path.getPath().endsWith("/top.nbt"))
+                .forEach((place, file) -> before.put("template:" + template, Hashing.murmur3_128().hashBytes(bytes(file)).toString()));
+        before.put("template:test:gone", "-");
+        ScanParts partsOf = new ScanParts(server);
+        for (ResourceLocation id : structures.keySet()) {
+            before.put("structure", hash(Structure.DIRECT_CODEC.encodeStart(ops, Regs.value(structures, id)).result().orElse(null)));
+            Map<String, String> now = new TreeMap<>(partsOf.of(id, pools.keySet(), lists.keySet(), Set.of(template, Ids.of("test", "gone"))));
+            now.keySet().removeIf(part -> part.startsWith("mod:"));
+            Set<String> changed = new TreeSet<>(ScanParts.changed(before, now));
+            changed.addAll(ScanParts.changed(now, before));
+            helper.assertTrue(changed.isEmpty(), "the parts of " + id + " that hash differently than they did: " + changed);
+        }
+
+        // Written to the log too, so two commits' runs can be compared.
+        Hasher tables = Hashing.sha256().newHasher();
+        new TreeSet<>(LootIndex.tableIds(server)).stream().filter(id -> id.getPath().startsWith("chests/"))
+                .forEach(id -> text(tables, id + "=" + LootIndex.tableHash(server, id) + "|"));
+        JustEnoughStructures.LOGGER.info("In the test of what saved loot is kept under: scan {}, rolls {}, chances {}, first views {}, chest tables {}",
+                LootIndexStore.packKeyOf(), LootIndexStore.rollsKeyOf(server), OddsStore.keyOf(server), LootIndexStore.fingerprintOf(server), tables.hash());
+        helper.succeed();
+    }
+
+    private static void same(GameTestHelper helper, String what, String before, String now) {
+        helper.assertTrue(before.equals(now), what + " would be kept under " + now + ", not " + before + " as before");
+    }
+
+    private static String hash(JsonElement json) {
+        return json == null ? "-" : Hashing.murmur3_128().hashString(json.toString(), StandardCharsets.UTF_8).toString();
+    }
+
+    private static void text(Hasher hasher, String text) {
+        hasher.putString(text, StandardCharsets.UTF_8);
+    }
+
+    /** Every file in these folders of the server's data, by name and bytes. */
+    private static void files(MinecraftServer server, Hasher hasher, String... folders) {
+        for (String folder : folders) {
+            new TreeMap<>(server.getResourceManager().listResources(folder, path -> true)).forEach((place, file) -> {
+                text(hasher, place.toString());
+                hasher.putBytes(bytes(file));
+            });
+        }
+    }
+
+    private static byte[] bytes(Resource file) {
+        try (InputStream in = file.open()) {
+            return in.readAllBytes();
+        } catch (IOException e) {
+            throw new AssertionError("couldn't read a data file", e);
+        }
+    }
+
+    private static void idMap(FriendlyByteBuf buf, Map<ResourceLocation, Set<ResourceLocation>> map) {
+        buf.writeVarInt(map.size());
+        map.forEach((id, values) -> {
+            buf.writeResourceLocation(id);
+            buf.writeVarInt(values.size());
+            values.forEach(buf::writeResourceLocation);
+        });
+    }
+
+    /** A saved file's scan, read from disk as a start reads it. */
+    private static StructureScan scanFrom(byte[] file) {
+        return inFolder(dir -> {
+            Files.write(dir.resolve("saved.bin"), file);
+            return LootIndexStore.read(dir, "saved");
+        });
+    }
+
+    /** What the scan is saved as, unpacked. */
+    private static byte[] written(StructureScan scan) {
+        return inFolder(dir -> {
+            LootIndexStore.write(dir, "saved", scan);
+            return Blobs.inflate(Files.readAllBytes(dir.resolve("saved.bin")));
+        });
+    }
+
+    private interface InFolder<T> {
+        T run(Path dir) throws IOException;
+    }
+
+    private static <T> T inFolder(InFolder<T> work) {
+        try {
+            Path dir = Files.createTempDirectory("jes-saved-loot");
+            try {
+                return work.run(dir);
+            } finally {
+                for (Path file : files(dir)) {
+                    Files.delete(file);
+                }
+                Files.delete(dir);
+            }
+        } catch (IOException e) {
+            throw new AssertionError("couldn't use a temporary folder", e);
+        }
+    }
+
+    private static List<Path> files(Path dir) throws IOException {
+        try (var files = Files.list(dir)) {
+            return files.toList();
+        }
+    }
+
+    private static byte[] resource(String name) {
+        try (InputStream in = SavedLootTests.class.getClassLoader().getResourceAsStream(SAVED + name)) {
+            if (in == null) {
+                throw new AssertionError("the test mod has no " + name);
+            }
+            return in.readAllBytes();
+        } catch (IOException e) {
+            throw new AssertionError("couldn't read " + name, e);
+        }
+    }
+}

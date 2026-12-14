@@ -933,9 +933,9 @@ public final class LootIndexStore {
     /**
      * What the rolls kept with a scan depend on besides each table: the loot modifier files and every
      * mod's version, as mod code can change what a table gives as it's rolled. Null if the files can't
-     * be read, and then nothing is saved.
+     * be read, and then nothing is saved. Also for tests.
      */
-    private static String rollsKeyOf(MinecraftServer server) {
+    public static String rollsKeyOf(MinecraftServer server) {
         try {
             Hasher hasher = Hashing.sha256().newHasher();
             new TreeMap<>(JustEnoughStructures.modVersions()).forEach((id, version) -> hasher.putString(id + "@" + version + "|", StandardCharsets.UTF_8));

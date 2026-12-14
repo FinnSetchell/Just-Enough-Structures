@@ -1274,6 +1274,34 @@ public final class JesGameTests {
     }
 
     @GameTest(template = EMPTY_STRUCTURE)
+    public void aScanSavedBeforeReadsBack(GameTestHelper helper) {
+        SavedLootTests.aScanSavedBeforeReadsBack(helper);
+    }
+
+    @GameTest(template = EMPTY_STRUCTURE)
+    public void aScanIsWrittenAsBefore(GameTestHelper helper) {
+        SavedLootTests.aScanIsWrittenAsBefore(helper);
+    }
+
+    // The saved scan is a 1.20.1 Fabric game's.
+    //? if fabric && <1.21 {
+    @GameTest(template = EMPTY_STRUCTURE)
+    public void aScanSavedBeforeIsUpToDate(GameTestHelper helper) {
+        SavedLootTests.aScanSavedBeforeIsUpToDate(helper);
+    }
+    //?}
+
+    @GameTest(template = EMPTY_STRUCTURE)
+    public void oddsSavedBeforeReadBack(GameTestHelper helper) {
+        SavedLootTests.oddsSavedBeforeReadBack(helper);
+    }
+
+    @GameTest(template = EMPTY_STRUCTURE)
+    public void savedLootIsKeptUnderTheSameKeys(GameTestHelper helper) {
+        SavedLootTests.savedLootIsKeptUnderTheSameKeys(helper);
+    }
+
+    @GameTest(template = EMPTY_STRUCTURE)
     public void requestsWriteTheirBytes(GameTestHelper helper) {
         RequestTests.requestsWriteTheirBytes(helper);
     }
