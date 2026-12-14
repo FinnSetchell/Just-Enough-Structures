@@ -64,7 +64,12 @@ public final class EditCopies {
         }
     }
 
-    /** Runs {@code write} without noting the blocks it changes. Server thread only. */
+    /** Whether JES itself is changing blocks, in {@link #quietly}. */
+    static boolean quiet() {
+        return quiet;
+    }
+
+    /** Runs {@code write} without noting the blocks it changes, or letting them drop anything. Server thread only. */
     public static void quietly(Runnable write) {
         boolean was = quiet;
         quiet = true;

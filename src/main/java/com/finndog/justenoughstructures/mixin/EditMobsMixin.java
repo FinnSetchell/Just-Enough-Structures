@@ -9,7 +9,7 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
- * Freezes or turns away each mob added to the structure edit dimension, see {@link EditMobs}. From
+ * Freezes or turns away what is added to the structure edit dimension, see {@link EditMobs}. From
  * 1.20.1 to 26.4 and on every loader, a structure's mobs, a spawner's, a spawn egg's and /summon's all
  * go through addEntity, as the call adding them runs. Mobs read back with their chunk don't, and were
  * frozen when they were first added. Not the loaders' own events: Fabric's comes only once the mob's

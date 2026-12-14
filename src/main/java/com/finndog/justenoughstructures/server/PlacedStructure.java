@@ -367,12 +367,10 @@ public final class PlacedStructure {
 
     /** Places the structure, without noting its blocks as changes. Server thread only; the plot's chunks are already held. */
     public void place(ServerLevel level) {
-        EditCopies.quietly(() -> placeAll(level));
-    }
-
-    private void placeAll(ServerLevel level) {
-        ground(level);
-        built(level);
+        EditCopies.quietly(() -> {
+            ground(level);
+            built(level);
+        });
         LongOpenHashSet covered = new LongOpenHashSet();
         for (Piece piece : pieces) {
             //? if >=1.21 {
@@ -390,8 +388,10 @@ public final class PlacedStructure {
             if (hasMobs) {
                 level.getEntitiesOfClass(Mob.class, around).forEach(mob -> before.add(mob.getUUID()));
             }
-            template.placeInWorld(level, piece.offset(), piece.offset(), settings.setIgnoreEntities(true), RandomSource.create(piece.seed()), FLAGS);
+            EditCopies.quietly(() -> template.placeInWorld(level, piece.offset(), piece.offset(), settings.setIgnoreEntities(true),
+                    RandomSource.create(piece.seed()), FLAGS));
             if (hasMobs) {
+                // Not quietly: it places no blocks, and an item lying in a template is one of its entities.
                 only(mobs).placeInWorld(level, piece.offset(), piece.offset(), settings.setIgnoreEntities(false), RandomSource.create(piece.seed()), FLAGS);
                 for (Mob mob : level.getEntitiesOfClass(Mob.class, around)) {
                     if (!before.contains(mob.getUUID())) {
@@ -403,6 +403,11 @@ public final class PlacedStructure {
                 covered.add(StructureTemplate.calculateRelativePosition(piece.settings(), info.pos()).offset(piece.offset()).asLong());
             }
         }
+        EditCopies.quietly(() -> voids(level, covered));
+    }
+
+    /** Fills what no template covers inside a piece's box with structure voids. */
+    private void voids(ServerLevel level, LongOpenHashSet covered) {
         BlockState voidBlock = Blocks.STRUCTURE_VOID.defaultBlockState();
         BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
         for (Piece piece : pieces) {

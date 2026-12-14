@@ -5,7 +5,10 @@ import static com.finndog.justenoughstructures.gametest.EditDataTests.check;
 
 import com.finndog.justenoughstructures.gametest.EditDataTests.Plot;
 import com.finndog.justenoughstructures.gametest.EditDataTests.Target;
+import com.finndog.justenoughstructures.mixin.StructureTemplateAccessor;
+import com.finndog.justenoughstructures.mixin.StructureTemplateManagerAccessor;
 import com.finndog.justenoughstructures.server.EditContainers;
+import com.finndog.justenoughstructures.server.EditCopies;
 import com.finndog.justenoughstructures.server.EditSessions;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -18,8 +21,13 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.Container;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.ExperienceOrb;
+import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.projectile.Projectile;
 import net.minecraft.world.item.ItemStack;
@@ -34,6 +42,7 @@ import net.minecraft.world.level.block.TripWireHookBlock;
 import net.minecraft.world.level.block.entity.SculkShriekerBlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.gameevent.GameEvent;
+import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
@@ -286,6 +295,99 @@ public final class EditUseTests {
         String holds = EditDataTests.data(plot, pos);
         check(!holds.contains("LootTable"), "the chest " + which + " has loot: " + holds);
         check(EditContainers.at(plot.level(), pos) == null, "the chest " + which + " shows the template's loot instead of opening");
+    }
+
+    /**
+     * Nothing falls out of the blocks JES replaces: a loot chest another piece is placed over, one a block
+     * is copied over in the other copies of its piece or put back over after a discard, or a chest with
+     * items in it. An item lying in a template is still placed, and what a player drops stays.
+     */
+    public static void editCopiedBlocksSpillNothing(GameTestHelper helper) {
+        Target[] chest = {null};
+        MinecraftServer server = helper.getLevel().getServer();
+        EditDataTests.play(helper, List.of(
+                plot -> {
+                    chest[0] = EditDataTests.ownChest(plot);
+                    check(spilled(plot).isEmpty(), "items lie about before anything was changed: " + spilled(plot));
+                    StructureTemplate template = server.getStructureManager().get(chest[0].template()).orElseThrow();
+                    CompoundTag lying = new CompoundTag();
+                    lying.putString("id", "minecraft:item");
+                    lying.putBoolean("NoGravity", true);
+                    CompoundTag stick = new CompoundTag();
+                    stick.putString("id", "minecraft:stick");
+                    stick.putByte("Count", (byte) 1);
+                    lying.put("Item", stick);
+                    BlockPos above = chest[0].local().above();
+                    ((StructureTemplateAccessor) template).justenoughstructures$entities()
+                            .add(new StructureTemplate.StructureEntityInfo(Vec3.atCenterOf(above), above, lying));
+                    check(EditSessions.discard(plot.player()).done(), "discarding was refused");
+                    return true;
+                },
+                plot -> {
+                    long copies = plot.placed().pieces().stream().filter(piece -> piece.template().id().equals(chest[0].template())).count();
+                    check(items(plot, true).size() == copies, "the template's stick lies in " + items(plot, true).size() + " of its " + copies + " copies");
+                    check(spilled(plot).isEmpty(), "items fell out as the structure was placed again: " + spilled(plot));
+                    Vec3 high = Vec3.atCenterOf(plot.first(chest[0]).above(3));
+                    EditCopies.quietly(() -> ExperienceOrb.award(plot.level(), high, 5));
+                    check(orbs(plot) == 0, "experience fell out of a block JES replaced");
+                    ExperienceOrb.award(plot.level(), high, 5);
+                    check(orbs(plot) > 0, "a player's experience doesn't drop in the plot");
+                    replaceFirst(plot, chest[0], Blocks.STONE);
+                    return true;
+                },
+                plot -> {
+                    replaced(plot, chest[0], Blocks.STONE, "over loot chests");
+                    plot.level().setBlock(plot.first(chest[0]), Blocks.BARREL.defaultBlockState(), EditDataTests.FLAGS);
+                    ((Container) plot.level().getBlockEntity(plot.first(chest[0]))).setItem(0, new ItemStack(Items.DIAMOND, 5));
+                    return true;
+                },
+                plot -> {
+                    check(EditDataTests.data(plot, plot.copies(chest[0]).get(1)).contains("minecraft:diamond"), "the barrel's diamonds weren't copied");
+                    replaceFirst(plot, chest[0], Blocks.GOLD_BLOCK);
+                    return true;
+                },
+                plot -> {
+                    replaced(plot, chest[0], Blocks.GOLD_BLOCK, "over barrels with diamonds");
+                    plot.save(1, "the gold block");
+                    check(EditSessions.discard(plot.player()).done(), "discarding was refused");
+                    return true;
+                },
+                plot -> {
+                    replaced(plot, chest[0], Blocks.GOLD_BLOCK, "after a discard");
+                    return true;
+                }), () -> {
+                    if (chest[0] != null) {
+                        ((StructureTemplateManagerAccessor) server.getStructureManager()).justenoughstructures$loaded().remove(chest[0].template());
+                    }
+                });
+    }
+
+    /** Changes the block in the first copy as a player would, but without what they'd spill there. */
+    private static void replaceFirst(Plot plot, Target spot, Block block) {
+        BlockPos first = plot.first(spot);
+        plot.level().removeBlockEntity(first);
+        plot.level().setBlock(first, block.defaultBlockState(), EditDataTests.FLAGS);
+    }
+
+    private static void replaced(Plot plot, Target spot, Block block, String when) {
+        for (BlockPos copy : plot.copies(spot)) {
+            check(plot.level().getBlockState(copy).is(block), "the copy at " + copy.toShortString() + " has " + plot.level().getBlockState(copy) + " " + when);
+        }
+        check(spilled(plot).isEmpty(), "items fell out " + when + ": " + spilled(plot));
+    }
+
+    private static List<String> spilled(Plot plot) {
+        return items(plot, false);
+    }
+
+    private static int orbs(Plot plot) {
+        return plot.level().getEntitiesOfClass(ExperienceOrb.class, AABB.of(plot.placed().area()).inflate(4)).size();
+    }
+
+    /** The items lying in the plot: the sticks the test puts in the template, or everything else. */
+    private static List<String> items(Plot plot, boolean sticks) {
+        return plot.level().getEntitiesOfClass(ItemEntity.class, AABB.of(plot.placed().area()).inflate(4)).stream()
+                .filter(item -> item.getItem().is(Items.STICK) == sticks).map(item -> item.getItem() + " at " + item.blockPosition().toShortString()).toList();
     }
 
     private static String middle(BlockPos pos) {

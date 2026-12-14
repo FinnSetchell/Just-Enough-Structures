@@ -8,7 +8,9 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.StringTag;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.ExperienceOrb;
 import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.level.Level;
 
 /**
@@ -16,8 +18,9 @@ import net.minecraft.world.level.Level;
  * and each one a player adds with a spawn egg or /summon, is given no AI, can't be hurt and makes no
  * sound, so a pack maker can build around it. A mob that joins while the dimension itself ticks, as
  * a spawner's mobs and a slime's young do, is turned away, so spawners in the structure never fill the
- * plot; the dimension's void biome spawns nothing by itself. Called from EditMobsMixin as a mob is
- * added, on the server thread.
+ * plot; the dimension's void biome spawns nothing by itself. So are the items and experience that fall
+ * out of a block JES itself replaces, as the loot of a chest another piece is placed over does. Called
+ * from EditMobsMixin as an entity is added, on the server thread.
  */
 public final class EditMobs {
     /** The tag on a frozen mob, and the start of the tags noting the flags it had of its own. */
@@ -58,11 +61,18 @@ public final class EditMobs {
     }
 
     /**
-     * An entity being added to a level. Says whether it may be: false only for a mob added to the edit
-     * dimension while it ticks, other than as JES places a structure. A mob that may is frozen.
+     * An entity being added to a level. Says whether it may be: in the edit dimension, not a mob added
+     * while it ticks, other than as JES places a structure, nor what a block JES replaces drops. A mob
+     * that may is frozen.
      */
     public static boolean joining(Entity entity, Level level) {
-        if (!(entity instanceof Mob mob) || !level.dimension().equals(EditPlots.LEVEL)) {
+        if (!level.dimension().equals(EditPlots.LEVEL)) {
+            return true;
+        }
+        if (entity instanceof ItemEntity || entity instanceof ExperienceOrb) {
+            return !EditCopies.quiet();
+        }
+        if (!(entity instanceof Mob mob)) {
             return true;
         }
         if (ticking && !placing) {
