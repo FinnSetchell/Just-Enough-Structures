@@ -610,7 +610,7 @@ public final class PlacedStructure {
     }
 
     /** What the block in a spot holds, or null for none: for a container whose loot was only rolled, its loot table still. */
-    private CompoundTag data(ServerLevel level, BlockPos world) {
+    CompoundTag data(ServerLevel level, BlockPos world) {
         CompoundTag here = BlockData.read(level, world);
         Rolled roll = rolled.get(world.asLong());
         return roll != null && BlockData.same(here, roll.after()) ? roll.before() : here;

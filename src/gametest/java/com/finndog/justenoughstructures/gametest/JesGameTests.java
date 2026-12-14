@@ -1670,6 +1670,11 @@ public final class JesGameTests {
         EditUseTests.editBlocksSwitchedOnAreNotChanges(helper);
     }
 
+    @GameTest(template = EMPTY_STRUCTURE, batch = "edit_placed_chest", timeoutTicks = 1600)
+    public void editPlacedChestsOpen(GameTestHelper helper) {
+        EditUseTests.editPlacedChestsOpen(helper);
+    }
+
     @GameTest(template = EMPTY_STRUCTURE, batch = "edit_mob_replaced", timeoutTicks = 1800)
     public void editMobsPutInPlaceOfAnotherAreKept(GameTestHelper helper) {
         EditMobSaveTests.editMobsPutInPlaceOfAnotherAreKept(helper);

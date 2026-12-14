@@ -5,6 +5,7 @@ import static com.finndog.justenoughstructures.gametest.EditDataTests.check;
 
 import com.finndog.justenoughstructures.gametest.EditDataTests.Plot;
 import com.finndog.justenoughstructures.gametest.EditDataTests.Target;
+import com.finndog.justenoughstructures.server.EditContainers;
 import com.finndog.justenoughstructures.server.EditSessions;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -244,6 +245,47 @@ public final class EditUseTests {
             }
         }
         plot.placed().changes(plot.level(), false).inPieces().forEach(change -> changed.add(String.valueOf(change.block())));
+    }
+
+    /**
+     * A chest a player puts where the template has a loot chest opens as any chest does, before and after
+     * it's saved, in every copy. The template's own loot chest still shows its loot instead.
+     */
+    public static void editPlacedChestsOpen(GameTestHelper helper) {
+        Target[] chest = {null};
+        BlockState[] state = {null};
+        EditDataTests.play(helper, List.of(
+                plot -> {
+                    chest[0] = EditDataTests.ownChest(plot);
+                    BlockPos first = plot.first(chest[0]);
+                    state[0] = plot.level().getBlockState(first);
+                    check(EditContainers.at(plot.level(), first) != null, "the template's own loot chest doesn't show its loot");
+                    plot.level().setBlock(first, Blocks.AIR.defaultBlockState(), EditDataTests.FLAGS);
+                    return true;
+                },
+                plot -> {
+                    plot.level().setBlock(plot.first(chest[0]), state[0], EditDataTests.FLAGS);
+                    return true;
+                },
+                plot -> {
+                    for (BlockPos copy : plot.copies(chest[0])) {
+                        opens(plot, copy, "put there by hand");
+                    }
+                    plot.save(1, "the chest put there by hand");
+                    opens(plot, plot.first(chest[0]), "saved");
+                    check(EditSessions.discard(plot.player()).done(), "discarding was refused");
+                    return true;
+                },
+                plot -> {
+                    opens(plot, plot.first(chest[0]), "saved and placed again");
+                    return true;
+                }), () -> { });
+    }
+
+    private static void opens(Plot plot, BlockPos pos, String which) {
+        String holds = EditDataTests.data(plot, pos);
+        check(!holds.contains("LootTable"), "the chest " + which + " has loot: " + holds);
+        check(EditContainers.at(plot.level(), pos) == null, "the chest " + which + " shows the template's loot instead of opening");
     }
 
     private static String middle(BlockPos pos) {

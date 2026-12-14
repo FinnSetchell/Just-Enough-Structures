@@ -72,8 +72,8 @@ public final class EditContainers {
 
     /**
      * The loot container at {@code pos} in an edit plot, or null if the spot's template gives it no
-     * loot table or the block there isn't the template's any more. The table shown is the one it gets
-     * from the next /reload, so a switch saved since shows at once.
+     * loot table, or the block there isn't the template's any more or has no loot, as one a player put
+     * there. The table shown is the one it gets from the next /reload, so a switch saved since shows at once.
      */
     public static Messages.EditContainer at(ServerLevel level, BlockPos pos) {
         PlacedStructure placed = EditSessions.placedAt(pos);
@@ -85,7 +85,8 @@ public final class EditContainers {
         ResourceLocation template = piece.template().id();
         StructureTemplate.StructureBlockInfo info = templateBlock(level.getServer(), piece, spot.local());
         if (info == null || !ContainerPatches.hasTable(info)
-                || !level.getBlockState(pos).is(info.state().getBlock())) {
+                || !level.getBlockState(pos).is(info.state().getBlock())
+                || !ContainerPatches.hasTable(new StructureTemplate.StructureBlockInfo(spot.local(), info.state(), placed.data(level, pos)))) {
             return null;
         }
         String loaded = ContainerPatches.tableOf(info);

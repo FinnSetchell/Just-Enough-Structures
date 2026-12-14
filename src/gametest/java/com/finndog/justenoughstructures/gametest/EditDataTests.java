@@ -462,7 +462,7 @@ public final class EditDataTests {
     }
 
     /** The template's own loot chest, shown by at least two copies of its piece. */
-    private static Target ownChest(Plot plot) {
+    static Target ownChest(Plot plot) {
         return copied(plot, spot -> spot.expected().is(Blocks.CHEST)).stream().filter(target -> data(plot, plot.first(target)).contains("LootTable"))
                 .findFirst().orElseThrow(() -> new IllegalStateException("the outpost has no loot chest in two copies"));
     }
@@ -549,7 +549,7 @@ public final class EditDataTests {
         //?}
     }
 
-    private static String data(Plot plot, BlockPos pos) {
+    static String data(Plot plot, BlockPos pos) {
         return tag(plot, pos).toString();
     }
 
