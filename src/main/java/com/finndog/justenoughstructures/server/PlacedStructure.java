@@ -298,7 +298,7 @@ public final class PlacedStructure {
             int colour;
             do {
                 // Many templates could round two of them to one colour: the next step along is taken instead.
-                colour = hsv((float) (step * HUE_STEP % 1.0), SATURATIONS[step / (VALUES.length * 6) % SATURATIONS.length], VALUES[step / 6 % VALUES.length]);
+                colour = Mth.hsvToRgb((float) (step * HUE_STEP % 1.0), SATURATIONS[step / (VALUES.length * 6) % SATURATIONS.length], VALUES[step / 6 % VALUES.length]);
                 step++;
             } while (!used.add(colour));
             colours.put(id, colour);
@@ -325,24 +325,6 @@ public final class PlacedStructure {
             }
         }
         return null;
-    }
-
-    private static int hsv(float hue, float saturation, float value) {
-        float sector = hue * 6.0F;
-        int index = (int) sector % 6;
-        float within = sector - (int) sector;
-        float p = value * (1.0F - saturation);
-        float q = value * (1.0F - within * saturation);
-        float t = value * (1.0F - (1.0F - within) * saturation);
-        float[] rgb = switch (index) {
-            case 0 -> new float[]{value, t, p};
-            case 1 -> new float[]{q, value, p};
-            case 2 -> new float[]{p, value, t};
-            case 3 -> new float[]{p, q, value};
-            case 4 -> new float[]{t, p, value};
-            default -> new float[]{value, p, q};
-        };
-        return Math.round(rgb[0] * 255) << 16 | Math.round(rgb[1] * 255) << 8 | Math.round(rgb[2] * 255);
     }
 
     private static Messages.EditBox outline(BoundingBox box, int colour) {
@@ -593,15 +575,15 @@ public final class PlacedStructure {
         return !jigsawsUnlocked && (here.is(Blocks.JIGSAW) || expected.is(Blocks.JIGSAW));
     }
 
-    /**
-     * Every spot in the pieces: the template that fills it last owns it, and holds what that template
-     * has there, a structure void where it leaves the spot empty. Spots in code-built pieces are left out.
-     */
     /** The template spot that owns a spot in the plot, with what it holds as placed, or null for one outside every template piece. */
     public Change spotAt(BlockPos world) {
         return spots().get(world.asLong());
     }
 
+    /**
+     * Every spot in the pieces: the template that fills it last owns it, and holds what that template
+     * has there, a structure void where it leaves the spot empty. Spots in code-built pieces are left out.
+     */
     private Long2ObjectOpenHashMap<Change> spots() {
         if (spots != null) {
             return spots;

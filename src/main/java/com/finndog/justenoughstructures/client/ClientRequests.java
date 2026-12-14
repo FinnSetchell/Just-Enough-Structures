@@ -4,6 +4,8 @@ import com.finndog.justenoughstructures.JesLog;
 import com.finndog.justenoughstructures.JustEnoughStructures;
 import com.finndog.justenoughstructures.Players;
 import com.finndog.justenoughstructures.catalog.StructureCatalog;
+import com.finndog.justenoughstructures.client.render.EditBar;
+import com.finndog.justenoughstructures.client.render.EditOutlines;
 import com.finndog.justenoughstructures.client.screen.Nav;
 import com.finndog.justenoughstructures.client.screen.StructureNames;
 import com.finndog.justenoughstructures.loot.LootOdds;
@@ -134,6 +136,11 @@ public final class ClientRequests {
         teleportPermission = 2;
         compassSearch = false;
         PackToolsRequests.reset();
+        // What the server sends as a player stops editing, so the edit dimension's level isn't kept after leaving.
+        Minecraft minecraft = Minecraft.getInstance();
+        EditOutlines.set(minecraft, List.of());
+        EditOutlines.setVoids(minecraft, Messages.EditVoids.NONE);
+        EditBar.set(minecraft, Messages.EditBar.NONE);
         RESET_LISTENERS.forEach(Runnable::run);
     }
 

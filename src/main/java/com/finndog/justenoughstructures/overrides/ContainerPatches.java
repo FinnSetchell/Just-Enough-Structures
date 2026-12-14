@@ -115,15 +115,22 @@ public final class ContainerPatches {
         if (Nbt.hasString(nbt, "LootTable")) {
             return Nbt.string(nbt, "LootTable");
         }
-        if (!vault(nbt, block)) {
-            return "";
-        }
+        return vault(nbt, block) ? vaultTable(nbt) : "";
+    }
+
+    /** A vault's loot table, from its config, or the trial chambers' reward table when it names none, as the game does. */
+    public static String vaultTable(CompoundTag nbt) {
         String table = Nbt.string(Nbt.compound(nbt, "config"), "loot_table");
         return table.isEmpty() ? VAULT_DEFAULT : table;
     }
 
+    /** Whether a block entity's data is a vault's. */
+    public static boolean isVault(CompoundTag nbt) {
+        return Nbt.string(nbt, "id").equals(VAULT);
+    }
+
     private static boolean vault(CompoundTag nbt, Block block) {
-        return Nbt.string(nbt, "id").equals(VAULT) || block != null && BuiltInRegistries.BLOCK.getKey(block).toString().equals(VAULT);
+        return isVault(nbt) || block != null && BuiltInRegistries.BLOCK.getKey(block).toString().equals(VAULT);
     }
 
     /** Gives a template's block another loot table, where its kind keeps it. */

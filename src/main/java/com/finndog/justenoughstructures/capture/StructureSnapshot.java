@@ -1,6 +1,7 @@
 package com.finndog.justenoughstructures.capture;
 
 import com.finndog.justenoughstructures.Nbt;
+import com.finndog.justenoughstructures.overrides.ContainerPatches;
 import com.finndog.justenoughstructures.overrides.SpawnerPatches;
 import it.unimi.dsi.fastutil.ints.Int2IntOpenHashMap;
 import it.unimi.dsi.fastutil.ints.Int2LongOpenHashMap;
@@ -27,8 +28,6 @@ public final class StructureSnapshot {
     public static final int MAX_SIZE = 1024;
     /** The most blocks along a list picture's longest side. A picture is a couple of hundred pixels across, so more wouldn't show. */
     public static final int PICTURE_MOST = 96;
-    private static final String VAULT = "minecraft:vault";
-    private static final String VAULT_DEFAULT_TABLE = "minecraft:chests/trial_chambers/reward";
 
     private final ResourceLocation structureId;
     private final long seed;
@@ -232,7 +231,7 @@ public final class StructureSnapshot {
             copy.remove(ContainerSources.TAG);
             TrialSpawners.hideLoot(copy);
             // A vault keeps its table in its config, and has a default one without, so it's dropped entirely.
-            if (Nbt.string(copy, "id").equals(VAULT)) {
+            if (ContainerPatches.isVault(copy)) {
                 continue;
             }
             out.add(copy);
@@ -256,7 +255,8 @@ public final class StructureSnapshot {
     private List<Container> findContainers() {
         List<Container> out = new ArrayList<>();
         for (CompoundTag tag : blockEntities) {
-            String table = Nbt.hasString(tag, "LootTable") ? Nbt.string(tag, "LootTable") : vaultTable(tag);
+            String table = Nbt.hasString(tag, "LootTable") ? Nbt.string(tag, "LootTable")
+                    : ContainerPatches.isVault(tag) ? ContainerPatches.vaultTable(tag) : null;
             boolean hasItems = Nbt.hasList(tag, "Items") && !Nbt.list(tag, "Items", Tag.TAG_COMPOUND).isEmpty();
             if (table != null || hasItems) {
                 out.add(new Container(new BlockPos(Nbt.getInt(tag, "x"), Nbt.getInt(tag, "y"), Nbt.getInt(tag, "z")), Nbt.string(tag, "id"),
@@ -271,18 +271,6 @@ public final class StructureSnapshot {
             }
         }
         return out;
-    }
-
-    /**
-     * Returns a vault's loot table from its config, or the trial chambers' reward table when it names
-     * none, as the game does. Null for anything else.
-     */
-    private static String vaultTable(CompoundTag tag) {
-        if (!Nbt.string(tag, "id").equals(VAULT)) {
-            return null;
-        }
-        String table = Nbt.string(Nbt.compound(tag, "config"), "loot_table");
-        return table.isEmpty() ? VAULT_DEFAULT_TABLE : table;
     }
 
     /** Every spawner, computed once like {@link #containers()}. */

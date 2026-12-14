@@ -75,7 +75,7 @@ import net.minecraft.world.level.storage.LevelResource;
  */
 public final class EditSessions {
     private static final String KEYS = "commands.justenoughstructures.edit.";
-    /** 2 from when editing stopped holding players' things; 1 held them, and is moved aside unread. */
+    /** The format of the file, raised when what's in it changes. A file in any other is moved aside unread. */
     private static final int FORMAT = 2;
     /** Ticks between checks that everyone editing may still use Pack tools. */
     private static final int CHECK_TICKS = 20;
@@ -1084,7 +1084,7 @@ public final class EditSessions {
         return file;
     }
 
-    /** The file, or null when there's none, or it can't be read or is from a newer JES, and then it's moved aside. */
+    /** The file, or null when there's none, or it can't be read or is in another format, and then it's moved aside. */
     private static CompoundTag read(MinecraftServer server) {
         Path path = file(server);
         if (!Files.exists(path)) {
@@ -1103,15 +1103,9 @@ public final class EditSessions {
             return null;
         }
         int format = Nbt.getInt(file, "format");
-        if (format < FORMAT) {
-            // Only test builds wrote it. Anyone it still has inside goes to the world spawn when they join.
-            JustEnoughStructures.LOGGER.error("{} is from a test build of Just Enough Structures that held players' things while they edited, which it no longer does",
-                    path);
-            setAside(path);
-            return null;
-        }
-        if (format > FORMAT) {
-            JustEnoughStructures.LOGGER.error("{}, where players were before editing structures, is in format {}, from a newer Just Enough Structures; this one reads up to {}",
+        if (format != FORMAT) {
+            // Anyone it still has inside goes to the world spawn when they join.
+            JustEnoughStructures.LOGGER.error("{}, where players were before editing structures, is in format {}, and this Just Enough Structures reads format {}",
                     path, format, FORMAT);
             setAside(path);
             return null;
