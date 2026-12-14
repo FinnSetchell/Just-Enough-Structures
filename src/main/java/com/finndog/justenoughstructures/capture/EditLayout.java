@@ -1,13 +1,9 @@
 package com.finndog.justenoughstructures.capture;
 
-import com.finndog.justenoughstructures.mixin.ListPoolElementAccessor;
-import com.finndog.justenoughstructures.mixin.SinglePoolElementAccessor;
-import com.finndog.justenoughstructures.mixin.TemplateStructurePieceAccessor;
 import java.util.ArrayList;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.level.block.Mirror;
@@ -16,11 +12,7 @@ import net.minecraft.world.level.levelgen.structure.BoundingBox;
 import net.minecraft.world.level.levelgen.structure.PoolElementStructurePiece;
 import net.minecraft.world.level.levelgen.structure.StructurePiece;
 import net.minecraft.world.level.levelgen.structure.StructureStart;
-import net.minecraft.world.level.levelgen.structure.TemplateStructurePiece;
 import net.minecraft.world.level.levelgen.structure.pools.EmptyPoolElement;
-import net.minecraft.world.level.levelgen.structure.pools.ListPoolElement;
-import net.minecraft.world.level.levelgen.structure.pools.SinglePoolElement;
-import net.minecraft.world.level.levelgen.structure.pools.StructurePoolElement;
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructurePlaceSettings;
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate;
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplateManager;
@@ -52,12 +44,8 @@ public record EditLayout(StructureSnapshot snapshot, List<Template> templates, L
         Map<StructureTemplate, ResourceLocation> ids = new IdentityHashMap<>();
         List<BoundingBox> codeBuilt = new ArrayList<>();
         for (StructurePiece piece : start.getPieces()) {
-            if (piece instanceof TemplateStructurePiece templatePiece) {
-                TemplateStructurePieceAccessor accessor = (TemplateStructurePieceAccessor) templatePiece;
-                ids.put(accessor.justenoughstructures$template(), accessor.justenoughstructures$templateLocation());
-            } else if (piece instanceof PoolElementStructurePiece pool && templates(pool.getElement(), manager, ids)) {
-                // Every element of it is a template.
-            } else if (!(piece instanceof PoolElementStructurePiece empty && empty.getElement() instanceof EmptyPoolElement)) {
+            boolean places = !(piece instanceof PoolElementStructurePiece pool && pool.getElement() instanceof EmptyPoolElement);
+            if (!PieceTemplates.each(piece, manager, (id, template) -> ids.put(template, id)) && places) {
                 codeBuilt.add(piece.getBoundingBox());
             }
         }
@@ -75,22 +63,5 @@ public record EditLayout(StructureSnapshot snapshot, List<Template> templates, L
             }
         }
         return new EditLayout(snapshot, List.copyOf(out), List.copyOf(codeBuilt));
-    }
-
-    /** Notes the id of each template an element places. Says whether all it places are templates. */
-    private static boolean templates(StructurePoolElement element, StructureTemplateManager manager, Map<StructureTemplate, ResourceLocation> ids) {
-        if (element instanceof SinglePoolElement single) {
-            Optional<ResourceLocation> named = ((SinglePoolElementAccessor) single).justenoughstructures$template().left();
-            named.flatMap(manager::get).ifPresent(template -> ids.put(template, named.get()));
-            return named.isPresent();
-        }
-        if (element instanceof ListPoolElement list) {
-            boolean all = true;
-            for (StructurePoolElement inner : ((ListPoolElementAccessor) list).justenoughstructures$elements()) {
-                all &= templates(inner, manager, ids);
-            }
-            return all;
-        }
-        return false;
     }
 }

@@ -2,17 +2,12 @@ package com.finndog.justenoughstructures.capture;
 
 import com.finndog.justenoughstructures.JesLog;
 import com.finndog.justenoughstructures.Nbt;
-import com.finndog.justenoughstructures.mixin.ListPoolElementAccessor;
-import com.finndog.justenoughstructures.mixin.SinglePoolElementAccessor;
 import com.finndog.justenoughstructures.mixin.StructureTemplateAccessor;
 import com.finndog.justenoughstructures.mixin.TemplateStructurePieceAccessor;
 import com.finndog.justenoughstructures.overrides.ContainerPatches;
 import com.finndog.justenoughstructures.overrides.SpawnerPatches;
-import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
@@ -24,9 +19,6 @@ import net.minecraft.world.level.levelgen.structure.PoolElementStructurePiece;
 import net.minecraft.world.level.levelgen.structure.StructurePiece;
 import net.minecraft.world.level.levelgen.structure.StructureStart;
 import net.minecraft.world.level.levelgen.structure.TemplateStructurePiece;
-import net.minecraft.world.level.levelgen.structure.pools.ListPoolElement;
-import net.minecraft.world.level.levelgen.structure.pools.SinglePoolElement;
-import net.minecraft.world.level.levelgen.structure.pools.StructurePoolElement;
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructurePlaceSettings;
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate;
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplateManager;
@@ -95,34 +87,19 @@ final class ContainerSources {
 
     private static void trace(StructurePiece piece, StructureTemplateManager templates, Map<Long, StructureTemplate> filledBy,
                               ResourceManager resources, Found out) {
+        StructurePlaceSettings settings;
+        BlockPos origin;
         if (piece instanceof PoolElementStructurePiece pool) {
-            StructurePlaceSettings settings = new StructurePlaceSettings().setRotation(pool.getRotation());
-            for (SinglePoolElement single : singles(pool.getElement())) {
-                Optional<ResourceLocation> named = ((SinglePoolElementAccessor) single).justenoughstructures$template().left();
-                Optional<StructureTemplate> template = named.flatMap(templates::get);
-                if (template.isPresent()) {
-                    trace(named.get(), template.get(), settings, pool.getPosition(), filledBy, resources, out);
-                }
-            }
+            settings = new StructurePlaceSettings().setRotation(pool.getRotation());
+            origin = pool.getPosition();
         } else if (piece instanceof TemplateStructurePiece templatePiece) {
             TemplateStructurePieceAccessor accessor = (TemplateStructurePieceAccessor) templatePiece;
-            trace(accessor.justenoughstructures$templateLocation(), accessor.justenoughstructures$template(),
-                    accessor.justenoughstructures$placeSettings(), accessor.justenoughstructures$templatePosition(), filledBy, resources, out);
+            settings = accessor.justenoughstructures$placeSettings();
+            origin = accessor.justenoughstructures$templatePosition();
+        } else {
+            return;
         }
-    }
-
-    /** The templates a pool element places, in order. A list element places all of its elements at the same spot. */
-    private static List<SinglePoolElement> singles(StructurePoolElement element) {
-        if (element instanceof SinglePoolElement single) {
-            return List.of(single);
-        }
-        List<SinglePoolElement> out = new ArrayList<>();
-        if (element instanceof ListPoolElement list) {
-            for (StructurePoolElement inner : ((ListPoolElementAccessor) list).justenoughstructures$elements()) {
-                out.addAll(singles(inner));
-            }
-        }
-        return out;
+        PieceTemplates.each(piece, templates, (id, template) -> trace(id, template, settings, origin, filledBy, resources, out));
     }
 
     private static void trace(ResourceLocation id, StructureTemplate template, StructurePlaceSettings settings, BlockPos origin,
