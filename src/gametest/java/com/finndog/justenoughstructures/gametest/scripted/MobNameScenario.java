@@ -185,7 +185,7 @@ final class MobNameScenario {
      */
     private static void checkLeftOut(Minecraft mc, Entity mob, int popupAsked, List<String> pointed) {
         int opened = ThrowingNames.popup - popupAsked;
-        Object popup = Reflect.get(browser(mc), "mobPopup");
+        Object popup = mobPopup(mc);
         if (opened > 0) {
             pointed.add("clicking where it stood opened its popup " + opened + " times");
         } else if (popup != null && Reflect.get(popup, "mob") == mob) {
@@ -196,6 +196,12 @@ final class MobNameScenario {
         }
         JustEnoughStructures.LOGGER.info("MOBNAME a {} failed when asked for its name {} times by anything but the browser, was left out of the preview, and nothing pointed at where it stood: no marker, no hover text and no popup",
                 mob.getType().getDescriptionId(), ThrowingNames.other);
+    }
+
+    /** The mob's popup that's open, or null. A spawner's or block's popup can be open in its place, which shows no mob. */
+    private static Object mobPopup(Minecraft mc) {
+        Object popup = Reflect.get(browser(mc), "sidePopup");
+        return popup != null && popup.getClass().getSimpleName().equals("MobPopup") ? popup : null;
     }
 
     private static boolean villager(Entity e) {
@@ -219,7 +225,7 @@ final class MobNameScenario {
         if (ThrowingNames.popup == 0) {
             throw new IllegalStateException("The mob's popup never asked it for its name, so nothing was tried");
         }
-        Object popup = Reflect.get(browser(mc), "mobPopup");
+        Object popup = mobPopup(mc);
         if (popup == null || Reflect.get(popup, "mob") != mob) {
             throw new IllegalStateException("Clicking the mob didn't open its popup");
         }
