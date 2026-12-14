@@ -27,6 +27,11 @@ abstract class ToolsPatches<P, R extends ToolsPatches.Ref<P>> extends ToolsSecti
         /** Whether this is the one the patch changes. */
         boolean same(P patch);
 
+        /** Whether they're the same one in the same template, whichever layout each was picked in. */
+        default boolean sameSpot(Ref<?> other) {
+            return other != null && !byCode() && template().equals(other.template()) && templatePos().equals(other.templatePos());
+        }
+
         /** Whether the structure's code places it (no template), so it can't be changed. */
         default boolean byCode() {
             return template() == null;
@@ -57,6 +62,9 @@ abstract class ToolsPatches<P, R extends ToolsPatches.Ref<P>> extends ToolsSecti
     abstract ResourceLocation templateOf(P patch);
 
     abstract BlockPos posOf(P patch);
+
+    /** The ones in the structure Pack tools was opened for that can be changed. */
+    abstract List<R> inFocus(ToolsFocus focus);
 
     /** "chest" or "spawner", for the lang keys of the pick button and list heading. */
     abstract String kind();
@@ -156,7 +164,20 @@ abstract class ToolsPatches<P, R extends ToolsPatches.Ref<P>> extends ToolsSecti
             cy = intro(g, x + 4, cy, rw - 8) + 6;
         }
         PackToolsState state = screen.state();
-        if (selected != null && selected.structure() != null && patchOf(selected) == null) {
+        List<R> offered = screen.focus() == null ? List.of() : inFocus(screen.focus());
+        if (!offered.isEmpty()) {
+            // The structure Pack tools was opened for, so one of its own can be picked here.
+            Gui.fineClipped(g, font, StructureNames.structure(screen.focus().structure()), x + 4, cy, rw - 8, Gui.labelSoft());
+            cy += Gui.fineLine(font) + 2;
+            for (R ref : offered) {
+                P patch = patchOf(ref);
+                Line line = patch == null ? browserLine(ref) : patchLine(patch);
+                String name = Component.translatable("screen.justenoughstructures.tools.chest_name", templateName(ref.template()), line.what()).getString();
+                cy += row(g, ui, x + 1, cy, rw, Icon.item(line.icon()), name, null, 0, line.detail(), List.of(), () -> screen.pick(ref), 0, ref.sameSpot(selected));
+            }
+            cy += 4;
+        }
+        if (selected != null && selected.structure() != null && patchOf(selected) == null && offered.stream().noneMatch(selected::sameSpot)) {
             Gui.fine(g, font, Component.translatable("screen.justenoughstructures.tools.from_browser").getString(), x + 4, cy, Gui.labelSoft());
             cy += Gui.fineLine(font) + 2;
             Line line = browserLine(selected);

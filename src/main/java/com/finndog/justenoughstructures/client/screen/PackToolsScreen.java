@@ -65,6 +65,8 @@ public final class PackToolsScreen extends BackdropScreen implements Nav.Page {
     }
 
     private final Screen parent;
+    /** The structure this was opened for, or null. */
+    private final ToolsFocus focus;
     private final ToolsUi ui;
     private final NavBar navBar = new NavBar(this);
     private final Map<Section, ToolsSection> sections = new EnumMap<>(Section.class);
@@ -81,8 +83,13 @@ public final class PackToolsScreen extends BackdropScreen implements Nav.Page {
     private int contentX, contentY, contentW, contentH;
 
     PackToolsScreen(Screen parent, Section section, Object selection) {
+        this(parent, section, selection, null);
+    }
+
+    PackToolsScreen(Screen parent, Section section, Object selection, ToolsFocus focus) {
         super(Component.translatable("screen.justenoughstructures.tools.title"));
         this.parent = parent;
+        this.focus = focus;
         this.ui = new ToolsUi(net.minecraft.client.Minecraft.getInstance().font);
         sections.put(Section.OVERVIEW, new ToolsOverview(this));
         sections.put(Section.LOOT, new ToolsLoot(this));
@@ -104,6 +111,11 @@ public final class PackToolsScreen extends BackdropScreen implements Nav.Page {
     /** The last Pack tools state from the server, or null until it arrives. */
     PackToolsState state() {
         return state;
+    }
+
+    /** The structure this was opened for, which its tabs offer the tables, chests and spawners of, or null. */
+    ToolsFocus focus() {
+        return focus;
     }
 
     /** The structures players can see, as the browser lists them. */
@@ -557,11 +569,11 @@ public final class PackToolsScreen extends BackdropScreen implements Nav.Page {
 
     // ------------------------------------------------------------------ back and forward
 
-    /** Where Pack tools is: a section, and what's selected in it. */
-    private record ToolsLayer(Section section, Object selection) implements Nav.Layer {
+    /** Where Pack tools is: a section, what's selected in it, and the structure it was opened for, or null. */
+    private record ToolsLayer(Section section, Object selection, ToolsFocus focus) implements Nav.Layer {
         @Override
         public Object key() {
-            return Arrays.asList("tools", section, selection);
+            return Arrays.asList("tools", section, selection, focus == null ? null : focus.structure());
         }
 
         @Override
@@ -571,18 +583,18 @@ public final class PackToolsScreen extends BackdropScreen implements Nav.Page {
 
         @Override
         public boolean sameScreen(Nav.Layer other) {
-            return other instanceof ToolsLayer;
+            return other instanceof ToolsLayer place && place.focus == focus;
         }
 
         @Override
         public Screen open(Screen below) {
-            return new PackToolsScreen(below, section, selection);
+            return new PackToolsScreen(below, section, selection, focus);
         }
     }
 
     @Override
     public Nav.Layer layer() {
-        return new ToolsLayer(section, current().selection());
+        return new ToolsLayer(section, current().selection(), focus);
     }
 
     @Override

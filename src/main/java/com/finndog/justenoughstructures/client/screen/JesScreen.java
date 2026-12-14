@@ -76,6 +76,7 @@ import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.Property;
 import org.joml.Vector3f;
+import org.lwjgl.glfw.GLFW;
 //? if >=26.1 {
 /*import net.minecraft.nbt.NbtOps;
 *///?}
@@ -175,6 +176,10 @@ public class JesScreen extends BackdropScreen implements Nav.Page {
      */
     private Picking picking = Picking.NONE;
     private Button toolsButton;
+    /** Joined to the end of {@link #toolsButton}: opens the structure in one of Pack tools' tabs. */
+    private Button toolsArrow;
+    /** The list that opens under {@link #toolsArrow}, or null. */
+    private ToolsMenu toolsMenu;
     /** Where the Cancel button on the picking strip was last drawn. */
     private int[] pickCancel;
     private final NavBar navBar = new NavBar(this);
@@ -530,7 +535,11 @@ public class JesScreen extends BackdropScreen implements Nav.Page {
         // Pack tools, for those who can use it, at the end of the row of tabs.
         int toolsX = infoX + 2 + InfoPanel.Tab.values().length * 24 + 4;
         int toolsW = infoX + infoW - 2 - toolsX;
-        toolsButton = addRenderableWidget(new ToolsButton(toolsX, TOP + 1, Math.max(20, toolsW), b -> openTools(PackToolsScreen.Section.OVERVIEW, null)));
+        int toolsMainW = Math.max(20, toolsW - ToolsArrow.WIDTH);
+        toolsButton = addRenderableWidget(new ToolsButton(toolsX, TOP + 1, toolsMainW, b -> openTools(PackToolsScreen.Section.OVERVIEW, null)));
+        toolsArrow = addRenderableWidget(new ToolsArrow(toolsX + toolsMainW, TOP + 1, b -> openToolsMenu()));
+        // Its buttons went with the rest of the widgets.
+        toolsMenu = null;
         updateToolsButton();
 
         chestReroll = addRenderableWidget(Button.builder(Component.translatable("screen.justenoughstructures.reroll_loot"), b -> rerollLoot())
@@ -578,15 +587,87 @@ public class JesScreen extends BackdropScreen implements Nav.Page {
 
     private void updateToolsButton() {
         if (toolsButton != null) {
-            toolsButton.visible = sides && PackToolsRequests.showsPackTools() && toolsButton.getWidth() >= 20;
+            boolean shown = sides && PackToolsRequests.showsPackTools() && toolsButton.getWidth() >= 20;
+            toolsButton.visible = shown;
+            toolsArrow.visible = shown;
+            toolsArrow.active = selected != null;
+            if (!shown || selected == null) {
+                closeToolsMenu();
+            }
         }
     }
 
     /** Opens Pack tools on a section, and on something in it if given. Ends any picking in progress. */
     void openTools(PackToolsScreen.Section section, Object selection) {
+        openTools(section, selection, null);
+    }
+
+    /** The same, for a structure whose tables, chests and spawners its tabs then offer. */
+    private void openTools(PackToolsScreen.Section section, Object selection, ToolsFocus focus) {
         Nav.remember();
         picking = Picking.NONE;
-        minecraft.setScreen(new PackToolsScreen(this, section, selection));
+        minecraft.setScreen(new PackToolsScreen(this, section, selection, focus));
+    }
+
+    /** Opens the list of Pack tools' tabs that can show this structure. Its button is off while there's none. */
+    private void openToolsMenu() {
+        closePopup();
+        foundIn = null;
+        ToolsFocus focus = toolsFocus();
+        toolsMenu = new ToolsMenu(font, focus.sections(), toolsArrow.getX() + toolsArrow.getWidth(), toolsArrow.getY() + toolsArrow.getHeight(), section -> {
+            closeToolsMenu();
+            String table = info.selectedTable();
+            openTools(section, switch (section) {
+                case STRUCTURES -> focus.structure();
+                case LOOT -> table == null ? null : ResourceLocation.tryParse(table);
+                default -> null;
+            }, focus);
+        });
+        toolsMenu.entries.forEach(this::addWidget);
+    }
+
+    private void closeToolsMenu() {
+        if (toolsMenu == null) {
+            return;
+        }
+        if (toolsMenu.entries.contains(getFocused())) {
+            setFocused(toolsArrow);
+        }
+        toolsMenu.entries.forEach(this::removeWidget);
+        toolsMenu = null;
+    }
+
+    /**
+     * What Pack tools can change of this structure, as far as it's known yet: the tables of this layout
+     * and, once the loot index is here, of every layout, and this layout's chests and spawners that are
+     * in templates. A template used several times counts once, as a change to it changes them all.
+     */
+    private ToolsFocus toolsFocus() {
+        Set<ResourceLocation> tables = new HashSet<>();
+        Map<Object, ToolsChests.ChestRef> chests = new LinkedHashMap<>();
+        Map<Object, ToolsSpawners.SpawnerRef> spawners = new LinkedHashMap<>();
+        Set<ResourceLocation> indexed = FoundIn.tablesIn(selected.id());
+        if (indexed != null) {
+            tables.addAll(indexed);
+        }
+        if (result != null && result.succeeded()) {
+            for (StructureSnapshot.Container c : result.snapshot().containers()) {
+                ResourceLocation table = c.lootTable() == null ? null : ResourceLocation.tryParse(c.lootTable());
+                if (table == null) {
+                    continue;
+                }
+                tables.add(table);
+                if (c.source() != null) {
+                    chests.computeIfAbsent(c.source(), s -> ToolsChests.ChestRef.of(selected.id(), seed, c, containerTitle(c), containerSize(c)));
+                }
+            }
+            for (StructureSnapshot.Spawner spawner : result.snapshot().spawners()) {
+                if (spawner.source() != null) {
+                    spawners.computeIfAbsent(spawner.source(), s -> spawnerRef(spawner));
+                }
+            }
+        }
+        return new ToolsFocus(selected.id(), Set.copyOf(tables), List.copyOf(chests.values()), List.copyOf(spawners.values()));
     }
 
     @Override
@@ -2155,9 +2236,13 @@ public class JesScreen extends BackdropScreen implements Nav.Page {
         if (selected == null) {
             return;
         }
-        CompoundTag tag = result == null || !result.succeeded() ? null : SpawnerKind.tags(result.snapshot()).get(spawner.pos());
-        openTools(PackToolsScreen.Section.SPAWNERS, ToolsSpawners.SpawnerRef.of(selected.id(), seed, spawner, tag != null && Nbt.hasList(tag, TrialSpawners.TAG)));
+        openTools(PackToolsScreen.Section.SPAWNERS, spawnerRef(spawner));
         picking = Picking.NONE;
+    }
+
+    private ToolsSpawners.SpawnerRef spawnerRef(StructureSnapshot.Spawner spawner) {
+        CompoundTag tag = result == null || !result.succeeded() ? null : SpawnerKind.tags(result.snapshot()).get(spawner.pos());
+        return ToolsSpawners.SpawnerRef.of(selected.id(), seed, spawner, tag != null && Nbt.hasList(tag, TrialSpawners.TAG));
     }
 
     /** The current structure, or null. */
@@ -2539,6 +2624,7 @@ public class JesScreen extends BackdropScreen implements Nav.Page {
 
     private void closePopup() {
         closeNotes();
+        closeToolsMenu();
         popup = null;
         sidePopup = null;
         layoutPopupButtons();
@@ -2696,7 +2782,7 @@ public class JesScreen extends BackdropScreen implements Nav.Page {
 
         SidePopup side = side();
         boolean popupOpen = popup != null || side != null;
-        boolean anyPopup = popupOpen || foundIn != null || notes != null;
+        boolean anyPopup = popupOpen || foundIn != null || notes != null || toolsMenu != null;
         int mx = anyPopup ? -1 : mouseX;
         int my = anyPopup ? -1 : mouseY;
         if (sides) {
@@ -2769,9 +2855,16 @@ public class JesScreen extends BackdropScreen implements Nav.Page {
             notes.render(g, font, mouseX, mouseY, partialTick);
             Gui.pop(g);
         }
+        if (toolsMenu != null) {
+            coverClipped();
+            Gui.push(g);
+            Gui.lift(g, 400);
+            toolsMenu.render(g, mouseX, mouseY, partialTick);
+            Gui.pop(g);
+        }
         navBar.render(g, font, mouseX, mouseY, partialTick);
 
-        if (foundIn != null || notes != null) {
+        if (foundIn != null || notes != null || toolsMenu != null) {
             Gui.push(g);
             Gui.lift(g, 600);
             clippedTooltip(g, mouseX, mouseY);
@@ -3400,6 +3493,10 @@ public class JesScreen extends BackdropScreen implements Nav.Page {
             // The hidden cursor is over nothing in particular, so the narrator says how to fly instead.
             return Narration.row(Component.translatable("screen.justenoughstructures.fly_narration", flyHint()));
         }
+        if (toolsMenu != null) {
+            // Its buttons are widgets, and narrate themselves.
+            return null;
+        }
         NarrationSupplier bar = navBar.narrationAt(mouseX, mouseY);
         if (bar != null || notes != null) {
             return bar;
@@ -3462,6 +3559,13 @@ public class JesScreen extends BackdropScreen implements Nav.Page {
         // browser again (like R for a new layout) instead of typing.
         if (search.isFocused() && !search.isMouseOver(mouseX, mouseY)) {
             setFocused(null);
+        }
+        // The list of Pack tools' tabs takes every click while it's open: one anywhere else closes it.
+        if (toolsMenu != null) {
+            if (!toolsMenu.click(mouseX, mouseY, button)) {
+                closeToolsMenu();
+            }
+            return true;
         }
         if (navBar.mouseClicked(mouseX, mouseY, button)) {
             return true;
@@ -3682,6 +3786,9 @@ public class JesScreen extends BackdropScreen implements Nav.Page {
             stepFlySpeed(delta);
             return true;
         }
+        if (toolsMenu != null) {
+            return true;
+        }
         if (notes != null) {
             if (notes.contains(mouseX, mouseY)) {
                 super.mouseScrolled(mouseX, mouseY, delta);
@@ -3719,6 +3826,18 @@ public class JesScreen extends BackdropScreen implements Nav.Page {
 
     @Override
     public boolean keyPressed(int key, int scanCode, int modifiers) {
+        // The list of Pack tools' tabs takes every key while it's open: the arrows and Tab go through it.
+        if (toolsMenu != null) {
+            if (key == InputConstants.KEY_ESCAPE) {
+                closeToolsMenu();
+            } else if (key == InputConstants.KEY_UP || key == InputConstants.KEY_DOWN || key == InputConstants.KEY_TAB) {
+                boolean up = key == InputConstants.KEY_UP || key == InputConstants.KEY_TAB && (modifiers & GLFW.GLFW_MOD_SHIFT) != 0;
+                setFocused(toolsMenu.next(getFocused(), up ? -1 : 1));
+            } else if (key == InputConstants.KEY_SPACE || key == InputConstants.KEY_RETURN || key == InputConstants.KEY_NUMPADENTER) {
+                super.keyPressed(key, scanCode, modifiers);
+            }
+            return true;
+        }
         // While the notes are open, keys type into the box instead of working as the browser's shortcuts, and Escape closes them.
         if (notes != null) {
             if (key == InputConstants.KEY_ESCAPE) {
@@ -3789,7 +3908,12 @@ public class JesScreen extends BackdropScreen implements Nav.Page {
         if (navBar.keyPressed(key, modifiers)) {
             return true;
         }
-        return super.keyPressed(key, scanCode, modifiers);
+        boolean used = super.keyPressed(key, scanCode, modifiers);
+        if (toolsMenu != null) {
+            // Opened with the keyboard, so it starts on its first tab.
+            setFocused(toolsMenu.next(null, 1));
+        }
+        return used;
     }
 
     @Override
@@ -3952,13 +4076,29 @@ public class JesScreen extends BackdropScreen implements Nav.Page {
 
         @Override
         public void renderString(GuiGraphics g, net.minecraft.client.gui.Font font, int colour) {
-            boolean label = font.width(getMessage()) + 12 + 10 <= getWidth();
-            int contentW = label ? 12 + 3 + font.width(getMessage()) : 12;
+            int labelW = 12 + 3 + font.width(getMessage());
+            boolean label = labelW + 4 <= getWidth();
+            int contentW = label ? labelW : 12;
             int x = getX() + (getWidth() - contentW) / 2;
             Gui.blit(g, PackToolsScreen.WRENCH, x, getY() + 3, 0, 0, 12, 12, 12, 12);
             if (label) {
                 g.drawString(font, getMessage(), x + 15, getY() + 5, colour, true);
             }
+        }
+    }
+
+    /** The small button joined to the end of Pack tools' own: an arrow pointing down at the list it opens. */
+    private static final class ToolsArrow extends JesButton {
+        static final int WIDTH = 12;
+
+        ToolsArrow(int x, int y, OnPress onPress) {
+            super(x, y, WIDTH, 18, Component.translatable("screen.justenoughstructures.tools.open_structure"), onPress);
+            setTooltip(Tooltip.create(getMessage()));
+        }
+
+        @Override
+        public void renderString(GuiGraphics g, net.minecraft.client.gui.Font font, int colour) {
+            Gui.icon(g, Icons.DROPDOWN, getX() + 2, getY() + 7, Icons.DROPDOWN_W, Icons.DROPDOWN_H, colour, true);
         }
     }
 }

@@ -21,6 +21,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.packs.resources.ResourceManager;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.util.FormattedCharSequence;
+import net.minecraft.world.item.ItemStack;
 //? if <26.1 {
 import com.mojang.blaze3d.systems.RenderSystem;
 //?}
@@ -439,6 +440,15 @@ public final class Gui {
         g.blit(texture, x, y, 0, 0, w, h, w, h);
         g.setColor(1f, 1f, 1f, 1f);
         //?}
+    }
+
+    /** An item at three quarters of its size, 12 pixels square, to sit beside a line of text. */
+    static void smallItem(GuiGraphics g, ItemStack item, float x, float y) {
+        push(g);
+        translate(g, x, y);
+        scale(g, 0.75f);
+        g.renderItem(item, 0, 0);
+        pop(g);
     }
 
     /** Draws a widget that a screen draws itself, not through its list of widgets. */

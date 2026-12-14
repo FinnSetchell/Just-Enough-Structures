@@ -94,6 +94,11 @@ final class ToolsSpawners extends ToolsPatches<SpawnerPatches.Patch, ToolsSpawne
     }
 
     @Override
+    List<SpawnerRef> inFocus(ToolsFocus focus) {
+        return focus.spawners();
+    }
+
+    @Override
     String kind() {
         return "spawner";
     }

@@ -26,7 +26,11 @@ import net.minecraft.resources.ResourceLocation;
 final class ToolsLoot extends ToolsSection {
     private static final int LIST_ROW = 20;
 
-    private enum Filter { USED, EDITED, ALL }
+    /** STRUCTURE is the tables of the structure Pack tools was opened for, offered only when it was opened for one that has some. */
+    private enum Filter { USED, EDITED, ALL, STRUCTURE }
+
+    /** The filters always offered. */
+    private static final List<Filter> FILTERS = List.of(Filter.USED, Filter.EDITED, Filter.ALL);
 
     private final Scroller list = new Scroller();
     private final Scroller detail = new Scroller();
@@ -43,6 +47,13 @@ final class ToolsLoot extends ToolsSection {
 
     ToolsLoot(PackToolsScreen screen) {
         super(screen);
+        if (forStructure()) {
+            filter = Filter.STRUCTURE;
+        }
+    }
+
+    private boolean forStructure() {
+        return screen.focus() != null && !screen.focus().tables().isEmpty();
     }
 
     @Override
@@ -125,7 +136,7 @@ final class ToolsLoot extends ToolsSection {
     /** Whether "+ New" goes beside the search box, because there's no room for it after the filters. */
     private boolean newBesideSearch(int listW) {
         int used = 0;
-        for (Filter f : Filter.values()) {
+        for (Filter f : FILTERS) {
             used += Gui.fineWidth(font, filterLabel(f)) + 8;
         }
         return used + 4 + Gui.fineWidth(font, newLink().getString()) > listW;
@@ -160,8 +171,16 @@ final class ToolsLoot extends ToolsSection {
         return switch (f) {
             case ALL -> true;
             case EDITED -> state != null && state.overrides().containsKey(table);
+            case STRUCTURE -> screen.focus().uses(table);
             case USED -> FoundIn.allTables().contains(table) || state != null && state.overrides().containsKey(table) && !state.tables().contains(table);
         };
+    }
+
+    private void show(Filter f) {
+        filter = f;
+        shownFor = null;
+        revealSelected = false;
+        list.reset();
     }
 
     /** The tables the filter and search leave, found again only when either of them or the loot index changes. */
@@ -202,18 +221,18 @@ final class ToolsLoot extends ToolsSection {
         // The filters, and a new table, under the search box, or beside it when there's no room after the filters.
         int fy = y + 19;
         int fx = x;
-        for (Filter f : Filter.values()) {
-            Filter which = f;
-            fx += ui.tabChip(g, filterLabel(f), fx, fy, filter == f, () -> {
-                filter = which;
-                shownFor = null;
-                revealSelected = false;
-                list.reset();
-            }) + 2;
+        for (Filter f : FILTERS) {
+            fx += ui.tabChip(g, filterLabel(f), fx, fy, filter == f, () -> show(f)) + 2;
         }
         Component newLink = newLink();
         int linkX = x + leftW - 2 - Gui.fineWidth(font, newLink.getString());
         ui.link(g, newLink, linkX, newBesideSearch(leftW) ? y + 4 : fy + 2, true, screen::newTable);
+
+        if (forStructure()) {
+            // A row to itself, as a structure's name can be long.
+            fy += ui.chipHeight() + 2;
+            ui.tabChip(g, StructureNames.structure(screen.focus().structure()), x, fy, leftW, filter == Filter.STRUCTURE, () -> show(Filter.STRUCTURE));
+        }
 
         int listTop = fy + ui.chipHeight() + 4;
         Gui.inset(g, x, listTop, leftW, y + h - listTop, Gui.Tone.PANEL);

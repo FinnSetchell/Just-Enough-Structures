@@ -108,6 +108,11 @@ final class ToolsChests extends ToolsPatches<ContainerPatches.Patch, ToolsChests
     }
 
     @Override
+    List<ChestRef> inFocus(ToolsFocus focus) {
+        return focus.chests();
+    }
+
+    @Override
     String kind() {
         return "chest";
     }

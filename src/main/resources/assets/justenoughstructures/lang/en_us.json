@@ -218,6 +218,7 @@
   "screen.justenoughstructures.field.loot_table": "Loot table",
   "screen.justenoughstructures.not_in_layout": "Not in this layout",
   "screen.justenoughstructures.trial_drop_title": "From trial spawners",
+  "screen.justenoughstructures.tools.open_structure": "Open this structure in Pack tools",
   "screen.justenoughstructures.tools.open_table": "Open this loot table in Pack tools",
   "screen.justenoughstructures.tools.open_container": "Open this container in Pack tools",
   "screen.justenoughstructures.tools.pick_one": "Select a specific container",

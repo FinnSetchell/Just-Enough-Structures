@@ -266,11 +266,7 @@ final class ToolsUi {
             Gui.buttonBackground(g, x, y, w, h, over ? 2 : 1);
         }
         int countWidth = count.isEmpty() ? 0 : Gui.fineWidth(font, count) + 4;
-        Gui.push(g);
-        Gui.translate(g, x + 3, y + (h - 12) / 2f);
-        Gui.scale(g, 0.75f);
-        g.renderItem(icon, 0, 0);
-        Gui.pop(g);
+        Gui.smallItem(g, icon, x + 3, y + (h - 12) / 2f);
         Gui.drawClipped(g, font, label.getString(), x + 18, y + (h - 8) / 2, w - 23 - countWidth, 0xFFFFFFFF, true);
         if (!count.isEmpty()) {
             Gui.fine(g, font, count, x + w - 4 - Gui.fineWidth(font, count), y + (h - Gui.fineLine(font)) / 2 + 1, 0xFFFFD27A);
@@ -441,8 +437,17 @@ final class ToolsUi {
      * tab, so it only clicks when it isn't chosen already. Returns its width.
      */
     int tabChip(GuiGraphics g, String label, int x, int y, boolean chosen, Runnable action) {
-        int w = drawChip(g, label, x, y, chosen);
+        return tabChip(g, label, x, y, Integer.MAX_VALUE, chosen, action);
+    }
+
+    /** The same, at most {@code room} wide: a longer label is cut short, and its tooltip shows all of it. */
+    int tabChip(GuiGraphics g, String label, int x, int y, int room, boolean chosen, Runnable action) {
+        String shown = Gui.fineClip(font, label, room - 6);
+        int w = drawChip(g, shown, x, y, chosen);
         add(x, y, w, chipHeight(), action, label, Narration.tab(Component.literal(label), chosen), !chosen);
+        if (!shown.equals(label)) {
+            tooltip(x, y, w, chipHeight(), Component.literal(label));
+        }
         return w;
     }
 
