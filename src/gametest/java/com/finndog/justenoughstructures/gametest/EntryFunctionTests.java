@@ -7,6 +7,7 @@ import com.finndog.justenoughstructures.loot.LootOdds;
 import com.finndog.justenoughstructures.loot.LootRolls;
 import com.finndog.justenoughstructures.loot.LootTables;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -29,6 +30,8 @@ public final class EntryFunctionTests {
     private static final ResourceLocation GROUP = Ids.parse("justenoughstructures_gametest:chests/group_functions");
     /** The coals tag, expanded, with a function that sets the count to 4. */
     private static final ResourceLocation TAG = Ids.parse("justenoughstructures_gametest:chests/tag_functions");
+    /** A book enchanted half the time, and a tag entry: the coals, or from 26.3 a bone by name. */
+    private static final ResourceLocation SOMETIMES = Ids.parse("justenoughstructures_gametest:chests/sometimes_enchanted");
     private static final int ROLLS = 2000;
 
     private EntryFunctionTests() {
@@ -63,6 +66,23 @@ public final class EntryFunctionTests {
         Set<String> listed = LootTables.kindsIn(server, GROUP).getOrDefault(Ids.parse("potion"), Set.of());
         helper.assertTrue(rolled == listed.contains(swiftness),
                 "the game's rolls " + (rolled ? "give" : "never give") + " Swiftness, but the loot index lists " + listed);
+        helper.succeed();
+    }
+
+    /**
+     * A book that's only sometimes enchanted is listed both as it is and enchanted, and a tag entry that
+     * lists an item by name, as it can from 26.3, lists that item.
+     */
+    public static void aBookSometimesEnchantedIsListedBothWays(GameTestHelper helper) {
+        MinecraftServer server = helper.getLevel().getServer();
+        helper.assertTrue(LootRolls.exists(LootRolls.level(server), SOMETIMES), SOMETIMES + " isn't loaded");
+        Set<ResourceLocation> listed = LootTables.itemsIn(server, SOMETIMES, new HashSet<>());
+        //? if >=26.3 {
+        /*Set<ResourceLocation> given = Set.of(Ids.parse("book"), Ids.parse("enchanted_book"), Ids.parse("bone"));
+        *///?} else {
+        Set<ResourceLocation> given = Set.of(Ids.parse("book"), Ids.parse("enchanted_book"), Ids.parse("coal"), Ids.parse("charcoal"));
+        //?}
+        helper.assertTrue(listed.equals(given), "the table is listed as giving " + listed + ", not " + given);
         helper.succeed();
     }
 

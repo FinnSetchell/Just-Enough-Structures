@@ -11,6 +11,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.BooleanSupplier;
 import net.minecraft.core.Registry;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -146,6 +147,73 @@ public final class ScanTests {
         }, () -> false);
         helper.assertTrue(again != null && again.tablesByStructure().equals(index.tablesByStructure()),
                 "the igloo's loot came out different the second time: " + index.tablesByStructure() + " then " + (again == null ? null : again.tablesByStructure()));
+        helper.succeed();
+    }
+
+    /**
+     * A structure that couldn't be generated for a reason that may pass, here an interrupted wait for its
+     * turn, gets one more try in the same scan. If that fails too it's kept to try again on another start,
+     * with nothing saved of what it was made from, and it doesn't count as failed.
+     */
+    public static void aStructureThatFailsForNowIsTriedAgain(GameTestHelper helper) {
+        MinecraftServer server = helper.getLevel().getServer();
+        ResourceLocation igloo = Ids.parse("igloo");
+        AtomicInteger failed = new AtomicInteger();
+
+        StructureScan passed = interrupted(server, igloo, failed, Thread::interrupted, () -> false);
+        helper.assertTrue(passed != null, "the scan whose second try works was cancelled");
+        helper.assertTrue(passed.retry().isEmpty() && passed.parts().containsKey(igloo), "the second try worked, yet the igloo is still to try again: " + passed.retry());
+        helper.assertTrue(passed.tables().getOrDefault(igloo, Set.of()).contains(Ids.parse("chests/igloo_chest")),
+                "the second try found " + passed.tables().get(igloo) + " in the igloo");
+
+        StructureScan still = interrupted(server, igloo, failed, () -> {
+        }, () -> false);
+        helper.assertTrue(still != null, "the scan whose second try fails was cancelled");
+        helper.assertTrue(still.retry().equals(Set.of(igloo)) && !still.parts().containsKey(igloo),
+                "both tries failed for now, and the scan keeps " + still.retry() + " to try again and the parts of " + still.parts().keySet());
+        helper.assertTrue(failed.get() == 0, failed.get() + " structures count as failed, though they may work another time");
+
+        boolean[] stop = {false};
+        helper.assertTrue(interrupted(server, igloo, failed, () -> stop[0] = true, () -> stop[0]) == null, "a scan cancelled before its second tries went on");
+        helper.succeed();
+    }
+
+    /** Scans one structure with this thread interrupted from just before it's generated, and runs {@code afterFirst} after the first try. */
+    private static StructureScan interrupted(MinecraftServer server, ResourceLocation id, AtomicInteger failed, Runnable afterFirst, BooleanSupplier cancelled) {
+        try {
+            return StructureScanner.scan(server, List.of(id), done -> afterFirst.run(), cancelled, failed, (structure, firstView) -> {
+            }, early -> Thread.currentThread().interrupt(), sofar -> {
+            });
+        } finally {
+            // The server thread may be what runs this, so it isn't left interrupted.
+            Thread.interrupted();
+        }
+    }
+
+    /**
+     * A structure that isn't in the game counts as failed, and one whose scan breaks off keeps the rest of
+     * the scan going: the one after them is listed as ever.
+     */
+    public static void aBrokenStructureDoesntEndTheScan(GameTestHelper helper) {
+        MinecraftServer server = helper.getLevel().getServer();
+        ResourceLocation gone = Ids.parse("justenoughstructures_gametest:gone");
+        ResourceLocation igloo = Ids.parse("igloo");
+        ResourceLocation pyramid = Ids.parse("desert_pyramid");
+        AtomicInteger failed = new AtomicInteger();
+        List<ResourceLocation> viewed = new ArrayList<>();
+        StructureScan scan = StructureScanner.scan(server, List.of(gone, igloo, pyramid), done -> {
+        }, () -> false, failed, (id, firstView) -> {
+            viewed.add(id);
+            if (id.equals(igloo)) {
+                throw new IllegalStateException("broken for the test");
+            }
+        }, early -> {
+        }, sofar -> {
+        });
+        helper.assertTrue(scan != null, "the scan was cancelled");
+        helper.assertTrue(viewed.equals(List.of(igloo, pyramid)), "the structures generated were " + viewed);
+        helper.assertTrue(failed.get() == 1, failed.get() + " structures count as failed, not only the one that's gone");
+        helper.assertTrue(!scan.tables().containsKey(gone) && scan.tables().containsKey(pyramid), "the scan has loot for " + scan.tables().keySet());
         helper.succeed();
     }
 

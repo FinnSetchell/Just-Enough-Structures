@@ -12,9 +12,11 @@ import com.finndog.justenoughstructures.server.IndexRolls;
 import com.finndog.justenoughstructures.server.LootHooks;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -241,6 +243,52 @@ public final class LootMathTests {
             helper.assertTrue(Boolean.FALSE.equals(rolled.get(EXACT)), EXACT + "'s first rolls fit what it gives, yet it was " + how(rolled.get(EXACT)));
             helper.assertTrue(Boolean.TRUE.equals(rolled.get(NOT_WORKED_OUT)), NOT_WORKED_OUT + " can't be worked out, yet it was " + how(rolled.get(NOT_WORKED_OUT)));
             helper.assertTrue(Boolean.TRUE.equals(rolled.get(WORKED_OUT)), WORKED_OUT + " is named as changed by mod code, yet it was " + how(rolled.get(WORKED_OUT)));
+        });
+    }
+
+    /**
+     * A table Loot Integrations adds to is rolled no further than its first rolls when they give only what
+     * the index lists, and in full when they give more. Here the index lists nothing, so the first is a
+     * table that gives nothing itself.
+     */
+    public static void indexRollsInFullWhatGivesMoreThanListed(GameTestHelper helper) {
+        MinecraftServer server = helper.getLevel().getServer();
+        ResourceLocation empty = Ids.parse("justenoughstructures_gametest:chests/empty");
+        LootIntegrations.Listing listing = new LootIntegrations.Listing(Map.of(EXACT, List.of(new LootIntegrations.Source(empty, 1)),
+                empty, List.of(new LootIntegrations.Source(NOT_WORKED_OUT, 1))), Set.of());
+        LootHooks.Found hooks = new LootHooks.Found(Set.of(), false, listing, LootModifiers.Listing.NONE);
+        AtomicReference<Map<ResourceLocation, Boolean>> inFull = new AtomicReference<>();
+        IndexRolls.rollAsTheIndexDoes(server, Set.of(EXACT, empty, NOT_WORKED_OUT), hooks, inFull::set);
+        helper.succeedWhen(() -> {
+            Map<ResourceLocation, Boolean> rolled = inFull.get();
+            helper.assertTrue(rolled != null, "the tables haven't all been rolled yet");
+            helper.assertTrue(Boolean.TRUE.equals(rolled.get(EXACT)), EXACT + " gives more than is listed, yet it was " + how(rolled.get(EXACT)));
+            helper.assertTrue(Boolean.FALSE.equals(rolled.get(empty)), empty + " gives nothing that isn't listed, yet it was " + how(rolled.get(empty)));
+        });
+    }
+
+    /** JES's own code failing on one table keeps no rolls of it, and the other tables are still rolled. */
+    public static void indexRollsGoOnAfterOneThatBreaks(GameTestHelper helper) {
+        MinecraftServer server = helper.getLevel().getServer();
+        AtomicBoolean breaks = new AtomicBoolean();
+        Set<ResourceLocation> named = new HashSet<>() {
+            @Override
+            public boolean contains(Object table) {
+                if (breaks.get() && EXACT.equals(table)) {
+                    throw new IllegalStateException("broken for the test");
+                }
+                return super.contains(table);
+            }
+        };
+        LootHooks.Found hooks = new LootHooks.Found(named, false, LootIntegrations.Listing.NONE, LootModifiers.Listing.NONE);
+        AtomicReference<Map<ResourceLocation, Boolean>> inFull = new AtomicReference<>();
+        IndexRolls.rollAsTheIndexDoes(server, Set.of(EXACT, NOT_WORKED_OUT), hooks, inFull::set);
+        // The tables are put in order first, which asks too; they're rolled from the next tick on.
+        breaks.set(true);
+        helper.succeedWhen(() -> {
+            Map<ResourceLocation, Boolean> rolled = inFull.get();
+            helper.assertTrue(rolled != null, "the tables haven't all been rolled yet");
+            helper.assertTrue(rolled.keySet().equals(Set.of(NOT_WORKED_OUT)), "rolls were kept of " + rolled.keySet() + ", not only of the table that didn't break");
         });
     }
 

@@ -1,0 +1,58 @@
+{
+  "type": "minecraft:chest",
+  "pools": [
+    {
+      "rolls": 1,
+      "entries": [
+        {
+          "type": "minecraft:item",
+          "name": "minecraft:book",
+          "functions": [
+            {
+              "function": "minecraft:enchant_randomly",
+              "type": "minecraft:enchant_randomly",
+              "conditions": [
+                {
+                  "condition": "minecraft:random_chance",
+                  "type": "minecraft:random_chance",
+                  "chance": 0.5
+                }
+              ],
+              "condition": {
+                "condition": "minecraft:random_chance",
+                "type": "minecraft:random_chance",
+                "chance": 0.5
+              }
+            }
+          ],
+          "modifier": [
+            {
+              "function": "minecraft:enchant_randomly",
+              "type": "minecraft:enchant_randomly",
+              "conditions": [
+                {
+                  "condition": "minecraft:random_chance",
+                  "type": "minecraft:random_chance",
+                  "chance": 0.5
+                }
+              ],
+              "condition": {
+                "condition": "minecraft:random_chance",
+                "type": "minecraft:random_chance",
+                "chance": 0.5
+              }
+            }
+          ]
+        },
+        {
+          "type": "minecraft:tag",
+          "name": "minecraft:coals",
+          "expand": true,
+          "items": [
+            "minecraft:bone"
+          ]
+        }
+      ]
+    }
+  ]
+}

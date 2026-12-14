@@ -1302,6 +1302,41 @@ public final class JesGameTests {
     }
 
     @GameTest(template = EMPTY_STRUCTURE)
+    public void aBookSometimesEnchantedIsListedBothWays(GameTestHelper helper) {
+        EntryFunctionTests.aBookSometimesEnchantedIsListedBothWays(helper);
+    }
+
+    @GameTest(template = EMPTY_STRUCTURE, timeoutTicks = 800)
+    public void aStructureThatFailsForNowIsTriedAgain(GameTestHelper helper) {
+        ScanTests.aStructureThatFailsForNowIsTriedAgain(helper);
+    }
+
+    @GameTest(template = EMPTY_STRUCTURE, timeoutTicks = 800)
+    public void aBrokenStructureDoesntEndTheScan(GameTestHelper helper) {
+        ScanTests.aBrokenStructureDoesntEndTheScan(helper);
+    }
+
+    @GameTest(template = EMPTY_STRUCTURE, timeoutTicks = 400)
+    public void indexRollsInFullWhatGivesMoreThanListed(GameTestHelper helper) {
+        LootMathTests.indexRollsInFullWhatGivesMoreThanListed(helper);
+    }
+
+    @GameTest(template = EMPTY_STRUCTURE, timeoutTicks = 400)
+    public void indexRollsGoOnAfterOneThatBreaks(GameTestHelper helper) {
+        LootMathTests.indexRollsGoOnAfterOneThatBreaks(helper);
+    }
+
+    @GameTest(template = EMPTY_STRUCTURE)
+    public void savedLootThatCantBeReadOrWrittenIsLeftOut(GameTestHelper helper) {
+        SavedLootTests.savedLootThatCantBeReadOrWrittenIsLeftOut(helper);
+    }
+
+    @GameTest(template = EMPTY_STRUCTURE)
+    public void keptChancesThatCantBeReadAreLeftOutAlone(GameTestHelper helper) {
+        SavedLootTests.keptChancesThatCantBeReadAreLeftOutAlone(helper);
+    }
+
+    @GameTest(template = EMPTY_STRUCTURE)
     public void requestsWriteTheirBytes(GameTestHelper helper) {
         RequestTests.requestsWriteTheirBytes(helper);
     }

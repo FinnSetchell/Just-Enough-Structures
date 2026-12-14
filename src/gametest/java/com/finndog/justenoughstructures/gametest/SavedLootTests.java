@@ -255,6 +255,83 @@ public final class SavedLootTests {
         helper.succeed();
     }
 
+    /**
+     * A saved file that can't be read counts as none, and a folder that can't be written to stops nothing.
+     * Here a file is where the folder would be. A saved scan that can't be deleted, as a folder with
+     * something in it can't, doesn't keep the one a build cut short left from being deleted.
+     */
+    public static void savedLootThatCantBeReadOrWrittenIsLeftOut(GameTestHelper helper) {
+        RegistryAccess registries = helper.getLevel().getServer().registryAccess();
+        StructureScan scan = scanFrom(resource("scan.bin"));
+        String wrong = inFolder(dir -> {
+            byte[] text = "not a saved file".getBytes(StandardCharsets.UTF_8);
+            Path file = Files.write(dir.resolve("file.odds"), text);
+            if (!OddsFiles.read(registries, file).isEmpty()) {
+                return "chances were read from a file that has none";
+            }
+            Files.write(dir.resolve("file.bin"), text);
+            if (ScanFiles.read(dir, "file") != null) {
+                return "a scan was read from a file that has none";
+            }
+            ScanFiles.write(file, "saved", scan);
+            ScanFiles.keep(file, "saved", scan);
+            OddsFiles.write(registries, file.resolve("saved.odds"), Map.of());
+            if (!Arrays.equals(text, Files.readAllBytes(file))) {
+                return "the file in the folder's place was written over";
+            }
+            ScanFiles.keep(dir, "saved", scan);
+            Path kept;
+            try (var files = Files.list(dir)) {
+                kept = files.filter(f -> f.getFileName().toString().startsWith("saved")).findFirst().orElse(null);
+            }
+            if (kept == null) {
+                return "what a build cut short had wasn't kept";
+            }
+            Path inTheWay = Files.createDirectory(dir.resolve("saved.bin"));
+            Path inside = Files.createFile(inTheWay.resolve("inside"));
+            ScanFiles.forget(dir, "saved");
+            boolean left = Files.exists(kept);
+            Files.delete(inside);
+            return left ? "what a build cut short had wasn't deleted" : null;
+        });
+        helper.assertTrue(wrong == null, String.valueOf(wrong));
+        helper.succeed();
+    }
+
+    /**
+     * Each table's kept chances stand alone: those that can't be saved are left out, and so are those with
+     * an item that's gone from the game, and the rest read back.
+     */
+    public static void keptChancesThatCantBeReadAreLeftOutAlone(GameTestHelper helper) {
+        RegistryAccess registries = helper.getLevel().getServer().registryAccess();
+        ResourceLocation igloo = Ids.parse("chests/igloo_chest");
+        ResourceLocation earlier = Ids.parse("chests/earlier");
+        ResourceLocation unsaved = Ids.parse("chests/unsaved");
+        //? if >=26.1 {
+        /*byte[] file = resource("odds_26_3.bin");
+        *///?} else if >=1.21 {
+        /*byte[] file = resource("odds_1_21_1.bin");
+        *///?} else {
+        byte[] file = resource("odds_1_20_1.bin");
+        //?}
+        List<Set<ResourceLocation>> read = inFolder(dir -> {
+            Path saved = Files.write(dir.resolve("saved.odds"), file);
+            OddsFiles.Kept chances = OddsFiles.read(registries, saved).get(igloo);
+            OddsFiles.write(registries, saved, Map.of(igloo, chances, earlier, chances, unsaved, new OddsFiles.Kept("a1", null, true)));
+            Set<ResourceLocation> whole = OddsFiles.read(registries, saved).keySet();
+            // The potion of the table saved first becomes an item no game has, with a name as long.
+            String bytes = new String(Blobs.inflate(Files.readAllBytes(saved)), StandardCharsets.ISO_8859_1);
+            // Its odds name the igloo's table too, as they're a copy, so the igloo's own come after the last mention.
+            int end = bytes.lastIndexOf(igloo.toString());
+            bytes = bytes.substring(0, end).replace("minecraft:potion", "minecraft:notion") + bytes.substring(end);
+            Files.write(saved, Blobs.deflate(bytes.getBytes(StandardCharsets.ISO_8859_1)));
+            return List.of(whole, OddsFiles.read(registries, saved).keySet());
+        });
+        helper.assertTrue(read.get(0).equals(Set.of(igloo, earlier)), "with one that can't be saved, the chances kept are of " + read.get(0));
+        helper.assertTrue(read.get(1).equals(Set.of(igloo)), "with an item gone from one, the chances kept are of " + read.get(1));
+        helper.succeed();
+    }
+
     private static void same(GameTestHelper helper, String what, String before, String now) {
         helper.assertTrue(before.equals(now), what + " would be kept under " + now + ", not " + before + " as before");
     }

@@ -51,6 +51,8 @@ import net.minecraft.world.item.Items;
 /** What a player is sent while the server builds its loot index from nothing, and once that server has stopped. */
 public final class IndexStoreTests {
     private static final ResourceLocation IGLOO = Ids.parse("igloo");
+    /** A structure no mod has, as if its mod had been removed since the scan was saved. */
+    private static final ResourceLocation GONE = Ids.parse("justenoughstructures_gametest:gone");
 
     private IndexStoreTests() {
     }
@@ -320,7 +322,8 @@ public final class IndexStoreTests {
     /**
      * A mod's new version generates again only the structures that mod owns. Every structure is
      * vanilla here, so first two of them are made to name the test mod as an owner in the saved scan,
-     * as a mod's structures name it. Its new version then generates those two again and no other.
+     * as a mod's structures name it. Its new version then generates those two again and no other. The
+     * saved scan also has a structure the game no longer has, which is dropped from it.
      */
     public static void aModsNewVersionRescansOnlyItsStructures(GameTestHelper helper) {
         MinecraftServer server = helper.getLevel().getServer();
@@ -343,6 +346,7 @@ public final class IndexStoreTests {
                 owners.put("mod:" + TEST_MOD, real.get(TEST_MOD));
                 parts.put(id, owners);
             }
+            parts.put(GONE, Map.of("structure", "gone since"));
             ScanFiles.write(folder, CacheKeys.scan(), withParts(kept, parts));
             Map<String, String> bumped = new TreeMap<>(real);
             bumped.put(TEST_MOD, real.get(TEST_MOD) + "-bumped");
@@ -445,6 +449,10 @@ public final class IndexStoreTests {
                     verdict[0] = "after " + what + " the structures generated again were " + stale + ", not " + expected.get();
                 } else if (generated.get() != expected.get().size()) {
                     verdict[0] = "after " + what + " " + generated.get() + " structures were generated again, not " + expected.get().size();
+                }
+                StructureScan saved = ScanFiles.read(JustEnoughStructures.cacheDir().resolve("loot-index"), CacheKeys.scan());
+                if (verdict[0] == null && (saved == null || saved.entries().containsKey(GONE))) {
+                    verdict[0] = "after " + what + (saved == null ? " no scan is saved" : " the saved scan still has a structure that's gone from the game");
                 }
                 undo.run();
                 LootIndexStore.watchProgress(null);

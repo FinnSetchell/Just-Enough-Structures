@@ -50,7 +50,7 @@ public final class ScanFiles {
     }
 
     /** Keeps what a build has done so far under this fingerprint, until the finished scan is saved. */
-    static void keep(Path dir, String key, StructureScan sofar) {
+    public static void keep(Path dir, String key, StructureScan sofar) {
         try {
             Files.createDirectories(dir);
             Path file = dir.resolve(key + KEPT_SUFFIX);
@@ -92,7 +92,7 @@ public final class ScanFiles {
     }
 
     /** Deletes the scan saved under this fingerprint and what a build cut short kept, each on its own. */
-    static void forget(Path dir, String key) {
+    public static void forget(Path dir, String key) {
         for (Path file : List.of(dir.resolve(key + ".bin"), dir.resolve(key + KEPT_SUFFIX))) {
             try {
                 Files.deleteIfExists(file);
