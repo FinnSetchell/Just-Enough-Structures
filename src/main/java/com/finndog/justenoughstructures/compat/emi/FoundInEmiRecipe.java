@@ -49,7 +49,7 @@ final class FoundInEmiRecipe implements EmiRecipe {
 
     /**
      * EMI's stacks for rows that share a list of stacks ({@link FoundInRecipe#stacks}), made once. A
-     * list goes with its rows, as nothing else holds it.
+     * list goes when {@link FoundInRecipe} lets go of it, once there are new rows for another world.
      */
     private static final Map<List<ItemStack>, List<EmiStack>> EMI_STACKS = Collections.synchronizedMap(new WeakHashMap<>());
 

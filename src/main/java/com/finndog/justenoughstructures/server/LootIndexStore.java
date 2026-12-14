@@ -615,13 +615,7 @@ public final class LootIndexStore {
          */
         private boolean givesOnlyListed(ResourceLocation table, LootOdds odds) {
             Set<ResourceLocation> listed = new HashSet<>(read.getOrDefault(table, Set.of()));
-            for (ResourceLocation source : hooks.integrations().sourcesOf(table)) {
-                for (ResourceLocation item : seen.getOrDefault(source, Set.of())) {
-                    if (!hooks.integrations().leftOut().contains(item)) {
-                        listed.add(item);
-                    }
-                }
-            }
+            hooks.integrations().addFrom(table, source -> seen.getOrDefault(source, Set.of()), listed);
             return listed.containsAll(itemsOf(odds));
         }
 
@@ -656,12 +650,10 @@ public final class LootIndexStore {
                     if (roller == null) {
                         LootOdds kept = reuseKept ? OddsStore.any(server, table) : null;
                         if (kept != null) {
-                            // Rolled before, as it is now, on an earlier start: those rolls are used again.
+                            // Rolled before, as it is now, on an earlier start: those rolls are used again. A
+                            // player asking for its odds gets them from OddsStore too, if they're good enough.
                             reused++;
                             seen.put(table, itemsOf(kept));
-                            if (OddsStore.forPlayers(server, table) != null) {
-                                JesServer.keepOdds(kept);
-                            }
                             table = null;
                             continue;
                         }

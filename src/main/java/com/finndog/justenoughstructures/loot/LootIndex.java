@@ -338,14 +338,9 @@ public record LootIndex(Map<ResourceLocation, Set<ResourceLocation>> tablesByStr
         items.forEach((table, set) -> given.put(table, new TreeSet<>(set)));
         Map<ResourceLocation, Map<ResourceLocation, Set<String>>> givenKinds = new HashMap<>();
         kinds.forEach((table, map) -> givenKinds.put(table, new TreeMap<>(map)));
-        for (Map.Entry<ResourceLocation, Set<ResourceLocation>> entry : items.entrySet()) {
-            ResourceLocation table = entry.getKey();
+        items.forEach((table, into) -> {
+            integrations.addFrom(table, source -> given.computeIfAbsent(source, s -> itemsIn(server, s, new HashSet<>())), into);
             for (ResourceLocation source : integrations.sourcesOf(table)) {
-                for (ResourceLocation item : given.computeIfAbsent(source, s -> itemsIn(server, s, new HashSet<>()))) {
-                    if (!integrations.leftOut().contains(item)) {
-                        entry.getValue().add(item);
-                    }
-                }
                 givenKinds.computeIfAbsent(source, s -> kindsIn(server, s)).forEach((item, named) -> {
                     if (!integrations.leftOut().contains(item)) {
                         kinds.computeIfAbsent(table, t -> new TreeMap<>()).merge(item, new TreeSet<>(named), (a, b) -> {
@@ -356,7 +351,7 @@ public record LootIndex(Map<ResourceLocation, Set<ResourceLocation>> tablesByStr
                     }
                 });
             }
-        }
+        });
     }
 
     /**
@@ -410,17 +405,7 @@ public record LootIndex(Map<ResourceLocation, Set<ResourceLocation>> tablesByStr
                 given.addAll(extra);
             }
         });
-        if (!integrations.map().isEmpty()) {
-            items.forEach((table, given) -> {
-                for (ResourceLocation source : integrations.sourcesOf(table)) {
-                    for (ResourceLocation item : more.getOrDefault(source, Set.of())) {
-                        if (!integrations.leftOut().contains(item)) {
-                            given.add(item);
-                        }
-                    }
-                }
-            });
-        }
+        items.forEach((table, given) -> integrations.addFrom(table, source -> more.getOrDefault(source, Set.of()), given));
         items.values().forEach(RemovedItems::dropFrom);
         return new LootIndex(tablesByStructure, items, placedByStructure, kindsByTable);
     }

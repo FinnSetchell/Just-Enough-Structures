@@ -10,6 +10,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
+import java.util.function.Function;
 import net.minecraft.core.Holder;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
@@ -58,6 +59,20 @@ public final class LootIntegrations {
                 }
             }
             return out;
+        }
+
+        /**
+         * Adds to {@code into} what each table it rolls into {@code table} gives, which
+         * {@code given} says, leaving out what it never adds.
+         */
+        public void addFrom(ResourceLocation table, Function<ResourceLocation, Set<ResourceLocation>> given, Set<ResourceLocation> into) {
+            for (ResourceLocation source : sourcesOf(table)) {
+                for (ResourceLocation item : given.apply(source)) {
+                    if (!leftOut.contains(item)) {
+                        into.add(item);
+                    }
+                }
+            }
         }
 
         /** Whether everything it does to {@code table} is to add stacks, which listing shows; not to only drop some. */
