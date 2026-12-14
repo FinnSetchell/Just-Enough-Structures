@@ -20,9 +20,9 @@ import net.minecraft.world.entity.Entity;
 
 /**
  * The wheel while a popup has the camera turned to a chest or a mob: over the preview it zooms on what
- * is being looked at, the next chest the arrows go to keeps that zoom, and closing the popup goes back
- * to the zoom from before. The desert pyramid's chests share a table, so its arrows have somewhere to
- * go; the swamp hut always has its witch.
+ * is being looked at, also while the camera is still on its way there. The next chest the arrows go to
+ * keeps that zoom, and closing the popup goes back to the zoom from before. The desert pyramid's chests
+ * share a table, so its arrows have somewhere to go; the swamp hut always has its witch.
  */
 final class InspectZoomScenario {
     private InspectZoomScenario() {
@@ -55,6 +55,25 @@ final class InspectZoomScenario {
                     float now = distance(mc);
                     if (!browser(mc).containerOpen() || !(now < seen[0] * 0.8f)) {
                         throw new IllegalStateException("The wheel over the preview didn't zoom in on the chest: " + seen[0] + " before, " + now + " after");
+                    }
+                    seen[0] = now;
+                }))
+                // The wheel while the camera is still on its way to another chest.
+                .then(run(() -> browser(mc).result().snapshot().containers().stream().filter(c -> c.lootTable() != null).skip(1).findFirst()
+                        .ifPresentOrElse(browser(mc)::openContainer, () -> {
+                            throw new IllegalStateException("The desert pyramid has no second chest with a loot table");
+                        })))
+                .then(wheel(-1))
+                .then(run(() -> {
+                    if (Reflect.get(Reflect.get(Reflect.get(browser(mc), "viewport"), "camera"), "glide") == null) {
+                        throw new IllegalStateException("The camera had already arrived when the wheel turned");
+                    }
+                }))
+                .then(pause(40))
+                .then(run(() -> {
+                    float now = distance(mc);
+                    if (!(now > seen[0] * 1.1f)) {
+                        throw new IllegalStateException("The wheel on the way to another chest didn't zoom out: " + seen[0] + " before, " + now + " after");
                     }
                     seen[0] = now;
                 }))
