@@ -32,7 +32,12 @@ abstract class FaultyFluidsMixin {
 *///?} else {
 @Mixin(LiquidBlockRenderer.class)
 abstract class FaultyFluidsMixin {
+    //? if forge && <1.21 {
+    /*// A real Forge 1.20.1 game knows the method by its SRG name, and the test jar has no refmap to say so.
+    @Inject(method = {"tesselate", "m_234369_"}, at = @At("HEAD"))
+    *///?} else {
     @Inject(method = "tesselate", at = @At("HEAD"))
+    //?}
     private void jesTest$tesselate(BlockAndTintGetter level, BlockPos pos, VertexConsumer consumer, BlockState state, FluidState fluid, CallbackInfo ci) {
         FaultyFluids.tesselate(consumer);
     }
