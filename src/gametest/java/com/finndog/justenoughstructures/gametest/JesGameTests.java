@@ -1638,6 +1638,23 @@ public final class JesGameTests {
         EditPlaceTests.editSavesWaitForReload(helper);
     }
 
+    @GameTest(template = EMPTY_STRUCTURE, batch = "edit_data", timeoutTicks = 1800)
+    public void editBlockDataIsCopiedAndSaved(GameTestHelper helper) {
+        EditDataTests.editBlockDataIsCopiedAndSaved(helper);
+    }
+
+    // Waits for a furnace to smelt an item.
+    @GameTest(template = EMPTY_STRUCTURE, batch = "edit_data_game", timeoutTicks = 2400)
+    public void editDataTheGameChangesIsNotCounted(GameTestHelper helper) {
+        EditDataTests.editDataTheGameChangesIsNotCounted(helper);
+    }
+
+    // Reloads the server's datapacks, so it runs on its own rather than alongside other tests.
+    @GameTest(template = EMPTY_STRUCTURE, batch = "edit_data_own", timeoutTicks = 2400)
+    public void editDataGoesBackToTheModsOwn(GameTestHelper helper) {
+        EditDataTests.editDataGoesBackToTheModsOwn(helper);
+    }
+
     // Waits for a /reload and places the outpost twice.
     @GameTest(template = EMPTY_STRUCTURE, batch = "edit_mob_owner", timeoutTicks = 1800)
     public void editMobRemovalsGoToTheirOwnPiece(GameTestHelper helper) {

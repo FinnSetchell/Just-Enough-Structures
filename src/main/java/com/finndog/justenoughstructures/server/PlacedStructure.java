@@ -1,6 +1,5 @@
 package com.finndog.justenoughstructures.server;
 
-import com.finndog.justenoughstructures.JesLog;
 import com.finndog.justenoughstructures.Nbt;
 import com.finndog.justenoughstructures.capture.EditLayout;
 import com.finndog.justenoughstructures.capture.SandboxTerrain;
@@ -34,7 +33,6 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.Mirror;
 import net.minecraft.world.level.block.Rotation;
-import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructurePlaceSettings;
@@ -80,6 +78,14 @@ public final class PlacedStructure {
     private final Long2ObjectOpenHashMap<BlockState> outside = new Long2ObjectOpenHashMap<>();
     /** Spots whose changes have been saved: what they hold now counts as unchanged. */
     private final Long2ObjectOpenHashMap<BlockState> saved = new Long2ObjectOpenHashMap<>();
+    /** What the blocks in {@link #saved} held then, for those that hold data. */
+    private final Long2ObjectOpenHashMap<CompoundTag> savedData = new Long2ObjectOpenHashMap<>();
+    /** Spots whose data was changed by hand to something other than it should be. */
+    private final LongOpenHashSet editedData = new LongOpenHashSet();
+    /** What spots held after they were last changed by hand, until they're saved. */
+    private final Long2ObjectOpenHashMap<CompoundTag> changedData = new Long2ObjectOpenHashMap<>();
+    /** Containers whose loot the game rolled, as when a player opened one. */
+    private final Long2ObjectOpenHashMap<Rolled> rolled = new Long2ObjectOpenHashMap<>();
     /** The mobs in the pieces as last placed or saved, by their ids, each as it would be taken out. */
     private final Map<UUID, MobChange> mobs = new HashMap<>();
     /** The piece that placed each of the structure's own mobs, by their ids, which overlapping boxes don't tell. */
@@ -110,6 +116,10 @@ public final class PlacedStructure {
         public StructurePlaceSettings settings() {
             return template.settings();
         }
+    }
+
+    /** A container's data with its loot table, and with the loot rolled from it. */
+    private record Rolled(CompoundTag before, CompoundTag after) {
     }
 
     private PlacedStructure(EditLayout layout, int dx, int dz, Map<ResourceLocation, StructureTemplate> gridTemplates, BoundingBox plot) {
@@ -240,8 +250,10 @@ public final class PlacedStructure {
             BlockPos at = cell.offset().offset(change.local());
             level.setBlock(at, change.block() == null ? Blocks.STRUCTURE_VOID.defaultBlockState() : change.block(), FLAGS);
             if (change.nbt() != null) {
-                putBlockEntity(level, at, change.nbt());
+                BlockData.put(level, at, change.nbt());
             }
+            // Where only the data is different, setting the block noted nothing.
+            EditCopies.changed(level, at);
             carried++;
         }
         return carried;
@@ -423,7 +435,7 @@ public final class PlacedStructure {
         for (Change spot : owned.values()) {
             BlockState here = level.getBlockState(spot.world());
             BlockState expected = expected(spot);
-            if (here.equals(expected)) {
+            if (!differs(spot, here)) {
                 continue;
             }
             differing.add(spot.world().asLong());
@@ -432,7 +444,7 @@ public final class PlacedStructure {
                 continue;
             }
             BlockState block = inTemplate(spot.piece(), here);
-            out.add(new Change(spot.piece(), spot.world(), spot.local(), block, block == null ? null : blockEntity(level, spot.world())));
+            out.add(new Change(spot.piece(), spot.world(), spot.local(), block, block == null ? null : data(level, spot.world())));
         }
         int outsideChanges = 0;
         int codeBuiltChanges = 0;
@@ -464,8 +476,7 @@ public final class PlacedStructure {
         for (long key : differing) {
             Change spot = owned.get(key);
             BlockState here = level.getBlockState(spot.world());
-            BlockState expected = expected(spot);
-            if (!here.equals(expected) && !lockedJigsaw(here, expected, jigsawsUnlocked)) {
+            if (differs(spot, here) && !lockedJigsaw(here, expected(spot), jigsawsUnlocked)) {
                 changed.add(Spot.of(spot));
             }
         }
@@ -492,24 +503,28 @@ public final class PlacedStructure {
     }
 
     /**
-     * A block at {@code world} was changed: copies it into every other copy of the piece that owns the
-     * spot (same template and palette), turned and mirrored as that copy is, with its block entity's
-     * data, and notes which spots now differ. A copy where another piece owns the spot, or the
-     * structure's code built it, is left alone, as is a change to a jigsaw block while they're locked,
-     * which a save leaves out too. Gives back how many blocks were written. Server thread only.
+     * A block at {@code world} was changed, or what it holds: copies it into every other copy of the
+     * piece that owns the spot (same template and palette), turned and mirrored as that copy is, with
+     * its block entity's data, and notes which spots now differ. Data alone counts only when it was
+     * changed {@code byHand}. A copy where another piece owns the spot, or the structure's code built
+     * it, is left alone, as is a change to a jigsaw block while they're locked, which a save leaves out
+     * too. Gives back how many blocks were written. Server thread only.
      */
-    public int changed(ServerLevel level, BlockPos world, boolean jigsawsUnlocked) {
+    public int changed(ServerLevel level, BlockPos world, boolean byHand, boolean jigsawsUnlocked) {
         Change spot = spotAt(world);
         if (spot == null) {
             return 0;
         }
         BlockState here = level.getBlockState(world);
+        CompoundTag data = data(level, world);
+        if (byHand) {
+            noteData(level, spot, data);
+        }
         note(spot, here);
         if (lockedJigsaw(here, expected(spot), jigsawsUnlocked)) {
             return 0;
         }
         BlockState template = inTemplate(spot.piece(), here);
-        CompoundTag data = template == null ? null : blockEntity(level, world);
         int written = 0;
         for (Piece copy : copies().get(copyKey(spot.piece()))) {
             if (copy == spot.piece()) {
@@ -522,14 +537,17 @@ public final class PlacedStructure {
             }
             BlockState state = template == null ? Blocks.STRUCTURE_VOID.defaultBlockState()
                     : template.mirror(copy.settings().getMirror()).rotate(copy.settings().getRotation());
-            if (data != null || !level.getBlockState(at).equals(state)) {
+            if (!level.getBlockState(at).equals(state) || byHand && !BlockData.same(data, data(level, at))) {
                 EditCopies.quietly(() -> {
                     level.setBlock(at, state, FLAGS);
                     if (data != null) {
-                        putBlockEntity(level, at, data);
+                        BlockData.put(level, at, data);
                     }
                 });
                 written++;
+            }
+            if (byHand) {
+                noteData(level, there, data);
             }
             note(there, level.getBlockState(at));
         }
@@ -538,10 +556,58 @@ public final class PlacedStructure {
 
     /** Notes whether a spot now holds something other than it should. */
     private void note(Change spot, BlockState here) {
-        if (here.equals(expected(spot))) {
-            differing.remove(spot.world().asLong());
-        } else {
+        if (differs(spot, here)) {
             differing.add(spot.world().asLong());
+        } else {
+            differing.remove(spot.world().asLong());
+        }
+    }
+
+    private boolean differs(Change spot, BlockState here) {
+        return !here.equals(expected(spot)) || editedData.contains(spot.world().asLong());
+    }
+
+    /** Notes whether the data a spot was just given by hand is something other than it should hold. */
+    private void noteData(ServerLevel level, Change spot, CompoundTag data) {
+        long key = spot.world().asLong();
+        if (data == null) {
+            changedData.remove(key);
+        } else {
+            changedData.put(key, data);
+        }
+        if (BlockData.same(data, expectedData(level, spot))) {
+            editedData.remove(key);
+        } else {
+            editedData.add(key);
+        }
+    }
+
+    /** What the block in a spot holds, or null for none: for a container whose loot was only rolled, its loot table still. */
+    private CompoundTag data(ServerLevel level, BlockPos world) {
+        CompoundTag here = BlockData.read(level, world);
+        Rolled roll = rolled.get(world.asLong());
+        return roll != null && BlockData.same(here, roll.after()) ? roll.before() : here;
+    }
+
+    /** What the block in a spot should hold: what it was last saved with, or else what its template placed. Null for none. */
+    private CompoundTag expectedData(ServerLevel level, Change spot) {
+        long key = spot.world().asLong();
+        return saved.containsKey(key) ? savedData.get(key) : BlockData.asPlaced(level, spot.world(), spot.block(), spot.nbt());
+    }
+
+    /** The game just rolled the loot of the container at {@code world}: until someone changes it, it still counts as holding its loot table. */
+    void rolled(ServerLevel level, BlockPos world) {
+        Change spot = spotAt(world);
+        if (spot == null) {
+            return;
+        }
+        CompoundTag before = changedData.get(world.asLong());
+        if (before == null) {
+            before = expectedData(level, spot);
+        }
+        CompoundTag after = BlockData.read(level, world);
+        if (before != null && Nbt.hasString(before, "LootTable") && after != null && !Nbt.hasString(after, "LootTable")) {
+            rolled.put(world.asLong(), new Rolled(before, after));
         }
     }
 
@@ -575,7 +641,7 @@ public final class PlacedStructure {
         return !jigsawsUnlocked && (here.is(Blocks.JIGSAW) || expected.is(Blocks.JIGSAW));
     }
 
-    /** The template spot that owns a spot in the plot, with what it holds as placed, or null for one outside every template piece. */
+    /** The template spot that owns a spot in the plot, with the block it holds as placed and the data its template has for it, or null for one outside every template piece. */
     public Change spotAt(BlockPos world) {
         return spots().get(world.asLong());
     }
@@ -593,9 +659,9 @@ public final class PlacedStructure {
         BlockState voidBlock = Blocks.STRUCTURE_VOID.defaultBlockState();
         for (Piece piece : pieces) {
             StructurePlaceSettings settings = piece.settings();
-            java.util.Map<BlockPos, BlockState> palette = new java.util.HashMap<>();
+            Map<BlockPos, StructureTemplate.StructureBlockInfo> palette = new HashMap<>();
             for (StructureTemplate.StructureBlockInfo info : blocks(piece)) {
-                palette.put(info.pos(), info.state());
+                palette.put(info.pos(), info);
             }
             net.minecraft.core.Vec3i size = piece.template().template().getSize();
             for (BlockPos local : BlockPos.betweenClosed(0, 0, 0, size.getX() - 1, size.getY() - 1, size.getZ() - 1)) {
@@ -603,7 +669,7 @@ public final class PlacedStructure {
                 if (inCodeBuilt(world)) {
                     continue;
                 }
-                BlockState template = palette.get(local);
+                StructureTemplate.StructureBlockInfo template = palette.get(local);
                 long key = world.asLong();
                 // As placed: a later template leaving a spot empty doesn't take it from an earlier one that fills it.
                 if (template == null && filled.contains(key)) {
@@ -612,9 +678,9 @@ public final class PlacedStructure {
                 if (template != null) {
                     filled.add(key);
                 }
-                BlockState expected = template == null ? voidBlock : template.mirror(settings.getMirror()).rotate(settings.getRotation());
+                BlockState expected = template == null ? voidBlock : template.state().mirror(settings.getMirror()).rotate(settings.getRotation());
                 // An entry for every spot, changed or not, so a later piece's unchanged spot hides an earlier one's.
-                owned.put(key, new Change(piece, world.immutable(), local.immutable(), expected, null));
+                owned.put(key, new Change(piece, world.immutable(), local.immutable(), expected, template == null ? null : template.nbt()));
             }
         }
         spots = owned;
@@ -639,16 +705,17 @@ public final class PlacedStructure {
                 }
                 BlockState state = patch.block() == null ? Blocks.STRUCTURE_VOID.defaultBlockState()
                         : patch.block().mirror(settings.getMirror()).rotate(settings.getRotation());
-                saved.put(at.asLong(), state);
                 if (state.equals(there.block()) && patch.nbt() == null) {
                     continue;
                 }
                 EditCopies.quietly(() -> {
                     level.setBlock(at, state, FLAGS);
                     if (patch.nbt() != null) {
-                        putBlockEntity(level, at, patch.nbt());
+                        BlockData.put(level, at, patch.nbt());
                     }
                 });
+                saved.put(at.asLong(), state);
+                savedData.put(at.asLong(), BlockData.read(level, at));
             }
         }
     }
@@ -751,8 +818,12 @@ public final class PlacedStructure {
     /** Remembers that these changes are saved, so they no longer count as changes. */
     public void saved(ServerLevel level, List<Change> changes) {
         for (Change change : changes) {
-            saved.put(change.world().asLong(), level.getBlockState(change.world()));
-            differing.remove(change.world().asLong());
+            long key = change.world().asLong();
+            savedData.put(key, data(level, change.world()));
+            saved.put(key, level.getBlockState(change.world()));
+            changedData.remove(key);
+            editedData.remove(key);
+            differing.remove(key);
         }
     }
 
@@ -762,23 +833,6 @@ public final class PlacedStructure {
             case COUNTERCLOCKWISE_90 -> Rotation.CLOCKWISE_90;
             default -> rotation;
         };
-    }
-
-    /** A block entity's data as a template keeps it: with its id, without its place. */
-    private static CompoundTag blockEntity(ServerLevel level, BlockPos pos) {
-        BlockEntity blockEntity = level.getBlockEntity(pos);
-        if (blockEntity == null) {
-            return null;
-        }
-        //? if >=1.21 {
-        /*CompoundTag tag = blockEntity.saveWithFullMetadata(level.registryAccess());
-        *///?} else {
-        CompoundTag tag = blockEntity.saveWithFullMetadata();
-        //?}
-        tag.remove("x");
-        tag.remove("y");
-        tag.remove("z");
-        return tag;
     }
 
     /** The blocks of the palette a piece shows. */
@@ -852,28 +906,7 @@ public final class PlacedStructure {
             if (inAnyPiece(at) || !level.isInWorldBounds(at)) {
                 continue;
             }
-            putBlockEntity(level, at, tag);
+            BlockData.put(level, at, tag);
         }
     }
-
-    /** Puts a block entity with {@code tag}'s data (as {@link #blockEntity} gives it, without a place) at {@code at}. */
-    private static void putBlockEntity(ServerLevel level, BlockPos at, CompoundTag tag) {
-        CompoundTag data = tag.copy();
-        data.putInt("x", at.getX());
-        data.putInt("y", at.getY());
-        data.putInt("z", at.getZ());
-        try {
-            //? if >=1.21 {
-            /*BlockEntity blockEntity = BlockEntity.loadStatic(at, level.getBlockState(at), data, level.registryAccess());
-            *///?} else {
-            BlockEntity blockEntity = BlockEntity.loadStatic(at, level.getBlockState(at), data);
-            //?}
-            if (blockEntity != null) {
-                level.setBlockEntity(blockEntity);
-            }
-        } catch (RuntimeException e) {
-            JesLog.debug("Couldn't put the block entity at {} in a structure edit plot", at, e);
-        }
-    }
-
 }

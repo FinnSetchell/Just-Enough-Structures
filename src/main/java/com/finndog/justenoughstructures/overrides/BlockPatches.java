@@ -57,8 +57,10 @@ public final class BlockPatches {
      * Puts {@code block} at {@code pos} in palette {@code palette} of {@code template}, with {@code nbt}
      * as its block entity's data. {@code original} is the block the template had there. A null block
      * means none: as {@code original} the spot was empty, as {@code block} the spot is taken out.
+     * {@code originalNbt} is the data the template had for {@code original}: empty if it gave it none,
+     * null if the block holds no data or the patch was saved before JES kept this.
      */
-    public record Patch(ResourceLocation template, int palette, BlockPos pos, BlockState original, BlockState block,
+    public record Patch(ResourceLocation template, int palette, BlockPos pos, BlockState original, CompoundTag originalNbt, BlockState block,
                         CompoundTag nbt) implements PatchStore.Spot {
     }
 
@@ -113,7 +115,7 @@ public final class BlockPatches {
         }
         for (Patch undone : STORE.undone(template, palette)) {
             if (!inUse.contains(undone.pos())) {
-                out.add(new Patch(template, palette, undone.pos(), undone.original(), undone.original(), null));
+                out.add(new Patch(template, palette, undone.pos(), undone.original(), undone.originalNbt(), undone.original(), undone.originalNbt()));
             }
         }
         return out;
@@ -177,9 +179,17 @@ public final class BlockPatches {
                 }
             }
             BlockState original = applied != null ? applied.original() : here;
-            patches.add(new Patch(id, palette, pos, original, edit.block(), edit.nbt() == null ? null : edit.nbt().copy()));
+            CompoundTag originalNbt = applied != null ? applied.originalNbt() : ownNbt(info);
+            patches.add(new Patch(id, palette, pos, original, originalNbt, edit.block(), edit.nbt() == null ? null : edit.nbt().copy()));
         });
         return STORE.save(patches);
+    }
+
+    private static CompoundTag ownNbt(StructureTemplate.StructureBlockInfo info) {
+        if (info == null || !info.state().hasBlockEntity()) {
+            return null;
+        }
+        return info.nbt() == null ? new CompoundTag() : info.nbt().copy();
     }
 
     /** Stops changing these spots of one palette of a template. The patches move to the file's removed list. */
@@ -289,6 +299,9 @@ public final class BlockPatches {
     private static JsonObject toJson(Patch patch) {
         JsonObject entry = PatchFile.key(patch.spot());
         entry.add("original", state(patch.original()));
+        if (patch.originalNbt() != null) {
+            PatchNbt.write(entry, "original_nbt", patch.originalNbt());
+        }
         entry.add("block", state(patch.block()));
         if (patch.nbt() != null) {
             PatchNbt.write(entry, patch.nbt());
@@ -349,10 +362,21 @@ public final class BlockPatches {
             JsonObject entry = element.getAsJsonObject();
             BlockState block = state(entry.get("block"));
             CompoundTag nbt = PatchNbt.read(entry, (saved, savedWith) -> upToDate(saved, block, savedWith));
-            return new Patch(template, palette, pos, state(entry.get("original")), block, nbt);
+            BlockState original = state(entry.get("original"));
+            return new Patch(template, palette, pos, original, originalNbt(entry, original), block, nbt);
         } catch (RuntimeException | CommandSyntaxException e) {
             // A block from a mod that's gone, data that can't be brought up to date, or an entry broken by hand.
             JesLog.warnOnce(skippedKey(template, palette, pos), "Not changing the block at {} in palette {} of {}: {}", pos, palette, template, e.getMessage());
+            return null;
+        }
+    }
+
+    /** The data the template had, or null if the entry doesn't say or it can't be read, which the change itself doesn't need. */
+    private static CompoundTag originalNbt(JsonObject entry, BlockState original) {
+        try {
+            return PatchNbt.read(entry, "original_nbt", (saved, savedWith) -> upToDate(saved, original, savedWith));
+        } catch (RuntimeException | CommandSyntaxException e) {
+            JesLog.debug("Couldn't read what a template's block held before a change in blocks.json: {}", entry, e);
             return null;
         }
     }

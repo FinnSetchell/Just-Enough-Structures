@@ -23,7 +23,12 @@ final class PatchNbt {
 
     /** Puts {@code nbt} and the game's data version in {@code entry}. */
     static void write(JsonObject entry, CompoundTag nbt) {
-        entry.addProperty("nbt", nbt.toString());
+        write(entry, "nbt", nbt);
+    }
+
+    /** As {@link #write(JsonObject, CompoundTag)}, under {@code key}. An entry has one data version for all it holds. */
+    static void write(JsonObject entry, String key, CompoundTag nbt) {
+        entry.addProperty(key, nbt.toString());
         entry.addProperty("data_version", dataVersion());
     }
 
@@ -34,10 +39,14 @@ final class PatchNbt {
 
     /** The data in {@code entry}, brought up to date by {@code fixer} when an older game saved it, or null if it has none. */
     static CompoundTag read(JsonObject entry, Fixer fixer) throws CommandSyntaxException {
-        if (!entry.has("nbt")) {
+        return read(entry, "nbt", fixer);
+    }
+
+    static CompoundTag read(JsonObject entry, String key, Fixer fixer) throws CommandSyntaxException {
+        if (!entry.has(key)) {
             return null;
         }
-        CompoundTag nbt = parse(entry.get("nbt").getAsString());
+        CompoundTag nbt = parse(entry.get(key).getAsString());
         if (!entry.has("data_version")) {
             return nbt;
         }

@@ -53,6 +53,10 @@ public final class EditMobs {
         ticking = now;
     }
 
+    static boolean ticking() {
+        return ticking;
+    }
+
     /**
      * An entity being added to a level. Says whether it may be: false only for a mob added to the edit
      * dimension while it ticks, other than as JES places a structure. A mob that may is frozen.

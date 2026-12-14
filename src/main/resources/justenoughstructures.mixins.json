@@ -6,8 +6,11 @@
   "compatibilityLevel": "JAVA_17",
   "mixins": [
     "BlockableEventLoopGuardMixin",
+    "EditBrushMixin",
     "EditCopyMixin",
+    "EditDataMixin",
     "EditDespawnMixin",
+    "EditLootMixin",
     "EditMobsMixin",
     "EditTicksMixin",
     "EditVoidsMixin",

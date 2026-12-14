@@ -261,7 +261,7 @@ public final class EditSessions {
             List<PlacedStructure.Change> kept = PlacedStructure.distinct(group);
             for (PlacedStructure.Change change : kept) {
                 BlockPatches.Patch patch = BlockPatches.find(id, piece.palette(), change.local());
-                if (patch != null && Objects.equals(patch.original(), change.block())) {
+                if (patch != null && isOwn(level, change, patch)) {
                     putBack.add(change.local());
                 } else {
                     edits.add(new BlockPatches.Edit(change.local(), change.block(), change.nbt()));
@@ -310,6 +310,16 @@ public final class EditSessions {
         plot.recount = true;
         JustEnoughStructures.LOGGER.info("{} saved {} change(s) to {}", player.getScoreboardName(), count, structure(player));
         return new Saved(true, Component.translatableWithFallback(KEYS + "saved", "Saved %s changes. They're used from the next /reload", count), warnings);
+    }
+
+    /** Whether a spot holds what its template had there before {@code patch}. Not known for data in a patch saved before JES kept that. */
+    private static boolean isOwn(ServerLevel level, PlacedStructure.Change change, BlockPatches.Patch patch) {
+        BlockState block = change.block();
+        if (!Objects.equals(patch.original(), block)) {
+            return false;
+        }
+        return block == null || !block.hasBlockEntity() || patch.originalNbt() != null
+                && BlockData.same(change.nbt(), BlockData.asPlaced(level, change.world(), block, patch.originalNbt()));
     }
 
     /** {@code /jes edit discard}: throws away the changes not saved, placing the structure again as it was laid out. */
@@ -918,15 +928,14 @@ public final class EditSessions {
         int taken = 0;
         int written = 0;
         while (written < most) {
-            long key = EditCopies.next();
-            if (key == Long.MIN_VALUE) {
+            EditCopies.Noted noted = EditCopies.next();
+            if (noted == null) {
                 break;
             }
             taken++;
-            BlockPos pos = BlockPos.of(key);
             for (Plot plot : PLOTS.values()) {
-                if (plot.placed != null && plot.placed.area().isInside(pos)) {
-                    written += plot.placed.changed(level, pos, plot.jigsawsUnlocked);
+                if (plot.placed != null && plot.placed.area().isInside(noted.pos())) {
+                    written += plot.placed.changed(level, noted.pos(), noted.byHand(), plot.jigsawsUnlocked);
                     plot.recount = true;
                     break;
                 }

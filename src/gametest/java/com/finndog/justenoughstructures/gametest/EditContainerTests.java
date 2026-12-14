@@ -441,7 +441,7 @@ public final class EditContainerTests {
     }
 
     /** Right-clicks a block as the game does when a player uses one, through the loaders' hooks. */
-    private static void use(ServerPlayer player, ServerLevel level, BlockPos pos, ItemStack stack) {
+    static void use(ServerPlayer player, ServerLevel level, BlockPos pos, ItemStack stack) {
         player.setItemInHand(InteractionHand.MAIN_HAND, stack);
         player.gameMode.useItemOn(player, level, stack, InteractionHand.MAIN_HAND, new BlockHitResult(Vec3.atCenterOf(pos), Direction.UP, pos, false));
     }

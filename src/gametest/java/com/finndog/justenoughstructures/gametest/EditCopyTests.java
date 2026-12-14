@@ -87,7 +87,7 @@ public final class EditCopyTests {
      * seconds. Each tick spent waiting is held to a twentieth of a second, so the wait is real time on every
      * build.
      */
-    private static PlacedStructure placedInRealTime(ResourceLocation structure) {
+    static PlacedStructure placedInRealTime(ResourceLocation structure) {
         PlacedStructure placed = EditSessions.placed(structure);
         if (placed == null) {
             try {

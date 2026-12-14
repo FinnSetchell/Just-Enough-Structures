@@ -570,7 +570,7 @@ public final class EditPlaceTests {
         return new BlockPos[] {solid, jigsaw};
     }
 
-    private static Map<Long, Spot> owned(PlacedStructure placed) {
+    static Map<Long, Spot> owned(PlacedStructure placed) {
         // The template that fills each spot last owns it, as in real generation.
         Map<Long, Spot> owned = new HashMap<>();
         for (PlacedStructure.Piece piece : placed.pieces()) {
@@ -716,7 +716,7 @@ public final class EditPlaceTests {
         });
     }
 
-    private record Spot(PlacedStructure.Piece piece, BlockPos local, BlockState expected) {
+    record Spot(PlacedStructure.Piece piece, BlockPos local, BlockState expected) {
     }
 
     /**

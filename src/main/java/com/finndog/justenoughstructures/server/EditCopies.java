@@ -1,10 +1,11 @@
 package com.finndog.justenoughstructures.server;
 
-import it.unimi.dsi.fastutil.longs.LongLinkedOpenHashSet;
+import it.unimi.dsi.fastutil.longs.Long2BooleanLinkedOpenHashMap;
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.entity.BlockEntity;
 
 /**
  * The blocks changed in the structure edit dimension, noted as they change (from EditCopyMixin, on
@@ -12,10 +13,13 @@ import net.minecraft.world.level.Level;
  * tick, and the count of unsaved changes kept without reading every spot again. Every change counts:
  * a player's building, commands and other mods' tools alike. JES's own writes there (placing, clearing
  * and the copying itself) are made quietly and not noted.
+ *
+ * <p>What a block holds, as a sign's text or a chest's items, is noted too (from EditDataMixin), but
+ * only outside the dimension's own tick: there it's the game changing it, as a furnace burning its fuel.
  */
 public final class EditCopies {
-    /** Where blocks changed since the last tick, in the order they changed. */
-    private static final LongLinkedOpenHashSet CHANGED = new LongLinkedOpenHashSet();
+    /** Where blocks changed since the last tick, in the order they changed, and whether any of it was by hand. */
+    private static final Long2BooleanLinkedOpenHashMap CHANGED = new Long2BooleanLinkedOpenHashMap();
     /** The chunks those blocks are in, packed as the game packs a chunk's place, for EditSessions to keep loaded. */
     private static final LongOpenHashSet CHUNKS = new LongOpenHashSet();
     private static boolean quiet;
@@ -24,6 +28,10 @@ public final class EditCopies {
     private static long writes;
     private static long nanos;
     private static long most;
+
+    /** A changed spot, and whether it was changed by hand: by a player, a command or another mod, not by the dimension's own tick. */
+    record Noted(BlockPos pos, boolean byHand) {
+    }
 
     private EditCopies() {
     }
@@ -34,8 +42,25 @@ public final class EditCopies {
             return;
         }
         synchronized (CHANGED) {
-            CHANGED.add(pos.asLong());
+            CHANGED.put(pos.asLong(), CHANGED.get(pos.asLong()) || !EditMobs.ticking());
             CHUNKS.add((pos.getX() >> 4 & 0xFFFFFFFFL) | (long) (pos.getZ() >> 4) << 32);
+        }
+    }
+
+    /** What a block holds was changed in {@code level}: noted as a changed block is, if it was by hand. Called for every block entity in every level. */
+    public static void dataChanged(Level level, BlockPos pos) {
+        if (!EditMobs.ticking()) {
+            changed(level, pos);
+        }
+    }
+
+    /** The game rolled the loot of a container, in any level. In an edit plot that's kept from counting as a change. */
+    public static void rolled(BlockEntity container) {
+        if (container.getLevel() instanceof ServerLevel level && level.dimension().equals(EditPlots.LEVEL)) {
+            PlacedStructure placed = EditSessions.placedAt(container.getBlockPos());
+            if (placed != null) {
+                placed.rolled(level, container.getBlockPos());
+            }
         }
     }
 
@@ -50,10 +75,10 @@ public final class EditCopies {
         }
     }
 
-    /** Takes the next changed spot, oldest first, or {@link Long#MIN_VALUE} if none is left. */
-    static long next() {
+    /** Takes the next changed spot, oldest first, or null if none is left. */
+    static Noted next() {
         synchronized (CHANGED) {
-            return CHANGED.isEmpty() ? Long.MIN_VALUE : CHANGED.removeFirstLong();
+            return CHANGED.isEmpty() ? null : new Noted(BlockPos.of(CHANGED.firstLongKey()), CHANGED.removeFirstBoolean());
         }
     }
 
