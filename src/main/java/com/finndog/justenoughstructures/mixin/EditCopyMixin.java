@@ -26,7 +26,7 @@ abstract class EditCopyMixin {
     //?}
     private BlockState justenoughstructures$noteEditChange(BlockState before, @Local(argsOnly = true) BlockPos pos) {
         if (before != null) {
-            EditCopies.changed(((LevelChunk) (Object) this).getLevel(), pos);
+            EditCopies.blockChanged(((LevelChunk) (Object) this).getLevel(), pos, before);
         }
         return before;
     }

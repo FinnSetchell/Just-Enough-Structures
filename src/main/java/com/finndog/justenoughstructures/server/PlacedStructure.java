@@ -9,6 +9,7 @@ import com.finndog.justenoughstructures.mixin.StructureTemplatePaletteAccessor;
 import com.finndog.justenoughstructures.network.Messages;
 import com.finndog.justenoughstructures.overrides.BlockPatches;
 import com.finndog.justenoughstructures.overrides.MobPatches;
+import it.unimi.dsi.fastutil.longs.Long2BooleanOpenHashMap;
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import java.util.ArrayList;
@@ -18,6 +19,7 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.UUID;
@@ -32,6 +34,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.Mth;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.entity.Mob;
+import net.minecraft.world.level.block.AbstractFurnaceBlock;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.Mirror;
@@ -87,12 +90,16 @@ public final class PlacedStructure {
     private final LongOpenHashSet editedData = new LongOpenHashSet();
     /** What spots held after they were last changed by hand, until they're saved. */
     private final Long2ObjectOpenHashMap<CompoundTag> changedData = new Long2ObjectOpenHashMap<>();
-    /** Containers whose loot the game rolled, as when a player opened one. */
+    /** Containers whose loot the game rolled, as when a player opened one, for as long as nobody changed what it rolled. */
     private final Long2ObjectOpenHashMap<Rolled> rolled = new Long2ObjectOpenHashMap<>();
+    /** Furnaces the game lit or put out, and whether each was lit before it did. */
+    private final Long2BooleanOpenHashMap litBefore = new Long2BooleanOpenHashMap();
     /** The mobs in the pieces as last placed or saved, by their ids, each as it would be taken out. */
     private final Map<UUID, MobChange> mobs = new HashMap<>();
     /** The piece that placed each of the structure's own mobs, by their ids, which overlapping boxes don't tell. */
     private final Map<UUID, Piece> placedBy = new HashMap<>();
+    /** The data of those of them that were added to their template rather than its own, by their ids. */
+    private final Map<UUID, CompoundTag> placedAdded = new HashMap<>();
     /** The templates' own mobs taken out of copies of their piece and saved. */
     private final List<Gone> savedGone = new ArrayList<>();
     /** Each template's outline colour. */
@@ -381,29 +388,42 @@ public final class PlacedStructure {
             StructurePlaceSettings settings = piece.settings().setKeepLiquids(false).setKnownShape(true).setRandom(RandomSource.create(piece.seed()));
             //?}
             StructureTemplate template = piece.template().template();
-            List<StructureTemplate.StructureEntityInfo> mobs = MobPatches.pending(piece.template().id(), template);
-            boolean hasMobs = !mobs.isEmpty();
-            AABB around = AABB.of(piece.box()).inflate(1);
-            Set<UUID> before = new HashSet<>();
-            if (hasMobs) {
-                level.getEntitiesOfClass(Mob.class, around).forEach(mob -> before.add(mob.getUUID()));
-            }
             EditCopies.quietly(() -> template.placeInWorld(level, piece.offset(), piece.offset(), settings.setIgnoreEntities(true),
                     RandomSource.create(piece.seed()), FLAGS));
-            if (hasMobs) {
-                // Not quietly: it places no blocks, and an item lying in a template is one of its entities.
-                only(mobs).placeInWorld(level, piece.offset(), piece.offset(), settings.setIgnoreEntities(false), RandomSource.create(piece.seed()), FLAGS);
-                for (Mob mob : level.getEntitiesOfClass(Mob.class, around)) {
-                    if (!before.contains(mob.getUUID())) {
-                        placedBy.put(mob.getUUID(), piece);
-                    }
-                }
+            // The template's own mobs, then each one added to it.
+            List<StructureTemplate.StructureEntityInfo> own = new ArrayList<>();
+            List<StructureTemplate.StructureEntityInfo> added = new ArrayList<>();
+            for (StructureTemplate.StructureEntityInfo mob : MobPatches.pending(piece.template().id(), template)) {
+                (MobPatches.isAdded(piece.template().id(), mob) ? added : own).add(mob);
+            }
+            if (!own.isEmpty()) {
+                placeMobs(level, piece, settings, own);
+            }
+            for (StructureTemplate.StructureEntityInfo mob : added) {
+                placeMobs(level, piece, settings, List.of(mob)).forEach(id -> placedAdded.put(id, mob.nbt));
             }
             for (StructureTemplate.StructureBlockInfo info : blocks(piece)) {
                 covered.add(StructureTemplate.calculateRelativePosition(piece.settings(), info.pos()).offset(piece.offset()).asLong());
             }
         }
         EditCopies.quietly(() -> voids(level, covered));
+    }
+
+    /** Places mobs of a piece as the game places a template's, and gives back their ids. */
+    private Set<UUID> placeMobs(ServerLevel level, Piece piece, StructurePlaceSettings settings, List<StructureTemplate.StructureEntityInfo> mobs) {
+        AABB around = AABB.of(piece.box()).inflate(1);
+        Set<UUID> before = new HashSet<>();
+        level.getEntitiesOfClass(Mob.class, around).forEach(mob -> before.add(mob.getUUID()));
+        // Not quietly: it places no blocks, and an item lying in a template is one of its entities.
+        only(mobs).placeInWorld(level, piece.offset(), piece.offset(), settings.setIgnoreEntities(false), RandomSource.create(piece.seed()), FLAGS);
+        Set<UUID> placed = new HashSet<>();
+        for (Mob mob : level.getEntitiesOfClass(Mob.class, around)) {
+            if (!before.contains(mob.getUUID())) {
+                placedBy.put(mob.getUUID(), piece);
+                placed.add(mob.getUUID());
+            }
+        }
+        return placed;
     }
 
     /** Fills what no template covers inside a piece's box with structure voids. */
@@ -439,8 +459,11 @@ public final class PlacedStructure {
     public record Change(Piece piece, BlockPos world, BlockPos local, BlockState block, CompoundTag nbt) {
     }
 
-    /** A mob of {@code type} added to a piece, with its data, or taken out of it, with null data; {@code local} is where it stands in the template. */
-    public record MobChange(Piece piece, ResourceLocation type, Vec3 local, CompoundTag nbt) {
+    /**
+     * A mob of {@code type} added to a piece, with its data, or taken out of it; {@code local} is where it
+     * stands in the template. One taken out has the data it was added with, or null if it's the template's own.
+     */
+    public record MobChange(Piece piece, ResourceLocation type, Vec3 local, CompoundTag nbt, boolean added) {
     }
 
     /** The changes in the plot: those in the pieces, and how many are refused, by why. */
@@ -460,7 +483,7 @@ public final class PlacedStructure {
         // A full look: what differs is found again here, in case a change went unnoted.
         differing.clear();
         for (Change spot : owned.values()) {
-            BlockState here = level.getBlockState(spot.world());
+            BlockState here = byHand(level, spot.world());
             BlockState expected = expected(spot);
             if (!differs(spot, here)) {
                 continue;
@@ -470,7 +493,8 @@ public final class PlacedStructure {
                 jigsaws++;
                 continue;
             }
-            BlockState block = inTemplate(spot.piece(), settled(spot, here));
+            // A furnace still burning what it holds is kept lit, as that's kept too.
+            BlockState block = inTemplate(spot.piece(), settled(spot, isLit(level.getBlockState(spot.world())) ? level.getBlockState(spot.world()) : here));
             out.add(new Change(spot.piece(), spot.world(), spot.local(), block, block == null ? null : data(level, spot.world())));
         }
         int outsideChanges = 0;
@@ -481,7 +505,7 @@ public final class PlacedStructure {
             if (owned.containsKey(key) || !level.isInWorldBounds(pos)) {
                 continue;
             }
-            if (!EditSwitches.same(level.getBlockState(pos), outside.getOrDefault(key, air))) {
+            if (!EditSwitches.same(byHand(level, pos), outside.getOrDefault(key, air))) {
                 if (inCodeBuilt(pos)) {
                     codeBuiltChanges++;
                 } else {
@@ -502,7 +526,7 @@ public final class PlacedStructure {
         Long2ObjectOpenHashMap<Change> owned = spots();
         for (long key : differing) {
             Change spot = owned.get(key);
-            BlockState here = level.getBlockState(spot.world());
+            BlockState here = byHand(level, spot.world());
             if (differs(spot, here) && !lockedJigsaw(here, expected(spot), jigsawsUnlocked)) {
                 changed.add(Spot.of(spot));
             }
@@ -542,7 +566,7 @@ public final class PlacedStructure {
         if (spot == null) {
             return 0;
         }
-        BlockState here = level.getBlockState(world);
+        BlockState here = byHand(level, world);
         CompoundTag data = data(level, world);
         if (byHand) {
             noteData(level, spot, data);
@@ -552,6 +576,7 @@ public final class PlacedStructure {
             return 0;
         }
         BlockState template = inTemplate(spot.piece(), settled(spot, here));
+        BlockState shown = level.getBlockState(world);
         int written = 0;
         for (Piece copy : copies().get(copyKey(spot.piece()))) {
             if (copy == spot.piece()) {
@@ -564,21 +589,62 @@ public final class PlacedStructure {
             }
             BlockState state = template == null ? Blocks.STRUCTURE_VOID.defaultBlockState()
                     : template.mirror(copy.settings().getMirror()).rotate(copy.settings().getRotation());
-            if (!EditSwitches.same(level.getBlockState(at), state) || byHand && !BlockData.same(data, data(level, at))) {
+            if (!EditSwitches.same(byHand(level, at), state) || byHand && !BlockData.same(data, data(level, at))) {
                 EditCopies.quietly(() -> {
-                    level.setBlock(at, state, FLAGS);
+                    level.setBlock(at, isFurnace(state) ? state.setValue(AbstractFurnaceBlock.LIT, isLit(shown)) : state, FLAGS);
                     if (data != null) {
                         BlockData.put(level, at, data);
                     }
                 });
+                forget(at);
+                if (litBefore.containsKey(world.asLong())) {
+                    litBefore.put(at.asLong(), litBefore.get(world.asLong()));
+                }
                 written++;
             }
             if (byHand) {
                 noteData(level, there, data);
             }
-            note(there, level.getBlockState(at));
+            note(there, byHand(level, at));
         }
         return written;
+    }
+
+    /**
+     * The block at {@code pos} was set, by the dimension's own tick when {@code ticking}. Returns whether
+     * that was only the game lighting a furnace or putting it out, which isn't the pack maker's change.
+     */
+    boolean blockChanged(BlockPos pos, BlockState before, BlockState now, boolean ticking) {
+        if (!now.is(before.getBlock())) {
+            forget(pos);
+        } else if (isFurnace(now) && isLit(now) != isLit(before)) {
+            if (ticking) {
+                litBefore.putIfAbsent(pos.asLong(), isLit(before));
+                return true;
+            }
+            litBefore.remove(pos.asLong());
+        }
+        return false;
+    }
+
+    /** Forgets what the game did to the block at {@code pos}, as another block is there now. */
+    private void forget(BlockPos pos) {
+        rolled.remove(pos.asLong());
+        litBefore.remove(pos.asLong());
+    }
+
+    /** The block at {@code pos}, with a furnace the game lit or put out as it was before. */
+    private BlockState byHand(ServerLevel level, BlockPos pos) {
+        BlockState here = level.getBlockState(pos);
+        return litBefore.containsKey(pos.asLong()) && isFurnace(here) ? here.setValue(AbstractFurnaceBlock.LIT, litBefore.get(pos.asLong())) : here;
+    }
+
+    private static boolean isFurnace(BlockState state) {
+        return state.getBlock() instanceof AbstractFurnaceBlock;
+    }
+
+    private static boolean isLit(BlockState state) {
+        return isFurnace(state) && state.getValue(AbstractFurnaceBlock.LIT);
     }
 
     /** Notes whether a spot now holds something other than it should. */
@@ -641,6 +707,20 @@ public final class PlacedStructure {
         if (before != null && Nbt.hasString(before, "LootTable") && after != null && !Nbt.hasString(after, "LootTable")) {
             rolled.put(world.asLong(), new Rolled(before, after));
         }
+    }
+
+    /** The dimension's own tick changed what the container at {@code world} holds, as a hopper does: if that was only its rolled loot, it still is. */
+    void dataTicked(ServerLevel level, BlockPos world) {
+        Rolled roll = rolled.get(world.asLong());
+        if (roll != null && !editedSince(world, roll)) {
+            rolled.put(world.asLong(), new Rolled(roll.before(), BlockData.read(level, world)));
+        }
+    }
+
+    /** Whether someone changed what a container holds after its loot was rolled. */
+    private boolean editedSince(BlockPos world, Rolled roll) {
+        CompoundTag changed = changedData.get(world.asLong());
+        return changed != null && !BlockData.same(changed, roll.before());
     }
 
     /** What a spot should hold: what was last saved there, or else what it was placed with. */
@@ -752,17 +832,23 @@ public final class PlacedStructure {
         }
     }
 
-    /** Remembers the mobs standing in the pieces now, as placed or just saved, to compare later ones with. */
-    public void mobsSettled(ServerLevel level) {
+    /** Remembers the mobs standing in the pieces now, as placed or {@code justSaved}, to compare later ones with. One known already stays as it was placed or saved, wherever it is now. */
+    public void mobsSettled(ServerLevel level, boolean justSaved) {
         List<Mob> here = mobs(level);
         List<Gone> gone = gone(here);
         savedGone.clear();
         savedGone.addAll(gone);
+        Map<UUID, MobChange> known = new HashMap<>(mobs);
         mobs.clear();
         for (Mob mob : here) {
-            MobChange spot = mobSpot(mob, false);
+            UUID id = mob.getUUID();
+            MobChange spot = known.get(id);
+            if (spot == null) {
+                MobChange now = mobSpot(mob, justSaved);
+                spot = now == null ? null : new MobChange(now.piece(), now.type(), now.local(), justSaved ? now.nbt() : placedAdded.get(id), false);
+            }
             if (spot != null) {
-                mobs.put(mob.getUUID(), spot);
+                mobs.put(id, spot);
             }
         }
     }
@@ -802,7 +888,7 @@ public final class PlacedStructure {
             // Only the template's own mobs are in every copy. One a player added is in the copy it was added to.
             boolean own = placedBy.containsKey(id);
             for (Gone one : out) {
-                if (own && one.mob().type().equals(spot.type()) && one.mob().piece().template().id().equals(spot.piece().template().id())
+                if (own && one.mob().type().equals(spot.type()) && one.mob().piece().template().id().equals(spot.piece().template().id()) && Objects.equals(one.mob().nbt(), spot.nbt())
                         && one.mob().local().distanceToSqr(spot.local()) <= MobPatches.NEAR * MobPatches.NEAR && !one.from().isEmpty() && one.from().add(spot.piece())) {
                     return;
                 }
@@ -830,7 +916,7 @@ public final class PlacedStructure {
         Vec3 unrotated = StructureTemplate.transform(moved, Mirror.NONE, inverse(settings.getRotation()), settings.getRotationPivot());
         Vec3 local = StructureTemplate.transform(unrotated, settings.getMirror(), Rotation.NONE, settings.getRotationPivot());
         ResourceLocation type = BuiltInRegistries.ENTITY_TYPE.getKey(mob.getType());
-        return new MobChange(piece, type, local, withData ? mobData(mob, settings) : null);
+        return new MobChange(piece, type, local, withData ? mobData(mob, settings) : null, withData);
     }
 
     /**
@@ -871,12 +957,31 @@ public final class PlacedStructure {
         return tag;
     }
 
+    /**
+     * Whether two copies of a spot were given the same, so that saving one saves both. What they hold is
+     * compared as it was when last changed by hand, as each burns its own fuel after that.
+     */
+    boolean alike(ServerLevel level, Change one, Change other) {
+        return Objects.equals(given(level, one.world()), given(level, other.world()))
+                && BlockData.same(changedData.get(one.world().asLong()), changedData.get(other.world().asLong()));
+    }
+
+    /** The block someone put in a spot, as its template would have it, or null for a structure void. */
+    private BlockState given(ServerLevel level, BlockPos world) {
+        Change spot = spotAt(world);
+        return inTemplate(spot.piece(), settled(spot, byHand(level, world)));
+    }
+
     /** Remembers that these changes are saved, so they no longer count as changes. */
     public void saved(ServerLevel level, List<Change> changes) {
         for (Change change : changes) {
             long key = change.world().asLong();
+            Rolled roll = rolled.get(key);
+            if (roll != null && editedSince(change.world(), roll)) {
+                rolled.remove(key);
+            }
             savedData.put(key, data(level, change.world()));
-            saved.put(key, level.getBlockState(change.world()));
+            saved.put(key, byHand(level, change.world()));
             changedData.remove(key);
             editedData.remove(key);
             differing.remove(key);

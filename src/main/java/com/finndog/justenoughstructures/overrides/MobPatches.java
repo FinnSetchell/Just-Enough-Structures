@@ -48,8 +48,11 @@ public final class MobPatches {
         }
     }
 
-    /** A mob to add to a template, with its data, or to take out of it, with null data; {@code at} is where it stands in the template. */
-    public record Edit(ResourceLocation type, Vec3 at, CompoundTag nbt) {
+    /**
+     * A mob to add to a template, or to take out of it; {@code at} is where it stands in the template. One
+     * taken out has the data it was added with, or null if it's the template's own.
+     */
+    public record Edit(ResourceLocation type, Vec3 at, CompoundTag nbt, boolean added) {
     }
 
     private MobPatches() {
@@ -68,7 +71,7 @@ public final class MobPatches {
     }
 
     /**
-     * Saves changes to one template's mobs. Taking a mob out takes back a saved adding of it, so the file
+     * Saves changes to one template's mobs. Taking out an added mob takes back the saved adding of it, so the file
      * doesn't hold both. Adding one never takes back a saved taking-out: what's added needn't be the
      * mob the mod's own template had there. Each mob saved waits for a /reload in Pack tools, under where it was asked to stand.
      */
@@ -79,19 +82,22 @@ public final class MobPatches {
         List<BlockPos> takenBack = new ArrayList<>();
         List<Patch> patches = new ArrayList<>();
         for (Edit edit : edits) {
-            Patch added = edit.nbt() != null ? null : saved.stream()
-                    .filter(patch -> patch.added() && patch.type().equals(edit.type()) && patch.at().distanceToSqr(edit.at()) <= NEAR * NEAR)
-                    .min(Comparator.comparingDouble(patch -> patch.at().distanceToSqr(edit.at()))).orElse(null);
-            if (added != null) {
-                saved.remove(added);
-                takenBack.add(added.pos());
+            if (!edit.added() && edit.nbt() != null) {
+                // Two of one type can stand together, so the one with the same data goes first. With none left, there's nothing to take out.
+                saved.stream().filter(patch -> patch.added() && patch.type().equals(edit.type()) && patch.at().distanceToSqr(edit.at()) <= NEAR * NEAR)
+                        .min(Comparator.<Patch, Boolean>comparing(patch -> !entity(patch).nbt.equals(withType(edit.nbt(), edit.type())))
+                                .thenComparingDouble(patch -> patch.at().distanceToSqr(edit.at())))
+                        .ifPresent(patch -> {
+                            saved.remove(patch);
+                            takenBack.add(patch.pos());
+                        });
                 continue;
             }
             BlockPos spot = BlockPos.containing(edit.at());
             while (!taken.add(spot)) {
                 spot = spot.above();
             }
-            patches.add(new Patch(id, spot, edit.type(), edit.at(), edit.nbt() == null ? null : edit.nbt().copy()));
+            patches.add(new Patch(id, spot, edit.type(), edit.at(), edit.added() ? edit.nbt().copy() : null));
         }
         Outcome outcome = new Outcome(true, Component.translatable("screen.justenoughstructures.mob.saved"));
         if (!patches.isEmpty()) {
@@ -130,8 +136,7 @@ public final class MobPatches {
         // Only an adding is ever taken back.
         for (Patch patch : applied) {
             if (patch.added() && !inUse.contains(patch)) {
-                StructureTemplate.StructureEntityInfo mob = entity(patch);
-                entities.stream().filter(info -> info.pos.equals(mob.pos) && info.nbt.equals(mob.nbt)).findFirst().ifPresent(entities::remove);
+                entities.stream().filter(info -> isFrom(patch, info)).findFirst().ifPresent(entities::remove);
             }
         }
         change(id, entities, inUse.stream().filter(patch -> !applied.contains(patch)).toList());
@@ -154,11 +159,25 @@ public final class MobPatches {
         patches.stream().filter(Patch::added).map(MobPatches::entity).forEach(entities::add);
     }
 
+    /** Whether a mob of the template {@code id}, as {@link #pending} gives them, is one added to it rather than its own. */
+    public static boolean isAdded(ResourceLocation id, StructureTemplate.StructureEntityInfo mob) {
+        return STORE.patches().getOrDefault(id, List.of()).stream().anyMatch(patch -> patch.added() && isFrom(patch, mob));
+    }
+
+    private static boolean isFrom(Patch patch, StructureTemplate.StructureEntityInfo mob) {
+        StructureTemplate.StructureEntityInfo added = entity(patch);
+        return mob.pos.equals(added.pos) && mob.nbt.equals(added.nbt);
+    }
+
     /** An added mob as a template keeps one. */
     private static StructureTemplate.StructureEntityInfo entity(Patch patch) {
-        CompoundTag nbt = patch.nbt().copy();
-        nbt.putString("id", patch.type().toString());
-        return new StructureTemplate.StructureEntityInfo(patch.at(), BlockPos.containing(patch.at()), nbt);
+        return new StructureTemplate.StructureEntityInfo(patch.at(), BlockPos.containing(patch.at()), withType(patch.nbt(), patch.type()));
+    }
+
+    private static CompoundTag withType(CompoundTag nbt, ResourceLocation type) {
+        CompoundTag tag = nbt.copy();
+        tag.putString("id", type.toString());
+        return tag;
     }
 
     /** Where in {@code entities} a mob of {@code type} stands at {@code at}, or -1. */
@@ -207,8 +226,6 @@ public final class MobPatches {
 
     /** Mob data saved by an older game, brought up to date. */
     private static CompoundTag upToDate(CompoundTag nbt, ResourceLocation type, int from) {
-        CompoundTag tag = nbt.copy();
-        tag.putString("id", type.toString());
-        return PatchNbt.fixed(References.ENTITY, tag, from, "its data from an older game couldn't be brought up to date");
+        return PatchNbt.fixed(References.ENTITY, withType(nbt, type), from, "its data from an older game couldn't be brought up to date");
     }
 }

@@ -280,11 +280,11 @@ public final class EditSessions {
                 }
             }
             // Copies that hold something else at a spot, as one changed some way live copy didn't see, stay unsaved.
-            Map<PlacedStructure.Spot, BlockState> savedAs = new HashMap<>();
+            Map<PlacedStructure.Spot, PlacedStructure.Change> savedAs = new HashMap<>();
             for (PlacedStructure.Change change : kept) {
-                savedAs.put(PlacedStructure.Spot.of(change), change.block());
+                savedAs.put(PlacedStructure.Spot.of(change), change);
             }
-            plot.placed.saved(level, group.stream().filter(change -> Objects.equals(savedAs.get(PlacedStructure.Spot.of(change)), change.block())).toList());
+            plot.placed.saved(level, group.stream().filter(change -> plot.placed.alike(level, savedAs.get(PlacedStructure.Spot.of(change)), change)).toList());
             for (PlacedStructure.Change change : kept) {
                 PackToolsServer.waiting(PackToolsState.blockKey(id, piece.palette(), change.local()));
             }
@@ -294,7 +294,7 @@ public final class EditSessions {
         Map<ResourceLocation, List<MobPatches.Edit>> mobEdits = new LinkedHashMap<>();
         for (PlacedStructure.MobChange change : mobChanges) {
             mobEdits.computeIfAbsent(change.piece().template().id(), key -> new ArrayList<>())
-                    .add(new MobPatches.Edit(change.type(), change.local(), change.nbt()));
+                    .add(new MobPatches.Edit(change.type(), change.local(), change.nbt(), change.added()));
         }
         for (Map.Entry<ResourceLocation, List<MobPatches.Edit>> entry : mobEdits.entrySet()) {
             Outcome outcome = MobPatches.save(entry.getKey(), entry.getValue());
@@ -305,7 +305,7 @@ public final class EditSessions {
                 PackToolsServer.waiting(PackToolsState.mobKey(entry.getKey(), edit.type(), edit.at().x(), edit.at().y(), edit.at().z()));
             }
         }
-        plot.placed.mobsSettled(level);
+        plot.placed.mobsSettled(level, true);
         count += mobChanges.size();
         plot.recount = true;
         JustEnoughStructures.LOGGER.info("{} saved {} change(s) to {}", player.getScoreboardName(), count, structure(player));
@@ -550,6 +550,17 @@ public final class EditSessions {
         // Before the rest is forgotten, so anyone who couldn't be sent back is still in the file.
         write();
         reset();
+    }
+
+    /**
+     * Just before the edit dimension ticks: takes on what was changed by hand since it last did, so
+     * that's never mixed up with what the dimension then does to the same block, as a hopper emptying
+     * the chest that was just put on it.
+     */
+    public static void beforeTick(ServerLevel level) {
+        if (level.getServer() == server && !RECORDS.isEmpty()) {
+            copyChanges(level, COPY_WRITES);
+        }
     }
 
     /**
@@ -845,7 +856,7 @@ public final class EditSessions {
         EditMobs.placing(() -> placed.place(level));
         placed.putSaved(level);
         long millis = (System.nanoTime() - started) / 1_000_000;
-        placed.mobsSettled(level);
+        placed.mobsSettled(level, false);
         plot.placed = placed;
         plot.recount = true;
         if (!plot.carried.isEmpty()) {

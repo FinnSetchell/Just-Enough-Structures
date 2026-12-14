@@ -1096,7 +1096,7 @@ public final class EditPlaceTests {
                         }
                     }
                     check(spot[0] != null, "no piece of the outpost has a spot that a later piece's box holds too");
-                    com.finndog.justenoughstructures.overrides.Outcome saved = MobPatches.save(template[0], List.of(new MobPatches.Edit(zombieType, local[0], new CompoundTag())));
+                    com.finndog.justenoughstructures.overrides.Outcome saved = MobPatches.save(template[0], List.of(new MobPatches.Edit(zombieType, local[0], new CompoundTag(), true)));
                     check(saved.done(), "saving a zombie into " + template[0] + " failed: " + saved.message().getString());
                     EditSessions.leave(player);
                     reloadsBefore[0] = JesServer.reloads();
@@ -1125,7 +1125,7 @@ public final class EditPlaceTests {
                     List<PlacedStructure.MobChange> changes = placed.mobChanges(level);
                     check(changes.size() == 1, "taking the zombie out gives " + changes.size() + " mob changes, not 1");
                     PlacedStructure.MobChange change = changes.get(0);
-                    check(change.nbt() == null && change.type().equals(zombieType), "taking the zombie out isn't a removal of a zombie: " + change);
+                    check(!change.added() && change.nbt() != null && change.type().equals(zombieType), "taking the zombie out isn't a removal of a zombie: " + change);
                     check(change.piece() == piece && change.local().distanceTo(local[0]) <= MobPatches.NEAR,
                             "taking out the zombie " + template[0] + " placed is saved onto " + change.piece().template().id() + " at " + change.local()
                                     + ", not onto " + template[0] + " at " + local[0]);

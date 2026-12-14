@@ -11,6 +11,7 @@ import com.finndog.justenoughstructures.Nbt;
 import com.finndog.justenoughstructures.mixin.StructureTemplateAccessor;
 import com.finndog.justenoughstructures.overrides.BlockPatches;
 import com.finndog.justenoughstructures.overrides.LootOverrides;
+import com.finndog.justenoughstructures.overrides.MobPatches;
 import com.finndog.justenoughstructures.server.ServerConfig;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
@@ -367,6 +368,27 @@ public final class BlockEditTests {
             throw new AssertionError("couldn't write the test's files", e);
         } finally {
             leaveFolder();
+        }
+        helper.succeed();
+    }
+
+    /** A mob saved by an older game is brought up to date as it's read: a cat from 1.18.2, whose coat was a number, gets its coat's name. */
+    public static void oldMobDataIsBroughtUpToDate(GameTestHelper helper) {
+        Path dir = freshFolder();
+        try {
+            Files.writeString(dir.resolve("mobs.json"), """
+                    {"patches": [
+                      {"template": "%s", "pos": [1, 2, 3], "type": "minecraft:cat", "at": [1.5, 2.0, 3.5], "nbt": "{CatType:1}", "data_version": 2975}
+                    ]}
+                    """.formatted(WRECK));
+            MobPatches.load();
+            List<MobPatches.Patch> cats = MobPatches.all();
+            helper.assertTrue(cats.size() == 1 && "minecraft:black".equals(Nbt.string(cats.get(0).nbt(), "variant")), "the old cat was read as " + cats);
+        } catch (IOException e) {
+            throw new AssertionError("couldn't write the test's files", e);
+        } finally {
+            leaveFolder();
+            MobPatches.load();
         }
         helper.succeed();
     }

@@ -2,6 +2,7 @@ package com.finndog.justenoughstructures.mixin;
 
 import com.finndog.justenoughstructures.server.EditMobs;
 import com.finndog.justenoughstructures.server.EditPlots;
+import com.finndog.justenoughstructures.server.EditSessions;
 import com.finndog.justenoughstructures.server.EditSwitches;
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
@@ -39,7 +40,9 @@ abstract class EditTicksMixin {
     // While the edit dimension ticks, a mob joining it comes from the level itself, not from a player.
     @Inject(method = "tick", at = @At("HEAD"))
     private void justenoughstructures$startTick(BooleanSupplier running, CallbackInfo ci) {
-        if (((ServerLevel) (Object) this).dimension().equals(EditPlots.LEVEL)) {
+        ServerLevel level = (ServerLevel) (Object) this;
+        if (level.dimension().equals(EditPlots.LEVEL)) {
+            EditSessions.beforeTick(level);
             EditMobs.ticking(true);
         }
     }

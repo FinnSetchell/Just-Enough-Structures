@@ -6,6 +6,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.state.BlockState;
 
 /**
  * The blocks changed in the structure edit dimension, noted as they change (from EditCopyMixin, on
@@ -36,7 +37,19 @@ public final class EditCopies {
     private EditCopies() {
     }
 
-    /** A block was changed in {@code level}: noted if that's the edit dimension on the server. Called for every block set in every level. */
+    /** A block that was {@code before} was changed in {@code level}: noted as {@link #changed} does, unless it's a furnace the game lit or put out. Called for every block set in every level. */
+    public static void blockChanged(Level level, BlockPos pos, BlockState before) {
+        if (!level.dimension().equals(EditPlots.LEVEL) || quiet || !(level instanceof ServerLevel here)) {
+            return;
+        }
+        // Another mod's tool may set blocks from its own thread, which only notes them.
+        PlacedStructure placed = here.getServer().isSameThread() ? EditSessions.placedAt(pos) : null;
+        if (placed == null || !placed.blockChanged(pos, before, level.getBlockState(pos), EditMobs.ticking())) {
+            changed(level, pos);
+        }
+    }
+
+    /** A block was changed in {@code level}: noted if that's the edit dimension on the server. */
     public static void changed(Level level, BlockPos pos) {
         if (!level.dimension().equals(EditPlots.LEVEL) || quiet || !(level instanceof ServerLevel)) {
             return;
@@ -51,6 +64,11 @@ public final class EditCopies {
     public static void dataChanged(Level level, BlockPos pos) {
         if (!EditMobs.ticking()) {
             changed(level, pos);
+        } else if (level instanceof ServerLevel here && level.dimension().equals(EditPlots.LEVEL)) {
+            PlacedStructure placed = EditSessions.placedAt(pos);
+            if (placed != null) {
+                placed.dataTicked(here, pos);
+            }
         }
     }
 

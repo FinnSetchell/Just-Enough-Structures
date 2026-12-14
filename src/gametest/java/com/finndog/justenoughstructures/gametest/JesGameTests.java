@@ -1391,6 +1391,11 @@ public final class JesGameTests {
         BlockEditTests.oldBlockEntityDataIsBroughtUpToDate(helper);
     }
 
+    @GameTest(template = EMPTY_STRUCTURE)
+    public void oldMobDataIsBroughtUpToDate(GameTestHelper helper) {
+        BlockEditTests.oldMobDataIsBroughtUpToDate(helper);
+    }
+
     // Reloads the server's datapacks twice, so it runs on its own rather than alongside other tests.
     @GameTest(template = EMPTY_STRUCTURE, batch = "block_patch_reload", timeoutTicks = 1200)
     public void blockEditsApplyOnReload(GameTestHelper helper) {
@@ -1673,6 +1678,36 @@ public final class JesGameTests {
     @GameTest(template = EMPTY_STRUCTURE, batch = "edit_placed_chest", timeoutTicks = 1600)
     public void editPlacedChestsOpen(GameTestHelper helper) {
         EditUseTests.editPlacedChestsOpen(helper);
+    }
+
+    @GameTest(template = EMPTY_STRUCTURE, batch = "edit_rolled", timeoutTicks = 1600)
+    public void editRolledLootIsForgotten(GameTestHelper helper) {
+        EditOwnChangeTests.editRolledLootIsForgotten(helper);
+    }
+
+    @GameTest(template = EMPTY_STRUCTURE, batch = "edit_hopper", timeoutTicks = 1600)
+    public void editHoppersLeaveLootTables(GameTestHelper helper) {
+        EditOwnChangeTests.editHoppersLeaveLootTables(helper);
+    }
+
+    @GameTest(template = EMPTY_STRUCTURE, batch = "edit_furnaces", timeoutTicks = 1600)
+    public void editFurnacesBurningAreNotChanges(GameTestHelper helper) {
+        EditOwnChangeTests.editFurnacesBurningAreNotChanges(helper);
+    }
+
+    @GameTest(template = EMPTY_STRUCTURE, batch = "edit_heads", timeoutTicks = 1600)
+    public void editHeadsWithOtherSkinsAreChanges(GameTestHelper helper) {
+        EditOwnChangeTests.editHeadsWithOtherSkinsAreChanges(helper);
+    }
+
+    @GameTest(template = EMPTY_STRUCTURE, batch = "edit_left_out", timeoutTicks = 1600)
+    public void editCopiesLeftOutOfASaveStayUnsaved(GameTestHelper helper) {
+        EditOwnChangeTests.editCopiesLeftOutOfASaveStayUnsaved(helper);
+    }
+
+    @GameTest(template = EMPTY_STRUCTURE, batch = "edit_mobs_together", timeoutTicks = 1600)
+    public void editMobsStandingTogetherAreToldApart(GameTestHelper helper) {
+        EditMobSaveTests.editMobsStandingTogetherAreToldApart(helper);
     }
 
     @GameTest(template = EMPTY_STRUCTURE, batch = "edit_spill", timeoutTicks = 1600)

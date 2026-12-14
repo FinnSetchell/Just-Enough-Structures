@@ -79,10 +79,42 @@ public final class EditMobSaveTests {
                 },
                 plot -> {
                     // A file with one removal too many, as JES saved them before: the first save here takes New back out, the second writes both.
-                    MobPatches.save(spot[0].template(), List.of(new MobPatches.Edit(ZOMBIE, at(spot[0]), null)));
-                    MobPatches.save(spot[0].template(), List.of(new MobPatches.Edit(ZOMBIE, at(spot[0]), null), new MobPatches.Edit(ZOMBIE, at(spot[0]), named("New"))));
+                    MobPatches.save(spot[0].template(), List.of(new MobPatches.Edit(ZOMBIE, at(spot[0]), named("New"), false)));
+                    MobPatches.save(spot[0].template(), List.of(new MobPatches.Edit(ZOMBIE, at(spot[0]), null, false), new MobPatches.Edit(ZOMBIE, at(spot[0]), named("New"), true)));
                     check(changes(spot[0]) == 3, "the file has " + changes(spot[0]) + " changes, not two removals and one zombie");
                     check(afterReload(spot[0]).equals(List.of("New")), "with a spare removal in the file, the template gets " + afterReload(spot[0]));
+                    return true;
+                }));
+    }
+
+    /**
+     * With a zombie added where the template has its own, killing the template's takes out that one and
+     * not the added one, also once they're placed again; and with two added there, killing one keeps the other.
+     */
+    public static void editMobsStandingTogetherAreToldApart(GameTestHelper helper) {
+        Target[] spot = {null};
+        play(helper, spot, List.of(
+                plot -> {
+                    add(plot, spot[0], "New");
+                    plot.save(1, "a zombie beside the template's");
+                    zombies(plot, spot[0], "Own").get(0).discard();
+                    plot.save(1, "the template's own killed");
+                    check(afterReload(spot[0]).equals(List.of("New")), "with its own killed beside an added one, the template gets " + afterReload(spot[0]));
+                    add(plot, spot[0], "Newer");
+                    plot.save(1, "a second added zombie");
+                    check(EditSessions.discard(plot.player()).done(), "discarding was refused");
+                    return true;
+                },
+                plot -> {
+                    shows(plot, spot[0], "with two added zombies", 0, 1);
+                    zombies(plot, spot[0], "Newer").get(0).discard();
+                    plot.save(1, "the second added zombie killed");
+                    check(afterReload(spot[0]).equals(List.of("New")), "with the second added zombie killed, the template gets " + afterReload(spot[0]));
+                    add(plot, spot[0], "Newer");
+                    plot.save(1, "a second added zombie again");
+                    zombies(plot, spot[0], "Newer").stream().filter(zombie -> zombie.distanceToSqr(Vec3.atBottomCenterOf(plot.first(spot[0]))) < 1).forEach(Zombie::discard);
+                    plot.save(1, "the second added zombie killed again");
+                    check(afterReload(spot[0]).equals(List.of("New")), "with the second added zombie killed again, the template gets " + afterReload(spot[0]));
                     return true;
                 }));
     }

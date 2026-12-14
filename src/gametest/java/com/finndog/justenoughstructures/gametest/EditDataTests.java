@@ -198,9 +198,9 @@ public final class EditDataTests {
                     container(plot, spots.get(2)).setItem(0, new ItemStack(Items.RAW_IRON, 8));
                     container(plot, spots.get(2)).setItem(1, new ItemStack(Items.COAL, 8));
                     plot.level().setBlock(plot.first(spots.get(3)), Blocks.PLAYER_HEAD.defaultBlockState(), FLAGS);
-                    skin(plot, plot.first(spots.get(3)), "a");
+                    skin(plot, plot.first(spots.get(3)), null);
                     plot.level().setBlock(plot.first(spots.get(4)), Blocks.PLAYER_HEAD.defaultBlockState(), FLAGS);
-                    namelessSkin(plot, plot.first(spots.get(4)), "YQ==");
+                    namelessSkin(plot, plot.first(spots.get(4)), null);
                     return true;
                 },
                 plot -> {
@@ -218,8 +218,10 @@ public final class EditDataTests {
                     // As a player opening it does.
                     ((RandomizableContainerBlockEntity) plot.level().getBlockEntity(plot.first(spots.get(0)))).unpackLootTable(plot.player());
                     brush(plot, plot.first(spots.get(1)));
-                    skin(plot, plot.first(spots.get(3)), "b");
+                    //? if <26.1 {
+                    skin(plot, plot.first(spots.get(3)), "Yg==");
                     namelessSkin(plot, plot.first(spots.get(4)), "Yg==");
+                    //?}
                     rollOutsidePieces(plot);
                     // Each copy of the template's chest got a loot seed of its own; noted as changed, with nothing in it changed.
                     plot.copies(ownChest(plot)).forEach(copy -> plot.level().getBlockEntity(copy).setChanged());
@@ -450,7 +452,7 @@ public final class EditDataTests {
     }
 
     /** {@code count} spots holding full blocks without data, each shown by at least two copies of its piece. */
-    private static List<Target> solid(Plot plot, int count) {
+    static List<Target> solid(Plot plot, int count) {
         List<Target> solid = copied(plot, spot -> isSolid(plot, spot));
         check(solid.size() >= count, "the outpost has only " + solid.size() + " solid spots in two copies");
         return solid.subList(0, count);
@@ -485,7 +487,7 @@ public final class EditDataTests {
         return found;
     }
 
-    private static Container container(Plot plot, Target target) {
+    static Container container(Plot plot, Target target) {
         return (Container) plot.level().getBlockEntity(plot.first(target));
     }
 
@@ -524,19 +526,29 @@ public final class EditDataTests {
         plot.level().setBlock(pos, Blocks.SUSPICIOUS_SAND.defaultBlockState(), FLAGS);
     }
 
-    /** Gives a player head an owner whose skin has arrived, as the game does some time after a head is placed. From 26.1 it doesn't. */
-    private static void skin(Plot plot, BlockPos pos, String texture) {
+    /**
+     * Gives a player head an owner, whose skin has arrived unless that's null, as the game has it some
+     * time after a head is placed. From 26.1 it doesn't, so there only a command or another mod does.
+     * No player can have this name, so the game finds no other skin.
+     */
+    static void skin(Plot plot, BlockPos pos, String texture) {
         //? if <26.1 {
         com.mojang.authlib.GameProfile profile = new com.mojang.authlib.GameProfile(
-                java.util.UUID.nameUUIDFromBytes(texture.getBytes(java.nio.charset.StandardCharsets.UTF_8)), "Moog");
-        profile.getProperties().put("textures", new com.mojang.authlib.properties.Property("textures", texture));
+                java.util.UUID.nameUUIDFromBytes(String.valueOf(texture).getBytes(java.nio.charset.StandardCharsets.UTF_8)), "not-a-player");
+        if (texture != null) {
+            profile.getProperties().put("textures", new com.mojang.authlib.properties.Property("textures", texture));
+        }
         net.minecraft.world.level.block.entity.SkullBlockEntity head = (net.minecraft.world.level.block.entity.SkullBlockEntity) plot.level().getBlockEntity(pos);
         //? if >=1.21 {
         /*head.setOwner(new net.minecraft.world.item.component.ResolvableProfile(profile));
         *///?} else {
         head.setOwner(profile);
         //?}
-        //?}
+        //?} else {
+        /*String skin = texture == null ? "" : ",properties:[{name:\"textures\",value:\"" + texture + "\"}]";
+        plot.command("data merge block " + at(pos) + " {profile:{name:\"not-a-player\"" + skin + "}}");
+        check(texture == null || data(plot, pos).contains(texture), "the head holds " + data(plot, pos));
+        *///?}
     }
 
     private static CompoundTag tag(Plot plot, BlockPos pos) {
@@ -553,16 +565,16 @@ public final class EditDataTests {
         return tag(plot, pos).toString();
     }
 
-    /** Gives a head the skin of a player it has only the id of. */
-    private static void namelessSkin(Plot plot, BlockPos pos, String texture) {
-        //? if >=1.21 && <26.1 {
-        /*plot.command("data merge block " + at(pos) + " {profile:{id:[I;1,2,3,4],properties:[{name:\"textures\",value:\"" + texture + "\"}]}}");
-        check(data(plot, pos).contains(texture), "the nameless head holds " + data(plot, pos));
-        *///?}
-        //? if <1.21 {
-        plot.command("data merge block " + at(pos) + " {SkullOwner:{Id:[I;1,2,3,4],Properties:{textures:[{Value:\"" + texture + "\"}]}}}");
-        check(data(plot, pos).contains(texture), "the nameless head holds " + data(plot, pos));
+    /** Gives a head a player it has only the id of, with their skin unless that's null. */
+    static void namelessSkin(Plot plot, BlockPos pos, String texture) {
+        //? if >=1.21 {
+        /*String skin = texture == null ? "" : ",properties:[{name:\"textures\",value:\"" + texture + "\"}]";
+        plot.command("data merge block " + at(pos) + " {profile:{id:[I;1,2,3,4]" + skin + "}}");
+        *///?} else {
+        String skin = texture == null ? "" : ",Properties:{textures:[{Value:\"" + texture + "\"}]}";
+        plot.command("data merge block " + at(pos) + " {SkullOwner:{Id:[I;1,2,3,4]" + skin + "}}");
         //?}
+        check(texture == null || data(plot, pos).contains(texture), "the nameless head holds " + data(plot, pos));
     }
 
     /** Opens a loot chest put between the pieces, and takes it away again. */

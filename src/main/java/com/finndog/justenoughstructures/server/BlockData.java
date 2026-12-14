@@ -51,7 +51,7 @@ final class BlockData {
 
     /**
      * Whether two blocks hold the same, leaving out what the game sets by itself: the seed each placed
-     * loot container gets, and the id and skin it looks up for a player head.
+     * loot container gets, and the id and skin it looks up for a player head that has no skin.
      */
     static boolean same(CompoundTag first, CompoundTag second) {
         if (first == null || second == null) {
@@ -74,23 +74,33 @@ final class BlockData {
     }
 
     //? if <26.1 {
+    private static final String HEAD = "minecraft:skull";
     //? if >=1.21 {
     /*private static final String OWNER = "profile";
     private static final String OWNER_NAME = "name";
     private static final String OWNER_ID = "id";
+    private static final String OWNER_SKIN = "properties";
     *///?} else {
     private static final String OWNER = "SkullOwner";
     private static final String OWNER_NAME = "Name";
     private static final String OWNER_ID = "Id";
+    private static final String OWNER_SKIN = "Properties";
     //?}
 
-    /** Whether two player heads are of one player: by name, as a looked up name can differ in its capitals, or by id where one has no name. */
+    /**
+     * Whether two player heads are of one player: by name, as a looked up name can differ in its capitals,
+     * or by id where one has no name. Two with different skins aren't, whatever they're called.
+     */
     private static boolean sameOwner(CompoundTag first, CompoundTag second) {
-        if (!Nbt.hasCompound(first, OWNER) || !Nbt.hasCompound(second, OWNER)) {
+        // Another mod's block can keep something else under the same key.
+        if (!HEAD.equals(Nbt.string(first, "id")) || !Nbt.hasCompound(first, OWNER) || !Nbt.hasCompound(second, OWNER)) {
             return false;
         }
         CompoundTag one = Nbt.compound(first, OWNER);
         CompoundTag other = Nbt.compound(second, OWNER);
+        if (one.contains(OWNER_SKIN) && other.contains(OWNER_SKIN) && !one.get(OWNER_SKIN).equals(other.get(OWNER_SKIN))) {
+            return false;
+        }
         if (Nbt.hasString(one, OWNER_NAME) && Nbt.hasString(other, OWNER_NAME)) {
             return Nbt.string(one, OWNER_NAME).equalsIgnoreCase(Nbt.string(other, OWNER_NAME));
         }
