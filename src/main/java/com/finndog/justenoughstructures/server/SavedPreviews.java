@@ -277,7 +277,7 @@ public final class SavedPreviews {
             Hasher hasher = Hashing.sha256().newHasher();
             hasher.putString(FORMAT + "|" + JesNetwork.PROTOCOL + "|" + fingerprint + "|" + world + "|"
                     + settings.showLootLocations() + "|" + PackToolsServer.containerChangesInUse() + "|" + String.join(",", secret) + "|", StandardCharsets.UTF_8);
-            LootIndexStore.hashFiles(hasher, server.getResourceManager(), SOURCES, null);
+            CacheKeys.hashFiles(hasher, server.getResourceManager(), SOURCES, null);
             return hasher.hash().toString().substring(0, 24);
         } catch (IOException | RuntimeException e) {
             JesLog.debug("Couldn't work out where to save first views, so they won't be", e);

@@ -10,6 +10,7 @@ import com.finndog.justenoughstructures.loot.StructureScan;
 import com.finndog.justenoughstructures.mixin.StructureTemplateAccessor;
 import com.finndog.justenoughstructures.mixin.StructureTemplateManagerAccessor;
 import com.finndog.justenoughstructures.network.CaptureCodecs;
+import com.finndog.justenoughstructures.server.CacheKeys;
 import com.finndog.justenoughstructures.server.LootIndexStore;
 import java.io.IOException;
 import java.lang.management.ManagementFactory;
@@ -70,7 +71,7 @@ public final class PerfTests {
         IndexStoreTests.Pace pace = new IndexStoreTests.Pace(server);
         // First a build from nothing, not timed, so every way after it starts with the scan saved, and the game warmed up.
         LootIndexStore.stop();
-        IndexStoreTests.forgetSaved(folder, LootIndexStore.packKeyOf());
+        IndexStoreTests.forgetSaved(folder, CacheKeys.scan());
         LootIndexStore.refresh(server);
         running[0] = true;
         helper.succeedWhen(() -> {
@@ -96,7 +97,7 @@ public final class PerfTests {
             helper.assertTrue(saving[0].isDone(), "the loot index is still saving");
             at[0]++;
             if (at[0] == order.size()) {
-                long size = Files.exists(folder.resolve(LootIndexStore.packKeyOf() + ".bin")) ? folder.resolve(LootIndexStore.packKeyOf() + ".bin").toFile().length() : -1;
+                long size = Files.exists(folder.resolve(CacheKeys.scan() + ".bin")) ? folder.resolve(CacheKeys.scan() + ".bin").toFile().length() : -1;
                 times.forEach((way, list) -> {
                     List<Long> sorted = list.stream().sorted().toList();
                     JustEnoughStructures.LOGGER.info("Perf: scan keys {}: median {} ms, range {} to {} ms, runs {}", way, sorted.get(sorted.size() / 2), sorted.get(0),
@@ -108,9 +109,9 @@ public final class PerfTests {
             String way = order.get(at[0]);
             LootIndexStore.stop();
             if (way.equals("cold")) {
-                IndexStoreTests.forgetSaved(folder, LootIndexStore.packKeyOf());
+                IndexStoreTests.forgetSaved(folder, CacheKeys.scan());
             } else if (way.equals("one")) {
-                StructureScan kept = LootIndexStore.read(folder, LootIndexStore.packKeyOf());
+                StructureScan kept = LootIndexStore.read(folder, CacheKeys.scan());
                 helper.assertTrue(kept != null, "no scan is saved before a run of one file changed");
                 Map<String, Set<ResourceLocation>> named = new java.util.TreeMap<>();
                 kept.parts().forEach((id, parts) -> parts.keySet().forEach(part -> named.computeIfAbsent(part, x -> new java.util.TreeSet<>()).add(id)));
@@ -123,7 +124,7 @@ public final class PerfTests {
                     changed.replaceAll((part, hash) -> part.equals(template) ? "changed since" : hash);
                     parts.put(id, changed);
                 });
-                LootIndexStore.write(folder, LootIndexStore.packKeyOf(), kept.withParts(parts));
+                LootIndexStore.write(folder, CacheKeys.scan(), kept.withParts(parts));
             }
             started[0] = System.nanoTime();
             LootIndexStore.refresh(server);

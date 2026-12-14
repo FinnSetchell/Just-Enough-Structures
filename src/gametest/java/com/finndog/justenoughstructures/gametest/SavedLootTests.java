@@ -12,8 +12,8 @@ import com.finndog.justenoughstructures.loot.StructureScan;
 import com.finndog.justenoughstructures.network.Blobs;
 import com.finndog.justenoughstructures.network.Codecs;
 import com.finndog.justenoughstructures.overrides.LootOverrides;
+import com.finndog.justenoughstructures.server.CacheKeys;
 import com.finndog.justenoughstructures.server.LootIndexStore;
-import com.finndog.justenoughstructures.server.OddsStore;
 import com.google.common.hash.Hasher;
 import com.google.common.hash.Hashing;
 import com.google.gson.JsonElement;
@@ -190,19 +190,19 @@ public final class SavedLootTests {
 
         StringBuilder pack = new StringBuilder("8|" + game + "|" + mods.get("justenoughstructures") + "|");
         mods.keySet().forEach(mod -> pack.append(mod).append('|'));
-        same(helper, "the scan", Hashing.sha256().hashString(pack, StandardCharsets.UTF_8).toString(), LootIndexStore.packKeyOf());
+        same(helper, "the scan", Hashing.sha256().hashString(pack, StandardCharsets.UTF_8).toString(), CacheKeys.scan());
 
         Hasher rolls = Hashing.sha256().newHasher();
         mods.forEach((id, version) -> text(rolls, id + "@" + version + "|"));
         files(server, rolls, "loot_modifiers");
-        same(helper, "the scan's rolls", rolls.hash().toString(), LootIndexStore.rollsKeyOf(server));
+        same(helper, "the scan's rolls", rolls.hash().toString(), CacheKeys.rolls(server));
 
         Hasher odds = Hashing.sha256().newHasher();
         text(odds, "3|" + game + "|");
         mods.forEach((id, version) -> text(odds, id + "@" + version + "|"));
         files(server, odds, "loot_modifiers", "loot");
         text(odds, RemovedItems.fingerprint());
-        same(helper, "the kept chances", odds.hash().toString(), OddsStore.keyOf(server));
+        same(helper, "the kept chances", odds.hash().toString(), CacheKeys.odds(server));
 
         Hasher fingerprint = Hashing.sha256().newHasher();
         text(fingerprint, "8|" + game + "|");
@@ -213,7 +213,7 @@ public final class SavedLootTests {
         } catch (IOException e) {
             throw new AssertionError("couldn't read the template changes", e);
         }
-        same(helper, "the first views", fingerprint.hash().toString(), LootIndexStore.fingerprintOf(server));
+        same(helper, "the first views", fingerprint.hash().toString(), CacheKeys.fingerprint(server));
 
         Registry<Structure> structures = server.registryAccess().registryOrThrow(Registries.STRUCTURE);
         Registry<StructureTemplatePool> pools = server.registryAccess().registryOrThrow(Registries.TEMPLATE_POOL);
@@ -245,7 +245,7 @@ public final class SavedLootTests {
         new TreeSet<>(LootIndex.tableIds(server)).stream().filter(id -> id.getPath().startsWith("chests/"))
                 .forEach(id -> text(tables, id + "=" + LootIndex.tableHash(server, id) + "|"));
         JustEnoughStructures.LOGGER.info("In the test of what saved loot is kept under: scan {}, rolls {}, chances {}, first views {}, chest tables {}",
-                LootIndexStore.packKeyOf(), LootIndexStore.rollsKeyOf(server), OddsStore.keyOf(server), LootIndexStore.fingerprintOf(server), tables.hash());
+                CacheKeys.scan(), CacheKeys.rolls(server), CacheKeys.odds(server), CacheKeys.fingerprint(server), tables.hash());
         helper.succeed();
     }
 

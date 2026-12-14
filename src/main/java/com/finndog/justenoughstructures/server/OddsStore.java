@@ -6,21 +6,15 @@ import com.finndog.justenoughstructures.JustEnoughStructures;
 import com.finndog.justenoughstructures.SafeFiles;
 import com.finndog.justenoughstructures.loot.LootIndex;
 import com.finndog.justenoughstructures.loot.LootOdds;
-import com.finndog.justenoughstructures.loot.RemovedItems;
 import com.finndog.justenoughstructures.network.Blobs;
 import com.finndog.justenoughstructures.network.Codecs;
-import com.google.common.hash.Hasher;
-import com.google.common.hash.Hashing;
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.HashMap;
-import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 import java.util.function.BooleanSupplier;
-import net.minecraft.SharedConstants;
 import net.minecraft.core.RegistryAccess;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.resources.ResourceLocation;
@@ -31,18 +25,15 @@ import net.minecraft.server.MinecraftServer;
  * for come back at once, and the loot index's rolls use them instead of rolling.
  *
  * <p>Each table's odds are kept under its hash ({@link LootIndex#tableHash}), with the tables it nests
- * and the item tags it gives, so a table that changed, or whose nested tables or tags did, is rolled again. They're in a file named after everything else a roll depends on: the game and every
+ * and the item tags it gives, so a table that changed, or whose nested tables or tags did, is rolled again. They're in a file named after everything else a roll depends on ({@link CacheKeys#odds}): the game and every
  * mod's version, the files of loot modifiers and of Loot Integrations, which change what a table
- * gives as it's rolled, and Item Obliterator's config, which takes items out ({@link RemovedItems}).
+ * gives as it's rolled, and Item Obliterator's config, which takes items out ({@link com.finndog.justenoughstructures.loot.RemovedItems}).
  * Other mods' configs can change rolls too and aren't in it. Structure and pool files aren't in it
  * either, so changing a datapack's structures keeps every table's odds. Items are kept by name, as
  * each world of the game can number them its own way.
  */
 public final class OddsStore {
-    /** Bump when what's kept, or how it's rolled, changes. 3: items by name, not by number. */
-    private static final String FORMAT = "3";
     private static final int KEPT_FILES = 4;
-    private static final List<String> SOURCES = List.of("loot_modifiers", "loot");
     private static final String SUFFIX = ".odds";
 
     /**
@@ -59,8 +50,6 @@ public final class OddsStore {
     private static final Map<ResourceLocation, String> hashes = new HashMap<>();
     private static String key;
     private static boolean changed;
-    /** Added to the key, as a changed loot modifier changes it. Test hook. */
-    private static volatile String keySalt = "";
     /**
      * Whether what's kept is for the game as it's loaded now. From a start or /reload until
      * {@link #refresh} has read the odds for it, the tables and the file they belong in may have
@@ -84,7 +73,7 @@ public final class OddsStore {
      * are deleted instead, so they're rolled again: here, once it's known which they are.
      */
     static void refresh(MinecraftServer server, BooleanSupplier current, boolean wipe) {
-        String now = keyOf(server);
+        String now = CacheKeys.odds(server);
         if (wipe && now != null) {
             Path file = file(now);
             try {
@@ -189,32 +178,6 @@ public final class OddsStore {
 
     private static String hash(MinecraftServer server, ResourceLocation table) {
         return hashes.computeIfAbsent(table, t -> LootIndex.tableHash(server, t));
-    }
-
-    /** Makes the key another, as a changed loot modifier does, from the next start or /reload; "" for none. Test hook. */
-    public static void saltKey(String salt) {
-        keySalt = salt;
-    }
-
-    /** A hash of what every table's rolls depend on besides the table itself, or null if the files can't be read. */
-    public static String keyOf(MinecraftServer server) {
-        try {
-            Hasher hasher = Hashing.sha256().newHasher();
-            //? if >=26.1 {
-            /*String game = SharedConstants.getCurrentVersion().name();
-            *///?} else {
-            String game = SharedConstants.getCurrentVersion().getName();
-            //?}
-            hasher.putString(FORMAT + "|" + game + "|", StandardCharsets.UTF_8);
-            new TreeMap<>(JustEnoughStructures.modVersions()).forEach((id, version) -> hasher.putString(id + "@" + version + "|", StandardCharsets.UTF_8));
-            LootIndexStore.hashFiles(hasher, server.getResourceManager(), SOURCES, null);
-            hasher.putString(RemovedItems.fingerprint(), StandardCharsets.UTF_8);
-            hasher.putString(keySalt, StandardCharsets.UTF_8);
-            return hasher.hash().toString();
-        } catch (IOException | RuntimeException e) {
-            JesLog.debug("Couldn't fingerprint what loot rolls depend on, so no odds are kept", e);
-            return null;
-        }
     }
 
     private static Path file(String key) {

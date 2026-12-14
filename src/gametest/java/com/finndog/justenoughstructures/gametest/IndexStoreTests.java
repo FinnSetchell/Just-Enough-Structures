@@ -10,11 +10,11 @@ import com.finndog.justenoughstructures.network.Blobs;
 import com.finndog.justenoughstructures.network.JesNetwork;
 import com.finndog.justenoughstructures.network.LootCodecs;
 import com.finndog.justenoughstructures.network.Messages;
+import com.finndog.justenoughstructures.server.CacheKeys;
 import com.finndog.justenoughstructures.server.JesServer;
 import com.finndog.justenoughstructures.server.LootIndexStore;
 import com.finndog.justenoughstructures.server.SpareTime;
 import java.io.ByteArrayOutputStream;
-import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -243,7 +243,7 @@ public final class IndexStoreTests {
                 pace.keep();
                 helper.assertTrue(idle.isDone(), "the loot index's thread is still busy with the last build");
                 started[0] = true;
-                forgetSaved(JustEnoughStructures.cacheDir().resolve("loot-index"), LootIndexStore.packKeyOf());
+                forgetSaved(JustEnoughStructures.cacheDir().resolve("loot-index"), CacheKeys.scan());
                 LootIndexStore.watchProgress(done::set);
                 // What the server starting does with the index (JesServer's reload). Nobody asks for it.
                 LootIndexStore.refresh(server);
@@ -270,7 +270,7 @@ public final class IndexStoreTests {
         JesNetwork.setServerSender(recorder(player, server.registryAccess(), before, sent, progress -> {
         }));
         long keptEvery = LootIndex.keepSoFarEvery(0);
-        forgetSaved(JustEnoughStructures.cacheDir().resolve("loot-index"), LootIndexStore.packKeyOf());
+        forgetSaved(JustEnoughStructures.cacheDir().resolve("loot-index"), CacheKeys.scan());
         LootIndexStore.stop();
         JesServer.onRequestIndex(player);
         boolean[] done = new boolean[1];
@@ -326,7 +326,7 @@ public final class IndexStoreTests {
         rescanAfter(helper, "the test mod's new version", () -> {
             helper.assertTrue(real.containsKey(TEST_MOD), "the test mod isn't among the mods: " + real.keySet());
             LootIndexStore.stop();
-            StructureScan kept = LootIndexStore.read(folder, LootIndexStore.packKeyOf());
+            StructureScan kept = LootIndexStore.read(folder, CacheKeys.scan());
             helper.assertTrue(kept != null && !kept.parts().isEmpty(), "the build from nothing saved no parts");
             List<ResourceLocation> owned = kept.parts().keySet().stream().filter(id -> kept.parts().get(id).containsKey("mod:" + TEST_MOD)).toList();
             helper.assertTrue(owned.isEmpty(), "structures name the test mod as an owner, which owns none: " + owned);
@@ -340,7 +340,7 @@ public final class IndexStoreTests {
                 owners.put("mod:" + TEST_MOD, real.get(TEST_MOD));
                 parts.put(id, owners);
             }
-            LootIndexStore.write(folder, LootIndexStore.packKeyOf(), kept.withParts(parts));
+            LootIndexStore.write(folder, CacheKeys.scan(), kept.withParts(parts));
             Map<String, String> bumped = new TreeMap<>(real);
             bumped.put(TEST_MOD, real.get(TEST_MOD) + "-bumped");
             JustEnoughStructures.setModVersions(() -> bumped);
@@ -357,7 +357,7 @@ public final class IndexStoreTests {
         Path folder = JustEnoughStructures.cacheDir().resolve("loot-index");
         rescanAfter(helper, "one template and one pool changed", () -> {
             LootIndexStore.stop();
-            StructureScan kept = LootIndexStore.read(folder, LootIndexStore.packKeyOf());
+            StructureScan kept = LootIndexStore.read(folder, CacheKeys.scan());
             helper.assertTrue(kept != null && !kept.parts().isEmpty(), "the build from nothing saved no parts");
             Map<String, Set<ResourceLocation>> named = new TreeMap<>();
             kept.parts().forEach((id, parts) -> parts.keySet().forEach(part -> named.computeIfAbsent(part, p -> new java.util.TreeSet<>()).add(id)));
@@ -376,7 +376,7 @@ public final class IndexStoreTests {
                 changed.replaceAll((part, hash) -> part.equals(template) || part.equals(pool) ? "changed since" : hash);
                 parts.put(id, changed);
             });
-            LootIndexStore.write(folder, LootIndexStore.packKeyOf(), kept.withParts(parts));
+            LootIndexStore.write(folder, CacheKeys.scan(), kept.withParts(parts));
             JustEnoughStructures.LOGGER.info("In the test of a changed input: {} and {} changed, made into {}", template, pool, expected);
             return expected;
         }, () -> {
@@ -398,7 +398,7 @@ public final class IndexStoreTests {
         CompletableFuture<?>[] settled = new CompletableFuture<?>[1];
         String[] verdict = {null};
         LootIndexStore.stop();
-        forgetSaved(JustEnoughStructures.cacheDir().resolve("loot-index"), LootIndexStore.packKeyOf());
+        forgetSaved(JustEnoughStructures.cacheDir().resolve("loot-index"), CacheKeys.scan());
         LootIndexStore.watchProgress(d -> generated.incrementAndGet());
         LootIndexStore.refresh(server);
         Pace pace = new Pace(server);
@@ -480,7 +480,7 @@ public final class IndexStoreTests {
         Runnable letGo = () -> com.finndog.justenoughstructures.loot.ScanParts.failWritingOut(Set.of());
         com.finndog.justenoughstructures.loot.ScanParts.failWritingOut(Set.of(IGLOO));
         LootIndexStore.stop();
-        forgetSaved(folder, LootIndexStore.packKeyOf());
+        forgetSaved(folder, CacheKeys.scan());
         LootIndexStore.refresh(server);
         Pace pace = new Pace(server);
         helper.succeedWhen(() -> {
@@ -709,7 +709,7 @@ public final class IndexStoreTests {
         JesNetwork.setServerSender(recorder(player, server.registryAccess(), before, sent, progress -> {
         }));
         // Built from nothing and saved, as on a server's first start: what was saved for these sources goes first.
-        String fingerprint = LootIndexStore.packKeyOf();
+        String fingerprint = CacheKeys.scan();
         Path saved = JustEnoughStructures.cacheDir().resolve("loot-index");
         LootIndexStore.stop();
         forgetSaved(saved, fingerprint);
@@ -786,7 +786,7 @@ public final class IndexStoreTests {
         JesNetwork.setServerSender(recorder(player, server.registryAccess(), before, sent, progress -> {
         }));
         Path folder = JustEnoughStructures.cacheDir().resolve("loot-index");
-        String fingerprint = LootIndexStore.packKeyOf();
+        String fingerprint = CacheKeys.scan();
         int structures = server.registryAccess().registryOrThrow(Registries.STRUCTURE).size();
         // 0: a build from nothing. 1: waiting for what it saves after sending its index. 2: built again
         // from nothing, to be cut short once its early index is out. 3: the start after the cut.
@@ -900,9 +900,9 @@ public final class IndexStoreTests {
     public static void fingerprintIsKnownWhileACutShortBuildGoesOn(GameTestHelper helper) {
         MinecraftServer server = helper.getLevel().getServer();
         Path folder = JustEnoughStructures.cacheDir().resolve("loot-index");
-        String fingerprint = LootIndexStore.fingerprintOf(server);
+        String fingerprint = CacheKeys.fingerprint(server);
         // What the scan and what a cut-short build keeps are saved under.
-        String pack = LootIndexStore.packKeyOf();
+        String pack = CacheKeys.scan();
         // 0: the build from nothing, held at its third structure. 1: the start after the cut, held at its first.
         AtomicInteger stage = new AtomicInteger();
         CountDownLatch cutHeld = new CountDownLatch(1);

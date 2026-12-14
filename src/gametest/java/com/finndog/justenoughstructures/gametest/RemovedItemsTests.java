@@ -7,7 +7,7 @@ import com.finndog.justenoughstructures.loot.LootOdds;
 import com.finndog.justenoughstructures.loot.LootRolls;
 import com.finndog.justenoughstructures.loot.RemovedItems;
 import com.finndog.justenoughstructures.loot.StructureScan;
-import com.finndog.justenoughstructures.server.OddsStore;
+import com.finndog.justenoughstructures.server.CacheKeys;
 import elocindev.item_obliterator.fabric_quilt.ItemObliterator;
 import java.util.Map;
 import java.util.Objects;
@@ -42,7 +42,7 @@ public final class RemovedItemsTests {
         ResourceLocation eye = Ids.parse("spider_eye");
         ResourceLocation bone = Ids.parse("bone");
         ResourceLocation structure = Ids.parse("desert_pyramid");
-        String keyBefore = OddsStore.keyOf(server);
+        String keyBefore = CacheKeys.odds(server);
         ItemObliterator.Config.blacklisted_items.add("// spider eyes, for the game test");
         ItemObliterator.Config.blacklisted_items.add("!minecraft:spider_e.e");
         RemovedItems.forget();
@@ -79,12 +79,12 @@ public final class RemovedItemsTests {
             helper.assertTrue(Set.of(bone).equals(index.placedByStructure().get(structure)),
                     "the loot index lists what the structure places as " + index.placedByStructure().get(structure));
 
-            helper.assertFalse(Objects.equals(keyBefore, OddsStore.keyOf(server)), "odds are kept under the same name whatever Item Obliterator removes");
+            helper.assertFalse(Objects.equals(keyBefore, CacheKeys.odds(server)), "odds are kept under the same name whatever Item Obliterator removes");
         } finally {
             ItemObliterator.Config.blacklisted_items.clear();
             RemovedItems.forget();
         }
-        helper.assertTrue(Objects.equals(keyBefore, OddsStore.keyOf(server)), "odds aren't kept under their old name once nothing is removed again");
+        helper.assertTrue(Objects.equals(keyBefore, CacheKeys.odds(server)), "odds aren't kept under their old name once nothing is removed again");
         LootOdds again = LootRolls.odds(level, pyramid, 2000, pyramid.hashCode());
         helper.assertTrue(again.rows().stream().anyMatch(r -> r.example().is(Items.SPIDER_EYE)), "the desert pyramid doesn't give spider eyes once they're no longer removed");
         helper.succeed();

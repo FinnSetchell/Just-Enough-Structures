@@ -1,7 +1,6 @@
 package com.finndog.justenoughstructures.server;
 
 import com.finndog.justenoughstructures.CacheFiles;
-import com.finndog.justenoughstructures.Folders;
 import com.finndog.justenoughstructures.JesLog;
 import com.finndog.justenoughstructures.JustEnoughStructures;
 import com.finndog.justenoughstructures.Players;
@@ -10,27 +9,21 @@ import com.finndog.justenoughstructures.Threads;
 import com.finndog.justenoughstructures.capture.StructureCapture;
 import com.finndog.justenoughstructures.loot.LootIndex;
 import com.finndog.justenoughstructures.loot.LootIntegrations;
-import com.finndog.justenoughstructures.loot.ScanParts;
 import com.finndog.justenoughstructures.loot.LootMath;
 import com.finndog.justenoughstructures.loot.LootOdds;
 import com.finndog.justenoughstructures.loot.LootRolls;
+import com.finndog.justenoughstructures.loot.ScanParts;
 import com.finndog.justenoughstructures.loot.StructureScan;
 import com.finndog.justenoughstructures.network.Blobs;
 import com.finndog.justenoughstructures.network.Codecs;
 import com.finndog.justenoughstructures.network.LootCodecs;
-import com.finndog.justenoughstructures.overrides.LootOverrides;
 import com.google.common.hash.HashCode;
-import com.google.common.hash.Hasher;
-import com.google.common.hash.Hashing;
 import java.io.IOException;
-import java.io.InputStream;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Iterator;
 import java.util.List;
@@ -48,21 +41,18 @@ import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.IntConsumer;
 import java.util.stream.Collectors;
-import net.minecraft.SharedConstants;
 import net.minecraft.core.RegistryAccess;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.server.packs.resources.Resource;
-import net.minecraft.server.packs.resources.ResourceManager;
 
 /**
  * The loot index, saved to disk so it's only rebuilt when its sources change.
  *
  * <p>The slow part, which loot tables each structure uses and what it places itself, is saved as a {@link StructureScan}
- * under a key of the game, JES and the set of mods ({@link ScanParts#packKey}): a mod added or taken
+ * under a key of the game, JES and the set of mods ({@link CacheKeys#scan}): a mod added or taken
  * out rebuilds the whole scan. Within it each structure's entry keeps what it was made from, part by
  * part ({@link ScanParts}): the structure, the pools, processor lists and templates it reaches, and
  * the versions of the mods that own it. A start generates again only the structures where one of
@@ -89,14 +79,9 @@ import net.minecraft.server.packs.resources.ResourceManager;
  * get the finished index when it's done.
  */
 public final class LootIndexStore {
-    /** Bump when the saved format or what goes in it changes, so old files aren't read as new. */
-    private static final String FORMAT = "8";
     private static final int KEPT_FILES = 4;
     /** What a build cut short kept, beside the finished scans' ".bin" files. */
     private static final String KEPT_SUFFIX = ".partial";
-    // Loot modifiers are Forge's and NeoForge's, listed in forge/ or neoforge/ except on NeoForge from 26.1.
-    private static final List<String> SOURCES = List.of(Folders.STRUCTURES, "worldgen/structure", "worldgen/template_pool",
-            "worldgen/processor_list", "loot_modifiers");
     /**
      * How many times each loot table is rolled for the index. The odds players see are rolled more
      * times from the same seed in the same level, so whatever these rolls find has a chance there too,
@@ -127,7 +112,7 @@ public final class LootIndexStore {
     private static LootIndex index;
     private static byte[] payload;
     private static String fingerprint;
-    // What the scan is saved under (ScanParts.packKey), and what its rolls depend on (rollsKeyOf).
+    // What the scan is saved under and what its rolls depend on (CacheKeys).
     private static String packKey;
     private static String rollsKey;
     private static boolean checking;
@@ -145,8 +130,6 @@ public final class LootIndexStore {
     // The items chest loot can give, sent with progress so recipe viewers can show a waiting row on
     // them. Null until worked out for a build. Written on the index's thread.
     private static volatile Set<ResourceLocation> chestItems;
-    // For the debug log: what each source file hashed to last time, to say which ones changed.
-    private static volatile Map<String, HashCode> lastFiles = Map.of();
     // For tests: the tables the last check of a saved index found to roll again. Null until one is checked.
     private static volatile Set<ResourceLocation> lastToRoll;
     // For tests: the structures the last check of a saved index found made from something that has changed. Null until one is checked.
@@ -217,10 +200,10 @@ public final class LootIndexStore {
         CompletableFuture<Void> odds = CompletableFuture.runAsync(() -> OddsStore.refresh(server, () -> generation == GENERATION.get(), wiping), ODDS);
         inBackground(server, generation, () -> {
             long started = System.nanoTime();
-            Sources sources = sourcesOf(server);
+            CacheKeys.Sources sources = CacheKeys.sources(server);
             String current = sources.fingerprint();
-            String pack = packKeyOf();
-            String rolls = rollsKeyOf(server);
+            String pack = CacheKeys.scan();
+            String rolls = CacheKeys.rolls(server);
             if (generation != GENERATION.get()) {
                 return;
             }
@@ -920,33 +903,6 @@ public final class LootIndexStore {
         return new LootIndex(tables, items, placed, kinds);
     }
 
-    /** What the scan is saved under: the same while the game, JES and the set of mods are (see {@link ScanParts#packKey}). Also for tests that delete what is saved. */
-    public static String packKeyOf() {
-        //? if >=26.1 {
-        /*String game = SharedConstants.getCurrentVersion().name();
-        *///?} else {
-        String game = SharedConstants.getCurrentVersion().getName();
-        //?}
-        return ScanParts.packKey(FORMAT, game);
-    }
-
-    /**
-     * What the rolls kept with a scan depend on besides each table: the loot modifier files and every
-     * mod's version, as mod code can change what a table gives as it's rolled. Null if the files can't
-     * be read, and then nothing is saved. Also for tests.
-     */
-    public static String rollsKeyOf(MinecraftServer server) {
-        try {
-            Hasher hasher = Hashing.sha256().newHasher();
-            new TreeMap<>(JustEnoughStructures.modVersions()).forEach((id, version) -> hasher.putString(id + "@" + version + "|", StandardCharsets.UTF_8));
-            hashFiles(hasher, server.getResourceManager(), List.of("loot_modifiers"), null);
-            return hasher.hash().toString();
-        } catch (IOException | RuntimeException e) {
-            JesLog.debug("Couldn't read the loot modifier files, so the loot index won't be saved", e);
-            return null;
-        }
-    }
-
     /** The saved scan without the structures the game no longer has. */
     private static StructureScan stillHere(MinecraftServer server, StructureScan saved) {
         Set<ResourceLocation> now = server.registryAccess().registryOrThrow(Registries.STRUCTURE).keySet();
@@ -1003,89 +959,6 @@ public final class LootIndexStore {
         }
         lastStale = Set.copyOf(stale);
         return stale;
-    }
-
-    /**
-     * A hash of the game and mod versions, every structure, pool, processor, template and loot
-     * modifier file, in every mod and datapack, and Pack tools' changes to templates: what the
-     * structure list's pictures and its saved first views are
-     * kept under, as a structure's picture can change with any of them. Null if the files couldn't be
-     * read. The loot index's scan is kept under {@link #packKeyOf} instead, structure by structure.
-     */
-    public static String fingerprintOf(MinecraftServer server) {
-        return sourcesOf(server).fingerprint();
-    }
-
-    /**
-     * The fingerprint ({@link #fingerprintOf}), and the hash of each source file by its place, which the
-     * check of a saved scan uses for templates rather than reading them all again. A null fingerprint
-     * and no files if they couldn't be read.
-     */
-    private record Sources(String fingerprint, Map<String, HashCode> files) {
-    }
-
-    private static Sources sourcesOf(MinecraftServer server) {
-        try {
-            Hasher hasher = Hashing.sha256().newHasher();
-            //? if >=26.1 {
-            /*String game = SharedConstants.getCurrentVersion().name();
-            *///?} else {
-            String game = SharedConstants.getCurrentVersion().getName();
-            //?}
-            hasher.putString(FORMAT + "|" + game + "|", StandardCharsets.UTF_8);
-            new TreeMap<>(JustEnoughStructures.modVersions()).forEach((id, version) ->
-                    hasher.putString(id + "@" + version + "|", StandardCharsets.UTF_8));
-            Map<String, HashCode> files = new HashMap<>();
-            hashFiles(hasher, server.getResourceManager(), SOURCES, files);
-            // Pack tools' changes, as read when the templates are, at the start and on each /reload.
-            LootOverrides.hashPatches(hasher);
-            if (JesLog.enabled()) {
-                logChanges(files);
-            }
-            return new Sources(hasher.hash().toString(), files);
-        } catch (IOException | RuntimeException e) {
-            JesLog.debug("Couldn't fingerprint the loot index's sources, so it won't be saved", e);
-            return new Sources(null, Map.of());
-        }
-    }
-
-    /**
-     * Hashes the name and bytes of every file in these folders of the server's data, from every mod
-     * and datapack, in the same order each time. Each file's hash also goes in {@code files}, unless
-     * that is null.
-     */
-    static void hashFiles(Hasher hasher, ResourceManager resources, List<String> sources, Map<String, HashCode> files) throws IOException {
-        for (String source : sources) {
-            for (Map.Entry<ResourceLocation, Resource> file : new TreeMap<>(resources.listResources(source, path -> true)).entrySet()) {
-                hasher.putString(file.getKey().toString(), StandardCharsets.UTF_8);
-                try (InputStream in = file.getValue().open()) {
-                    byte[] bytes = in.readAllBytes();
-                    hasher.putBytes(bytes);
-                    if (files != null) {
-                        files.put(file.getKey().toString(), Hashing.murmur3_128().hashBytes(bytes));
-                    }
-                }
-            }
-        }
-    }
-
-    /**
-     * For the debug log: which source files changed since the last fingerprint. A pack whose files
-     * come out different on every reload has its whole index built again each time.
-     */
-    private static void logChanges(Map<String, HashCode> files) {
-        Map<String, HashCode> before = lastFiles;
-        lastFiles = files;
-        if (before.isEmpty()) {
-            return;
-        }
-        List<String> changed = files.entrySet().stream().filter(e -> !e.getValue().equals(before.get(e.getKey())))
-                .map(Map.Entry::getKey).sorted().toList();
-        List<String> gone = before.keySet().stream().filter(file -> !files.containsKey(file)).sorted().toList();
-        if (!changed.isEmpty() || !gone.isEmpty()) {
-            JesLog.debug("Since the last check of the loot index, {} of its source files changed or are new {} and {} are gone {}",
-                    changed.size(), changed.subList(0, Math.min(10, changed.size())), gone.size(), gone.subList(0, Math.min(10, gone.size())));
-        }
     }
 
     private static Path folder() {

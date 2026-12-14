@@ -4,6 +4,7 @@ import com.finndog.justenoughstructures.Ids;
 import com.finndog.justenoughstructures.JustEnoughStructures;
 import com.finndog.justenoughstructures.loot.LootOdds;
 import com.finndog.justenoughstructures.loot.LootRolls;
+import com.finndog.justenoughstructures.server.CacheKeys;
 import com.finndog.justenoughstructures.server.JesServer;
 import com.finndog.justenoughstructures.server.LootIndexStore;
 import com.finndog.justenoughstructures.server.OddsStore;
@@ -247,7 +248,7 @@ public final class ReloadCommandTests {
                     }
                 }
                 if (stage[0] == 0) {
-                    OddsStore.saltKey("reload-command-test");
+                    CacheKeys.saltOdds("reload-command-test");
                     reloadsBefore[0] = JesServer.reloads();
                     reloading.set(TestSupport.reload(server));
                     stage[0] = 1;
@@ -256,7 +257,7 @@ public final class ReloadCommandTests {
             if (stage[0] == 1) {
                 helper.assertTrue(reloading.get().isDone() && JesServer.reloads() > reloadsBefore[0], "still reloading with the change");
                 // At once, as a pack maker typing /jes reload straight after /reload would.
-                after[0] = folder.resolve("odds-" + OddsStore.keyOf(server) + ".odds");
+                after[0] = folder.resolve("odds-" + CacheKeys.odds(server) + ".odds");
                 if (after[0].equals(before[0])) {
                     failed[0] = "the /reload didn't change the setup the loot chances are kept for, so this shows nothing";
                     stage[0] = 3;
@@ -277,7 +278,7 @@ public final class ReloadCommandTests {
                 // The command's refresh has worked out its key once the kept chances are ready again,
                 // so the salt goes at once, not only at the end, which a test that times out never reaches.
                 if (OddsStore.isReady()) {
-                    OddsStore.saltKey("");
+                    CacheKeys.saltOdds("");
                 }
                 if (said(said, "failed")) {
                     failed[0] = "jes reload said the loot index couldn't be built again";
@@ -304,7 +305,7 @@ public final class ReloadCommandTests {
             }
             // Every stage before waits by throwing, so only the last one gets here.
             if (undone.get() == null) {
-                OddsStore.saltKey("");
+                CacheKeys.saltOdds("");
                 deleteQuietly(marker[0]);
                 if (after[0] != null && Arrays.equals(readOrNull(after[0]), DECOY)) {
                     deleteQuietly(after[0]);

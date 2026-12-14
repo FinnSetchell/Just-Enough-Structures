@@ -6,6 +6,7 @@ import com.finndog.justenoughstructures.loot.LootOdds;
 import com.finndog.justenoughstructures.loot.LootRolls;
 import com.finndog.justenoughstructures.network.JesNetwork;
 import com.finndog.justenoughstructures.overrides.LootOverrides;
+import com.finndog.justenoughstructures.server.CacheKeys;
 import com.finndog.justenoughstructures.server.JesServer;
 import com.finndog.justenoughstructures.server.LootIndexStore;
 import com.finndog.justenoughstructures.server.OddsStore;
@@ -78,7 +79,7 @@ public final class KeptOddsTests {
         // Why the test failed, once it has: it stays failed, though the odds are ready once the build is let go.
         String[] failed = {null};
         LootIndexStore.stop();
-        IndexStoreTests.forgetSaved(JustEnoughStructures.cacheDir().resolve("loot-index"), LootIndexStore.packKeyOf());
+        IndexStoreTests.forgetSaved(JustEnoughStructures.cacheDir().resolve("loot-index"), CacheKeys.scan());
         LootIndexStore.watchProgress(d -> {
             // On the index's thread: the first build after this holds at its first structure until let go,
             // and never once the test is over.

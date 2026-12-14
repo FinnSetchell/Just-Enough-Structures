@@ -81,18 +81,6 @@ public final class ScanParts {
     }
 
     /**
-     * The scan file of a pack: the same as long as the game, JES and the set of mods are. A mod added
-     * or taken out can change any structure, through code that reaches into others', so then every
-     * structure is generated again. A mod's new version only changes the structures it owns.
-     */
-    public static String packKey(String format, String game) {
-        StringBuilder text = new StringBuilder(format).append('|').append(game).append('|')
-                .append(JustEnoughStructures.modVersions().getOrDefault(JustEnoughStructures.MOD_ID, "")).append('|');
-        new TreeSet<>(JustEnoughStructures.modVersions().keySet()).forEach(mod -> text.append(mod).append('|'));
-        return Hashing.sha256().hashString(text, StandardCharsets.UTF_8).toString();
-    }
-
-    /**
      * The mods whose version a structure's scan depends on: the one its id is from, and the one its
      * type is from, whose code places it. The mods whose code its pools and processors name count too
      * ({@link #codeMods}). This is the rule to change if more mods should count.

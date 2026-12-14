@@ -6,6 +6,7 @@ import com.finndog.justenoughstructures.loot.LootFormat;
 import com.finndog.justenoughstructures.loot.LootOdds;
 import com.finndog.justenoughstructures.loot.LootRolls;
 import com.finndog.justenoughstructures.overrides.LootOverrides;
+import com.finndog.justenoughstructures.server.CacheKeys;
 import com.finndog.justenoughstructures.server.JesServer;
 import com.finndog.justenoughstructures.server.LootIndexStore;
 import com.finndog.justenoughstructures.server.OddsStore;
@@ -57,7 +58,7 @@ public final class ChestKindsTests {
         }
         LootOverrides.setFolder(dir);
         // Kept odds from an earlier run of this test, under the same table's hash, aren't read.
-        OddsStore.saltKey("chest-kinds-" + System.nanoTime());
+        CacheKeys.saltOdds("chest-kinds-" + System.nanoTime());
         String[] failed = {null};
         int[] stage = {0};
         AtomicReference<CompletableFuture<Void>> reloading = new AtomicReference<>();
@@ -71,7 +72,7 @@ public final class ChestKindsTests {
             if (failed[0] != null || stage[0] == 3) {
                 if (undone.get() == null) {
                     LootOverrides.remove(TABLE);
-                    OddsStore.saltKey("");
+                    CacheKeys.saltOdds("");
                     reloadsBefore[0] = JesServer.reloads();
                     undone.set(TestSupport.reload(server));
                 }

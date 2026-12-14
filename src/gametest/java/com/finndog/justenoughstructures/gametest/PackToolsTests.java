@@ -15,14 +15,14 @@ import com.finndog.justenoughstructures.catalog.StructureInfo;
 import com.finndog.justenoughstructures.loot.LootIndex;
 import com.finndog.justenoughstructures.network.Blobs;
 import com.finndog.justenoughstructures.network.CaptureCodecs;
+import com.finndog.justenoughstructures.network.JesNetwork;
 import com.finndog.justenoughstructures.network.LootCodecs;
 import com.finndog.justenoughstructures.network.PackToolsCodecs;
-import com.finndog.justenoughstructures.network.JesNetwork;
 import com.finndog.justenoughstructures.overrides.ContainerPatches;
 import com.finndog.justenoughstructures.overrides.LootOverrides;
+import com.finndog.justenoughstructures.server.CacheKeys;
 import com.finndog.justenoughstructures.server.Captures;
 import com.finndog.justenoughstructures.server.JesServer;
-import com.finndog.justenoughstructures.server.LootIndexStore;
 import com.finndog.justenoughstructures.server.PackToolsServer;
 import com.finndog.justenoughstructures.server.PackToolsState;
 import com.finndog.justenoughstructures.server.SavedPreviews;
@@ -97,12 +97,12 @@ public final class PackToolsTests {
         }
         LootOverrides.setFolder(dir);
         try {
-            String before = LootIndexStore.fingerprintOf(server);
+            String before = CacheKeys.fingerprint(server);
             helper.assertTrue(before != null, "the structure fingerprint couldn't be worked out");
             List<String> unchanged = new ArrayList<>();
             for (String name : List.of("blocks.json", "containers.json", "spawners.json", "mobs.json")) {
                 Files.writeString(dir.resolve(name), "{\"format\":1,\"patches\":[],\"removed\":[],\"note\":\"" + name + "\"}");
-                String after = LootIndexStore.fingerprintOf(server);
+                String after = CacheKeys.fingerprint(server);
                 if (before.equals(after)) {
                     unchanged.add(name);
                 }
