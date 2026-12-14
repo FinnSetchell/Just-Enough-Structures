@@ -485,7 +485,7 @@ public final class EditDataTests {
         return (Container) plot.level().getBlockEntity(plot.first(target));
     }
 
-    private static String at(BlockPos pos) {
+    static String at(BlockPos pos) {
         return pos.getX() + " " + pos.getY() + " " + pos.getZ();
     }
 

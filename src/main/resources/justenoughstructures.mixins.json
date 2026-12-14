@@ -12,6 +12,7 @@
     "EditDespawnMixin",
     "EditLootMixin",
     "EditMobsMixin",
+    "EditRespawnMixin",
     "EditTicksMixin",
     "EditVoidsMixin",
     "C2meRandomMixin",
