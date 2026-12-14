@@ -163,7 +163,7 @@ public final class EditPlaceTests {
         String[] failed = {null};
         helper.succeedWhen(() -> {
             helper.assertTrue(failed[0] == null, String.valueOf(failed[0]));
-            PlacedStructure placed = EditSessions.placed(BASTION);
+            PlacedStructure placed = EditCopyTests.placedInRealTime(BASTION);
             helper.assertTrue(placed != null, BASTION + " isn't placed yet");
             try {
                 List<PlacedStructure.Change> unsaved = placed.changes(level, false).inPieces();
