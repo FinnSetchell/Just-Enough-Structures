@@ -2,8 +2,8 @@ package com.finndog.justenoughstructures.server;
 
 import com.finndog.justenoughstructures.JesLog;
 import com.finndog.justenoughstructures.JustEnoughStructures;
-import com.finndog.justenoughstructures.loot.LootIndex;
 import com.finndog.justenoughstructures.loot.LootOdds;
+import com.finndog.justenoughstructures.loot.LootTables;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -17,7 +17,7 @@ import net.minecraft.server.MinecraftServer;
  * Loot tables' odds kept on disk, so a start or a /reload doesn't roll them again: the odds players ask
  * for come back at once, and the loot index's rolls use them instead of rolling.
  *
- * <p>Each table's odds are kept under its hash ({@link LootIndex#tableHash}), with the tables it nests
+ * <p>Each table's odds are kept under its hash ({@link LootTables#tableHash}), with the tables it nests
  * and the item tags it gives, so a table that changed, or whose nested tables or tags did, is rolled again. They're in a file named after everything else a roll depends on ({@link CacheKeys#odds}): the game and every
  * mod's version, the files of loot modifiers and of Loot Integrations, which change what a table
  * gives as it's rolled, and Item Obliterator's config, which takes items out ({@link com.finndog.justenoughstructures.loot.RemovedItems}).
@@ -159,7 +159,7 @@ public final class OddsStore {
     }
 
     private static String hash(MinecraftServer server, ResourceLocation table) {
-        return hashes.computeIfAbsent(table, t -> LootIndex.tableHash(server, t));
+        return hashes.computeIfAbsent(table, t -> LootTables.tableHash(server, t));
     }
 
     /** For tests: the file the odds are kept in now, or null. */

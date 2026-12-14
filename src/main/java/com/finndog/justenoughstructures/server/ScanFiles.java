@@ -172,6 +172,6 @@ public final class ScanFiles {
             }
             parts.put(structure, of);
         }
-        return new StructureScan(tables, templates, patches, retry, placed, rolled, rolledUnder, parts);
+        return StructureScan.of(tables, templates, patches, retry, placed, rolled, rolledUnder, parts);
     }
 }

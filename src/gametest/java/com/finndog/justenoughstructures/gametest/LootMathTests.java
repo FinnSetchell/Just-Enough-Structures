@@ -2,14 +2,14 @@ package com.finndog.justenoughstructures.gametest;
 
 import com.finndog.justenoughstructures.Ids;
 import com.finndog.justenoughstructures.JustEnoughStructures;
-import com.finndog.justenoughstructures.loot.LootIndex;
 import com.finndog.justenoughstructures.loot.LootIntegrations;
 import com.finndog.justenoughstructures.loot.LootMath;
 import com.finndog.justenoughstructures.loot.LootModifiers;
 import com.finndog.justenoughstructures.loot.LootOdds;
 import com.finndog.justenoughstructures.loot.LootRolls;
+import com.finndog.justenoughstructures.loot.LootTables;
+import com.finndog.justenoughstructures.server.IndexRolls;
 import com.finndog.justenoughstructures.server.LootHooks;
-import com.finndog.justenoughstructures.server.LootIndexStore;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -56,7 +56,7 @@ public final class LootMathTests {
         // 26.1), which the table can't show: such tables are what JES still rolls. So it's left out here.
         ResourceLocation changedByCode = Ids.parse("chests/ancient_city_ice_box");
         List<ResourceLocation> tables = new ArrayList<>();
-        for (ResourceLocation id : LootIndex.tableIds(server)) {
+        for (ResourceLocation id : LootTables.tableIds(server)) {
             if (id.getNamespace().equals("minecraft") && id.getPath().startsWith("chests/") && !id.equals(changedByCode)) {
                 tables.add(id);
             }
@@ -234,7 +234,7 @@ public final class LootMathTests {
         MinecraftServer server = helper.getLevel().getServer();
         LootHooks.Found hooks = new LootHooks.Found(Set.of(WORKED_OUT), false, LootIntegrations.Listing.NONE, LootModifiers.Listing.NONE);
         AtomicReference<Map<ResourceLocation, Boolean>> inFull = new AtomicReference<>();
-        LootIndexStore.rollAsTheIndexDoes(server, Set.of(EXACT, NOT_WORKED_OUT, WORKED_OUT), hooks, inFull::set);
+        IndexRolls.rollAsTheIndexDoes(server, Set.of(EXACT, NOT_WORKED_OUT, WORKED_OUT), hooks, inFull::set);
         helper.succeedWhen(() -> {
             Map<ResourceLocation, Boolean> rolled = inFull.get();
             helper.assertTrue(rolled != null, "the tables haven't all been rolled yet");

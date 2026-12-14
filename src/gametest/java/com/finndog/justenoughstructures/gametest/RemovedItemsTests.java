@@ -5,6 +5,7 @@ import com.finndog.justenoughstructures.loot.LootIndex;
 import com.finndog.justenoughstructures.loot.LootMath;
 import com.finndog.justenoughstructures.loot.LootOdds;
 import com.finndog.justenoughstructures.loot.LootRolls;
+import com.finndog.justenoughstructures.loot.LootTables;
 import com.finndog.justenoughstructures.loot.RemovedItems;
 import com.finndog.justenoughstructures.loot.StructureScan;
 import com.finndog.justenoughstructures.server.CacheKeys;
@@ -67,11 +68,11 @@ public final class RemovedItemsTests {
                 }
             }
 
-            Set<ResourceLocation> chestItems = LootIndex.chestItems(server);
+            Set<ResourceLocation> chestItems = LootTables.chestItems(server);
             helper.assertTrue(!chestItems.contains(eye) && chestItems.contains(bone), "the items chest loot gives have spider eyes " + chestItems.contains(eye)
                     + ", bones " + chestItems.contains(bone));
-            StructureScan scan = new StructureScan(Map.of(structure, Set.of(pyramid)), Map.of(), Map.of(), Set.of(), Map.of(structure, Set.of(eye, bone)),
-                    Map.of(pyramid, new StructureScan.Rolled(LootIndex.tableHash(server, pyramid), Set.of(eye, Ids.parse("nether_star")))));
+            StructureScan scan = StructureScan.of(Map.of(structure, Set.of(pyramid)), Map.of(), Map.of(), Set.of(), Map.of(structure, Set.of(eye, bone)),
+                    Map.of(pyramid, new StructureScan.Rolled(LootTables.tableHash(server, pyramid), Set.of(eye, Ids.parse("nether_star")))), "", Map.of());
             LootIndex index = LootIndex.of(server, scan);
             Set<ResourceLocation> listed = index.itemsByTable().get(pyramid);
             helper.assertTrue(listed != null && !listed.contains(eye) && listed.contains(bone) && listed.contains(Ids.parse("nether_star")),

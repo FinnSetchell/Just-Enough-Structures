@@ -8,6 +8,7 @@ import com.finndog.justenoughstructures.JustEnoughStructures;
 import com.finndog.justenoughstructures.client.ClientIndex;
 import com.finndog.justenoughstructures.loot.LootIndex;
 import com.finndog.justenoughstructures.loot.LootModifiers;
+import com.finndog.justenoughstructures.loot.LootTables;
 import com.finndog.justenoughstructures.loot.RemovedItems;
 import com.finndog.justenoughstructures.loot.StructureScan;
 import java.util.ArrayList;
@@ -80,7 +81,7 @@ final class ModifierItemsScenario {
         Set<ResourceLocation> tables = new TreeSet<>();
         naming.forEach(m -> tables.addAll(m.tables()));
         // The tables as the index reads them, with nothing rolled.
-        LootIndex read = LootIndex.of(server, new StructureScan(Map.of(Ids.parse("justenoughstructures:modifier_check"), tables), Map.of(), Map.of()));
+        LootIndex read = LootIndex.of(server, StructureScan.of(Map.of(Ids.parse("justenoughstructures:modifier_check"), tables), Map.of(), Map.of(), Set.of(), Map.of(), Map.of(), "", Map.of()));
         List<String> missing = new ArrayList<>();
         int checked = 0;
         for (LootModifiers.Modifier m : naming) {
@@ -140,7 +141,7 @@ final class ModifierItemsScenario {
     private static Set<ResourceLocation> named(MinecraftServer server, LootModifiers.Modifier m) {
         Set<ResourceLocation> out = new TreeSet<>(m.items());
         for (ResourceLocation table : m.namedTables()) {
-            out.addAll(LootIndex.itemsIn(server, table, new HashSet<>()));
+            out.addAll(LootTables.itemsIn(server, table, new HashSet<>()));
         }
         return out;
     }

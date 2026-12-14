@@ -12,8 +12,8 @@ import com.finndog.justenoughstructures.Ids;
 import com.finndog.justenoughstructures.JustEnoughStructures;
 import com.finndog.justenoughstructures.Nbt;
 import com.finndog.justenoughstructures.capture.StructureSnapshot;
-import com.finndog.justenoughstructures.loot.LootIndex;
 import com.finndog.justenoughstructures.loot.StructureScan;
+import com.finndog.justenoughstructures.loot.StructureScanner;
 import com.finndog.justenoughstructures.overrides.ContainerPatches;
 import com.finndog.justenoughstructures.overrides.LootOverrides;
 import com.finndog.justenoughstructures.server.PackToolsServer;
@@ -283,16 +283,16 @@ public final class ContainerTests {
         helper.assertTrue(chest != null, "the watchtower has no container with a loot table");
         freshFolder();
         try {
-            StructureScan full = LootIndex.scan(server, List.of(OUTPOST, VILLAGE), done -> {
+            StructureScan full = StructureScanner.scan(server, List.of(OUTPOST, VILLAGE), done -> {
             }, () -> false, new AtomicInteger());
             helper.assertTrue(full.templates().getOrDefault(OUTPOST, Set.of()).contains(TOWER),
                     "the outpost's templates don't include the watchtower: " + full.templates().get(OUTPOST));
             StructureScan marked = withMarker(full);
-            helper.assertTrue(LootIndex.update(server, marked, () -> false) == marked, "nothing changed, but the scan did");
+            helper.assertTrue(StructureScanner.update(server, marked, () -> false) == marked, "nothing changed, but the scan did");
 
             ContainerPatches.save(new ContainerPatches.Patch(TOWER, chest.pos(), BuiltInRegistries.BLOCK.getKey(chest.state().getBlock()),
                     Nbt.string(chest.nbt(), "LootTable"), IGLOO));
-            StructureScan updated = LootIndex.update(server, marked, () -> false);
+            StructureScan updated = StructureScanner.update(server, marked, () -> false);
             helper.assertFalse(updated.tables().getOrDefault(OUTPOST, Set.of()).contains(MARKER), "the outpost wasn't generated again for its changed container");
             helper.assertTrue(updated.tables().getOrDefault(VILLAGE, Set.of()).contains(MARKER), "the village was generated again, though nothing in it changed");
             helper.assertTrue(updated.patches().equals(ContainerPatches.byTemplate()), "the scan doesn't remember the changes it was made with");
@@ -310,12 +310,12 @@ public final class ContainerTests {
         MinecraftServer server = helper.getLevel().getServer();
         freshFolder();
         try {
-            StructureScan full = LootIndex.scan(server, List.of(OUTPOST), done -> {
+            StructureScan full = StructureScanner.scan(server, List.of(OUTPOST), done -> {
             }, () -> false, new AtomicInteger());
             helper.assertTrue(full.retry().isEmpty(), "the outpost was kept to try again, though it generated: " + full.retry());
             // As if the outpost couldn't be generated the first time round.
-            StructureScan failed = new StructureScan(Map.of(), Map.of(), full.patches(), Set.of(OUTPOST));
-            StructureScan updated = LootIndex.update(server, failed, () -> false);
+            StructureScan failed = StructureScan.of(Map.of(), Map.of(), full.patches(), Set.of(OUTPOST), Map.of(), Map.of(), "", Map.of());
+            StructureScan updated = StructureScanner.update(server, failed, () -> false);
             helper.assertTrue(updated.tables().equals(full.tables()), "the outpost's tables weren't found again: " + updated.tables());
             helper.assertTrue(updated.templates().equals(full.templates()), "the outpost's templates weren't found again: " + updated.templates());
             helper.assertTrue(updated.retry().isEmpty(), "the outpost is still kept to try again: " + updated.retry());
@@ -329,7 +329,7 @@ public final class ContainerTests {
     public static void lootIndexFollowsContainerChanges(GameTestHelper helper) {
         MinecraftServer server = helper.getLevel().getServer();
         freshFolder();
-        StructureScan before = withMarker(LootIndex.scan(server, List.of(OUTPOST, VILLAGE), done -> {
+        StructureScan before = withMarker(StructureScanner.scan(server, List.of(OUTPOST, VILLAGE), done -> {
         }, () -> false, new AtomicInteger()));
         StructureTemplate tower = server.getStructureManager().get(TOWER).orElse(null);
         StructureTemplate.StructureBlockInfo chest = tower == null ? null : firstContainer(tower);
@@ -346,7 +346,7 @@ public final class ContainerTests {
         helper.succeedWhen(() -> {
             helper.assertTrue(first.isDone(), "still reloading");
             if (second.get() == null) {
-                after[0] = LootIndex.update(server, before, () -> false);
+                after[0] = StructureScanner.update(server, before, () -> false);
                 ContainerPatches.remove(TOWER, chest.pos());
                 second.set(reload(server));
             }
@@ -366,7 +366,7 @@ public final class ContainerTests {
             marked.add(MARKER);
             tables.put(id, marked);
         });
-        return new StructureScan(tables, scan.templates(), scan.patches());
+        return StructureScan.of(tables, scan.templates(), scan.patches(), Set.of(), Map.of(), Map.of(), "", Map.of());
     }
 
     /** Containers placed from a template know where in it they came from. Ones structure code places don't. */

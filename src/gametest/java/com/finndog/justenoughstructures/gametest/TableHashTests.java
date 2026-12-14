@@ -2,7 +2,7 @@ package com.finndog.justenoughstructures.gametest;
 
 import com.finndog.justenoughstructures.Ids;
 import com.finndog.justenoughstructures.JustEnoughStructures;
-import com.finndog.justenoughstructures.loot.LootIndex;
+import com.finndog.justenoughstructures.loot.LootTables;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonParser;
 import java.util.ArrayList;
@@ -43,12 +43,12 @@ public final class TableHashTests {
                 + "{\"type\":\"minecraft:item\",\"name\":\"minecraft:apple\"},"
                 + "{\"type\":\"minecraft:item\",\"name\":\"minecraft:diamond_sword\",\"functions\":[{\"function\":\"minecraft:set_enchantments\","
                 + "\"enchantments\":{\"minecraft:sharpness\":5,\"minecraft:knockback\":2,\"minecraft:mending\":1}}]}]}]}");
-        helper.assertTrue(LootIndex.hashOf(one).equals(LootIndex.hashOf(keysTurned)), "a table with its keys in another order hashed differently");
-        helper.assertFalse(LootIndex.hashOf(one).equals(LootIndex.hashOf(entriesTurned)), "a table with its entries in another order hashed the same");
+        helper.assertTrue(LootTables.hashOf(one).equals(LootTables.hashOf(keysTurned)), "a table with its keys in another order hashed differently");
+        helper.assertFalse(LootTables.hashOf(one).equals(LootTables.hashOf(entriesTurned)), "a table with its entries in another order hashed the same");
         MinecraftServer server = helper.getLevel().getServer();
-        String hash = LootIndex.tableHash(server, TABLE);
+        String hash = LootTables.tableHash(server, TABLE);
         helper.assertFalse(hash.isEmpty(), TABLE + " isn't loaded");
-        helper.assertTrue(hash.equals(LootIndex.tableHash(server, TABLE)), TABLE + " hashed differently a second time");
+        helper.assertTrue(hash.equals(LootTables.tableHash(server, TABLE)), TABLE + " hashed differently a second time");
         helper.succeed();
     }
 
@@ -60,9 +60,9 @@ public final class TableHashTests {
     public static void tableNestingItselfHashes(GameTestHelper helper) {
         ResourceLocation table = Ids.parse("justenoughstructures_gametest:chests/nests_itself");
         MinecraftServer server = helper.getLevel().getServer();
-        String hash = LootIndex.tableHash(server, table);
+        String hash = LootTables.tableHash(server, table);
         helper.assertFalse(hash.isEmpty(), table + " isn't loaded");
-        helper.assertTrue(hash.equals(LootIndex.tableHash(server, table)), table + " hashed differently a second time");
+        helper.assertTrue(hash.equals(LootTables.tableHash(server, table)), table + " hashed differently a second time");
         helper.succeed();
     }
 
@@ -99,8 +99,8 @@ public final class TableHashTests {
     /** Each loaded table's hash. */
     private static Map<ResourceLocation, String> allHashes(MinecraftServer server) {
         Map<ResourceLocation, String> out = new TreeMap<>();
-        for (ResourceLocation table : LootIndex.tableIds(server)) {
-            out.put(table, LootIndex.tableHash(server, table));
+        for (ResourceLocation table : LootTables.tableIds(server)) {
+            out.put(table, LootTables.tableHash(server, table));
         }
         return out;
     }

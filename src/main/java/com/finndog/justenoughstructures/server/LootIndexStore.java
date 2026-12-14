@@ -7,19 +7,15 @@ import com.finndog.justenoughstructures.Threads;
 import com.finndog.justenoughstructures.capture.StructureCapture;
 import com.finndog.justenoughstructures.loot.LootIndex;
 import com.finndog.justenoughstructures.loot.LootIntegrations;
-import com.finndog.justenoughstructures.loot.LootMath;
-import com.finndog.justenoughstructures.loot.LootOdds;
-import com.finndog.justenoughstructures.loot.LootRolls;
+import com.finndog.justenoughstructures.loot.LootTables;
 import com.finndog.justenoughstructures.loot.ScanParts;
 import com.finndog.justenoughstructures.loot.StructureScan;
+import com.finndog.justenoughstructures.loot.StructureScanner;
 import com.finndog.justenoughstructures.network.Blobs;
 import com.finndog.justenoughstructures.network.LootCodecs;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Comparator;
-import java.util.HashSet;
-import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -29,13 +25,10 @@ import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
-import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.IntConsumer;
 import java.util.stream.Collectors;
-import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
@@ -72,21 +65,6 @@ import net.minecraft.server.level.ServerPlayer;
  * get the finished index when it's done.
  */
 public final class LootIndexStore {
-    /**
-     * How many times each loot table is rolled for the index. The odds players see are rolled more
-     * times from the same seed in the same level, so whatever these rolls find has a chance there too,
-     * unless the table reads something that changed in between, like the weather.
-     */
-    private static final int ROLLS = 500;
-    /** The most of the server's time one table's rolls take. A table some mod makes slow to roll gets fewer. */
-    private static final long TABLE_NANOS = TimeUnit.MILLISECONDS.toNanos(250);
-    /**
-     * How many times each table is rolled first. A table whose first rolls fit what it gives worked out
-     * ({@link LootMath#check}) has nothing changing it as it's rolled, so it's rolled no further: what it
-     * can give is read from it, and its chances are worked out. The rest are rolled {@link #ROLLS} times.
-     */
-    private static final int FIRST_ROLLS = 32;
-
     // The index captures every structure, so it runs on a separate thread and never holds up previews.
     private static final ExecutorService WORKER = Threads.single("Just Enough Structures loot index", Thread.MIN_PRIORITY);
     // Kept odds are read on a thread of their own, so a build going on can't hold them up (OddsStore.refresh).
@@ -241,16 +219,16 @@ public final class LootIndexStore {
                     if (goingOn || !stale.isEmpty()) {
                         // Players with no index get what was saved meanwhile, as an early one, and
                         // are told how far the rest has got, as while a build from nothing goes on.
-                        progress = goOnFrom(server, generation, base, LootIndex.toGenerateAgain(base, stale), goingOn);
+                        progress = goOnFrom(server, generation, base, StructureScanner.toGenerateAgain(base, stale), goingOn);
                     }
-                    updated = LootIndex.update(server, base, stale, () -> generation != GENERATION.get() || !server.isRunning(), progress);
+                    updated = StructureScanner.update(server, base, stale, () -> generation != GENERATION.get() || !server.isRunning(), progress);
                     if (updated == null) {
                         return;
                     }
                     // Each table is written out once for its hash.
-                    Map<ResourceLocation, String> hashes = LootIndex.hashes(server, updated);
+                    Map<ResourceLocation, String> hashes = LootTables.hashes(server, updated.usedTables());
                     updatedIndex = LootIndex.of(server, updated, hashes);
-                    unrolled = LootIndex.unrolled(updated, hashes);
+                    unrolled = updated.unrolled(hashes);
                     if (updated != saved || goingOn) {
                         ScanFiles.write(dir, pack, updated);
                     }
@@ -266,7 +244,7 @@ public final class LootIndexStore {
             Map<ResourceLocation, String> toRoll = unrolled;
             if (ready == null) {
                 // A build can follow, so this is ready before anyone is told how it's going.
-                chestItems = LootIndex.chestItems(server);
+                chestItems = LootTables.chestItems(server);
             }
             server.execute(() -> {
                 if (generation != GENERATION.get()) {
@@ -432,12 +410,12 @@ public final class LootIndexStore {
         inBackground(server, generation, () -> {
             long started = System.nanoTime();
             if (chestItems == null) {
-                chestItems = LootIndex.chestItems(server);
+                chestItems = LootTables.chestItems(server);
             }
             AtomicInteger failed = new AtomicInteger();
             // This also captures every structure's first view along the way, which is saved for players.
             // What it has done is kept as it goes, so a build cut short is gone on with at the next start.
-            StructureScan made = LootIndex.scan(server, ids, d -> {
+            StructureScan made = StructureScanner.scan(server, ids, d -> {
                         done = d;
                         sayProgress(server, generation);
                         progressWatcher.accept(d);
@@ -463,7 +441,7 @@ public final class LootIndexStore {
             }
             StructureScan scanned = rolls == null ? made : made.rolledUnder(rolls);
             LootIndex built = LootIndex.of(server, scanned);
-            Map<ResourceLocation, String> unrolled = LootIndex.unrolled(server, scanned);
+            Map<ResourceLocation, String> unrolled = scanned.unrolled(LootTables.hashes(server, scanned.usedTables()));
             JesLog.debug("Indexed the loot of {} structures in {} s ({} wouldn't generate, {} to try again)", ids.size(),
                     (System.nanoTime() - started) / 1_000_000_000L, failed.get(), scanned.retry().size());
             if (key != null) {
@@ -491,7 +469,7 @@ public final class LootIndexStore {
             return;
         }
         building = true;
-        SpareTime.add(server, new TableRolls(server, unrolled.keySet(), read, () -> generation != GENERATION.get() || !server.isRunning(), seen -> {
+        SpareTime.add(server, new IndexRolls(server, unrolled.keySet(), read, () -> generation != GENERATION.get() || !server.isRunning(), seen -> {
             Map<ResourceLocation, StructureScan.Rolled> rolled = new TreeMap<>();
             Map<ResourceLocation, Set<ResourceLocation>> added = new TreeMap<>();
             seen.forEach((table, items) -> {
@@ -519,179 +497,6 @@ public final class LootIndexStore {
         index = finished;
         publish(server);
         built(true);
-    }
-
-    /**
-     * Rolls these tables as the loot index does, in the server's spare time, with {@code hooks} for what
-     * other mods' code changes as tables are rolled and without odds kept from before, then hands
-     * {@code done} each table rolled and whether it was rolled in full rather than stopped after its
-     * first rolls. Test hook. Server thread only.
-     */
-    public static void rollAsTheIndexDoes(MinecraftServer server, Set<ResourceLocation> tables, LootHooks.Found hooks,
-                                          Consumer<Map<ResourceLocation, Boolean>> done) {
-        TableRolls[] job = new TableRolls[1];
-        job[0] = new TableRolls(server, tables, new LootIndex(Map.of(), Map.of()), hooks, false, () -> !server.isRunning(),
-                seen -> done.accept(job[0].inFull));
-        SpareTime.add(server, job[0]);
-    }
-
-    /**
-     * Rolls loot tables on the server thread in the time its ticks leave over ({@link SpareTime}),
-     * then hands {@code done} the items each one gave. Loot modifiers and other mods' loot code run in
-     * the rolls as they do when a chest is filled, and some of them touch the world, so the rolls can't
-     * run on the index's thread. Stops once {@code stale} is true, without calling {@code done}.
-     */
-    private static final class TableRolls implements SpareTime.Job {
-        private final MinecraftServer server;
-        private final Iterator<ResourceLocation> tables;
-        private final int count;
-        private final BooleanSupplier stale;
-        private final Consumer<Map<ResourceLocation, Set<ResourceLocation>>> done;
-        private final Map<ResourceLocation, Set<ResourceLocation>> seen = new TreeMap<>();
-        /** The tables other mods' code changes as they're rolled, which are rolled in full. */
-        private final LootHooks.Found hooks;
-        /** What the index lists each table gives before these rolls. */
-        private final Map<ResourceLocation, Set<ResourceLocation>> read;
-        private final long started = System.nanoTime();
-        /** Whether odds kept from an earlier start are used instead of rolling. */
-        private final boolean reuseKept;
-        /** Each table rolled, and whether it was rolled in full rather than stopped after its first rolls. */
-        private final Map<ResourceLocation, Boolean> inFull = new TreeMap<>();
-        private int stoppedEarly;
-        private int reused;
-        private ResourceLocation table;
-        private LootRolls.Roller roller;
-        /** Whether {@link #roller} is the table's first {@link #FIRST_ROLLS}. */
-        private boolean first;
-        private long tableNanos;
-        private long rollingNanos;
-        private int rolls;
-
-        TableRolls(MinecraftServer server, Set<ResourceLocation> tables, LootIndex read, BooleanSupplier stale,
-                   Consumer<Map<ResourceLocation, Set<ResourceLocation>>> done) {
-            this(server, tables, read, LootHooks.find(server), true, stale, done);
-        }
-
-        TableRolls(MinecraftServer server, Set<ResourceLocation> tables, LootIndex read, LootHooks.Found hooks, boolean reuseKept,
-                   BooleanSupplier stale, Consumer<Map<ResourceLocation, Set<ResourceLocation>>> done) {
-            this.server = server;
-            this.hooks = hooks;
-            this.reuseKept = reuseKept;
-            this.read = read.itemsByTable();
-            // Tables Loot Integrations adds to go last, after the tables it rolls into them (givesOnlyListed).
-            List<ResourceLocation> ordered = new ArrayList<>(tables);
-            ordered.sort(Comparator.comparing(hooks::listed));
-            this.tables = ordered.iterator();
-            this.count = tables.size();
-            this.stale = stale;
-            this.done = done;
-        }
-
-        /**
-         * Whether a table Loot Integrations adds to gave nothing in its first rolls that the index
-         * doesn't list already: what reading it shows, and what the tables Loot Integrations rolls into
-         * it give, including what their own rolls here found, like loot modifiers' items.
-         */
-        private boolean givesOnlyListed(ResourceLocation table, LootOdds odds) {
-            Set<ResourceLocation> listed = new HashSet<>(read.getOrDefault(table, Set.of()));
-            hooks.integrations().addFrom(table, source -> seen.getOrDefault(source, Set.of()), listed);
-            return listed.containsAll(itemsOf(odds));
-        }
-
-        @Override
-        public boolean work(long nanos) {
-            if (stale.getAsBoolean()) {
-                return true;
-            }
-            long sliceStarted = System.nanoTime();
-            long left;
-            while ((left = nanos - (System.nanoTime() - sliceStarted)) > 0) {
-                if (table == null) {
-                    if (!tables.hasNext()) {
-                        rollingNanos += System.nanoTime() - sliceStarted;
-                        JesLog.debug("Rolled {} loot tables {} times in all for the loot index, in {} ms of the server's time over {} ms; "
-                                        + "{} stopped after their first {} rolls fit what they give, {} named by other mods' loot code{}, {} with what "
-                                        + "Loot Integrations adds listed; {} kept from an earlier start",
-                                count, rolls, rollingNanos / 1_000_000L, (System.nanoTime() - started) / 1_000_000L, stoppedEarly, FIRST_ROLLS,
-                                hooks.tables().size(), hooks.anyTable() ? ", which may change any table" : "",
-                                hooks.integrations().map().keySet().stream().filter(hooks::listed).count(), reused);
-                        done.accept(seen);
-                        return true;
-                    }
-                    table = tables.next();
-                    roller = null;
-                    tableNanos = 0;
-                }
-                long before = System.nanoTime();
-                boolean finished;
-                boolean broke = false;
-                try {
-                    if (roller == null) {
-                        LootOdds kept = reuseKept ? OddsStore.any(server, table) : null;
-                        if (kept != null) {
-                            // Rolled before, as it is now, on an earlier start: those rolls are used again. A
-                            // player asking for its odds gets them from OddsStore too, if they're good enough.
-                            reused++;
-                            seen.put(table, itemsOf(kept));
-                            table = null;
-                            continue;
-                        }
-                        // From the seed and in the level the odds are rolled with. A table other mods' code
-                        // changes as it's rolled is rolled in full from the start.
-                        first = !hooks.touches(table);
-                        roller = new LootRolls.Roller(LootRolls.level(server), table, first ? FIRST_ROLLS : ROLLS, table.hashCode());
-                    }
-                    finished = roller.rollFor(Math.min(left, TABLE_NANOS - tableNanos));
-                } catch (RuntimeException | LinkageError | StackOverflowError e) {
-                    // The roller leaves out a roll that throws and goes on, so this is JES's own code failing.
-                    // What it found so far stops short, so it isn't kept, and the table is rolled again next time.
-                    JesLog.warnOnce("index-roll:" + table, "Rolling the loot table {} for the loot index broke off, so it's rolled again next time", table, e);
-                    finished = true;
-                    broke = true;
-                }
-                tableNanos += System.nanoTime() - before;
-                if (first && finished && !broke) {
-                    if (hooks.listed(table) ? !givesOnlyListed(table, roller.odds()) : !LootMath.check(server, roller.odds()).fits()) {
-                        // Something may change the table as it's rolled: rolled in full, from the same
-                        // seed, so the first rolls are among them.
-                        roller = new LootRolls.Roller(LootRolls.level(server), table, ROLLS, table.hashCode());
-                        first = false;
-                        continue;
-                    }
-                    stoppedEarly++;
-                }
-                if (finished || tableNanos >= TABLE_NANOS) {
-                    if (!broke) {
-                        LootOdds odds = roller.odds();
-                        // Where the rolls fit what the table gives, its chances are worked out from it, and
-                        // players get those without the table being rolled again for them. Not where the odds
-                        // show items as these few rolls gave them, like the kinds of potion and book: a player's
-                        // odds roll the table in full, which lists every kind and each named item as it comes.
-                        LootMath.Checked checked = LootMath.check(server, odds);
-                        boolean forPlayers = checked.fits() && !checked.variants();
-                        if (forPlayers) {
-                            JesServer.keepOdds(checked.odds());
-                        }
-                        OddsStore.keep(server, forPlayers ? checked.odds() : odds, forPlayers);
-                        inFull.put(table, !first);
-                        rolls += odds.rolls();
-                        seen.put(table, itemsOf(odds));
-                    }
-                    table = null;
-                }
-            }
-            rollingNanos += System.nanoTime() - sliceStarted;
-            return false;
-        }
-    }
-
-    /** The items a table's odds list. */
-    private static Set<ResourceLocation> itemsOf(LootOdds odds) {
-        Set<ResourceLocation> items = new TreeSet<>();
-        for (LootOdds.Row row : odds.rows()) {
-            items.add(BuiltInRegistries.ITEM.getKey(row.example().getItem()));
-        }
-        return items;
     }
 
     /**
@@ -727,14 +532,14 @@ public final class LootIndexStore {
      * For a start that goes on with a build cut short ({@code cutShort}), or that generates again the
      * structures made from something that has changed: players get what was kept as an early index,
      * and are told how far it has got as the {@code left} structures are generated. Hands back what
-     * counts those for {@link LootIndex#update}. Called on the index's thread.
+     * counts those for {@link StructureScanner#update}. Called on the index's thread.
      */
     private static IntConsumer goOnFrom(MinecraftServer server, int generation, StructureScan kept, int left, boolean cutShort) {
         int structures = server.registryAccess().registryOrThrow(Registries.STRUCTURE).size();
         total = structures;
         done = Math.max(0, structures - left);
         if (chestItems == null) {
-            chestItems = LootIndex.chestItems(server);
+            chestItems = LootTables.chestItems(server);
         }
         LootIndex soon = LootIndex.of(server, kept);
         server.execute(() -> {
@@ -743,10 +548,7 @@ public final class LootIndexStore {
             }
             JesLog.debug(cutShort ? "Going on with the loot index build that was cut short: {} of {} structures still to generate"
                     : "Bringing the saved loot index up to date: {} of {} structures to generate again", left, structures);
-            index = soon;
-            partial = true;
-            send(server);
-            Players.forEachOnline(server, WAITING, LootIndexStore::tellProgress);
+            useEarly(server, soon);
         });
         int from = done;
         return d -> {
@@ -769,11 +571,16 @@ public final class LootIndexStore {
             }
             JesLog.debug("The loot index can be used after {} s, with {} of {} structures still to generate", (System.nanoTime() - started) / 1_000_000_000L,
                     total - done, total);
-            index = soon;
-            partial = true;
-            send(server);
-            Players.forEachOnline(server, WAITING, LootIndexStore::tellProgress);
+            useEarly(server, soon);
         });
+    }
+
+    /** Makes this the index for now and sends it, with how far the rest has got. Server thread only. */
+    private static void useEarly(MinecraftServer server, LootIndex early) {
+        index = early;
+        partial = true;
+        send(server);
+        Players.forEachOnline(server, WAITING, LootIndexStore::tellProgress);
     }
 
     /** While the rest of an early index is built, tells everyone who has it how far that has got, at most every 2 seconds. Called on the index's thread. */
@@ -840,7 +647,7 @@ public final class LootIndexStore {
      * or for a structure not built from pools. Server thread only.
      */
     public static Set<ResourceLocation> templates(ResourceLocation structure) {
-        return scan == null ? Set.of() : scan.templates().getOrDefault(structure, Set.of());
+        return scan == null ? Set.of() : scan.entry(structure).templates();
     }
 
     /** The index without the structures the server hides, and without loot tables only they use. */
@@ -876,27 +683,13 @@ public final class LootIndexStore {
     /** The saved scan without the structures the game no longer has. */
     private static StructureScan stillHere(MinecraftServer server, StructureScan saved) {
         Set<ResourceLocation> now = server.registryAccess().registryOrThrow(Registries.STRUCTURE).keySet();
-        Set<ResourceLocation> gone = new TreeSet<>();
-        for (Map<ResourceLocation, ?> map : List.of(saved.tables(), saved.templates(), saved.placed(), saved.parts())) {
-            map.keySet().stream().filter(id -> !now.contains(id)).forEach(gone::add);
-        }
+        Set<ResourceLocation> gone = new TreeSet<>(saved.entries().keySet());
+        gone.removeAll(now);
         if (gone.isEmpty()) {
             return saved;
         }
         JesLog.debug("{} structures in the saved loot index are gone from the game: {}", gone.size(), gone);
-        Map<ResourceLocation, Set<ResourceLocation>> tables = new TreeMap<>(saved.tables());
-        Map<ResourceLocation, Set<ResourceLocation>> templates = new TreeMap<>(saved.templates());
-        Map<ResourceLocation, Set<ResourceLocation>> placed = new TreeMap<>(saved.placed());
-        Map<ResourceLocation, Map<String, String>> parts = new TreeMap<>(saved.parts());
-        Set<ResourceLocation> retry = new TreeSet<>(saved.retry());
-        for (ResourceLocation id : gone) {
-            tables.remove(id);
-            templates.remove(id);
-            placed.remove(id);
-            parts.remove(id);
-            retry.remove(id);
-        }
-        return new StructureScan(tables, templates, saved.patches(), retry, placed, saved.rolled(), saved.rolledUnder(), parts);
+        return saved.without(gone);
     }
 
     /**
@@ -911,8 +704,8 @@ public final class LootIndexStore {
             if (base.retry().contains(id)) {
                 continue;
             }
-            Map<String, String> saved = base.parts().get(id);
-            if (saved == null) {
+            Map<String, String> saved = base.entry(id).parts();
+            if (saved.isEmpty()) {
                 stale.add(id);
                 why.add(id + " (new)");
                 continue;

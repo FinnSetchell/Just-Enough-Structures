@@ -5,6 +5,7 @@ import com.finndog.justenoughstructures.capture.StructureCapture;
 import com.finndog.justenoughstructures.loot.KnownLoot;
 import com.finndog.justenoughstructures.loot.LootIndex;
 import com.finndog.justenoughstructures.loot.StructureScan;
+import com.finndog.justenoughstructures.loot.StructureScanner;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
@@ -47,10 +48,11 @@ public final class ScanTests {
         List<Integer> doneWhenEarly = new ArrayList<>();
         List<ResourceLocation> generated = new ArrayList<>();
         List<Integer> generatedWhenEarly = new ArrayList<>();
-        StructureScan finished = LootIndex.scan(server, ids, progress::add, () -> false, new AtomicInteger(), (id, firstView) -> generated.add(id), scan -> {
+        StructureScan finished = StructureScanner.scan(server, ids, progress::add, () -> false, new AtomicInteger(), (id, firstView) -> generated.add(id), scan -> {
             early[0] = scan;
             doneWhenEarly.add(progress.size());
             generatedWhenEarly.add(generated.size());
+        }, sofar -> {
         });
         helper.assertTrue(finished != null, "the scan was cancelled");
         // Every one of them is generated after the early scan, once each for its first view: those without pools first.
@@ -79,11 +81,11 @@ public final class ScanTests {
         // All four are still to generate, so a copy of the early scan kept from a build cut short has them to try again.
         helper.assertTrue(early[0].retry().containsAll(ids), "the early scan lists " + early[0].retry() + " to try again, not all four still to generate");
         // The early scan is a copy: the finished one's later changes didn't reach into it.
-        helper.assertTrue(early[0].tables() != finished.tables() && early[0].templates() != finished.templates(), "the early scan shares its maps with the finished one");
+        helper.assertTrue(early[0].entries() != finished.entries(), "the early scan shares its maps with the finished one");
 
         // Going through them in two passes gives each structure what scanning it on its own does.
         for (ResourceLocation id : ids) {
-            StructureScan alone = LootIndex.scan(server, List.of(id), done -> {
+            StructureScan alone = StructureScanner.scan(server, List.of(id), done -> {
             }, () -> false, new AtomicInteger());
             helper.assertTrue(alone.tables().get(id).equals(finished.tables().get(id)),
                     id + " on its own has " + alone.tables().get(id) + ", in the scan of all four " + finished.tables().get(id));
@@ -107,7 +109,7 @@ public final class ScanTests {
             }
         }
         helper.assertTrue(ids.size() >= 15, "only " + ids.size() + " of the known vanilla structures are here as vanilla's: " + ids);
-        StructureScan scan = LootIndex.scan(server, ids, done -> {
+        StructureScan scan = StructureScanner.scan(server, ids, done -> {
         }, () -> false, new AtomicInteger());
         helper.assertTrue(scan != null, "the scan was cancelled");
         List<String> wrong = new ArrayList<>();
@@ -158,13 +160,13 @@ public final class ScanTests {
         for (String name : List.of("igloo", "shipwreck", "ocean_ruin_cold", "desert_pyramid")) {
             ResourceLocation id = Ids.parse(name);
             for (int i = 0; i < 4; i++) {
-                helper.assertTrue(LootIndex.layoutSeed(id, i) == StructureCapture.defaultSeed(id) + i, name + "'s layout " + i + " has a seed of its own");
+                helper.assertTrue(StructureScanner.layoutSeed(id, i) == StructureCapture.defaultSeed(id) + i, name + "'s layout " + i + " has a seed of its own");
             }
             Set<Integer> turns = new TreeSet<>();
             for (int i = 4; i < 12; i++) {
                 // The random a structure is laid out with, made as the game makes it, at the chunk captures start in.
                 WorldgenRandom random = new WorldgenRandom(new LegacyRandomSource(0L));
-                random.setLargeFeatureSeed(LootIndex.layoutSeed(id, i), 0, 0);
+                random.setLargeFeatureSeed(StructureScanner.layoutSeed(id, i), 0, 0);
                 turns.add(random.nextInt(4));
             }
             helper.assertTrue(turns.size() > 1, name + "'s layouts after the first four all draw the same first number, so they all face one way: " + turns);

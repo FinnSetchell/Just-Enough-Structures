@@ -16,6 +16,7 @@ import com.finndog.justenoughstructures.compat.foundin.FoundInRecipe;
 import com.finndog.justenoughstructures.loot.LootIndex;
 import com.finndog.justenoughstructures.loot.LootOdds;
 import com.finndog.justenoughstructures.loot.LootRolls;
+import com.finndog.justenoughstructures.loot.LootTables;
 import com.finndog.justenoughstructures.loot.PlacedItems;
 import com.finndog.justenoughstructures.loot.StructureScan;
 import com.finndog.justenoughstructures.network.Blobs;
@@ -359,7 +360,7 @@ public final class ServiceTests {
         helper.assertTrue(mapItems.contains(map), "the shipwreck map table should list " + map + ", found " + mapItems);
         //? if >=1.21 {
         /*// The ominous vault's table names others, one of which has the heavy core.
-        Set<ResourceLocation> vault = LootIndex.itemsIn(helper.getLevel().getServer(), Ids.parse("chests/trial_chambers/reward_ominous"), new HashSet<>());
+        Set<ResourceLocation> vault = LootTables.itemsIn(helper.getLevel().getServer(), Ids.parse("chests/trial_chambers/reward_ominous"), new HashSet<>());
         helper.assertTrue(vault.contains(Ids.parse("heavy_core")), "the ominous vault's table should list the heavy core, found " + vault);
         *///?}
         helper.succeed();
@@ -463,7 +464,7 @@ public final class ServiceTests {
         listed.put(DESERT_PYRAMID_LOOT, index.itemsByTable().getOrDefault(DESERT_PYRAMID_LOOT, Set.of()));
         listed.put(shipwreckMap, index.itemsByTable().getOrDefault(shipwreckMap, Set.of()));
         // Not every ocean ruin has a chest, so its table is read the way the index reads each table.
-        listed.put(ruin, LootIndex.itemsIn(server, ruin, new HashSet<>()));
+        listed.put(ruin, LootTables.itemsIn(server, ruin, new HashSet<>()));
         helper.assertTrue(listed.get(shipwreckMap).contains(Ids.parse("book")),
                 "the shipwreck's map chest has plain books, but the index lists " + listed.get(shipwreckMap));
 
@@ -604,9 +605,9 @@ public final class ServiceTests {
         ResourceLocation structure = Ids.of("test", "tower");
         ResourceLocation table = Ids.of("test", "chests/tower");
         ResourceLocation template = Ids.of("test", "tower/top");
-        StructureScan index = new StructureScan(Map.of(structure, Set.of(table)), Map.of(structure, Set.of(template)),
+        StructureScan index = StructureScan.of(Map.of(structure, Set.of(table)), Map.of(structure, Set.of(template)),
                 Map.of(template, "1, 2, 3 minecraft:chest test:chests/other"), Set.of(Ids.of("test", "too_big_for_now")),
-                Map.of(structure, Set.of(Ids.parse("elytra"))), Map.of(table, new StructureScan.Rolled("a1b2", Set.of(Ids.parse("nether_star")))));
+                Map.of(structure, Set.of(Ids.parse("elytra"))), Map.of(table, new StructureScan.Rolled("a1b2", Set.of(Ids.parse("nether_star")))), "", Map.of());
         try {
             Path dir = Files.createTempDirectory("jes-index");
             ScanFiles.write(dir, "abc", index);

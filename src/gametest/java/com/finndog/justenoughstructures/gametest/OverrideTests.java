@@ -11,9 +11,9 @@ import com.finndog.justenoughstructures.client.screen.EntryTree;
 import com.finndog.justenoughstructures.client.screen.JsonPaths;
 import com.finndog.justenoughstructures.client.screen.LootTypes;
 import com.finndog.justenoughstructures.loot.LootFormat;
-import com.finndog.justenoughstructures.loot.LootIndex;
 import com.finndog.justenoughstructures.loot.LootOdds;
 import com.finndog.justenoughstructures.loot.LootRolls;
+import com.finndog.justenoughstructures.loot.LootTables;
 import com.finndog.justenoughstructures.overrides.JsonMerge;
 import com.finndog.justenoughstructures.overrides.LootOverrides;
 import com.finndog.justenoughstructures.overrides.LootTableCheck;
@@ -403,10 +403,10 @@ public final class OverrideTests {
      */
     public static void indexReadsTagsAndTablesInTables(GameTestHelper helper) {
         MinecraftServer server = helper.getLevel().getServer();
-        Set<ResourceLocation> creeper = LootIndex.itemsIn(server, Ids.parse("entities/creeper"), new HashSet<>());
+        Set<ResourceLocation> creeper = LootTables.itemsIn(server, Ids.parse("entities/creeper"), new HashSet<>());
         helper.assertTrue(creeper.contains(Ids.parse("gunpowder")) && creeper.contains(Ids.parse("music_disc_13")),
                 "the creeper's table gives gunpowder and, from a tag, music discs. The index found " + creeper);
-        Set<ResourceLocation> fishing = LootIndex.itemsIn(server, Ids.parse("gameplay/fishing"), new HashSet<>());
+        Set<ResourceLocation> fishing = LootTables.itemsIn(server, Ids.parse("gameplay/fishing"), new HashSet<>());
         helper.assertTrue(fishing.contains(Ids.parse("cod")), "fishing gives what the tables it names give. The index found " + fishing);
         helper.succeed();
     }

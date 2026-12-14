@@ -5,7 +5,9 @@ import com.finndog.justenoughstructures.JustEnoughStructures;
 import com.finndog.justenoughstructures.loot.LootIndex;
 import com.finndog.justenoughstructures.loot.LootOdds;
 import com.finndog.justenoughstructures.loot.LootRolls;
+import com.finndog.justenoughstructures.loot.LootTables;
 import com.finndog.justenoughstructures.loot.StructureScan;
+import com.finndog.justenoughstructures.loot.StructureScanner;
 import com.finndog.justenoughstructures.network.Blobs;
 import com.finndog.justenoughstructures.network.JesNetwork;
 import com.finndog.justenoughstructures.network.LootCodecs;
@@ -67,13 +69,13 @@ public final class IndexStoreTests {
      */
     public static void chestItemsComeFromChestLootOnly(GameTestHelper helper) {
         MinecraftServer server = helper.getLevel().getServer();
-        Set<ResourceLocation> items = LootIndex.chestItems(server);
-        Set<ResourceLocation> pyramid = LootIndex.itemsIn(server, Ids.parse("chests/desert_pyramid"), new HashSet<>());
+        Set<ResourceLocation> items = LootTables.chestItems(server);
+        Set<ResourceLocation> pyramid = LootTables.itemsIn(server, Ids.parse("chests/desert_pyramid"), new HashSet<>());
         helper.assertTrue(pyramid.contains(Ids.parse("diamond")), "a desert pyramid's chest can't give a diamond here, only " + pyramid);
         helper.assertTrue(items.containsAll(pyramid), "chest loot was said to give " + items.size() + " items, not all of a desert pyramid's chest " + pyramid);
         for (String[] other : new String[][]{{"entities/blaze", "blaze_rod"}, {"blocks/dirt", "dirt"}}) {
             ResourceLocation item = Ids.parse(other[1]);
-            helper.assertTrue(LootIndex.itemsIn(server, Ids.parse(other[0]), new HashSet<>()).contains(item), other[0] + " doesn't give " + item + " here");
+            helper.assertTrue(LootTables.itemsIn(server, Ids.parse(other[0]), new HashSet<>()).contains(item), other[0] + " doesn't give " + item + " here");
             helper.assertFalse(items.contains(item), "chest loot was said to give " + item + ", which only " + other[0] + " gives");
         }
         JustEnoughStructures.LOGGER.info("In the test of what chest loot can give: {} items", items.size());
@@ -95,7 +97,7 @@ public final class IndexStoreTests {
         RegistryAccess registries = server.registryAccess();
         ServerPlayer player = TestPlayers.mock(helper);
         List<Sent> sent = new CopyOnWriteArrayList<>();
-        Set<ResourceLocation> chestItems = LootIndex.chestItems(server);
+        Set<ResourceLocation> chestItems = LootTables.chestItems(server);
         // How many structures there are, from what the player is told, and how holding the server up went.
         AtomicInteger structures = new AtomicInteger(Integer.MAX_VALUE);
         AtomicBoolean holding = new AtomicBoolean();
@@ -123,7 +125,7 @@ public final class IndexStoreTests {
             }
         }));
         // One early index and the finished one: what the build has so far isn't sent again as it goes on.
-        long keptEvery = LootIndex.keepSoFarEvery(Long.MAX_VALUE);
+        long keptEvery = StructureScanner.keepSoFarEvery(Long.MAX_VALUE);
         // As on a server that has only just started, with nothing saved to read: the build under way, if any, is dropped.
         LootIndexStore.stop();
         JesServer.onRequestIndex(player);
@@ -145,7 +147,7 @@ public final class IndexStoreTests {
                 seen.add(List.copyOf(sent.subList(had, sent.size())));
                 JesNetwork.setServerSender(before);
                 LootIndexStore.watchProgress(null);
-                LootIndex.keepSoFarEvery(keptEvery);
+                StructureScanner.keepSoFarEvery(keptEvery);
                 // Otherwise the mock player would be sent every index after this test, which NeoForge refuses to do.
                 JesServer.left(player);
                 // Back to how a started server has it: what is saved is looked for, and built if it isn't there.
@@ -202,11 +204,11 @@ public final class IndexStoreTests {
             // (The ice box's nether star comes from a modifier that checks its table in code, which only rolls
             // show.) Fabric reads Porting Lib's modifiers the same way, but its game tests have none to load.
             ResourceLocation modified = Ids.parse("justenoughstructures_gametest:chests/modified");
-            Set<ResourceLocation> rare = LootIndex.itemsIn(server, Ids.parse("justenoughstructures_gametest:chests/rare_loot"), new HashSet<>());
-            helper.assertTrue(!rare.isEmpty() && !LootIndex.itemsIn(server, modified, new HashSet<>()).containsAll(rare),
+            Set<ResourceLocation> rare = LootTables.itemsIn(server, Ids.parse("justenoughstructures_gametest:chests/rare_loot"), new HashSet<>());
+            helper.assertTrue(!rare.isEmpty() && !LootTables.itemsIn(server, modified, new HashSet<>()).containsAll(rare),
                     "the test mod's rare loot table gives nothing the modified chest doesn't already, so this shows nothing");
-            Set<ResourceLocation> read = LootIndex.of(server, new StructureScan(Map.of(Ids.parse("justenoughstructures_gametest:reader"), Set.of(modified)),
-                    Map.of(), Map.of())).itemsByTable().getOrDefault(modified, Set.of());
+            Set<ResourceLocation> read = LootIndex.of(server, StructureScan.of(Map.of(Ids.parse("justenoughstructures_gametest:reader"), Set.of(modified)),
+                    Map.of(), Map.of(), Set.of(), Map.of(), Map.of(), "", Map.of())).itemsByTable().getOrDefault(modified, Set.of());
             helper.assertTrue(read.containsAll(rare), "read before any rolls, the modified chest gives " + read
                     + ", without what the rare loot table its loot modifier names gives, " + rare);
             *///?}
@@ -270,7 +272,7 @@ public final class IndexStoreTests {
         JesNetwork.ServerSender before = JesNetwork.serverSender();
         JesNetwork.setServerSender(recorder(player, server.registryAccess(), before, sent, progress -> {
         }));
-        long keptEvery = LootIndex.keepSoFarEvery(0);
+        long keptEvery = StructureScanner.keepSoFarEvery(0);
         forgetSaved(JustEnoughStructures.cacheDir().resolve("loot-index"), CacheKeys.scan());
         LootIndexStore.stop();
         JesServer.onRequestIndex(player);
@@ -284,7 +286,7 @@ public final class IndexStoreTests {
             helper.assertTrue(finished != null, "the index isn't finished yet");
             if (!done[0]) {
                 done[0] = true;
-                LootIndex.keepSoFarEvery(keptEvery);
+                StructureScanner.keepSoFarEvery(keptEvery);
                 JesNetwork.setServerSender(before);
                 // Otherwise the mock player would be sent every index after this test, which NeoForge refuses to do.
                 JesServer.left(player);
@@ -341,7 +343,7 @@ public final class IndexStoreTests {
                 owners.put("mod:" + TEST_MOD, real.get(TEST_MOD));
                 parts.put(id, owners);
             }
-            ScanFiles.write(folder, CacheKeys.scan(), kept.withParts(parts));
+            ScanFiles.write(folder, CacheKeys.scan(), withParts(kept, parts));
             Map<String, String> bumped = new TreeMap<>(real);
             bumped.put(TEST_MOD, real.get(TEST_MOD) + "-bumped");
             JustEnoughStructures.setModVersions(() -> bumped);
@@ -377,7 +379,7 @@ public final class IndexStoreTests {
                 changed.replaceAll((part, hash) -> part.equals(template) || part.equals(pool) ? "changed since" : hash);
                 parts.put(id, changed);
             });
-            ScanFiles.write(folder, CacheKeys.scan(), kept.withParts(parts));
+            ScanFiles.write(folder, CacheKeys.scan(), withParts(kept, parts));
             JustEnoughStructures.LOGGER.info("In the test of a changed input: {} and {} changed, made into {}", template, pool, expected);
             return expected;
         }, () -> {
@@ -703,7 +705,7 @@ public final class IndexStoreTests {
         LootOdds odds = LootRolls.odds(helper.getLevel(), iceBox, 10, 1L);
         helper.assertTrue(odds.rows().stream().anyMatch(r -> r.example().is(Items.NETHER_STAR)),
                 "the test mod put no nether star in an ice box, which gave " + odds.rows().stream().map(r -> r.example().getItem()).toList());
-        helper.assertFalse(LootIndex.itemsIn(server, iceBox, new HashSet<>()).contains(star), "the ice box's own table lists a nether star");
+        helper.assertFalse(LootTables.itemsIn(server, iceBox, new HashSet<>()).contains(star), "the ice box's own table lists a nether star");
         ServerPlayer player = TestPlayers.mock(helper);
         List<Sent> sent = new CopyOnWriteArrayList<>();
         JesNetwork.ServerSender before = JesNetwork.serverSender();
@@ -801,7 +803,7 @@ public final class IndexStoreTests {
                 generatedAfterCut.incrementAndGet();
             }
         });
-        long keptEvery = LootIndex.keepSoFarEvery(0);
+        long keptEvery = StructureScanner.keepSoFarEvery(0);
         int[] from = new int[1];
         int[] cutAt = new int[1];
         LootIndex[] fromNothing = new LootIndex[1];
@@ -866,7 +868,7 @@ public final class IndexStoreTests {
                 logged[0] = true;
                 JesNetwork.setServerSender(before);
                 LootIndexStore.watchProgress(null);
-                LootIndex.keepSoFarEvery(keptEvery);
+                StructureScanner.keepSoFarEvery(keptEvery);
                 // Otherwise the mock player would be sent every index after this test, which NeoForge refuses to do.
                 JesServer.left(player);
                 // The game's summary of a failed test leaves out the reason on some versions.
@@ -915,7 +917,7 @@ public final class IndexStoreTests {
         long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(80);
         long[] heldSince = {0};
         String[] failed = {null};
-        long keptEvery = LootIndex.keepSoFarEvery(0);
+        long keptEvery = StructureScanner.keepSoFarEvery(0);
         LootIndexStore.watchProgress(d -> {
             // On the index's thread, after a structure is done.
             if (over.get()) {
@@ -942,7 +944,7 @@ public final class IndexStoreTests {
             cutGo.countDown();
             goingOnGo.countDown();
             LootIndexStore.watchProgress(null);
-            LootIndex.keepSoFarEvery(keptEvery);
+            StructureScanner.keepSoFarEvery(keptEvery);
         };
         forgetSaved(folder, pack);
         LootIndexStore.stop();
@@ -1010,6 +1012,11 @@ public final class IndexStoreTests {
     /** The first finished index among what was sent from {@code from} on, or null. */
     private static LootIndex finished(List<Sent> sent, int from) {
         return sent.subList(from, sent.size()).stream().filter(s -> s.index() != null && Boolean.FALSE.equals(s.early())).map(Sent::index).findFirst().orElse(null);
+    }
+
+    /** The scan with these parts for its structures, to save as if one of them had changed since. */
+    static StructureScan withParts(StructureScan scan, Map<ResourceLocation, Map<String, String>> parts) {
+        return StructureScan.of(scan.tables(), scan.templates(), scan.patches(), scan.retry(), scan.placed(), scan.rolled(), scan.rolledUnder(), parts);
     }
 
     /** Deletes the index saved under this fingerprint, and what a build cut short kept, so the next start builds from nothing. */

@@ -10,6 +10,7 @@ import com.finndog.justenoughstructures.loot.LootIndex;
 import com.finndog.justenoughstructures.loot.LootMath;
 import com.finndog.justenoughstructures.loot.LootOdds;
 import com.finndog.justenoughstructures.loot.LootRolls;
+import com.finndog.justenoughstructures.loot.LootTables;
 import com.finndog.justenoughstructures.loot.StructureScan;
 import com.finndog.justenoughstructures.network.Blobs;
 import com.finndog.justenoughstructures.network.LootCodecs;
@@ -205,9 +206,9 @@ public final class KindTests {
         ResourceLocation desert = Ids.parse("chests/desert_pyramid");
         ResourceLocation potion = Ids.parse("potion");
         ResourceLocation book = Ids.parse("enchanted_book");
-        Map<ResourceLocation, Set<String>> inAncient = LootIndex.kindsIn(server, ancient);
-        Map<ResourceLocation, Set<String>> inBuried = LootIndex.kindsIn(server, buried);
-        Map<ResourceLocation, Set<String>> inDesert = LootIndex.kindsIn(server, desert);
+        Map<ResourceLocation, Set<String>> inAncient = LootTables.kindsIn(server, ancient);
+        Map<ResourceLocation, Set<String>> inBuried = LootTables.kindsIn(server, buried);
+        Map<ResourceLocation, Set<String>> inDesert = LootTables.kindsIn(server, desert);
         JustEnoughStructures.LOGGER.info("In the test of indexed kinds: the ancient city gives {}, buried treasure {}, the desert pyramid {}",
                 inAncient, inBuried, inDesert);
         // Buried treasure's potion is set by its pool, the ancient city's by its entry. The ancient city
@@ -223,7 +224,7 @@ public final class KindTests {
         helper.assertTrue(desertBooks.size() <= 8, "the desert pyramid's random books name " + desertBooks);
 
         ResourceLocation structure = Ids.parse("ancient_city");
-        StructureScan scan = new StructureScan(Map.of(structure, Set.of(ancient, buried)), Map.of(), Map.of(), Set.of(), Map.of(), Map.of());
+        StructureScan scan = StructureScan.of(Map.of(structure, Set.of(ancient, buried)), Map.of(), Map.of(), Set.of(), Map.of(), Map.of(), "", Map.of());
         LootIndex index = LootIndex.of(server, scan);
         List<FoundInRecipe> recipes = FoundInRecipe.fromIndex(index, ResourceLocation::toString);
         FoundInRecipe potions = recipes.stream().filter(r -> r.item().is(Items.POTION)).findFirst().orElse(null);

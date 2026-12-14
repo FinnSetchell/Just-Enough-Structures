@@ -125,7 +125,7 @@ public final class PerfTests {
                     changed.replaceAll((part, hash) -> part.equals(template) ? "changed since" : hash);
                     parts.put(id, changed);
                 });
-                ScanFiles.write(folder, CacheKeys.scan(), kept.withParts(parts));
+                ScanFiles.write(folder, CacheKeys.scan(), IndexStoreTests.withParts(kept, parts));
             }
             started[0] = System.nanoTime();
             LootIndexStore.refresh(server);

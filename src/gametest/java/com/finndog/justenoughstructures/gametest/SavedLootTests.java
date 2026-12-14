@@ -4,8 +4,8 @@ import com.finndog.justenoughstructures.Folders;
 import com.finndog.justenoughstructures.Ids;
 import com.finndog.justenoughstructures.JustEnoughStructures;
 import com.finndog.justenoughstructures.Regs;
-import com.finndog.justenoughstructures.loot.LootIndex;
 import com.finndog.justenoughstructures.loot.LootOdds;
+import com.finndog.justenoughstructures.loot.LootTables;
 import com.finndog.justenoughstructures.loot.RemovedItems;
 import com.finndog.justenoughstructures.loot.ScanParts;
 import com.finndog.justenoughstructures.loot.StructureScan;
@@ -121,7 +121,7 @@ public final class SavedLootTests {
                 });
             });
         });
-        StructureScan scan = new StructureScan(tables, templates, patches, retry, placed, rolled, "e5", parts);
+        StructureScan scan = StructureScan.of(tables, templates, patches, retry, placed, rolled, "e5", parts);
         helper.assertTrue(Arrays.equals(before, written(scan)), "the scan is written differently than it was");
         StructureScan read = scanFrom(Blobs.deflate(before));
         helper.assertTrue(read != null && read.tables().equals(tables) && read.templates().equals(templates) && read.patches().equals(patches)
@@ -144,7 +144,7 @@ public final class SavedLootTests {
             Set<String> changed = ScanParts.changed(saved, partsOf.again(structure, saved));
             helper.assertTrue(changed.isEmpty(), structure + " would be scanned again, for " + changed);
         });
-        scan.rolled().forEach((table, rolled) -> helper.assertTrue(rolled.hash().equals(LootIndex.tableHash(server, table)),
+        scan.rolled().forEach((table, rolled) -> helper.assertTrue(rolled.hash().equals(LootTables.tableHash(server, table)),
                 table + " would be rolled again"));
         helper.succeed();
     }
@@ -248,8 +248,8 @@ public final class SavedLootTests {
 
         // Written to the log too, so two commits' runs can be compared.
         Hasher tables = Hashing.sha256().newHasher();
-        new TreeSet<>(LootIndex.tableIds(server)).stream().filter(id -> id.getPath().startsWith("chests/"))
-                .forEach(id -> text(tables, id + "=" + LootIndex.tableHash(server, id) + "|"));
+        new TreeSet<>(LootTables.tableIds(server)).stream().filter(id -> id.getPath().startsWith("chests/"))
+                .forEach(id -> text(tables, id + "=" + LootTables.tableHash(server, id) + "|"));
         JustEnoughStructures.LOGGER.info("In the test of what saved loot is kept under: scan {}, rolls {}, chances {}, first views {}, chest tables {}",
                 CacheKeys.scan(), CacheKeys.rolls(server), CacheKeys.odds(server), CacheKeys.fingerprint(server), tables.hash());
         helper.succeed();

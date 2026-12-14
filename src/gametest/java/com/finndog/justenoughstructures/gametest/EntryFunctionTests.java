@@ -2,10 +2,10 @@ package com.finndog.justenoughstructures.gametest;
 
 import com.finndog.justenoughstructures.Ids;
 import com.finndog.justenoughstructures.loot.ItemKinds;
-import com.finndog.justenoughstructures.loot.LootIndex;
 import com.finndog.justenoughstructures.loot.LootMath;
 import com.finndog.justenoughstructures.loot.LootOdds;
 import com.finndog.justenoughstructures.loot.LootRolls;
+import com.finndog.justenoughstructures.loot.LootTables;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -60,7 +60,7 @@ public final class EntryFunctionTests {
                 rolled |= !stack.isEmpty() && ItemKinds.of(stack).containsKey(swiftness);
             }
         }
-        Set<String> listed = LootIndex.kindsIn(server, GROUP).getOrDefault(Ids.parse("potion"), Set.of());
+        Set<String> listed = LootTables.kindsIn(server, GROUP).getOrDefault(Ids.parse("potion"), Set.of());
         helper.assertTrue(rolled == listed.contains(swiftness),
                 "the game's rolls " + (rolled ? "give" : "never give") + " Swiftness, but the loot index lists " + listed);
         helper.succeed();

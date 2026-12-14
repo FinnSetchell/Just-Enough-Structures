@@ -3,6 +3,7 @@ package com.finndog.justenoughstructures.gametest;
 import com.finndog.justenoughstructures.Ids;
 import com.finndog.justenoughstructures.loot.LootIndex;
 import com.finndog.justenoughstructures.loot.LootIntegrations;
+import com.finndog.justenoughstructures.loot.LootTables;
 import com.finndog.justenoughstructures.loot.StructureScan;
 import com.finndog.justenoughstructures.server.LootHooks;
 import com.lootintegrations.loot.GlobalLootModifierIntegration;
@@ -47,8 +48,8 @@ public final class LootIntegrationsTests {
         ResourceLocation shipwreck = Ids.parse("chests/shipwreck_map");
         ResourceLocation bone = Ids.parse("bone");
         ResourceLocation star = Ids.parse("nether_star");
-        StructureScan scan = new StructureScan(Map.of(Ids.parse("ocean_ruin_warm"), Set.of(ruin), Ids.parse("monster_room"), Set.of(dungeon)),
-                Map.of(), Map.of(), Set.of(), Map.of(), Map.of());
+        StructureScan scan = StructureScan.of(Map.of(Ids.parse("ocean_ruin_warm"), Set.of(ruin), Ids.parse("monster_room"), Set.of(dungeon)),
+                Map.of(), Map.of(), Set.of(), Map.of(), Map.of(), "", Map.of());
         Set<ResourceLocation> own = LootIndex.of(server, scan).itemsByTable().get(ruin);
 
         Map<ResourceLocation, List<GlobalLootModifierIntegration>> map = LootModifierManager.lootOptionsMap;
@@ -69,11 +70,11 @@ public final class LootIntegrationsTests {
             Set<ResourceLocation> listed = index.itemsByTable().get(ruin);
             Set<ResourceLocation> expected = new TreeSet<>(own);
             for (ResourceLocation source : List.of(dungeon, ancient, shipwreck)) {
-                Set<ResourceLocation> given = LootIndex.itemsIn(server, source, new HashSet<>());
+                Set<ResourceLocation> given = LootTables.itemsIn(server, source, new HashSet<>());
                 given.removeAll(listing.leftOut());
                 expected.addAll(given);
             }
-            helper.assertTrue(LootIndex.itemsIn(server, dungeon, new HashSet<>()).contains(bone) && !own.contains(bone),
+            helper.assertTrue(LootTables.itemsIn(server, dungeon, new HashSet<>()).contains(bone) && !own.contains(bone),
                     "the dungeon doesn't give bones, or the ruin does, so the test shows nothing");
             helper.assertTrue(expected.equals(listed), "the loot index lists the ruin's chest as " + listed + ", not " + expected);
             Map<ResourceLocation, Set<String>> kinds = index.kindsByTable().getOrDefault(ruin, Map.of());

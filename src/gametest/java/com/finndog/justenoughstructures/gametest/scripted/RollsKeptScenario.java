@@ -6,7 +6,7 @@ import static com.finndog.justenoughstructures.gametest.scripted.Director.until;
 import com.finndog.justenoughstructures.Ids;
 import com.finndog.justenoughstructures.JustEnoughStructures;
 import com.finndog.justenoughstructures.client.ClientIndex;
-import com.finndog.justenoughstructures.loot.LootIndex;
+import com.finndog.justenoughstructures.loot.LootTables;
 import com.finndog.justenoughstructures.server.LootIndexStore;
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -46,7 +46,7 @@ final class RollsKeptScenario {
                     if (!ClientIndex.indexReady() || ClientIndex.indexFilling()) {
                         throw new IllegalStateException("The finished loot index never came");
                     }
-                    String hash = server.submit(() -> LootIndex.tableHash(server, TABLE)).join();
+                    String hash = server.submit(() -> LootTables.tableHash(server, TABLE)).join();
                     if (hash.isEmpty()) {
                         throw new IllegalStateException(TABLE + " isn't loaded, so this shows nothing");
                     }

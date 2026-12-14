@@ -30,7 +30,7 @@ import net.minecraft.world.item.Items;
  * the roll gives nothing. It's worked out for the rolls the odds and the loot index make (see
  * {@link LootRolls}): no origin, player, entity or tool, and luck 0.
  *
- * <p>It reads the table as loaded, written out with its codec as {@link LootIndex} reads it, so pools
+ * <p>It reads the table as loaded, written out with its codec as {@link LootTables} reads it, so pools
  * that other mods add while tables load are in it. What happens only while a table is rolled, like
  * loot modifiers, isn't. Anything in the table it doesn't know, like another mod's condition or a
  * function that may change the item, is named in {@link Result#unknown}, and such a table has to be
@@ -359,7 +359,7 @@ public final class LootMath {
         }
         JsonElement json;
         try {
-            json = LootIndex.json(server, id);
+            json = LootTables.json(server, id);
         } catch (RuntimeException e) {
             unknown.add("can't be written out: " + id);
             return Gives.NOTHING;
