@@ -1,6 +1,7 @@
 package com.finndog.justenoughstructures.loot;
 
 import com.finndog.justenoughstructures.JesLog;
+import com.finndog.justenoughstructures.WorldgenJson;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
@@ -153,7 +154,7 @@ public final class LootModifiers {
             ResourceLocation id = entry.getKey() instanceof ResourceLocation key ? key : null;
             JsonObject json = null;
             try {
-                if (codec.encodeStart(ops, entry.getValue()).result().orElse(null) instanceof JsonObject written) {
+                if (WorldgenJson.encode(codec, ops, entry.getValue()) instanceof JsonObject written) {
                     json = written;
                 }
             } catch (RuntimeException | LinkageError e) {

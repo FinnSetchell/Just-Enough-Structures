@@ -3,9 +3,9 @@ package com.finndog.justenoughstructures.server;
 import com.finndog.justenoughstructures.Folders;
 import com.finndog.justenoughstructures.JesLog;
 import com.finndog.justenoughstructures.JustEnoughStructures;
+import com.finndog.justenoughstructures.WorldgenJson;
 import com.finndog.justenoughstructures.loot.RemovedItems;
 import com.finndog.justenoughstructures.overrides.LootOverrides;
-import com.google.common.hash.HashCode;
 import com.google.common.hash.Hasher;
 import com.google.common.hash.Hashing;
 import java.io.IOException;
@@ -49,7 +49,7 @@ public final class CacheKeys {
     /** Added to the odds' key, as a changed loot modifier changes it. Test hook. */
     private static volatile String oddsSalt = "";
     // For the debug log: what each source file hashed to last time, to say which ones changed.
-    private static volatile Map<String, HashCode> lastFiles = Map.of();
+    private static volatile Map<String, String> lastFiles = Map.of();
 
     private CacheKeys() {
     }
@@ -123,13 +123,13 @@ public final class CacheKeys {
      * check of a saved scan uses for templates rather than reading them all again. A null fingerprint
      * and no files if they couldn't be read.
      */
-    record Sources(String fingerprint, Map<String, HashCode> files) {
+    record Sources(String fingerprint, Map<String, String> files) {
     }
 
     static Sources sources(MinecraftServer server) {
         try {
             Hasher hasher = gameAndMods(SCAN_FORMAT);
-            Map<String, HashCode> files = new HashMap<>();
+            Map<String, String> files = new HashMap<>();
             hashFiles(hasher, server.getResourceManager(), SOURCES, files);
             // Pack tools' changes, as read when the templates are, at the start and on each /reload.
             LootOverrides.hashPatches(hasher);
@@ -168,7 +168,7 @@ public final class CacheKeys {
      * and datapack, in the same order each time. Each file's hash also goes in {@code files}, unless
      * that is null.
      */
-    static void hashFiles(Hasher hasher, ResourceManager resources, List<String> sources, Map<String, HashCode> files) throws IOException {
+    static void hashFiles(Hasher hasher, ResourceManager resources, List<String> sources, Map<String, String> files) throws IOException {
         for (String source : sources) {
             for (Map.Entry<ResourceLocation, Resource> file : new TreeMap<>(resources.listResources(source, path -> true)).entrySet()) {
                 hasher.putString(file.getKey().toString(), StandardCharsets.UTF_8);
@@ -176,7 +176,7 @@ public final class CacheKeys {
                     byte[] bytes = in.readAllBytes();
                     hasher.putBytes(bytes);
                     if (files != null) {
-                        files.put(file.getKey().toString(), Hashing.murmur3_128().hashBytes(bytes));
+                        files.put(file.getKey().toString(), WorldgenJson.hash(bytes));
                     }
                 }
             }
@@ -187,8 +187,8 @@ public final class CacheKeys {
      * For the debug log: which source files changed since the last fingerprint. A pack whose files
      * come out different on every reload has its whole index built again each time.
      */
-    private static void logChanges(Map<String, HashCode> files) {
-        Map<String, HashCode> before = lastFiles;
+    private static void logChanges(Map<String, String> files) {
+        Map<String, String> before = lastFiles;
         lastFiles = files;
         if (before.isEmpty()) {
             return;

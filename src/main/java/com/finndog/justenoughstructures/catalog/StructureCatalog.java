@@ -3,6 +3,7 @@ package com.finndog.justenoughstructures.catalog;
 import com.finndog.justenoughstructures.Ids;
 import com.finndog.justenoughstructures.JesLog;
 import com.finndog.justenoughstructures.Regs;
+import com.finndog.justenoughstructures.WorldgenJson;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.mojang.serialization.Codec;
@@ -136,7 +137,7 @@ public final class StructureCatalog {
      */
     private static <T> JsonObject encode(Codec<T> codec, DynamicOps<JsonElement> ops, T value, ResourceLocation id) {
         try {
-            return codec.encodeStart(ops, value).result().filter(JsonElement::isJsonObject).map(JsonElement::getAsJsonObject).orElse(null);
+            return WorldgenJson.encode(codec, ops, value) instanceof JsonObject json ? json : null;
         } catch (RuntimeException | LinkageError e) {
             JesLog.debug("Couldn't write out {}: {}", id, e.toString());
             return null;

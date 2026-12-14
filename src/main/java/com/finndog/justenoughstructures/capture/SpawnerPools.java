@@ -3,6 +3,7 @@ package com.finndog.justenoughstructures.capture;
 import com.finndog.justenoughstructures.Ids;
 import com.finndog.justenoughstructures.JesLog;
 import com.finndog.justenoughstructures.Nbt;
+import com.finndog.justenoughstructures.WorldgenJson;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
@@ -166,7 +167,7 @@ public final class SpawnerPools {
     /** Returns the pool a processor chooses spawner mobs from, read from its codec output, or null if it isn't one of these. */
     private static Pool read(StructureProcessor processor) {
         try {
-            JsonElement json = StructureProcessorType.SINGLE_CODEC.encodeStart(JsonOps.INSTANCE, processor).result().orElse(null);
+            JsonElement json = WorldgenJson.encode(StructureProcessorType.SINGLE_CODEC, JsonOps.INSTANCE, processor);
             if (!(json instanceof JsonObject object)) {
                 return null;
             }

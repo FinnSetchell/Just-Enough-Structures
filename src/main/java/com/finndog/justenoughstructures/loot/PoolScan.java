@@ -4,6 +4,7 @@ import com.finndog.justenoughstructures.Ids;
 import com.finndog.justenoughstructures.JesLog;
 import com.finndog.justenoughstructures.Nbt;
 import com.finndog.justenoughstructures.Regs;
+import com.finndog.justenoughstructures.WorldgenJson;
 import com.finndog.justenoughstructures.capture.LoadedPieces;
 import com.finndog.justenoughstructures.capture.TrialSpawners;
 import com.finndog.justenoughstructures.mixin.StructureTemplateAccessor;
@@ -86,7 +87,10 @@ final class PoolScan {
         Set<ResourceLocation> locations = new LinkedHashSet<>();
         for (StructureTemplatePool pool : server.registryAccess().registryOrThrow(Registries.TEMPLATE_POOL)) {
             try {
-                StructureTemplatePool.DIRECT_CODEC.encodeStart(ops, pool).result().ifPresent(json -> strings(json, "location", locations::add));
+                JsonElement json = WorldgenJson.encode(StructureTemplatePool.DIRECT_CODEC, ops, pool);
+                if (json != null) {
+                    strings(json, "location", locations::add);
+                }
             } catch (RuntimeException | LinkageError e) {
                 // Left to the scans, which read the pool again and leave out a structure it fails for.
             }
@@ -105,7 +109,7 @@ final class PoolScan {
 
     /** The loot tables the structure's pieces can hold and its templates, or null if it isn't built from template pools. */
     Reach scan(Structure structure) {
-        JsonElement json = Structure.DIRECT_CODEC.encodeStart(ops, structure).result().orElse(null);
+        JsonElement json = WorldgenJson.encode(Structure.DIRECT_CODEC, ops, structure);
         if (json == null) {
             return null;
         }
@@ -147,7 +151,7 @@ final class PoolScan {
         Set<ResourceLocation> lists = new HashSet<>();
         Registry<StructureTemplatePool> registry = server.registryAccess().registryOrThrow(Registries.TEMPLATE_POOL);
         StructureTemplatePool pool = Regs.value(registry, id);
-        JsonElement json = pool == null ? null : StructureTemplatePool.DIRECT_CODEC.encodeStart(ops, pool).result().orElse(null);
+        JsonElement json = pool == null ? null : WorldgenJson.encode(StructureTemplatePool.DIRECT_CODEC, ops, pool);
         if (json != null) {
             strings(json, "fallback", next::add);
             strings(json, "loot_table", tables::add);
@@ -214,9 +218,9 @@ final class PoolScan {
         return processorLists.computeIfAbsent(id, key -> {
             Set<ResourceLocation> tables = new HashSet<>();
             StructureProcessorList list = Regs.value(server.registryAccess().registryOrThrow(Registries.PROCESSOR_LIST), key);
-            if (list != null) {
-                StructureProcessorType.DIRECT_CODEC.encodeStart(ops, list).result()
-                        .ifPresent(json -> strings(json, "loot_table", tables::add));
+            JsonElement json = list == null ? null : WorldgenJson.encode(StructureProcessorType.DIRECT_CODEC, ops, list);
+            if (json != null) {
+                strings(json, "loot_table", tables::add);
             }
             return tables;
         });

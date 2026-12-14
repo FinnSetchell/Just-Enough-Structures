@@ -5,6 +5,7 @@ import com.finndog.justenoughstructures.JesLog;
 import com.finndog.justenoughstructures.Memory;
 import com.finndog.justenoughstructures.Regs;
 import com.finndog.justenoughstructures.Threads;
+import com.finndog.justenoughstructures.WorldgenJson;
 import com.finndog.justenoughstructures.capture.CaptureResult;
 import com.finndog.justenoughstructures.capture.LoadedPieces;
 import com.finndog.justenoughstructures.capture.StructureCapture;
@@ -13,11 +14,9 @@ import com.finndog.justenoughstructures.capture.TrialSpawners;
 import com.finndog.justenoughstructures.overrides.BlockPatches;
 import com.finndog.justenoughstructures.overrides.ContainerPatches;
 import com.finndog.justenoughstructures.overrides.SpawnerPatches;
-import com.google.common.hash.Hashing;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -981,7 +980,7 @@ public record LootIndex(Map<ResourceLocation, Set<ResourceLocation>> tablesByStr
                 StringBuilder pulledIn = new StringBuilder();
                 pulledIn(server, json, pulledIn, done, open);
                 open.remove(tableId);
-                hash = pulledIn.isEmpty() ? hashOf(json) : Hashing.murmur3_128().hashString(hashOf(json) + pulledIn, StandardCharsets.UTF_8).toString();
+                hash = pulledIn.isEmpty() ? hashOf(json) : WorldgenJson.hash(hashOf(json) + pulledIn);
             }
         } catch (RuntimeException e) {
             hash = "";
@@ -1062,26 +1061,7 @@ public record LootIndex(Map<ResourceLocation, Set<ResourceLocation>> tablesByStr
      * pick in order, and functions run in order.
      */
     public static String hashOf(JsonElement json) {
-        return Hashing.murmur3_128().hashString(keysInOrder(json).toString(), StandardCharsets.UTF_8).toString();
-    }
-
-    /** {@code json} with every object's keys in order, at every depth. */
-    private static JsonElement keysInOrder(JsonElement json) {
-        if (json instanceof JsonObject object) {
-            TreeMap<String, JsonElement> keys = new TreeMap<>();
-            for (Map.Entry<String, JsonElement> entry : object.entrySet()) {
-                keys.put(entry.getKey(), entry.getValue());
-            }
-            JsonObject out = new JsonObject();
-            keys.forEach((key, value) -> out.add(key, keysInOrder(value)));
-            return out;
-        }
-        if (json instanceof JsonArray array) {
-            JsonArray out = new JsonArray();
-            array.forEach(element -> out.add(keysInOrder(element)));
-            return out;
-        }
-        return json;
+        return WorldgenJson.hash(WorldgenJson.canonical(json));
     }
 
     /** The loaded table written out as JSON, or null if there's no such table. */

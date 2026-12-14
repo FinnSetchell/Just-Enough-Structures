@@ -5,15 +5,13 @@ import com.finndog.justenoughstructures.Ids;
 import com.finndog.justenoughstructures.JesLog;
 import com.finndog.justenoughstructures.JustEnoughStructures;
 import com.finndog.justenoughstructures.Regs;
-import com.google.common.hash.HashCode;
-import com.google.common.hash.Hashing;
+import com.finndog.justenoughstructures.WorldgenJson;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.mojang.serialization.DynamicOps;
 import com.mojang.serialization.JsonOps;
 import java.io.IOException;
 import java.io.InputStream;
-import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
@@ -63,17 +61,17 @@ public final class ScanParts {
     // The mods whose code each part written out names (see codeMods), by part.
     private final Map<String, Set<String>> mods = new HashMap<>();
     // Each data file's hash, by its place, where the caller has already read them all; otherwise empty.
-    private final Map<String, HashCode> files;
+    private final Map<String, String> files;
 
     public ScanParts(MinecraftServer server) {
         this(server, Map.of());
     }
 
     /**
-     * With {@code files}, the hash of each data file by its place (as text), as {@code LootIndexStore} works them
+     * With {@code files}, the hash of each data file by its place (as text), as {@code CacheKeys} works them
      * out on every start: templates are looked up there instead of being read a second time.
      */
-    public ScanParts(MinecraftServer server, Map<String, HashCode> files) {
+    public ScanParts(MinecraftServer server, Map<String, String> files) {
         this.server = server;
         this.ops = RegistryOps.create(JsonOps.INSTANCE, server.registryAccess());
         this.structures = server.registryAccess().registryOrThrow(Registries.STRUCTURE);
@@ -150,7 +148,7 @@ public final class ScanParts {
                 if (failingForTests.contains(structure)) {
                     throw new NullPointerException("made to fail for a test, as a structure's own code can");
                 }
-                return Structure.DIRECT_CODEC.encodeStart(ops, value).result().orElse(null);
+                return WorldgenJson.encode(Structure.DIRECT_CODEC, ops, value);
             });
         }
         if (part.startsWith("mod:")) {
@@ -169,25 +167,25 @@ public final class ScanParts {
         switch (part.substring(0, colon)) {
             case "pool" -> {
                 StructureTemplatePool pool = Regs.value(server.registryAccess().registryOrThrow(Registries.TEMPLATE_POOL), id);
-                return pool == null ? GONE : encoded(part, part, () -> StructureTemplatePool.DIRECT_CODEC.encodeStart(ops, pool).result().orElse(null));
+                return pool == null ? GONE : encoded(part, part, () -> WorldgenJson.encode(StructureTemplatePool.DIRECT_CODEC, ops, pool));
             }
             case "processors" -> {
                 StructureProcessorList list = Regs.value(server.registryAccess().registryOrThrow(Registries.PROCESSOR_LIST), id);
-                return list == null ? GONE : encoded(part, part, () -> StructureProcessorType.DIRECT_CODEC.encodeStart(ops, list).result().orElse(null));
+                return list == null ? GONE : encoded(part, part, () -> WorldgenJson.encode(StructureProcessorType.DIRECT_CODEC, ops, list));
             }
             case "template" -> {
                 // The file the game loads the template from: the one on top of every mod's and datapack's.
                 ResourceLocation place = Ids.of(id.getNamespace(), Folders.STRUCTURES + "/" + id.getPath() + ".nbt");
-                HashCode known = files.get(place.toString());
+                String known = files.get(place.toString());
                 if (known != null) {
-                    return known.toString();
+                    return known;
                 }
                 Optional<Resource> file = server.getResourceManager().getResource(place);
                 if (file.isEmpty()) {
                     return GONE;
                 }
                 try (InputStream in = file.get().open()) {
-                    return Hashing.murmur3_128().hashBytes(in.readAllBytes()).toString();
+                    return WorldgenJson.hash(in.readAllBytes());
                 } catch (IOException | RuntimeException e) {
                     return GONE;
                 }
@@ -213,7 +211,7 @@ public final class ScanParts {
             Set<String> named = new TreeSet<>();
             codeMods(json, named);
             mods.put(key, named);
-            return json(json);
+            return json == null ? GONE : WorldgenJson.hash(json);
         } catch (RuntimeException | LinkageError | StackOverflowError e) {
             JesLog.debug("Couldn't write out {} to tell when it changes, so only its mod's version counts for it", what, e);
             return UNREADABLE;
@@ -247,9 +245,5 @@ public final class ScanParts {
                 }
             }
         }
-    }
-
-    private static String json(JsonElement json) {
-        return json == null ? GONE : Hashing.murmur3_128().hashString(json.toString(), StandardCharsets.UTF_8).toString();
     }
 }

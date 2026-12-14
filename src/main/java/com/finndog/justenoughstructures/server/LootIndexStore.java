@@ -17,7 +17,6 @@ import com.finndog.justenoughstructures.loot.StructureScan;
 import com.finndog.justenoughstructures.network.Blobs;
 import com.finndog.justenoughstructures.network.Codecs;
 import com.finndog.justenoughstructures.network.LootCodecs;
-import com.google.common.hash.HashCode;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -933,7 +932,7 @@ public final class LootIndexStore {
      * The structures to generate again because something their entry was made from has changed, or
      * because the saved scan doesn't have them at all. The debug log says which and why.
      */
-    private static Set<ResourceLocation> stale(MinecraftServer server, StructureScan base, Map<String, HashCode> files) {
+    private static Set<ResourceLocation> stale(MinecraftServer server, StructureScan base, Map<String, String> files) {
         ScanParts partsOf = new ScanParts(server, files);
         Set<ResourceLocation> stale = new TreeSet<>();
         List<String> why = new ArrayList<>();
