@@ -165,6 +165,11 @@ public final class ReloadCommandTests {
                 pace.keep();
             }
             helper.assertTrue(done, command + " hasn't said the loot index is built again");
+            // They're deleted on a thread of their own and not used until then, which can be just after it's said.
+            if (everything && Files.exists(marker[0])) {
+                pace.keep();
+                helper.assertTrue(false, "the saved first views are still there after " + command);
+            }
             List<Path> gone = others.stream().filter(other -> !Files.exists(other)).toList();
             tidy.run();
             if (!unwritable) {
@@ -175,9 +180,6 @@ public final class ReloadCommandTests {
                     unwritable ? " with files that can't be deleted" : "", generated.get(), said.stream().map(Component::getString).toList());
             helper.assertTrue(LootIndexStore.ready(), "the loot index isn't ready after " + command + " said it's built");
             helper.assertTrue(generated.get() > 0, "no structure was generated again after " + command + ", so the index wasn't built from nothing");
-            if (everything) {
-                helper.assertTrue(!Files.exists(marker[0]), "the saved first views are still there after " + command);
-            }
         });
     }
 
