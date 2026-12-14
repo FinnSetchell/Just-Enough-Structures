@@ -13,6 +13,7 @@ import com.finndog.justenoughstructures.network.Messages;
 import com.finndog.justenoughstructures.server.CacheKeys;
 import com.finndog.justenoughstructures.server.JesServer;
 import com.finndog.justenoughstructures.server.LootIndexStore;
+import com.finndog.justenoughstructures.server.ScanFiles;
 import com.finndog.justenoughstructures.server.SpareTime;
 import java.io.ByteArrayOutputStream;
 import java.nio.file.Files;
@@ -326,7 +327,7 @@ public final class IndexStoreTests {
         rescanAfter(helper, "the test mod's new version", () -> {
             helper.assertTrue(real.containsKey(TEST_MOD), "the test mod isn't among the mods: " + real.keySet());
             LootIndexStore.stop();
-            StructureScan kept = LootIndexStore.read(folder, CacheKeys.scan());
+            StructureScan kept = ScanFiles.read(folder, CacheKeys.scan());
             helper.assertTrue(kept != null && !kept.parts().isEmpty(), "the build from nothing saved no parts");
             List<ResourceLocation> owned = kept.parts().keySet().stream().filter(id -> kept.parts().get(id).containsKey("mod:" + TEST_MOD)).toList();
             helper.assertTrue(owned.isEmpty(), "structures name the test mod as an owner, which owns none: " + owned);
@@ -340,7 +341,7 @@ public final class IndexStoreTests {
                 owners.put("mod:" + TEST_MOD, real.get(TEST_MOD));
                 parts.put(id, owners);
             }
-            LootIndexStore.write(folder, CacheKeys.scan(), kept.withParts(parts));
+            ScanFiles.write(folder, CacheKeys.scan(), kept.withParts(parts));
             Map<String, String> bumped = new TreeMap<>(real);
             bumped.put(TEST_MOD, real.get(TEST_MOD) + "-bumped");
             JustEnoughStructures.setModVersions(() -> bumped);
@@ -357,7 +358,7 @@ public final class IndexStoreTests {
         Path folder = JustEnoughStructures.cacheDir().resolve("loot-index");
         rescanAfter(helper, "one template and one pool changed", () -> {
             LootIndexStore.stop();
-            StructureScan kept = LootIndexStore.read(folder, CacheKeys.scan());
+            StructureScan kept = ScanFiles.read(folder, CacheKeys.scan());
             helper.assertTrue(kept != null && !kept.parts().isEmpty(), "the build from nothing saved no parts");
             Map<String, Set<ResourceLocation>> named = new TreeMap<>();
             kept.parts().forEach((id, parts) -> parts.keySet().forEach(part -> named.computeIfAbsent(part, p -> new java.util.TreeSet<>()).add(id)));
@@ -376,7 +377,7 @@ public final class IndexStoreTests {
                 changed.replaceAll((part, hash) -> part.equals(template) || part.equals(pool) ? "changed since" : hash);
                 parts.put(id, changed);
             });
-            LootIndexStore.write(folder, CacheKeys.scan(), kept.withParts(parts));
+            ScanFiles.write(folder, CacheKeys.scan(), kept.withParts(parts));
             JustEnoughStructures.LOGGER.info("In the test of a changed input: {} and {} changed, made into {}", template, pool, expected);
             return expected;
         }, () -> {
@@ -737,7 +738,7 @@ public final class IndexStoreTests {
                     pace.keep();
                 }
                 helper.assertTrue(ready, "the saved index hasn't been read back yet");
-                StructureScan scan = LootIndexStore.read(saved, fingerprint);
+                StructureScan scan = ScanFiles.read(saved, fingerprint);
                 seen.put("saved", scan == null ? null : LootIndex.of(server, scan));
                 int had = sent.size();
                 JesServer.onRequestIndex(player);

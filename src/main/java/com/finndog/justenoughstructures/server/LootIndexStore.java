@@ -1,10 +1,8 @@
 package com.finndog.justenoughstructures.server;
 
-import com.finndog.justenoughstructures.CacheFiles;
 import com.finndog.justenoughstructures.JesLog;
 import com.finndog.justenoughstructures.JustEnoughStructures;
 import com.finndog.justenoughstructures.Players;
-import com.finndog.justenoughstructures.SafeFiles;
 import com.finndog.justenoughstructures.Threads;
 import com.finndog.justenoughstructures.capture.StructureCapture;
 import com.finndog.justenoughstructures.loot.LootIndex;
@@ -15,10 +13,7 @@ import com.finndog.justenoughstructures.loot.LootRolls;
 import com.finndog.justenoughstructures.loot.ScanParts;
 import com.finndog.justenoughstructures.loot.StructureScan;
 import com.finndog.justenoughstructures.network.Blobs;
-import com.finndog.justenoughstructures.network.Codecs;
 import com.finndog.justenoughstructures.network.LootCodecs;
-import java.io.IOException;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -40,7 +35,6 @@ import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.IntConsumer;
 import java.util.stream.Collectors;
-import net.minecraft.core.RegistryAccess;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceLocation;
@@ -78,9 +72,6 @@ import net.minecraft.server.level.ServerPlayer;
  * get the finished index when it's done.
  */
 public final class LootIndexStore {
-    private static final int KEPT_FILES = 4;
-    /** What a build cut short kept, beside the finished scans' ".bin" files. */
-    private static final String KEPT_SUFFIX = ".partial";
     /**
      * How many times each loot table is rolled for the index. The odds players see are rolled more
      * times from the same seed in the same level, so whatever these rolls find has a chance there too,
@@ -194,7 +185,7 @@ public final class LootIndexStore {
         broken = false;
         String known = scan == null ? null : packKey;
         StructureScan knownScan = scan;
-        Path dir = folder();
+        Path dir = ScanFiles.folder();
         // Read at once, not behind a build that's going on, so a player's odds aren't rolled again meanwhile.
         CompletableFuture<Void> odds = CompletableFuture.runAsync(() -> OddsStore.refresh(server, () -> generation == GENERATION.get(), wiping), ODDS);
         inBackground(server, generation, () -> {
@@ -213,19 +204,19 @@ public final class LootIndexStore {
             }).join();
             if (wiping) {
                 // Here, on the index's thread, after anything it was saving, so nothing saves it again after.
-                forgetSaved(dir, pack);
+                ScanFiles.forget(dir, pack);
                 server.execute(() -> {
                     if (generation == GENERATION.get()) {
                         wipe = false;
                     }
                 });
             }
-            StructureScan saved = wiping || rolls == null ? null : pack.equals(known) ? knownScan : read(dir, pack);
+            StructureScan saved = wiping || rolls == null ? null : pack.equals(known) ? knownScan : ScanFiles.read(dir, pack);
             // A build that was cut short, by quitting, a crash, a stop or a /reload, is gone on with from
             // what it kept: its structures still to generate are among those to try again.
             boolean goingOn = false;
             if (saved == null && rolls != null && !wiping) {
-                saved = readKept(dir, pack);
+                saved = ScanFiles.readKept(dir, pack);
                 goingOn = saved != null;
             }
             // Rolls made with other loot modifiers or mod versions are made again. Structures made from
@@ -261,7 +252,7 @@ public final class LootIndexStore {
                     updatedIndex = LootIndex.of(server, updated, hashes);
                     unrolled = LootIndex.unrolled(updated, hashes);
                     if (updated != saved || goingOn) {
-                        write(dir, pack, updated);
+                        ScanFiles.write(dir, pack, updated);
                     }
                 } catch (RuntimeException | LinkageError | StackOverflowError e) {
                     JesLog.debug("Couldn't bring the saved loot index up to date, so it's built again", e);
@@ -312,18 +303,6 @@ public final class LootIndexStore {
         refresh(server, true);
     }
 
-    /** Deletes the scan saved under this fingerprint and what a build cut short kept, each on its own. */
-    private static void forgetSaved(Path dir, String key) {
-        for (Path file : List.of(dir.resolve(key + ".bin"), dir.resolve(key + KEPT_SUFFIX))) {
-            try {
-                Files.deleteIfExists(file);
-            } catch (IOException | RuntimeException e) {
-                JustEnoughStructures.LOGGER.warn("Couldn't delete the saved loot index {}, so a start before the new one is saved reads it: {}",
-                        file, e.toString());
-            }
-        }
-    }
-
     /**
      * Tells {@code done} once the next finished index is sent, or that building it failed. Server thread
      * only. Forgotten when the server stops.
@@ -368,7 +347,7 @@ public final class LootIndexStore {
      * For tests.
      */
     public static void forgetSavedInTurn(Path dir, String key) {
-        WORKER.execute(() -> forgetSaved(dir, key));
+        WORKER.execute(() -> ScanFiles.forget(dir, key));
     }
 
     /**
@@ -449,7 +428,7 @@ public final class LootIndexStore {
         total = ids.size();
         String key = packKey;
         String rolls = rollsKey;
-        Path dir = folder();
+        Path dir = ScanFiles.folder();
         inBackground(server, generation, () -> {
             long started = System.nanoTime();
             if (chestItems == null) {
@@ -466,13 +445,13 @@ public final class LootIndexStore {
                     (id, firstView) -> SavedPreviews.offer(server, id, StructureCapture.defaultSeed(id), firstView),
                     early -> {
                         if (key != null) {
-                            keep(dir, key, early);
+                            ScanFiles.keep(dir, key, early);
                         }
                         publishEarly(server, generation, early, started);
                     },
                     sofar -> {
                         if (key != null) {
-                            keep(dir, key, sofar);
+                            ScanFiles.keep(dir, key, sofar);
                         }
                         // What's been generated so far goes out too, so the browser and Found in fill in as it comes.
                         publishEarly(server, generation, sofar, started);
@@ -489,7 +468,7 @@ public final class LootIndexStore {
                     (System.nanoTime() - started) / 1_000_000_000L, failed.get(), scanned.retry().size());
             if (key != null) {
                 // Saved before the rolls as well, so a server stopped during them only has those left to do.
-                write(dir, key, scanned);
+                ScanFiles.write(dir, key, scanned);
             }
             server.execute(() -> {
                 if (generation == GENERATION.get()) {
@@ -528,7 +507,7 @@ public final class LootIndexStore {
             StructureScan withRolls = scanned.withRolled(rolled);
             finish(server, withRolls, read.withItems(added, LootIntegrations.read()));
             if (key != null) {
-                inBackground(server, generation, () -> write(dir, key, withRolls));
+                inBackground(server, generation, () -> ScanFiles.write(dir, key, withRolls));
             }
         }));
     }
@@ -950,65 +929,5 @@ public final class LootIndexStore {
         }
         lastStale = Set.copyOf(stale);
         return stale;
-    }
-
-    private static Path folder() {
-        return JustEnoughStructures.cacheDir().resolve("loot-index");
-    }
-
-    /** Returns the scan saved under this fingerprint, or null if there's none or it can't be read. */
-    public static StructureScan read(Path dir, String key) {
-        return readFile(dir.resolve(key + ".bin"));
-    }
-
-    /**
-     * What a build cut short under this fingerprint kept (see {@link #keep}), or null. Kept apart from the
-     * finished scan, under {@link #KEPT_SUFFIX}, so that only a start that finds no finished one goes on
-     * with it, and versions from before don't read it.
-     */
-    static StructureScan readKept(Path dir, String key) {
-        return readFile(dir.resolve(key + KEPT_SUFFIX));
-    }
-
-    /** Keeps what a build has done so far under this fingerprint, until the finished scan is saved. */
-    private static void keep(Path dir, String key, StructureScan sofar) {
-        try {
-            Files.createDirectories(dir);
-            Path file = dir.resolve(key + KEPT_SUFFIX);
-            SafeFiles.write(file, Blobs.deflate(Blobs.toBytes(RegistryAccess.EMPTY, buf -> Codecs.writeScan(buf, sofar))));
-            CacheFiles.keepNewest(dir, p -> p.toString().endsWith(KEPT_SUFFIX), 2, file);
-        } catch (IOException | RuntimeException e) {
-            JesLog.debug("Couldn't keep the loot index build so far in {}", dir, e);
-        }
-    }
-
-    private static StructureScan readFile(Path file) {
-        if (!Files.exists(file)) {
-            return null;
-        }
-        try {
-            StructureScan saved = Codecs.readScan(Blobs.fromBytes(RegistryAccess.EMPTY, Blobs.inflate(Files.readAllBytes(file))));
-            CacheFiles.markUsed(file);
-            return saved;
-        } catch (IOException | RuntimeException e) {
-            JesLog.debug("Couldn't read the saved loot index {}, building it again", file, e);
-            return null;
-        }
-    }
-
-    /**
-     * Saves the scan under this fingerprint, keeping the few most recently used others. What a build cut
-     * short kept under it is no longer needed.
-     */
-    public static void write(Path dir, String key, StructureScan saved) {
-        try {
-            Files.createDirectories(dir);
-            Path file = dir.resolve(key + ".bin");
-            SafeFiles.write(file, Blobs.deflate(Blobs.toBytes(RegistryAccess.EMPTY, buf -> Codecs.writeScan(buf, saved))));
-            CacheFiles.keepNewest(dir, p -> p.toString().endsWith(".bin"), KEPT_FILES, file);
-            Files.deleteIfExists(dir.resolve(key + KEPT_SUFFIX));
-        } catch (IOException | RuntimeException e) {
-            JesLog.debug("Couldn't save the loot index to {}", dir, e);
-        }
     }
 }

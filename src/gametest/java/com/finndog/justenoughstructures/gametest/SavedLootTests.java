@@ -10,10 +10,10 @@ import com.finndog.justenoughstructures.loot.RemovedItems;
 import com.finndog.justenoughstructures.loot.ScanParts;
 import com.finndog.justenoughstructures.loot.StructureScan;
 import com.finndog.justenoughstructures.network.Blobs;
-import com.finndog.justenoughstructures.network.Codecs;
 import com.finndog.justenoughstructures.overrides.LootOverrides;
 import com.finndog.justenoughstructures.server.CacheKeys;
-import com.finndog.justenoughstructures.server.LootIndexStore;
+import com.finndog.justenoughstructures.server.OddsFiles;
+import com.finndog.justenoughstructures.server.ScanFiles;
 import com.google.common.hash.Hasher;
 import com.google.common.hash.Hashing;
 import com.google.gson.JsonElement;
@@ -157,21 +157,27 @@ public final class SavedLootTests {
     public static void oddsSavedBeforeReadBack(GameTestHelper helper) {
         RegistryAccess registries = helper.getLevel().getServer().registryAccess();
         //? if >=26.1 {
-        /*byte[] file = Blobs.inflate(resource("odds_26_3.bin"));
+        /*byte[] file = resource("odds_26_3.bin");
         *///?} else if >=1.21 {
-        /*byte[] file = Blobs.inflate(resource("odds_1_21_1.bin"));
+        /*byte[] file = resource("odds_1_21_1.bin");
         *///?} else {
-        byte[] file = Blobs.inflate(resource("odds_1_20_1.bin"));
+        byte[] file = resource("odds_1_20_1.bin");
         //?}
-        FriendlyByteBuf buf = Blobs.fromBytes(registries, file);
-        helper.assertTrue(buf.readVarInt() == 1 && buf.readResourceLocation().equals(Ids.parse("chests/igloo_chest")), "the file holds other tables");
-        buf.readUtf();
-        helper.assertTrue(buf.readBoolean(), "the chances weren't kept for players");
-        byte[] saved = buf.readByteArray();
-        LootOdds odds = Codecs.readSavedOdds(Blobs.fromBytes(registries, saved));
-        helper.assertTrue(odds.tableId().equals(Ids.parse("chests/igloo_chest")) && odds.rows().size() == 2 && odds.rows().get(0).kinds().size() > 10,
+        ResourceLocation igloo = Ids.parse("chests/igloo_chest");
+        Map<ResourceLocation, OddsFiles.Kept> read = inFolder(dir -> {
+            Files.write(dir.resolve("saved.odds"), file);
+            return OddsFiles.read(registries, dir.resolve("saved.odds"));
+        });
+        helper.assertTrue(read.keySet().equals(Set.of(igloo)), "the file's chances read back are of " + read.keySet());
+        helper.assertTrue(read.get(igloo).forPlayers() && !read.get(igloo).hash().isEmpty(), "the chances weren't kept for players, or under no hash");
+        LootOdds odds = read.get(igloo).odds();
+        helper.assertTrue(odds.tableId().equals(igloo) && odds.rows().size() == 2 && odds.rows().get(0).kinds().size() > 10,
                 "the saved chances read back as " + odds);
-        helper.assertTrue(Arrays.equals(saved, Blobs.toBytes(registries, b -> Codecs.writeSavedOdds(b, odds))), "the saved chances are written differently than they were");
+        byte[] again = inFolder(dir -> {
+            OddsFiles.write(registries, dir.resolve("saved.odds"), read);
+            return Files.readAllBytes(dir.resolve("saved.odds"));
+        });
+        helper.assertTrue(Arrays.equals(Blobs.inflate(file), Blobs.inflate(again)), "the saved chances are written differently than they were");
         helper.succeed();
     }
 
@@ -292,14 +298,14 @@ public final class SavedLootTests {
     private static StructureScan scanFrom(byte[] file) {
         return inFolder(dir -> {
             Files.write(dir.resolve("saved.bin"), file);
-            return LootIndexStore.read(dir, "saved");
+            return ScanFiles.read(dir, "saved");
         });
     }
 
     /** What the scan is saved as, unpacked. */
     private static byte[] written(StructureScan scan) {
         return inFolder(dir -> {
-            LootIndexStore.write(dir, "saved", scan);
+            ScanFiles.write(dir, "saved", scan);
             return Blobs.inflate(Files.readAllBytes(dir.resolve("saved.bin")));
         });
     }

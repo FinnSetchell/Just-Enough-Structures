@@ -1,14 +1,8 @@
 package com.finndog.justenoughstructures.network;
 
-import static com.finndog.justenoughstructures.network.LootCodecs.readOdds;
-import static com.finndog.justenoughstructures.network.LootCodecs.writeOdds;
-
 import com.finndog.justenoughstructures.Nbt;
-import com.finndog.justenoughstructures.loot.LootOdds;
-import com.finndog.justenoughstructures.loot.StructureScan;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
-import io.netty.handler.codec.DecoderException;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
@@ -19,7 +13,6 @@ import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.function.BiConsumer;
 import java.util.function.Function;
-import net.minecraft.core.RegistryAccess;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.network.FriendlyByteBuf;
@@ -28,15 +21,11 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
 //? if >=1.21 {
 /*import net.minecraft.nbt.NbtAccounter;
-import net.minecraft.nbt.NbtOps;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.chat.ComponentSerialization;
 *///?}
 
-/**
- * The pieces every JES format is built from (items, text, lists, ids), and two formats kept on disk
- * only: the loot index's structure scan and saved odds.
- */
+/** The pieces every JES format is built from: items, text, lists, ids. */
 public final class Codecs {
     private static final int MAX_JSON = 1 << 20;
 
@@ -86,119 +75,7 @@ public final class Codecs {
         //?}
     }
 
-    /**
-     * Odds as they're kept on disk: as {@link LootCodecs#writeOdds} writes them, but with each item by name. A
-     * packet's items go by number, which only holds within one world: Forge numbers a world's items as
-     * they were when it was made, and from 1.21 a world's datapacks number its enchantments.
-     */
-    public static void writeSavedOdds(FriendlyByteBuf buf, LootOdds odds) {
-        writeOdds(buf, odds, Codecs::writeSavedItem);
-    }
-
-    public static LootOdds readSavedOdds(FriendlyByteBuf buf) {
-        return readOdds(buf, Codecs::readSavedItem);
-    }
-
-    /** An item and its data by name, as the game saves them, with the count apart, as from 1.21 the game saves no more than 99. */
-    private static void writeSavedItem(FriendlyByteBuf buf, ItemStack stack) {
-        buf.writeVarInt(stack.getCount());
-        //? if >=1.21 {
-        /*RegistryAccess registries = ((RegistryFriendlyByteBuf) buf).registryAccess();
-        buf.writeNbt(ItemStack.OPTIONAL_CODEC.encodeStart(registries.createSerializationContext(NbtOps.INSTANCE), stack.copyWithCount(1)).getOrThrow());
-        *///?} else {
-        buf.writeNbt(stack.copyWithCount(1).save(new CompoundTag()));
-        //?}
-    }
-
-    /** An item written by {@link #writeSavedItem}. One that isn't in the game, from a mod that's gone, say, throws. */
-    private static ItemStack readSavedItem(FriendlyByteBuf buf) {
-        int count = buf.readVarInt();
-        CompoundTag tag = buf.readNbt();
-        //? if >=1.21 {
-        /*RegistryAccess registries = ((RegistryFriendlyByteBuf) buf).registryAccess();
-        ItemStack stack = ItemStack.OPTIONAL_CODEC.parse(registries.createSerializationContext(NbtOps.INSTANCE), tag).getOrThrow();
-        *///?} else {
-        ItemStack stack = ItemStack.of(tag);
-        if (stack.isEmpty() && !tag.getString("id").equals("minecraft:air")) {
-            throw new DecoderException("No item " + tag.getString("id"));
-        }
-        //?}
-        return stack.copyWithCount(count);
-    }
-
-    /** The saved part of the loot index, the structure scan, for the server's disk cache. */
-    public static void writeScan(FriendlyByteBuf buf, StructureScan scan) {
-        writeIdMap(buf, scan.tables());
-        writeIdMap(buf, scan.templates());
-        buf.writeVarInt(scan.patches().size());
-        scan.patches().forEach((template, patches) -> {
-            buf.writeResourceLocation(template);
-            buf.writeUtf(patches);
-        });
-        buf.writeVarInt(scan.retry().size());
-        scan.retry().forEach(buf::writeResourceLocation);
-        writeIdMap(buf, scan.placed());
-        buf.writeVarInt(scan.rolled().size());
-        scan.rolled().forEach((table, rolled) -> {
-            buf.writeResourceLocation(table);
-            buf.writeUtf(rolled.hash());
-            buf.writeVarInt(rolled.items().size());
-            rolled.items().forEach(buf::writeResourceLocation);
-        });
-        buf.writeUtf(scan.rolledUnder());
-        buf.writeVarInt(scan.parts().size());
-        scan.parts().forEach((structure, parts) -> {
-            buf.writeResourceLocation(structure);
-            buf.writeVarInt(parts.size());
-            parts.forEach((part, hash) -> {
-                buf.writeUtf(part);
-                buf.writeUtf(hash);
-            });
-        });
-    }
-
-    public static StructureScan readScan(FriendlyByteBuf buf) {
-        Map<ResourceLocation, Set<ResourceLocation>> tables = readIdMap(buf);
-        Map<ResourceLocation, Set<ResourceLocation>> templates = readIdMap(buf);
-        int count = buf.readVarInt();
-        Map<ResourceLocation, String> patches = new TreeMap<>();
-        for (int i = 0; i < count; i++) {
-            patches.put(buf.readResourceLocation(), buf.readUtf());
-        }
-        int retrying = buf.readVarInt();
-        Set<ResourceLocation> retry = new TreeSet<>();
-        for (int i = 0; i < retrying; i++) {
-            retry.add(buf.readResourceLocation());
-        }
-        Map<ResourceLocation, Set<ResourceLocation>> placed = readIdMap(buf);
-        int rolledCount = buf.readVarInt();
-        Map<ResourceLocation, StructureScan.Rolled> rolled = new TreeMap<>();
-        for (int i = 0; i < rolledCount; i++) {
-            ResourceLocation table = buf.readResourceLocation();
-            String hash = buf.readUtf();
-            int size = buf.readVarInt();
-            Set<ResourceLocation> items = new TreeSet<>();
-            for (int v = 0; v < size; v++) {
-                items.add(buf.readResourceLocation());
-            }
-            rolled.put(table, new StructureScan.Rolled(hash, items));
-        }
-        String rolledUnder = buf.readUtf();
-        int structures = buf.readVarInt();
-        Map<ResourceLocation, Map<String, String>> parts = new TreeMap<>();
-        for (int i = 0; i < structures; i++) {
-            ResourceLocation structure = buf.readResourceLocation();
-            int partCount = buf.readVarInt();
-            Map<String, String> of = new TreeMap<>();
-            for (int p = 0; p < partCount; p++) {
-                of.put(buf.readUtf(), buf.readUtf());
-            }
-            parts.put(structure, of);
-        }
-        return new StructureScan(tables, templates, patches, retry, placed, rolled, rolledUnder, parts);
-    }
-
-    static void writeIdMap(FriendlyByteBuf buf, Map<ResourceLocation, Set<ResourceLocation>> map) {
+    public static void writeIdMap(FriendlyByteBuf buf, Map<ResourceLocation, Set<ResourceLocation>> map) {
         buf.writeVarInt(map.size());
         for (Map.Entry<ResourceLocation, Set<ResourceLocation>> e : map.entrySet()) {
             buf.writeResourceLocation(e.getKey());
@@ -207,7 +84,7 @@ public final class Codecs {
         }
     }
 
-    static Map<ResourceLocation, Set<ResourceLocation>> readIdMap(FriendlyByteBuf buf) {
+    public static Map<ResourceLocation, Set<ResourceLocation>> readIdMap(FriendlyByteBuf buf) {
         int count = buf.readVarInt();
         Map<ResourceLocation, Set<ResourceLocation>> out = new TreeMap<>();
         for (int i = 0; i < count; i++) {

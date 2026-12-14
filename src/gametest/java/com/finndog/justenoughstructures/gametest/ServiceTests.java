@@ -30,6 +30,7 @@ import com.finndog.justenoughstructures.server.Locating;
 import com.finndog.justenoughstructures.server.LootIndexStore;
 import com.finndog.justenoughstructures.server.RequestLimits;
 import com.finndog.justenoughstructures.server.SavedPreviews;
+import com.finndog.justenoughstructures.server.ScanFiles;
 import com.finndog.justenoughstructures.server.ServerConfig;
 import com.google.common.hash.Hashing;
 import com.google.gson.JsonObject;
@@ -608,17 +609,17 @@ public final class ServiceTests {
                 Map.of(structure, Set.of(Ids.parse("elytra"))), Map.of(table, new StructureScan.Rolled("a1b2", Set.of(Ids.parse("nether_star")))));
         try {
             Path dir = Files.createTempDirectory("jes-index");
-            LootIndexStore.write(dir, "abc", index);
-            StructureScan read = LootIndexStore.read(dir, "abc");
+            ScanFiles.write(dir, "abc", index);
+            StructureScan read = ScanFiles.read(dir, "abc");
             helper.assertTrue(read != null && read.tables().equals(index.tables()) && read.templates().equals(index.templates())
                     && read.patches().equals(index.patches()) && read.retry().equals(index.retry()) && read.placed().equals(index.placed())
                     && read.rolled().equals(index.rolled()),
                     "the saved scan read back as " + read);
-            helper.assertTrue(LootIndexStore.read(dir, "missing") == null, "an index that was never saved was read");
+            helper.assertTrue(ScanFiles.read(dir, "missing") == null, "an index that was never saved was read");
             Files.write(dir.resolve("broken.bin"), new byte[]{1, 2, 3});
-            helper.assertTrue(LootIndexStore.read(dir, "broken") == null, "a damaged file was read as an index");
+            helper.assertTrue(ScanFiles.read(dir, "broken") == null, "a damaged file was read as an index");
             for (int i = 0; i < 6; i++) {
-                LootIndexStore.write(dir, "extra" + i, index);
+                ScanFiles.write(dir, "extra" + i, index);
             }
             try (var files = Files.list(dir)) {
                 long kept = files.filter(p -> p.toString().endsWith(".bin")).count();

@@ -48,7 +48,8 @@ public final class LootCodecs {
         return readOdds(buf, Codecs::readItem);
     }
 
-    static void writeOdds(FriendlyByteBuf buf, LootOdds odds, BiConsumer<FriendlyByteBuf, ItemStack> itemWriter) {
+    /** Odds with each item as {@code itemWriter} writes it, for odds kept on disk, which can't have items the way a message has them. */
+    public static void writeOdds(FriendlyByteBuf buf, LootOdds odds, BiConsumer<FriendlyByteBuf, ItemStack> itemWriter) {
         buf.writeResourceLocation(odds.tableId());
         buf.writeVarInt(odds.rolls());
         buf.writeVarInt(odds.emptyRolls());
@@ -80,7 +81,7 @@ public final class LootCodecs {
         }
     }
 
-    static LootOdds readOdds(FriendlyByteBuf buf, Function<FriendlyByteBuf, ItemStack> itemReader) {
+    public static LootOdds readOdds(FriendlyByteBuf buf, Function<FriendlyByteBuf, ItemStack> itemReader) {
         ResourceLocation table = buf.readResourceLocation();
         int rolls = buf.readVarInt();
         int empty = buf.readVarInt();

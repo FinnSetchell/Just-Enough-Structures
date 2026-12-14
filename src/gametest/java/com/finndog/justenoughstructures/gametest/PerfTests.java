@@ -12,6 +12,7 @@ import com.finndog.justenoughstructures.mixin.StructureTemplateManagerAccessor;
 import com.finndog.justenoughstructures.network.CaptureCodecs;
 import com.finndog.justenoughstructures.server.CacheKeys;
 import com.finndog.justenoughstructures.server.LootIndexStore;
+import com.finndog.justenoughstructures.server.ScanFiles;
 import java.io.IOException;
 import java.lang.management.ManagementFactory;
 import java.nio.file.Files;
@@ -111,7 +112,7 @@ public final class PerfTests {
             if (way.equals("cold")) {
                 IndexStoreTests.forgetSaved(folder, CacheKeys.scan());
             } else if (way.equals("one")) {
-                StructureScan kept = LootIndexStore.read(folder, CacheKeys.scan());
+                StructureScan kept = ScanFiles.read(folder, CacheKeys.scan());
                 helper.assertTrue(kept != null, "no scan is saved before a run of one file changed");
                 Map<String, Set<ResourceLocation>> named = new java.util.TreeMap<>();
                 kept.parts().forEach((id, parts) -> parts.keySet().forEach(part -> named.computeIfAbsent(part, x -> new java.util.TreeSet<>()).add(id)));
@@ -124,7 +125,7 @@ public final class PerfTests {
                     changed.replaceAll((part, hash) -> part.equals(template) ? "changed since" : hash);
                     parts.put(id, changed);
                 });
-                LootIndexStore.write(folder, CacheKeys.scan(), kept.withParts(parts));
+                ScanFiles.write(folder, CacheKeys.scan(), kept.withParts(parts));
             }
             started[0] = System.nanoTime();
             LootIndexStore.refresh(server);
