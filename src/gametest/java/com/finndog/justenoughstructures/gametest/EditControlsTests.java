@@ -15,10 +15,13 @@ import com.finndog.justenoughstructures.server.PlacedStructure;
 import com.finndog.justenoughstructures.server.ServerConfig;
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.ParseResults;
+import com.mojang.brigadier.tree.CommandNode;
+import com.mojang.brigadier.tree.LiteralCommandNode;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.function.BiPredicate;
+import net.minecraft.commands.CommandSource;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTestAssertException;
@@ -44,6 +47,8 @@ public final class EditControlsTests {
     /** Built from jigsaw pieces placed at random, so another seed lays it out another way. */
     private static final ResourceLocation OUTPOST = Ids.parse("pillager_outpost");
     private static final int FLAGS = Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE;
+    /** What the lang keys of everything JES says to an edit command start with. */
+    private static final String EDIT_KEYS = "commands.justenoughstructures.edit.";
 
     private EditControlsTests() {
     }
@@ -102,6 +107,83 @@ public final class EditControlsTests {
             ServerConfig.set(before);
         }
         helper.succeed();
+    }
+
+    /**
+     * Every {@code /jes edit} command but leave and status turns away a player who can't use Pack tools,
+     * and answers one who can. Goes through the commands as registered, so one added without its check fails here.
+     */
+    public static void editCommandsAreForPackToolsUsers(GameTestHelper helper) {
+        ServerConfig.Settings before = ServerConfig.get();
+        ServerPlayer player = TestPlayers.mock(helper);
+        MinecraftServer server = helper.getLevel().getServer();
+        CommandDispatcher<CommandSourceStack> dispatcher = server.getCommands().getDispatcher();
+        List<String> commands = new ArrayList<>();
+        collect(dispatcher.getRoot().getChild("jes").getChild("edit"), "jes edit", commands);
+        List<String> open = List.of("jes edit leave", "jes edit status");
+        try {
+            helper.assertTrue(commands.containsAll(open) && commands.containsAll(List.of("jes edit save", "jes edit reroll 1",
+                    "jes edit voids hitbox on", "jes edit load " + OUTPOST)), "commands are missing from /jes edit: " + commands);
+            for (String command : commands) {
+                ServerConfig.set(packToolsFor(4));
+                List<String> refused = answers(server, player, command);
+                // The refusal is the game's own, or load's, which says why.
+                boolean turnedAway = !refused.isEmpty() && refused.stream().noneMatch(key -> key.startsWith(EDIT_KEYS) && !key.equals(EDIT_KEYS + "denied"));
+                helper.assertTrue(turnedAway != open.contains(command), "a player who can't use Pack tools typing /" + command + " is told " + refused);
+                if (command.startsWith("jes edit load")) {
+                    // Would start editing; editLoadTakesTheStructure does that.
+                    continue;
+                }
+                ServerConfig.set(packToolsFor(0));
+                List<String> allowed = answers(server, player, command);
+                helper.assertTrue(allowed.stream().anyMatch(key -> key.startsWith(EDIT_KEYS)),
+                        "a player who can use Pack tools typing /" + command + " is told " + allowed);
+            }
+        } finally {
+            EditSessions.leave(player);
+            ServerConfig.set(before);
+        }
+        helper.succeed();
+    }
+
+    /** Each command at or under {@code node} that can be run, as typed, with a value for each argument. */
+    private static void collect(CommandNode<CommandSourceStack> node, String typed, List<String> commands) {
+        if (node.getCommand() != null) {
+            commands.add(typed);
+        }
+        for (CommandNode<CommandSourceStack> child : node.getChildren()) {
+            String word = child instanceof LiteralCommandNode ? child.getName() : child.getName().equals("seed") ? "1" : OUTPOST.toString();
+            collect(child, typed + " " + word, commands);
+        }
+    }
+
+    /** The lang keys of everything the player is told on running a command. */
+    private static List<String> answers(MinecraftServer server, ServerPlayer player, String command) {
+        List<String> keys = new ArrayList<>();
+        server.getCommands().performPrefixedCommand(player.createCommandSourceStack().withSource(new CommandSource() {
+            @Override
+            public void sendSystemMessage(Component message) {
+                // A failure comes wrapped in an empty text, its own as one of that's siblings.
+                keys.add(key(message));
+                message.getSiblings().forEach(part -> keys.add(key(part)));
+            }
+
+            @Override
+            public boolean acceptsSuccess() {
+                return true;
+            }
+
+            @Override
+            public boolean acceptsFailure() {
+                return true;
+            }
+
+            @Override
+            public boolean shouldInformAdmins() {
+                return false;
+            }
+        }), command);
+        return keys;
     }
 
     /**
