@@ -180,14 +180,15 @@ public final class EditDataTests {
     /**
      * What the game does with a block's data by itself isn't a change: a furnace burning, loot rolled as
      * a player opens a chest or brushes suspicious sand, the loot seeds that differ between two copies of
-     * the template's own chest, and, where the game still does that, a player head getting its skin. Items
-     * put in the opened chest are a change.
+     * the template's own chest, and, where the game still does that, a player head getting its skin, whether
+     * it has its player's name or only their id. So is loot rolled outside the pieces. Items put in the
+     * opened chest are a change.
      */
     public static void editDataTheGameChangesIsNotCounted(GameTestHelper helper) {
         List<Target> spots = new ArrayList<>();
         play(helper, List.of(
                 plot -> {
-                    spots.addAll(solid(plot, 4));
+                    spots.addAll(solid(plot, 5));
                     // Not with /setblock, which updates the blocks beside them too.
                     plot.level().setBlock(plot.first(spots.get(0)), Blocks.CHEST.defaultBlockState(), FLAGS);
                     plot.command("data merge block " + at(plot.first(spots.get(0))) + " {LootTable:\"minecraft:chests/simple_dungeon\"}");
@@ -198,13 +199,15 @@ public final class EditDataTests {
                     container(plot, spots.get(2)).setItem(1, new ItemStack(Items.COAL, 8));
                     plot.level().setBlock(plot.first(spots.get(3)), Blocks.PLAYER_HEAD.defaultBlockState(), FLAGS);
                     skin(plot, plot.first(spots.get(3)), "a");
+                    plot.level().setBlock(plot.first(spots.get(4)), Blocks.PLAYER_HEAD.defaultBlockState(), FLAGS);
+                    namelessSkin(plot, plot.first(spots.get(4)), "YQ==");
                     return true;
                 },
                 plot -> {
                     if (!plot.level().getBlockState(plot.first(spots.get(2))).getValue(AbstractFurnaceBlock.LIT)) {
                         return false;
                     }
-                    plot.save(4, "the new blocks");
+                    plot.save(5, "the new blocks");
                     return true;
                 },
                 plot -> {
@@ -216,6 +219,8 @@ public final class EditDataTests {
                     ((RandomizableContainerBlockEntity) plot.level().getBlockEntity(plot.first(spots.get(0)))).unpackLootTable(plot.player());
                     brush(plot, plot.first(spots.get(1)));
                     skin(plot, plot.first(spots.get(3)), "b");
+                    namelessSkin(plot, plot.first(spots.get(4)), "Yg==");
+                    rollOutsidePieces(plot);
                     // Each copy of the template's chest got a loot seed of its own; noted as changed, with nothing in it changed.
                     plot.copies(ownChest(plot)).forEach(copy -> plot.level().getBlockEntity(copy).setChanged());
                     return true;
@@ -241,6 +246,36 @@ public final class EditDataTests {
                 }), () -> { });
     }
 
+    /** The chests a structure's code builds, as the desert pyramid's are, are placed with their loot. */
+    public static void editCodeBuiltChestsHaveTheirLoot(GameTestHelper helper) {
+        ResourceLocation pyramid = Ids.parse("desert_pyramid");
+        ServerConfig.Settings before = ServerConfig.get();
+        ServerConfig.set(packToolsFor(0));
+        ServerPlayer player = TestPlayers.mock(helper);
+        player.setGameMode(GameType.CREATIVE);
+        ServerLevel level = EditPlots.level(helper.getLevel().getServer());
+        EditSessions.Result entered = EditSessions.enter(player, pyramid);
+        List<String> chests = new ArrayList<>();
+        boolean[] looked = {false};
+        helper.succeedWhen(() -> {
+            if (!looked[0]) {
+                PlacedStructure placed = entered.done() ? EditCopyTests.placedInRealTime(pyramid) : null;
+                helper.assertTrue(!entered.done() || placed != null, "the desert pyramid isn't placed yet");
+                if (placed != null) {
+                    BlockPos.betweenClosedStream(placed.area()).filter(pos -> level.getBlockState(pos).is(Blocks.CHEST))
+                            .forEach(pos -> chests.add(String.valueOf(level.getBlockEntity(pos) instanceof RandomizableContainerBlockEntity chest
+                                    ? data(new Plot(level.getServer(), level, player, null), chest.getBlockPos()) : null)));
+                }
+                looked[0] = true;
+                EditSessions.leave(player);
+                ServerConfig.set(before);
+            }
+            helper.assertTrue(entered.done(), "editing the desert pyramid was refused: " + entered.message().getString());
+            helper.assertTrue(chests.size() == 4 && chests.stream().allMatch(data -> data.contains("minecraft:chests/desert_pyramid")),
+                    "the desert pyramid's chests hold " + chests);
+        });
+    }
+
     /**
      * The mod's own data of a changed block is known: the template's loot chest broken and saved, then put
      * back with other items, is saved with them and has them after /reload. Given its own loot back, it
@@ -259,6 +294,13 @@ public final class EditDataTests {
                     chest[0] = ownChest(plot);
                     state[0] = plot.level().getBlockState(plot.first(chest[0]));
                     table[0] = Nbt.string(tag(plot, plot.first(chest[0])), "LootTable");
+                    // Templates can leave out which block entity their data is for.
+                    plot.placed().spotAt(plot.first(chest[0])).nbt().remove("id");
+                    container(plot, chest[0]).setChanged();
+                    return true;
+                },
+                plot -> {
+                    check(plot.unsaved() == 0, "a chest whose template doesn't say what its data is for counts as " + plot.unsaved() + " unsaved");
                     plot.level().setBlock(plot.first(chest[0]), Blocks.AIR.defaultBlockState(), FLAGS);
                     return true;
                 },
@@ -314,7 +356,9 @@ public final class EditDataTests {
                 },
                 plot -> {
                     plot.save(1, "the chest with an emerald");
-                    forgetOriginals(plot.folder());
+                    changeOriginals(plot.folder(), "{not data");
+                    check(chest[0].patch() != null && chest[0].patch().originalNbt() == null, "an entry whose own data is broken is read as " + chest[0].patch());
+                    changeOriginals(plot.folder(), null);
                     check(chest[0].patch() != null, "an entry without the mod's own data isn't read");
                     ownLoot(plot, chest[0], table[0]);
                     return true;
@@ -505,6 +549,31 @@ public final class EditDataTests {
         return tag(plot, pos).toString();
     }
 
+    /** Gives a head the skin of a player it has only the id of. */
+    private static void namelessSkin(Plot plot, BlockPos pos, String texture) {
+        //? if >=1.21 && <26.1 {
+        /*plot.command("data merge block " + at(pos) + " {profile:{id:[I;1,2,3,4],properties:[{name:\"textures\",value:\"" + texture + "\"}]}}");
+        check(data(plot, pos).contains(texture), "the nameless head holds " + data(plot, pos));
+        *///?}
+        //? if <1.21 {
+        plot.command("data merge block " + at(pos) + " {SkullOwner:{Id:[I;1,2,3,4],Properties:{textures:[{Value:\"" + texture + "\"}]}}}");
+        check(data(plot, pos).contains(texture), "the nameless head holds " + data(plot, pos));
+        //?}
+    }
+
+    /** Opens a loot chest put between the pieces, and takes it away again. */
+    private static void rollOutsidePieces(Plot plot) {
+        BlockPos between = BlockPos.betweenClosedStream(plot.placed().area()).map(BlockPos::immutable)
+                .filter(pos -> plot.placed().spotAt(pos) == null && plot.placed().pieceAt(pos) == null && plot.level().getBlockState(pos).isAir())
+                .findFirst().orElseThrow(() -> new IllegalStateException("there's no room between the pieces"));
+        plot.level().setBlock(between, Blocks.CHEST.defaultBlockState(), FLAGS);
+        plot.command("data merge block " + at(between) + " {LootTable:\"minecraft:chests/simple_dungeon\"}");
+        ((RandomizableContainerBlockEntity) plot.level().getBlockEntity(between)).unpackLootTable(plot.player());
+        check(!data(plot, between).contains("LootTable"), "opening the chest between the pieces didn't roll its loot");
+        plot.level().removeBlockEntity(between);
+        plot.level().setBlock(between, Blocks.AIR.defaultBlockState(), FLAGS);
+    }
+
     /** Takes the chest's items out and gives it the loot table its template had, as it was before anyone changed it. */
     private static void ownLoot(Plot plot, Target chest, String table) {
         container(plot, chest).clearContent();
@@ -522,12 +591,17 @@ public final class EditDataTests {
         return "nothing";
     }
 
-    /** Takes the mod's own data out of every entry in blocks.json, as entries saved before it was kept have none. */
-    private static void forgetOriginals(Path folder) {
+    /** Puts {@code data} as the mod's own in every entry in blocks.json, or takes it out if that's null, as entries saved before it was kept have none. */
+    private static void changeOriginals(Path folder, String data) {
         Path file = folder.resolve("blocks.json");
         try {
             JsonObject json = JsonParser.parseString(Files.readString(file)).getAsJsonObject();
-            json.getAsJsonArray("patches").forEach(entry -> entry.getAsJsonObject().remove("original_nbt"));
+            json.getAsJsonArray("patches").forEach(entry -> {
+                entry.getAsJsonObject().remove("original_nbt");
+                if (data != null) {
+                    entry.getAsJsonObject().addProperty("original_nbt", data);
+                }
+            });
             Files.writeString(file, json.toString());
         } catch (IOException e) {
             throw new IllegalStateException("couldn't change blocks.json", e);

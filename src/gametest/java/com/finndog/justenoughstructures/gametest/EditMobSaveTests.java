@@ -105,7 +105,7 @@ public final class EditMobSaveTests {
     /**
      * Saved mob changes show in every copy placed again before the next /reload, after a discard and a
      * reroll, with nothing counted as unsaved: a killed zombie is gone, an added one is there once, and
-     * one added and taken out again is gone too.
+     * one added and taken out again is gone too, also when the template was loaded with it in between.
      */
     public static void editSavedMobsStayAfterDiscardAndReroll(GameTestHelper helper) {
         Target[] spot = {null};
@@ -134,6 +134,22 @@ public final class EditMobSaveTests {
                 },
                 plot -> {
                     shows(plot, spot[0], "after taking the added zombie out again", 0, 0);
+                    add(plot, spot[0], "New");
+                    plot.save(1, "another zombie added");
+                    // As the next /reload does.
+                    MobPatches.apply(spot[0].template(), plot.server().getStructureManager().get(spot[0].template()).orElseThrow());
+                    check(EditSessions.discard(plot.player()).done(), "discarding was refused");
+                    return true;
+                },
+                plot -> {
+                    shows(plot, spot[0], "with the added zombie loaded", 0, 1);
+                    zombies(plot, spot[0], "New").get(0).discard();
+                    plot.save(1, "the loaded zombie taken out again");
+                    check(EditSessions.discard(plot.player()).done(), "discarding was refused");
+                    return true;
+                },
+                plot -> {
+                    shows(plot, spot[0], "after taking the loaded zombie out again", 0, 0);
                     return true;
                 }));
     }

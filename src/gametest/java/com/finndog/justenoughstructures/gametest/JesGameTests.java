@@ -1649,6 +1649,11 @@ public final class JesGameTests {
         EditDataTests.editDataTheGameChangesIsNotCounted(helper);
     }
 
+    @GameTest(template = EMPTY_STRUCTURE, batch = "edit_data_built", timeoutTicks = 1200)
+    public void editCodeBuiltChestsHaveTheirLoot(GameTestHelper helper) {
+        EditDataTests.editCodeBuiltChestsHaveTheirLoot(helper);
+    }
+
     // Reloads the server's datapacks, so it runs on its own rather than alongside other tests.
     @GameTest(template = EMPTY_STRUCTURE, batch = "edit_data_own", timeoutTicks = 2400)
     public void editDataGoesBackToTheModsOwn(GameTestHelper helper) {
