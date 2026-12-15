@@ -1,0 +1,30 @@
+{
+  "type": "minecraft:chest",
+  "pools": [
+    {
+      "rolls": 1,
+      "entries": [
+        {
+          "type": "minecraft:item",
+          "name": "minecraft:stick"
+        },
+        {
+          "type": "minecraft:item",
+          "name": "minecraft:ender_eye",
+          "conditions": [
+            {
+              "condition": "minecraft:random_chance",
+              "type": "minecraft:random_chance",
+              "chance": 0.0
+            }
+          ],
+          "condition": {
+            "condition": "minecraft:random_chance",
+            "type": "minecraft:random_chance",
+            "chance": 0.0
+          }
+        }
+      ]
+    }
+  ]
+}

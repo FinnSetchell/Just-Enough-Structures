@@ -473,25 +473,53 @@ public final class LootIndexStore {
             return;
         }
         building = true;
-        SpareTime.add(server, new IndexRolls(server, unrolled.keySet(), read, () -> generation != GENERATION.get() || !server.isRunning(), seen -> {
-            Map<ResourceLocation, StructureScan.Rolled> rolled = new TreeMap<>();
-            Map<ResourceLocation, Set<ResourceLocation>> added = new TreeMap<>();
-            seen.forEach((table, items) -> {
-                Set<ResourceLocation> unread = new TreeSet<>(items);
-                unread.removeAll(read.itemsByTable().getOrDefault(table, Set.of()));
-                rolled.put(table, new StructureScan.Rolled(unrolled.get(table), unread));
-                if (!unread.isEmpty()) {
-                    added.put(table, unread);
-                }
-            });
-            JesLog.debug("Rolling found items that reading doesn't show in {} loot tables {}", added.size(), added);
+        SpareTime.add(server, new IndexRolls(server, unrolled.keySet(), read, () -> generation != GENERATION.get() || !server.isRunning(), (seen, never) -> {
+            Rolls done = afterRolls(scanned, read, unrolled, seen, never);
             OddsStore.save(server);
-            StructureScan withRolls = scanned.withRolled(rolled);
-            finish(server, withRolls, read.withItems(added, LootIntegrations.read()));
+            finish(server, done.scan(), done.index());
             if (key != null) {
-                inBackground(server, generation, () -> ScanFiles.write(dir, key, withRolls));
+                inBackground(server, generation, () -> ScanFiles.write(dir, key, done.scan()));
             }
         }));
+    }
+
+    /** A scan with its tables' rolls kept, and the index with what they found and didn't. */
+    public record Rolls(StructureScan scan, LootIndex index) {
+    }
+
+    /**
+     * The scan with what rolling each of these tables gave and never gave kept with it ({@code seen},
+     * {@code never}, from {@link IndexRolls}), and the index {@code read} from it before the rolls, with
+     * what reading doesn't show added and what rolling never gave taken out.
+     */
+    private static Rolls afterRolls(StructureScan scanned, LootIndex read, Map<ResourceLocation, String> unrolled,
+                                    Map<ResourceLocation, Set<ResourceLocation>> seen, Map<ResourceLocation, Set<ResourceLocation>> never) {
+        Map<ResourceLocation, StructureScan.Rolled> rolled = new TreeMap<>();
+        Map<ResourceLocation, Set<ResourceLocation>> added = new TreeMap<>();
+        seen.forEach((table, items) -> {
+            Set<ResourceLocation> unread = new TreeSet<>(items);
+            unread.removeAll(read.itemsByTable().getOrDefault(table, Set.of()));
+            rolled.put(table, new StructureScan.Rolled(unrolled.get(table), unread, never.getOrDefault(table, Set.of())));
+            if (!unread.isEmpty()) {
+                added.put(table, unread);
+            }
+        });
+        JesLog.debug("Rolling found items that reading doesn't show in {} loot tables {}, and never gave some it does show in {} {}",
+                added.size(), added, never.size(), never);
+        return new Rolls(scanned.withRolled(rolled), read.withItems(added, never, LootIntegrations.read()));
+    }
+
+    /**
+     * Rolls the tables {@code scan}'s structures use as the loot index does, in the server's spare time,
+     * without odds kept from before, then hands {@code done} the scan and index as the index would have
+     * them after. Test hook. Server thread only.
+     */
+    public static void rollAsTheIndexDoes(MinecraftServer server, StructureScan scan, Consumer<Rolls> done) {
+        Map<ResourceLocation, String> hashes = LootTables.hashes(server, scan.usedTables());
+        LootIndex read = LootIndex.of(server, scan, hashes);
+        Map<ResourceLocation, String> unrolled = scan.unrolled(hashes);
+        SpareTime.add(server, new IndexRolls(server, unrolled.keySet(), read, LootHooks.find(server), false, () -> !server.isRunning(),
+                (seen, never) -> done.accept(afterRolls(scan, read, unrolled, seen, never))));
     }
 
     /** Makes these the scan and the index, and sends the index. Server thread only. */

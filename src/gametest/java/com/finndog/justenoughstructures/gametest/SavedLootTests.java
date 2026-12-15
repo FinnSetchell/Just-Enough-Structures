@@ -74,7 +74,38 @@ public final class SavedLootTests {
         helper.assertTrue(scan.placed().get(Ids.parse("end_city")).equals(Set.of(Ids.parse("elytra"), Ids.parse("potion"))), "the End city's items read back as "
                 + scan.placed().get(Ids.parse("end_city")));
         helper.assertTrue(scan.parts().get(Ids.parse("igloo")).containsKey("mod:minecraft"), "the igloo's parts read back as " + scan.parts().get(Ids.parse("igloo")));
+        helper.assertTrue(scan.rolled().values().stream().allMatch(r -> r.never().isEmpty()),
+                "the saved scan, from before rolls kept what they never gave, read back with some of that");
         helper.assertTrue(Arrays.equals(Blobs.inflate(file), written(scan)), "the saved scan is written differently than it was");
+        helper.succeed();
+    }
+
+    /**
+     * What rolling a table never gave is kept after everything a scan held before, so a version from
+     * before reads the rest as it was, and reads back with the scan. Without any, the scan is written
+     * as before ({@link #aScanIsWrittenAsBefore}).
+     */
+    public static void aScanKeepsWhatRollsNeverGave(GameTestHelper helper) {
+        ResourceLocation structure = Ids.of("test", "tower");
+        ResourceLocation table = Ids.of("test", "chests/tower");
+        ResourceLocation other = Ids.of("test", "chests/cellar");
+        Map<ResourceLocation, Set<ResourceLocation>> tables = new TreeMap<>(Map.of(structure, Set.of(table, other)));
+        Map<ResourceLocation, StructureScan.Rolled> before = new TreeMap<>(Map.of(table, new StructureScan.Rolled("a1b2", Set.of(Ids.parse("nether_star"))),
+                other, new StructureScan.Rolled("c3d4", Set.of())));
+        Map<ResourceLocation, StructureScan.Rolled> now = new TreeMap<>(Map.of(table,
+                new StructureScan.Rolled("a1b2", Set.of(Ids.parse("nether_star")), Set.of(Ids.parse("ender_eye"), Ids.parse("elytra"))),
+                other, new StructureScan.Rolled("c3d4", Set.of())));
+        Map<ResourceLocation, Map<String, String>> parts = new TreeMap<>(Map.of(structure, new TreeMap<>(Map.of("structure", "e5"))));
+        byte[] old = written(StructureScan.of(tables, Map.of(), Map.of(), Set.of(), Map.of(), before, "f6", parts));
+        StructureScan scan = StructureScan.of(tables, Map.of(), Map.of(), Set.of(), Map.of(), now, "f6", parts);
+        byte[] file = written(scan);
+        helper.assertTrue(file.length > old.length && Arrays.equals(Arrays.copyOf(file, old.length), old),
+                "the scan isn't written as before with what rolls never gave after it");
+        StructureScan read = scanFrom(Blobs.deflate(file));
+        helper.assertTrue(read != null && read.rolled().equals(now) && read.tables().equals(tables) && read.parts().equals(parts) && read.rolledUnder().equals("f6"),
+                "the scan read back as " + read);
+        StructureScan oldRead = scanFrom(Blobs.deflate(old));
+        helper.assertTrue(oldRead != null && oldRead.rolled().equals(before), "the scan saved before read back as " + oldRead);
         helper.succeed();
     }
 

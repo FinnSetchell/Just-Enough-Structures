@@ -1307,6 +1307,21 @@ public final class JesGameTests {
         SavedLootTests.aScanIsWrittenAsBefore(helper);
     }
 
+    @GameTest(template = EMPTY_STRUCTURE)
+    public void aScanKeepsWhatRollsNeverGave(GameTestHelper helper) {
+        SavedLootTests.aScanKeepsWhatRollsNeverGave(helper);
+    }
+
+    @GameTest(template = EMPTY_STRUCTURE, timeoutTicks = 400)
+    public void indexLeavesOutWhatRollsNeverGive(GameTestHelper helper) {
+        NeverRolledTests.indexLeavesOutWhatRollsNeverGive(helper);
+    }
+
+    @GameTest(template = EMPTY_STRUCTURE)
+    public void onlyRollsThatWorkedTakeItemsOut(GameTestHelper helper) {
+        NeverRolledTests.onlyRollsThatWorkedTakeItemsOut(helper);
+    }
+
     // The saved scan is a 1.20.1 Fabric game's.
     //? if fabric && <1.21 {
     @GameTest(template = EMPTY_STRUCTURE)

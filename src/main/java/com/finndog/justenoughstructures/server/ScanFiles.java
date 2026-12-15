@@ -103,7 +103,10 @@ public final class ScanFiles {
         }
     }
 
-    /** What a file holds. CacheKeys' format number goes up when this changes. */
+    /**
+     * What a file holds. CacheKeys' format number goes up when this changes, except for what's added
+     * at the end, which a version from before leaves unread.
+     */
     private static void writeScan(FriendlyByteBuf buf, StructureScan scan) {
         writeIdMap(buf, scan.tables());
         writeIdMap(buf, scan.templates());
@@ -132,6 +135,17 @@ public final class ScanFiles {
                 buf.writeUtf(hash);
             });
         });
+        // Added in 1.4.0, at the end, and only when there's something in it, so a scan without any is
+        // written as before.
+        Map<ResourceLocation, Set<ResourceLocation>> never = new TreeMap<>();
+        scan.rolled().forEach((table, rolled) -> {
+            if (!rolled.never().isEmpty()) {
+                never.put(table, rolled.never());
+            }
+        });
+        if (!never.isEmpty()) {
+            writeIdMap(buf, never);
+        }
     }
 
     private static StructureScan readScan(FriendlyByteBuf buf) {
@@ -171,6 +185,15 @@ public final class ScanFiles {
                 of.put(buf.readUtf(), buf.readUtf());
             }
             parts.put(structure, of);
+        }
+        // What rolling each table never gave, which scans saved before 1.4.0 don't have.
+        if (buf.isReadable()) {
+            readIdMap(buf).forEach((table, never) -> {
+                StructureScan.Rolled r = rolled.get(table);
+                if (r != null) {
+                    rolled.put(table, new StructureScan.Rolled(r.hash(), r.items(), never));
+                }
+            });
         }
         return StructureScan.of(tables, templates, patches, retry, placed, rolled, rolledUnder, parts);
     }

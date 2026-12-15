@@ -83,7 +83,7 @@ public final class LootIntegrationsTests {
                     "the ruin's chest doesn't list the ancient city's named book and potion: " + kinds);
 
             // What the dungeon's rolls find, which reading it doesn't show, reaches the chest it's rolled into.
-            LootIndex rolled = index.withItems(Map.of(dungeon, Set.of(star)), listing);
+            LootIndex rolled = index.withItems(Map.of(dungeon, Set.of(star)), Map.of(), listing);
             helper.assertTrue(rolled.itemsByTable().get(dungeon).contains(star) && rolled.itemsByTable().get(ruin).contains(star),
                     "what the dungeon's rolls found didn't reach the ruin's chest: " + rolled.itemsByTable().get(ruin));
 

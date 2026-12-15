@@ -16,6 +16,7 @@ import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
+import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
@@ -23,7 +24,8 @@ import net.minecraft.server.MinecraftServer;
 
 /**
  * Rolls loot tables on the server thread in the time its ticks leave over ({@link SpareTime}),
- * then hands {@code done} the items each one gave. Loot modifiers and other mods' loot code run in
+ * then hands {@code done} the items each one gave, and what the index lists each one gives that its
+ * rolls never gave ({@link LootIndex#neverRolled}). Loot modifiers and other mods' loot code run in
  * the rolls as they do when a chest is filled, and some of them touch the world, so the rolls can't
  * run on the index's thread. Stops once {@code stale} is true, without calling {@code done}.
  */
@@ -47,8 +49,10 @@ public final class IndexRolls implements SpareTime.Job {
     private final Iterator<ResourceLocation> tables;
     private final int count;
     private final BooleanSupplier stale;
-    private final Consumer<Map<ResourceLocation, Set<ResourceLocation>>> done;
+    private final BiConsumer<Map<ResourceLocation, Set<ResourceLocation>>, Map<ResourceLocation, Set<ResourceLocation>>> done;
     private final Map<ResourceLocation, Set<ResourceLocation>> seen = new TreeMap<>();
+    /** What the index lists each table gives that its rolls never gave, where that's anything. */
+    private final Map<ResourceLocation, Set<ResourceLocation>> never = new TreeMap<>();
     /** The tables other mods' code changes as they're rolled, which are rolled in full. */
     private final LootHooks.Found hooks;
     /** What the index lists each table gives before these rolls. */
@@ -69,12 +73,12 @@ public final class IndexRolls implements SpareTime.Job {
     private int rolls;
 
     IndexRolls(MinecraftServer server, Set<ResourceLocation> tables, LootIndex read, BooleanSupplier stale,
-               Consumer<Map<ResourceLocation, Set<ResourceLocation>>> done) {
+               BiConsumer<Map<ResourceLocation, Set<ResourceLocation>>, Map<ResourceLocation, Set<ResourceLocation>>> done) {
         this(server, tables, read, LootHooks.find(server), true, stale, done);
     }
 
     IndexRolls(MinecraftServer server, Set<ResourceLocation> tables, LootIndex read, LootHooks.Found hooks, boolean reuseKept,
-               BooleanSupplier stale, Consumer<Map<ResourceLocation, Set<ResourceLocation>>> done) {
+               BooleanSupplier stale, BiConsumer<Map<ResourceLocation, Set<ResourceLocation>>, Map<ResourceLocation, Set<ResourceLocation>>> done) {
         this.server = server;
         this.hooks = hooks;
         this.reuseKept = reuseKept;
@@ -116,7 +120,7 @@ public final class IndexRolls implements SpareTime.Job {
                             count, rolls, rollingNanos / 1_000_000L, (System.nanoTime() - started) / 1_000_000L, stoppedEarly, FIRST_ROLLS,
                             hooks.tables().size(), hooks.anyTable() ? ", which may change any table" : "",
                             hooks.integrations().map().keySet().stream().filter(hooks::listed).count(), reused);
-                    done.accept(seen);
+                    done.accept(seen, never);
                     return true;
                 }
                 table = tables.next();
@@ -134,6 +138,7 @@ public final class IndexRolls implements SpareTime.Job {
                         // player asking for its odds gets them from OddsStore too, if they're good enough.
                         reused++;
                         seen.put(table, itemsOf(kept));
+                        noteNever(table, kept);
                         table = null;
                         continue;
                     }
@@ -177,6 +182,7 @@ public final class IndexRolls implements SpareTime.Job {
                     inFull.put(table, !first);
                     rolls += odds.rolls();
                     seen.put(table, itemsOf(odds));
+                    noteNever(table, odds, checked.fits() ? checked.odds() : odds);
                 }
                 table = null;
             }
@@ -195,8 +201,23 @@ public final class IndexRolls implements SpareTime.Job {
                                           Consumer<Map<ResourceLocation, Boolean>> done) {
         IndexRolls[] job = new IndexRolls[1];
         job[0] = new IndexRolls(server, tables, new LootIndex(Map.of(), Map.of()), hooks, false, () -> !server.isRunning(),
-                seen -> done.accept(job[0].inFull));
+                (seen, never) -> done.accept(job[0].inFull));
         SpareTime.add(server, job[0]);
+    }
+
+    /**
+     * Notes what the index lists a table gives that these odds of it never gave. Not for a table Loot
+     * Integrations adds to: it picks what to add at random each roll, and in the real chest's place,
+     * so the index lists what it can add rather than what these rolls gave.
+     */
+    private void noteNever(ResourceLocation table, LootOdds... odds) {
+        if (!hooks.integrations().sourcesOf(table).isEmpty()) {
+            return;
+        }
+        Set<ResourceLocation> left = LootIndex.neverRolled(read.getOrDefault(table, Set.of()), odds);
+        if (!left.isEmpty()) {
+            never.put(table, left);
+        }
     }
 
     /** The items a table's odds list. */

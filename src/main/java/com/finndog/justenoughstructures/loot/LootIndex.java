@@ -12,6 +12,7 @@ import java.util.TreeSet;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BooleanSupplier;
 import java.util.function.IntConsumer;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
@@ -94,6 +95,20 @@ public record LootIndex(Map<ResourceLocation, Set<ResourceLocation>> tablesByStr
                 }
             });
             addIntegrations(server, items, kinds);
+            // What reading a table shows and rolling it as it is now never gave is left out, as the
+            // structure's own loot list leaves it out.
+            scan.rolled().forEach((table, rolled) -> {
+                Set<ResourceLocation> given = items.get(table);
+                if (given != null && !rolled.never().isEmpty() && LootTables.sameTable(rolled.hash(), hashes.get(table))) {
+                    given.removeAll(rolled.never());
+                    Map<ResourceLocation, Set<String>> named = kinds.get(table);
+                    if (named != null) {
+                        Map<ResourceLocation, Set<String>> kept = new TreeMap<>(named);
+                        kept.keySet().removeAll(rolled.never());
+                        kinds.put(table, kept);
+                    }
+                }
+            });
             // Items another mod takes out of every chest are in none, whatever a table names, its rolls
             // found before, or a structure places (RemovedItems).
             items.values().forEach(RemovedItems::dropFrom);
@@ -148,10 +163,28 @@ public record LootIndex(Map<ResourceLocation, Set<ResourceLocation>> tablesByStr
     }
 
     /**
-     * The index with these items, which rolls found, added to what each of its tables can give, and to
-     * what each table Loot Integrations rolls one of them into can give (see {@link #of}).
+     * What reading a table shows it gives ({@code read}) that rolling it never gave: none if no roll of
+     * it worked ({@link LootOdds#rolls}), as that says nothing. {@code odds} are its rolled odds, and
+     * any worked out from them, whose items count too.
      */
-    public LootIndex withItems(Map<ResourceLocation, Set<ResourceLocation>> more, LootIntegrations.Listing integrations) {
+    public static Set<ResourceLocation> neverRolled(Set<ResourceLocation> read, LootOdds... odds) {
+        if (odds.length == 0 || odds[0].rolls() == 0) {
+            return Set.of();
+        }
+        Set<ResourceLocation> never = new TreeSet<>(read);
+        for (LootOdds o : odds) {
+            o.rows().forEach(row -> never.remove(BuiltInRegistries.ITEM.getKey(row.example().getItem())));
+        }
+        return never;
+    }
+
+    /**
+     * The index with these items, which rolls found, added to what each of its tables can give, and to
+     * what each table Loot Integrations rolls one of them into can give, and with {@code never}, which
+     * rolls never gave, taken out (see {@link #of}).
+     */
+    public LootIndex withItems(Map<ResourceLocation, Set<ResourceLocation>> more, Map<ResourceLocation, Set<ResourceLocation>> never,
+                               LootIntegrations.Listing integrations) {
         Map<ResourceLocation, Set<ResourceLocation>> items = new TreeMap<>();
         itemsByTable.forEach((table, given) -> items.put(table, new TreeSet<>(given)));
         more.forEach((table, extra) -> {
@@ -161,7 +194,24 @@ public record LootIndex(Map<ResourceLocation, Set<ResourceLocation>> tablesByStr
             }
         });
         items.forEach((table, given) -> integrations.addFrom(table, source -> more.getOrDefault(source, Set.of()), given));
+        Map<ResourceLocation, Map<ResourceLocation, Set<String>>> kinds = new TreeMap<>(kindsByTable);
+        never.forEach((table, left) -> {
+            Set<ResourceLocation> given = items.get(table);
+            if (given != null) {
+                given.removeAll(left);
+            }
+            Map<ResourceLocation, Set<String>> named = kinds.get(table);
+            if (named != null) {
+                Map<ResourceLocation, Set<String>> kept = new TreeMap<>(named);
+                kept.keySet().removeAll(left);
+                if (kept.isEmpty()) {
+                    kinds.remove(table);
+                } else {
+                    kinds.put(table, kept);
+                }
+            }
+        });
         items.values().forEach(RemovedItems::dropFrom);
-        return new LootIndex(tablesByStructure, items, placedByStructure, kindsByTable);
+        return new LootIndex(tablesByStructure, items, placedByStructure, kinds);
     }
 }

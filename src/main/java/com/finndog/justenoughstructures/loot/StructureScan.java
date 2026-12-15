@@ -51,8 +51,15 @@ public record StructureScan(Map<ResourceLocation, Entry> entries,
         }
     }
 
-    /** What rolling a loot table gave that reading it doesn't show, and the hash of the table it was rolled as. */
-    public record Rolled(String hash, Set<ResourceLocation> items) {
+    /**
+     * What rolling a loot table gave that reading it doesn't show, what reading it shows that rolling it
+     * never gave ({@code never}), and the hash of the table it was rolled as. Scans saved before
+     * {@code never} was kept read with none.
+     */
+    public record Rolled(String hash, Set<ResourceLocation> items, Set<ResourceLocation> never) {
+        public Rolled(String hash, Set<ResourceLocation> items) {
+            this(hash, items, Set.of());
+        }
     }
 
     /** A scan from each thing its entries hold by structure, as a saved one is laid out. */
