@@ -257,11 +257,11 @@ public final class PackToolsCodecs {
 
     /** Places in an edit plot, for the Your changes list's Undo. */
     public static void writePlaces(FriendlyByteBuf buf, List<BlockPos> places) {
-        writeList(buf, places, FriendlyByteBuf::writeBlockPos);
+        writeList(buf, places, (b, pos) -> b.writeBlockPos(pos));
     }
 
     public static List<BlockPos> readPlaces(FriendlyByteBuf buf) {
-        return readList(buf, FriendlyByteBuf::readBlockPos);
+        return readList(buf, b -> b.readBlockPos());
     }
 
     public static void writeChoices(FriendlyByteBuf buf, List<Choices.Pick> picks) {
