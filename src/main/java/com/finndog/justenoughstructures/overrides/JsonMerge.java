@@ -6,12 +6,14 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.BiPredicate;
 
 /**
  * Merges a dev's edit of a loot table with the mod's newer version of it, for when a mod updates a
@@ -20,7 +22,9 @@ import java.util.Set;
  *
  * <p>Lists of entries are matched up by what each entry is, its kind and the item, tag or table
  * it names, so a mod adding or moving an item doesn't make every entry after it look changed. The
- * second and later of the same thing are told apart by their order.
+ * second and later of the same thing are told apart by their order. Lists of things with no name of
+ * their own, like pools, are lined up in order: a pool the mod added or removed is added or removed,
+ * and one both sides changed, or one changed and the other removed, is a conflict of its own.
  */
 public final class JsonMerge {
     private JsonMerge() {
@@ -94,18 +98,120 @@ public final class JsonMerge {
             }
             return out;
         }
-        if (mine.size() == theirs.size() && (base.size() == mine.size() || base.isEmpty())) {
-            for (int i = 0; i < mine.size(); i++) {
-                JsonElement b = i < base.size() ? base.get(i) : null;
-                JsonElement merged = merge(b, mine.get(i), theirs.get(i), conflicts);
+        // Items with no name of their own, like pools, are lined up by order: what each side kept, changed, removed or added.
+        Aligned mineNow = align(base, mine);
+        Aligned theirsNow = align(base, theirs);
+        for (int i = 0; i <= base.size(); i++) {
+            List<JsonElement> added = new ArrayList<>(theirsNow.added().get(i));
+            for (JsonElement element : mineNow.added().get(i)) {
+                if (!added.contains(element)) {
+                    added.add(element);
+                }
+            }
+            added.forEach(element -> out.add(element.deepCopy()));
+            if (i < base.size()) {
+                JsonElement merged = merge(base.get(i), mineNow.now()[i], theirsNow.now()[i], conflicts);
                 if (merged != null) {
                     out.add(merged);
                 }
             }
-            return out;
         }
-        conflicts[0]++;
-        return mine.deepCopy();
+        return out;
+    }
+
+    /** What each item of base became on one side, null where it's gone, and what that side added before each item and at the end. */
+    private record Aligned(JsonElement[] now, List<List<JsonElement>> added) {
+    }
+
+    /**
+     * Lines one side up with base, keeping both in order. Items the same on both are matched first, as many as can
+     * be. Between two matches, items are taken as changed one for one when both have as many, or else those alike
+     * are; base's left over were removed and the side's added.
+     */
+    private static Aligned align(JsonArray base, JsonArray side) {
+        Aligned aligned = new Aligned(new JsonElement[base.size()], new ArrayList<>());
+        for (int i = 0; i <= base.size(); i++) {
+            aligned.added().add(new ArrayList<>());
+        }
+        int i = 0;
+        int j = 0;
+        for (int[] same : lineUp(base, 0, base.size(), side, 0, side.size(), JsonElement::equals)) {
+            fillGap(aligned, base, side, i, same[0], j, same[1]);
+            aligned.now()[same[0]] = side.get(same[1]);
+            i = same[0] + 1;
+            j = same[1] + 1;
+        }
+        fillGap(aligned, base, side, i, base.size(), j, side.size());
+        return aligned;
+    }
+
+    /** Base's items i to toI and the side's j to toJ, which lie between two matches. What the side adds goes before what it removes. */
+    private static void fillGap(Aligned aligned, JsonArray base, JsonArray side, int i, int toI, int j, int toJ) {
+        List<int[]> changed = new ArrayList<>();
+        if (toI - i == toJ - j) {
+            for (int k = 0; k < toI - i; k++) {
+                changed.add(new int[] {i + k, j + k});
+            }
+        } else {
+            changed = lineUp(base, i, toI, side, j, toJ, JsonMerge::alike);
+        }
+        for (int[] pair : changed) {
+            while (j < pair[1]) {
+                aligned.added().get(i).add(side.get(j++));
+            }
+            aligned.now()[pair[0]] = side.get(pair[1]);
+            i = pair[0] + 1;
+            j = pair[1] + 1;
+        }
+        while (j < toJ) {
+            aligned.added().get(i).add(side.get(j++));
+        }
+    }
+
+    /** The most pairs of base's items i to toI and the side's j to toJ that match, in order on both (a longest common subsequence). */
+    private static List<int[]> lineUp(JsonArray base, int fromI, int toI, JsonArray side, int fromJ, int toJ, BiPredicate<JsonElement, JsonElement> match) {
+        int[][] best = new int[toI - fromI + 1][toJ - fromJ + 1];
+        for (int i = toI - 1; i >= fromI; i--) {
+            for (int j = toJ - 1; j >= fromJ; j--) {
+                int a = i - fromI;
+                int b = j - fromJ;
+                best[a][b] = match.test(base.get(i), side.get(j)) ? best[a + 1][b + 1] + 1 : Math.max(best[a + 1][b], best[a][b + 1]);
+            }
+        }
+        List<int[]> pairs = new ArrayList<>();
+        int i = fromI;
+        int j = fromJ;
+        while (i < toI && j < toJ) {
+            if (match.test(base.get(i), side.get(j)) && best[i - fromI][j - fromJ] == best[i - fromI + 1][j - fromJ + 1] + 1) {
+                pairs.add(new int[] {i++, j++});
+            } else if (best[i - fromI + 1][j - fromJ] >= best[i - fromI][j - fromJ + 1]) {
+                i++;
+            } else {
+                j++;
+            }
+        }
+        return pairs;
+    }
+
+    /** Whether two items share at least half their values, each counted with where it sits, so one is likely the other changed. */
+    private static boolean alike(JsonElement a, JsonElement b) {
+        Set<String> inA = values(a, "", new HashSet<>());
+        Set<String> inB = values(b, "", new HashSet<>());
+        Set<String> both = new HashSet<>(inA);
+        both.retainAll(inB);
+        return 2 * both.size() >= inA.size() + inB.size() - both.size();
+    }
+
+    /** Every plain value in an element, as the path of names to it (lists' positions left out) and the value. */
+    private static Set<String> values(JsonElement element, String path, Set<String> out) {
+        if (element.isJsonObject()) {
+            element.getAsJsonObject().entrySet().forEach(member -> values(member.getValue(), path + "." + member.getKey(), out));
+        } else if (element.isJsonArray()) {
+            element.getAsJsonArray().forEach(item -> values(item, path, out));
+        } else {
+            out.add(path + "=" + element);
+        }
+        return out;
     }
 
     /**

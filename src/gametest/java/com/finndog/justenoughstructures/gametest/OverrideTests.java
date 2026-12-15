@@ -849,6 +849,101 @@ public final class OverrideTests {
         helper.succeed();
     }
 
+    private static final String BONE_POOL = """
+            {"rolls": 1, "entries": [
+              {"type": "minecraft:item", "name": "minecraft:bone", "weight": 10},
+              {"type": "minecraft:item", "name": "minecraft:gold_ingot", "weight": 5}]}""";
+    private static final String EMERALD_POOL = """
+            {"rolls": 1, "entries": [{"type": "minecraft:item", "name": "minecraft:emerald", "weight": 2}]}""";
+    private static final String APPLE_POOL = """
+            {"rolls": 2, "entries": [{"type": "minecraft:item", "name": "minecraft:apple", "weight": 4}]}""";
+
+    /** A pool the mod adds comes through a merge beside the dev's change to another pool, with nothing to look at. */
+    public static void mergesKeepPoolsTheModAdded(GameTestHelper helper) {
+        String base = "{\"pools\": [" + BONE_POOL + "]}";
+        String mine = base.replace("\"weight\": 5", "\"weight\": 9");
+        String theirs = "{\"pools\": [" + BONE_POOL + ", " + EMERALD_POOL + "]}";
+        helper.assertTrue(!mine.equals(base), "the test's own tables aren't what it means them to be");
+        JsonMerge.Result added = JsonMerge.merge(JsonParser.parseString(base), JsonParser.parseString(mine), JsonParser.parseString(theirs));
+        List<List<String>> pools = pools(added.merged());
+        helper.assertTrue(added.conflicts() == 0 && pools.equals(List.of(
+                        List.of("minecraft:bone=10", "minecraft:gold_ingot=9"), List.of("minecraft:emerald=2"))),
+                "a pool the mod added merged with " + added.conflicts() + " to look at, as " + pools);
+
+        // The mod puts a pool in front and the dev changes the last one.
+        String base2 = "{\"pools\": [" + BONE_POOL + ", " + EMERALD_POOL + "]}";
+        String mine2 = base2.replace("\"weight\": 2", "\"weight\": 7");
+        String theirs2 = "{\"pools\": [" + APPLE_POOL + ", " + BONE_POOL + ", " + EMERALD_POOL + "]}";
+        JsonMerge.Result front = JsonMerge.merge(JsonParser.parseString(base2), JsonParser.parseString(mine2), JsonParser.parseString(theirs2));
+        List<List<String>> frontPools = pools(front.merged());
+        helper.assertTrue(front.conflicts() == 0 && frontPools.equals(List.of(List.of("minecraft:apple=4"),
+                        List.of("minecraft:bone=10", "minecraft:gold_ingot=5"), List.of("minecraft:emerald=7"))),
+                "a pool the mod put first merged with " + front.conflicts() + " to look at, as " + frontPools);
+
+        // The mod changes its pool and adds one; the dev adds the same one and another: each new pool is there once.
+        String theirs3 = "{\"pools\": [" + BONE_POOL.replace("\"weight\": 5", "\"weight\": 9") + ", " + EMERALD_POOL + "]}";
+        String mine3 = "{\"pools\": [" + BONE_POOL + ", " + APPLE_POOL + ", " + EMERALD_POOL + "]}";
+        JsonMerge.Result together = JsonMerge.merge(JsonParser.parseString(base), JsonParser.parseString(mine3), JsonParser.parseString(theirs3));
+        List<List<String>> togetherPools = pools(together.merged());
+        helper.assertTrue(together.conflicts() == 0 && togetherPools.equals(List.of(List.of("minecraft:bone=10", "minecraft:gold_ingot=9"),
+                        List.of("minecraft:emerald=2"), List.of("minecraft:apple=4"))),
+                "pools both sides added merged with " + together.conflicts() + " to look at, as " + togetherPools);
+
+        // The mod puts a pool in front and changes the gold in its old one; the dev changes the bones in it.
+        String mine4 = base.replace("\"weight\": 10", "\"weight\": 12");
+        String theirs4 = "{\"pools\": [" + APPLE_POOL + ", " + BONE_POOL.replace("\"weight\": 5", "\"weight\": 9") + "]}";
+        JsonMerge.Result changedToo = JsonMerge.merge(JsonParser.parseString(base), JsonParser.parseString(mine4), JsonParser.parseString(theirs4));
+        List<List<String>> changedPools = pools(changedToo.merged());
+        helper.assertTrue(changedToo.conflicts() == 0 && changedPools.equals(List.of(List.of("minecraft:apple=4"),
+                        List.of("minecraft:bone=12", "minecraft:gold_ingot=9"))),
+                "a pool the mod put first beside a change merged with " + changedToo.conflicts() + " to look at, as " + changedPools);
+        helper.succeed();
+    }
+
+    /**
+     * A pool the mod removes is gone after a merge, unless the dev changed it: then the dev's is kept and it is a
+     * conflict, one for each such pool.
+     */
+    public static void mergesDropPoolsTheModRemoved(GameTestHelper helper) {
+        String base = "{\"pools\": [" + BONE_POOL + ", " + EMERALD_POOL + "]}";
+        String mine = base.replace("\"weight\": 5", "\"weight\": 9");
+        String theirs = "{\"pools\": [" + BONE_POOL + "]}";
+        helper.assertTrue(!mine.equals(base), "the test's own tables aren't what it means them to be");
+        JsonMerge.Result removed = JsonMerge.merge(JsonParser.parseString(base), JsonParser.parseString(mine), JsonParser.parseString(theirs));
+        List<List<String>> pools = pools(removed.merged());
+        helper.assertTrue(removed.conflicts() == 0 && pools.equals(List.of(List.of("minecraft:bone=10", "minecraft:gold_ingot=9"))),
+                "a pool the mod removed merged with " + removed.conflicts() + " to look at, as " + pools);
+
+        // The dev changed the pool the mod removed: the dev's stays, as one conflict.
+        String mineEmerald = base.replace("\"weight\": 2", "\"weight\": 7");
+        JsonMerge.Result kept = JsonMerge.merge(JsonParser.parseString(base), JsonParser.parseString(mineEmerald), JsonParser.parseString(theirs));
+        List<List<String>> keptPools = pools(kept.merged());
+        helper.assertTrue(kept.conflicts() == 1 && keptPools.equals(List.of(
+                        List.of("minecraft:bone=10", "minecraft:gold_ingot=5"), List.of("minecraft:emerald=7"))),
+                "a changed pool the mod removed merged with " + kept.conflicts() + " to look at, as " + keptPools);
+
+        // The dev changed both pools and the mod removed both for a new one: two conflicts, and all three pools stay.
+        String mineBoth = mine.replace("\"weight\": 2", "\"weight\": 7");
+        String theirsNew = "{\"pools\": [" + APPLE_POOL + "]}";
+        JsonMerge.Result both = JsonMerge.merge(JsonParser.parseString(base), JsonParser.parseString(mineBoth), JsonParser.parseString(theirsNew));
+        List<List<String>> bothPools = pools(both.merged());
+        helper.assertTrue(both.conflicts() == 2 && bothPools.equals(List.of(List.of("minecraft:apple=4"),
+                        List.of("minecraft:bone=10", "minecraft:gold_ingot=9"), List.of("minecraft:emerald=7"))),
+                "two changed pools the mod removed merged with " + both.conflicts() + " to look at, as " + bothPools);
+        helper.succeed();
+    }
+
+    /** Each pool's entries, as item and weight. */
+    private static List<List<String>> pools(JsonElement table) {
+        List<List<String>> pools = new ArrayList<>();
+        JsonPaths.array(table, "pools").forEach(pool -> {
+            List<String> entries = new ArrayList<>();
+            JsonPaths.array(pool, "entries").forEach(entry -> entries.add(nameAndWeight(entry.getAsJsonObject())));
+            pools.add(entries);
+        });
+        return pools;
+    }
+
     /** The entries in a loot table's first pool. */
     private static List<JsonObject> firstPool(JsonElement table) {
         List<JsonObject> entries = new ArrayList<>();

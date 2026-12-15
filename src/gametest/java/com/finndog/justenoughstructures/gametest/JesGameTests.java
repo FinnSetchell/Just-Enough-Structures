@@ -824,6 +824,16 @@ public final class JesGameTests {
     }
 
     @GameTest(template = EMPTY_STRUCTURE)
+    public void mergesKeepPoolsTheModAdded(GameTestHelper helper) {
+        OverrideTests.mergesKeepPoolsTheModAdded(helper);
+    }
+
+    @GameTest(template = EMPTY_STRUCTURE)
+    public void mergesDropPoolsTheModRemoved(GameTestHelper helper) {
+        OverrideTests.mergesDropPoolsTheModRemoved(helper);
+    }
+
+    @GameTest(template = EMPTY_STRUCTURE)
     public void removedEditsAreKept(GameTestHelper helper) {
         OverrideTests.removedEditsAreKept(helper);
     }
