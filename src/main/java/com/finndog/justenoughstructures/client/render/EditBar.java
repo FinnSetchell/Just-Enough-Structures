@@ -9,6 +9,7 @@ import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.screens.ChatScreen;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
@@ -49,7 +50,8 @@ public final class EditBar {
     /** Draws the bar, from a loader's HUD hook. Nothing while the HUD is hidden with F1. */
     public static void draw(Minecraft minecraft, GuiGraphics g) {
         Messages.EditBar shown = shown(minecraft);
-        if (shown == null || hudHidden(minecraft)) {
+        // A screen's own title goes where the bar is; chat is at the bottom, so it keeps the bar.
+        if (shown == null || hudHidden(minecraft) || minecraft.screen != null && !(minecraft.screen instanceof ChatScreen)) {
             return;
         }
         Font font = minecraft.font;

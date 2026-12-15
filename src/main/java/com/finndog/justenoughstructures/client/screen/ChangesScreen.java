@@ -28,6 +28,7 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
@@ -152,7 +153,9 @@ public final class ChangesScreen extends BackdropScreen {
                 for (int z = shown.minZ(); z <= shown.maxZ(); z++) {
                     pos.set(x, y, z);
                     BlockState state = level.getBlockState(pos);
-                    if (state.isAir()) {
+                    // The plot keeps the pieces' jigsaw blocks, which a placed structure never shows; they'd
+                    // cover the tints. One a change is about is put back below.
+                    if (state.isAir() || state.is(Blocks.JIGSAW)) {
                         continue;
                     }
                     long key = pos.asLong();
