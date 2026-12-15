@@ -3,8 +3,9 @@
 ## [Unreleased]
 
 ### Added
-- Edit structures in the world (experimental, you may run into bugs): pick Edit in world in Pack tools, or type /jes edit load, to change a structure's blocks in a separate creative dimension. Saved changes show up in newly generated copies after /reload. Type /jes edit help to see what you can do there
+- Edit structures in the world (experimental, you may run into bugs): pick Edit in world in Pack tools, or type /jes edit load, to change a structure's blocks, chests, spawners and mobs in a separate creative dimension. Its pieces are laid out in a grid beside it, an edit to one piece shows on every copy of it, and structure voids are shown. Saved changes show up in newly generated copies after /reload
 - A chest button beside EMI's, JEI's or REI's buttons opens the structure browser. You can hide it in the settings
+- A dropdown menu beside the Pack tools button opens the structure you're looking at in any Pack tools tab that can change it
 - A Pack tools switch to hold EMI reloads while you make changes
 - Simplified Chinese translation, thanks to GreatFood404
 - Players without JES can join a server that has it
@@ -17,6 +18,7 @@
 ### Fixed
 - Structures that only generate where two biomes meet, like Integrated Villages' pirate village, now show a preview
 - Chests list every kind of potion and enchanted book they can give
+- Loot chances now update when a modpack changes nested loot tables or tags
 - Lots of small fixes to loot chances and Pack tools
 
 ## [1.3.1] - 2026-12-09
