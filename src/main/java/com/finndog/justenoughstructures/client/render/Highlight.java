@@ -49,10 +49,10 @@ import net.minecraft.client.renderer.ShaderInstance;
 *///?}
 
 /**
- * Blocks tinted in the preview while a row about them is hovered: every block of a kind, a group of
- * containers or some spawners. The group's outer faces are filled and its edges outlined, as
- * Litematica shows a schematic. The mesh is built once and kept on the GPU, so even thousands of
- * blocks cost little each frame. It shows faintly through blocks in front of it, so buried ones can
+ * Blocks tinted in the preview, in one of the {@link Tint} colours: in the browser, while a row about
+ * them is hovered, every block of a kind, a group of containers or some spawners. The group's outer
+ * faces are filled and its edges outlined, as Litematica shows a schematic. The mesh is built once
+ * and kept on the GPU, so even thousands of blocks cost little each frame. It shows faintly through blocks in front of it, so buried ones can
  * still be found, and clearly where it's in view.
  *
  * <p>The blocks are found and the mesh is built off the render thread, since for thousands of blocks
@@ -67,8 +67,6 @@ public final class Highlight implements AutoCloseable {
     public static final int MAX_BLOCKS = 30_000;
     // Just outside the blocks' faces, so the tint doesn't flicker against them.
     private static final float OUT = 0.004f;
-    private static final float[] FILL = {1f, 0.82f, 0.25f, 0.25f};
-    private static final float[] EDGE = {1f, 0.92f, 0.4f, 1f};
     /** Opacity of the parts hidden behind other blocks, relative to the visible parts. */
     private static final float THROUGH = 0.35f;
     /** Builds run here, one at a time, as they share the buffers below. */
@@ -99,11 +97,37 @@ public final class Highlight implements AutoCloseable {
     private static final RenderPipeline EDGES_THROUGH = pipeline("edges_through", VertexFormat.Mode.DEBUG_LINES, false);
     *///?}
 
+    /** The colours a tint comes in: each a see-through fill and solid edges. */
+    public enum Tint {
+        /** What a hovered row in the browser's details panel is about. */
+        HOVER(new float[]{1f, 0.82f, 0.25f, 0.25f}, new float[]{1f, 0.92f, 0.4f, 1f}),
+        /** The player's own changes. */
+        YOURS(0x5FB0FF),
+        /** The mod's changes. */
+        MODS(0xFF9A2E);
+
+        private final float[] fill;
+        private final float[] edge;
+
+        Tint(float[] fill, float[] edge) {
+            this.fill = fill;
+            this.edge = edge;
+        }
+
+        Tint(int rgb) {
+            this(colour(rgb, 0.25f), colour(rgb, 1f));
+        }
+
+        private static float[] colour(int rgb, float alpha) {
+            return new float[]{(rgb >> 16 & 0xFF) / 255f, (rgb >> 8 & 0xFF) / 255f, (rgb & 0xFF) / 255f, alpha};
+        }
+    }
+
     /** Finds the positions off the render thread, or null once they're known. */
     private Supplier<LongSet> find;
     private LongSet positions;
-    /** False for mobs, which their markers light up instead: a block-sized box would hide them. */
-    private final boolean tinted;
+    /** Null for mobs, which their markers light up instead: a block-sized box would hide them. */
+    private final Tint tint;
     //? if >=26.1 {
     /*private Mesh fill;
     private Mesh edges;
@@ -117,25 +141,25 @@ public final class Highlight implements AutoCloseable {
     private boolean closed;
 
     /**
-     * {@code positions} are {@link BlockPos#asLong} of positions in the structure. With {@code tinted}
-     * false, nothing is drawn: the positions only light up markers.
+     * {@code positions} are {@link BlockPos#asLong} of positions in the structure, tinted in
+     * {@code tint}. With a null {@code tint}, nothing is drawn: the positions only light up markers.
      */
-    public Highlight(LongSet positions, boolean tinted) {
+    public Highlight(LongSet positions, Tint tint) {
         this.positions = positions;
-        this.tinted = tinted;
+        this.tint = tint;
     }
 
     private Highlight(Supplier<LongSet> find) {
         this.find = find;
         this.positions = LongSets.EMPTY_SET;
-        this.tinted = true;
+        this.tint = Tint.HOVER;
     }
 
     /**
-     * A tint over the positions {@code find} gives, found off the render thread, as finding every
-     * block of a kind means going through every block of the structure. Until they're found it has no
-     * positions, and it never has any if there are none or more than {@link #MAX_BLOCKS}. {@code find}
-     * must read nothing the render thread changes.
+     * A {@link Tint#HOVER} tint over the positions {@code find} gives, found off the render thread, as
+     * finding every block of a kind means going through every block of the structure. Until they're
+     * found it has no positions, and it never has any if there are none or more than
+     * {@link #MAX_BLOCKS}. {@code find} must read nothing the render thread changes.
      */
     public static Highlight finding(Supplier<LongSet> find) {
         return new Highlight(find);
@@ -150,14 +174,19 @@ public final class Highlight implements AutoCloseable {
         return positions;
     }
 
+    /** The colour it's drawn in, or null when it only lights up markers. */
+    public Tint tint() {
+        return tint;
+    }
+
     /** Whether the positions are known and the tint drawn is the one for {@code slice}. Test hook for the scripted scenarios. */
     public boolean ready(int slice) {
-        return find == null && (!tinted || builtForSlice == slice);
+        return find == null && (tint == null || builtForSlice == slice);
     }
 
     //? if >=26.1 {
     /*void draw(GpuTextureView color, GpuTextureView depth, Matrix4f viewMatrix, int slice) {
-        if (!tinted) {
+        if (tint == null) {
             return;
         }
         update(slice);
@@ -237,7 +266,7 @@ public final class Highlight implements AutoCloseable {
     }
     *///?} else {
     void draw(Matrix4f viewMatrix, Matrix4f projection, int slice) {
-        if (!tinted) {
+        if (tint == null) {
             return;
         }
         update(slice);
@@ -289,13 +318,14 @@ public final class Highlight implements AutoCloseable {
     private void start(int slice) {
         Supplier<LongSet> finder = find;
         LongSet known = positions;
+        Tint colours = tint;
         building = new Build(this, slice, CompletableFuture.supplyAsync(() -> {
             try {
                 LongSet found = finder != null ? finder.get() : known;
                 if (found.isEmpty() || found.size() > MAX_BLOCKS) {
                     return new Built(LongSets.EMPTY_SET, null, null);
                 }
-                return build(found, slice);
+                return build(found, slice, colours);
             } catch (Throwable e) {
                 // The build buffers may have been left part way through a build, so new ones are made.
                 spoilt();
@@ -415,7 +445,7 @@ public final class Highlight implements AutoCloseable {
      * corner or ends. Edges between two faces in the same plane are left out, so a wall reads as one
      * shape, not a grid.
      */
-    private static Built build(LongSet positions, int slice) {
+    private static Built build(LongSet positions, int slice, Tint tint) {
         //? if >=1.21 {
         /*if (fillBytes == null) {
             fillBytes = new ByteBufferBuilder(256 * 1024);
@@ -455,7 +485,7 @@ public final class Highlight implements AutoCloseable {
                     continue;
                 }
                 faces++;
-                fillFace(fills, face, min, max);
+                fillFace(fills, face, min, max, tint.fill);
                 for (Direction side : Direction.values()) {
                     if (side.getAxis() == face.getAxis()) {
                         continue;
@@ -463,7 +493,7 @@ public final class Highlight implements AutoCloseable {
                     int nx = x + side.getStepX(), ny = y + side.getStepY(), nz = z + side.getStepZ();
                     boolean flat = has(positions, nx, ny, nz, slice) && !has(positions, nx + face.getStepX(), ny + face.getStepY(), nz + face.getStepZ(), slice);
                     if (!flat) {
-                        edge(lines, face, side, min, max);
+                        edge(lines, face, side, min, max, tint.edge);
                     }
                 }
             }
@@ -485,7 +515,7 @@ public final class Highlight implements AutoCloseable {
     }
 
     /** Adds the box's face on one side, as a quad across the other two axes. */
-    private static void fillFace(BufferBuilder builder, Direction face, float[] min, float[] max) {
+    private static void fillFace(BufferBuilder builder, Direction face, float[] min, float[] max, float[] colour) {
         int axis = face.getAxis().ordinal();
         int a = (axis + 1) % 3;
         int b = (axis + 2) % 3;
@@ -498,12 +528,12 @@ public final class Highlight implements AutoCloseable {
             float[] c = corners[outwards ? i : 3 - i];
             p[a] = c[0];
             p[b] = c[1];
-            vertex(builder, p, FILL);
+            vertex(builder, p, colour);
         }
     }
 
     /** Adds the edge where a face of the box meets its face towards {@code side}. */
-    private static void edge(BufferBuilder builder, Direction face, Direction side, float[] min, float[] max) {
+    private static void edge(BufferBuilder builder, Direction face, Direction side, float[] min, float[] max, float[] colour) {
         int faceAxis = face.getAxis().ordinal();
         int sideAxis = side.getAxis().ordinal();
         int along = 3 - faceAxis - sideAxis;
@@ -511,9 +541,9 @@ public final class Highlight implements AutoCloseable {
         p[faceAxis] = face.getAxisDirection() == Direction.AxisDirection.POSITIVE ? max[faceAxis] : min[faceAxis];
         p[sideAxis] = side.getAxisDirection() == Direction.AxisDirection.POSITIVE ? max[sideAxis] : min[sideAxis];
         p[along] = min[along];
-        vertex(builder, p, EDGE);
+        vertex(builder, p, colour);
         p[along] = max[along];
-        vertex(builder, p, EDGE);
+        vertex(builder, p, colour);
     }
 
     private static void vertex(BufferBuilder builder, float[] p, float[] colour) {

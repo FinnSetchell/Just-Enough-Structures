@@ -28,7 +28,7 @@ import org.lwjgl.glfw.GLFW;
  * rather than drawing it, under new names. This passes them on to the methods screens had before,
  * so the screens here are written the same way for every version.
  */
-abstract class BackdropScreen extends Screen {
+public abstract class BackdropScreen extends Screen {
     protected BackdropScreen(Component title) {
         super(title);
     }

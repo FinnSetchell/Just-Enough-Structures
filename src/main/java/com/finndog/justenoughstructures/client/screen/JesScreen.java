@@ -49,6 +49,7 @@ import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Options;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.components.AbstractSliderButton;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.components.Tooltip;
@@ -95,8 +96,6 @@ public class JesScreen extends BackdropScreen implements Nav.Page {
     private static final ItemStack GROUND_ICON = new ItemStack(Items.GRASS_BLOCK);
     // The eye of ender, as the game's game mode switcher shows spectator mode.
     private static final ItemStack FLY_ICON = new ItemStack(Items.ENDER_EYE);
-    /** Room left of the layer slider for the dark end that holds its icon. */
-    private static final int LAYERS_ICON_ROOM = 14;
     private static final ResourceLocation MAXIMISE_ICON = JustEnoughStructures.id("textures/gui/maximise.png");
     private static final ResourceLocation RESTORE_ICON = JustEnoughStructures.id("textures/gui/restore.png");
     /** How long a locate that found nothing stays in the header. */
@@ -113,7 +112,8 @@ public class JesScreen extends BackdropScreen implements Nav.Page {
 
     private final Screen parent;
     private final StructureList list = new StructureList();
-    private final StructureViewport viewport = new StructureViewport();
+    private final StructurePreview preview = new StructurePreview();
+    private final StructureViewport viewport = preview.viewport();
     private final ThumbnailQueue thumbnails = new ThumbnailQueue();
     private InfoPanel info;
 
@@ -144,7 +144,7 @@ public class JesScreen extends BackdropScreen implements Nav.Page {
     /** The structure the settings button was last set up for, and the mod whose settings it opens, or null for none. */
     private StructureCatalog.Entry configFor;
     private String configMod;
-    private LayerSlider slider;
+    private AbstractSliderButton slider;
     private Button chestReroll;
     private Button chestPrev;
     private Button chestNext;
@@ -183,8 +183,7 @@ public class JesScreen extends BackdropScreen implements Nav.Page {
     /** Where the Cancel button on the picking strip was last drawn. */
     private int[] pickCancel;
     private final NavBar navBar = new NavBar(this);
-    /** The blocks the details panel's hovered row is about, tinted in the preview, and what they were found for. */
-    private Highlight highlight;
+    /** What the preview's tint is about, such as the details panel's hovered row, and what it was found for. */
     private String highlightKey;
     private StructureSnapshot highlightFor;
     private int highlightLeftOut;
@@ -446,11 +445,12 @@ public class JesScreen extends BackdropScreen implements Nav.Page {
         Component rerollLabel = Component.translatable("screen.justenoughstructures.reroll");
         int rerollWide = LabelledIconButton.widthFor(font, rerollLabel, Icons.LARGE);
         int others = 22 + 22 + 22 + 24;
-        int sliderRoom = LayerSlider.LABEL_WIDTH + LAYERS_ICON_ROOM;
+        int sliderRoom = LayerSlider.LABEL_WIDTH + StructurePreview.LAYERS_ICON_ROOM;
         boolean sliderRow = viewW - (22 + others) < sliderRoom;
         boolean roomy = sliderRow ? viewW >= rerollWide + 2 + others - 4 : viewW - (rerollWide + 2 + others) >= sliderRoom;
         int buttonsY = sliderRow ? toolbarY - 22 : toolbarY;
         viewH = buttonsY - 4 - viewY;
+        preview.setBounds(viewX, viewY, viewW, viewH);
         if (viewW != lastViewW || viewH != lastViewH) {
             // A bigger or smaller preview (maximised, or the window resized) gets zoomed to fit again,
             // though not while a popup has it turned to a container or spawner: that waits until it closes.
@@ -521,13 +521,8 @@ public class JesScreen extends BackdropScreen implements Nav.Page {
         }));
         bx += 24;
         // Its label is just the numbers, beside the layers icon drawn to its left.
-        int sliderX = (sliderRow ? viewX : bx) + LAYERS_ICON_ROOM;
-        slider = addRenderableWidget(new LayerSlider(sliderX, toolbarY, viewX + viewW - sliderX, 20, shown -> {
-            if (view != null) {
-                view.setSliceY(shown);
-            }
-        }));
-        slider.setTooltip(Tooltip.create(Component.translatable("screen.justenoughstructures.layers_tooltip")));
+        int sliderX = (sliderRow ? viewX : bx) + StructurePreview.LAYERS_ICON_ROOM;
+        slider = addRenderableWidget(preview.slider(sliderX, toolbarY, viewX + viewW - sliderX, 20));
         updateSlider();
 
         // The details panel starts lower, so its tabs can sit on top of it the way JEI's do.
@@ -847,7 +842,7 @@ public class JesScreen extends BackdropScreen implements Nav.Page {
         closePopup();
         result = null;
         view = null;
-        viewport.setView(null);
+        preview.setView(null);
         updateSlider();
         requestCapture(entry.id(), newSeed);
     }
@@ -921,7 +916,7 @@ public class JesScreen extends BackdropScreen implements Nav.Page {
         if (prepared != null && minecraft != null && minecraft.level != null) {
             view = prepared;
             view.createRenderables(minecraft.level);
-            viewport.setView(view);
+            preview.setView(view);
             if (pendingCamera != null) {
                 viewport.setCamera(pendingCamera);
                 pendingCamera = null;
@@ -996,6 +991,7 @@ public class JesScreen extends BackdropScreen implements Nav.Page {
      * built for the current cut. Test hook for the scripted scenarios.
      */
     public boolean highlightReady(String key) {
+        Highlight highlight = preview.highlight();
         return key.equals(highlightKey) && highlight != null && view != null && highlight.ready(view.sliceY());
     }
 
@@ -1003,17 +999,11 @@ public class JesScreen extends BackdropScreen implements Nav.Page {
         return result;
     }
 
+    /** The layer slider follows the preview, and a new layout can be asked for once a structure is selected. */
     private void updateSlider() {
-        if (slider == null) {
-            return;
+        if (rerollButton != null) {
+            rerollButton.active = selected != null;
         }
-        slider.active = view != null;
-        if (view != null) {
-            slider.setLayers(view.size().getY(), view.sliceY());
-        } else {
-            slider.setLayers(1, 1);
-        }
-        rerollButton.active = selected != null;
     }
 
     // ------------------------------------------------------------------ loot
@@ -1151,8 +1141,7 @@ public class JesScreen extends BackdropScreen implements Nav.Page {
         int keep = top > tourSlice ? view.size().getY() : tourSlice;
         int slice = viewport.blocked(to, target, keep) ? top : keep;
         if (slice != view.sliceY()) {
-            view.setSliceY(slice);
-            updateSlider();
+            preview.setLayers(slice);
         }
         viewport.glideTo(to);
     }
@@ -1959,8 +1948,8 @@ public class JesScreen extends BackdropScreen implements Nav.Page {
                 // Every block of a kind means going through every block in the structure, which for a
                 // big one takes longer than a frame, so they're found off the render thread.
                 Function<StructureSnapshot, LongSet> find = wanted;
-                highlight = Highlight.finding(() -> find.apply(shown));
-                return highlight;
+                preview.setHighlight(Highlight.finding(() -> find.apply(shown)));
+                return preview.highlight();
             }
             LongSet positions = wanted.apply(shown);
             // Not where a chest minecart the preview left out stood: the tint and its marker would be over an empty spot.
@@ -1969,9 +1958,10 @@ public class JesScreen extends BackdropScreen implements Nav.Page {
             }
             // Mobs are found by their markers alone: a block-sized box over one hides it.
             boolean mobs = key.startsWith("mob_popup:") || key.startsWith("placed:");
-            highlight = positions == null || positions.isEmpty() || positions.size() > Highlight.MAX_BLOCKS ? null : new Highlight(positions, !mobs);
+            preview.setHighlight(positions == null || positions.isEmpty() || positions.size() > Highlight.MAX_BLOCKS ? null
+                    : new Highlight(positions, mobs ? null : Highlight.Tint.HOVER));
         }
-        return highlight;
+        return preview.highlight();
     }
 
     /** Up to this many highlighted things each get a separate marker, since from far out they can be only a few pixels across. */
@@ -1987,6 +1977,7 @@ public class JesScreen extends BackdropScreen implements Nav.Page {
      * so a lone one deep inside a big structure can still be found.
      */
     private void markHighlighted(GuiGraphics g) {
+        Highlight highlight = preview.highlight();
         if (highlight == null || highlight.positions().size() > MARKED_HIGHLIGHTS) {
             return;
         }
@@ -2123,10 +2114,7 @@ public class JesScreen extends BackdropScreen implements Nav.Page {
     }
 
     private void clearHighlight() {
-        if (highlight != null) {
-            highlight.close();
-        }
-        highlight = null;
+        preview.setHighlight(null);
         highlightKey = null;
         highlightFor = null;
     }
@@ -2614,10 +2602,7 @@ public class JesScreen extends BackdropScreen implements Nav.Page {
 
     /** Shows only the bottom {@code shown} layers, as dragging the slider there would. */
     public void setLayers(int shown) {
-        if (view != null) {
-            view.setSliceY(shown);
-            updateSlider();
-        }
+        preview.setLayers(shown);
     }
 
     // ------------------------------------------------------------------ popups
@@ -2644,8 +2629,7 @@ public class JesScreen extends BackdropScreen implements Nav.Page {
         }
         // Restore the layers too, if the tour cut the structure open to show something inside.
         if (tourSlice >= 0 && view != null && view.sliceY() != tourSlice) {
-            view.setSliceY(tourSlice);
-            updateSlider();
+            preview.setLayers(tourSlice);
         }
         tourSlice = -1;
         refitAfterTour = false;
@@ -2806,15 +2790,7 @@ public class JesScreen extends BackdropScreen implements Nav.Page {
         for (Button b : new Button[]{chestReroll, chestPrev, chestNext, chestClose}) {
             b.visible = false;
         }
-        if (slider.visible) {
-            // The icon sits on a dark end drawn with the slider's texture, white with a shadow like the
-            // slider's numbers, so it reads the same on light panels and dark ones. The end is a pixel
-            // wider than its room: the slider's left edge covers its right one, so they share a line.
-            int endX = slider.getX() - LAYERS_ICON_ROOM;
-            Gui.sliderTrack(g, endX, slider.getY(), LAYERS_ICON_ROOM + 1, slider.getHeight());
-            Gui.icon(g, Icons.LAYERS, endX + 3, slider.getY() + 5, Icons.SMALL, Icons.SMALL,
-                    slider.active ? 0xFFFFFFFF : 0xFFA0A0A0, true);
-        }
+        preview.renderSliderEnd(g);
         super.render(g, mx, my, partialTick);
 
         ItemStack popupHover = ItemStack.EMPTY;
@@ -2981,8 +2957,7 @@ public class JesScreen extends BackdropScreen implements Nav.Page {
     }
 
     private StructureViewport.Hit renderViewport(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
-        Gui.inset(g, viewX - 1, viewY - 1, viewW + 2, viewH + 2, Gui.Tone.SLOT_DARK);
-        g.fillGradient(viewX, viewY, viewX + viewW, viewY + viewH, Gui.VIEW_TOP, Gui.VIEW_BOTTOM);
+        preview.renderBackdrop(g);
         markerRects.clear();
         loneMarkers.clear();
 
@@ -3018,7 +2993,8 @@ public class JesScreen extends BackdropScreen implements Nav.Page {
         if (hover != null && hover.entity() == null) {
             outlines.add(hover.pos());
         }
-        viewport.render(g, viewX, viewY, viewW, viewH, partialTick, outlines, highlight());
+        Highlight highlight = highlight();
+        preview.render(g, partialTick, outlines);
         // After a /reload the preview may show the structure as it was, until tick() asks for it again.
         if (!viewport.meshing() && ClientRequests.reloads() == seenReloads && !Thumbnails.has(selected.id())) {
             TextureTarget thumbnail = viewport.renderThumbnail(Thumbnails.renderSize());
@@ -3930,7 +3906,7 @@ public class JesScreen extends BackdropScreen implements Nav.Page {
         if (notes != null) {
             notes.save();
         }
-        viewport.close();
+        preview.close();
         thumbnails.close();
         clearHighlight();
         // A big preview can be hundreds of megabytes; don't keep it around once the screen's gone.
