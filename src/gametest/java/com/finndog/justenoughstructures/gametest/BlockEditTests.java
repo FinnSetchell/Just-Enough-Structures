@@ -372,6 +372,175 @@ public final class BlockEditTests {
         helper.succeed();
     }
 
+    /** Empty spots inside the piece in the edited palette, last first, leaving out the ones other tests use. */
+    private static List<BlockPos> emptySpots(StructureTemplate template, Spots spots) {
+        StructureTemplate.Palette palette = palettes(template).get(PALETTE);
+        List<BlockPos> out = new ArrayList<>();
+        for (BlockPos pos : BlockPos.betweenClosed(BlockPos.ZERO, new BlockPos(template.getSize().getX() - 1, template.getSize().getY() - 1, template.getSize().getZ() - 1))) {
+            if (at(palette, pos) == null && !pos.equals(spots.added()) && !pos.equals(spots.added().above())) {
+                out.add(0, pos.immutable());
+            }
+        }
+        return out;
+    }
+
+    private static CompoundTag snbt(String text) {
+        try {
+            //? if >=1.21.5 {
+            /*return net.minecraft.nbt.TagParser.parseCompoundFully(text);
+            *///?} else {
+            return net.minecraft.nbt.TagParser.parseTag(text);
+            //?}
+        } catch (com.mojang.brigadier.exceptions.CommandSyntaxException e) {
+            throw new AssertionError("the test's data isn't SNBT: " + text, e);
+        }
+    }
+
+    private static JsonObject entry(BlockPos pos, Object original, String originalNbt, String block, String nbt) {
+        JsonObject entry = new JsonObject();
+        entry.addProperty("template", WRECK.toString());
+        entry.addProperty("palette", PALETTE);
+        JsonArray at = new JsonArray();
+        at.add(pos.getX());
+        at.add(pos.getY());
+        at.add(pos.getZ());
+        entry.add("pos", at);
+        if (original instanceof String name) {
+            JsonObject state = new JsonObject();
+            state.addProperty("Name", name);
+            entry.add("original", state);
+        } else {
+            entry.addProperty("original", "void");
+        }
+        if (originalNbt != null) {
+            entry.addProperty("original_nbt", originalNbt);
+        }
+        JsonObject state = new JsonObject();
+        state.addProperty("Name", block);
+        entry.add("block", state);
+        entry.addProperty("nbt", nbt);
+        return entry;
+    }
+
+    private static void write(Path file, JsonObject entry) throws IOException {
+        JsonArray patches = new JsonArray();
+        patches.add(entry);
+        JsonObject json = new JsonObject();
+        json.add("patches", patches);
+        Files.writeString(file, json.toString());
+        BlockPatches.load();
+    }
+
+    /**
+     * A change saved against a block whose data the piece's mod has changed since, under the same block.
+     * First the mod's piece is made with {@code modsNow} at an empty spot, then a change made when the
+     * mod had {@code modsBefore} there is applied over it. Null if the outcome is right, else what's wrong.
+     * {@code applies} says whether the change should apply: only where the data is still the same.
+     */
+    private static String changeOverModsData(GameTestHelper helper, int spotIndex, String block, String modsBefore, String modsNow, String mine, boolean applies) {
+        MinecraftServer server = helper.getLevel().getServer();
+        StructureTemplate wreck = server.getStructureManager().get(WRECK).orElse(null);
+        helper.assertTrue(wreck != null && palettes(wreck).size() > PALETTE, "the shipwreck piece didn't load with its palettes");
+        BlockPos spot = emptySpots(wreck, spots(wreck)).get(spotIndex);
+        Path dir = freshFolder();
+        try {
+            Path file = dir.resolve("blocks.json");
+            write(file, entry(spot, null, null, block, modsNow));
+            StructureTemplate mods = copy(wreck);
+            BlockPatches.apply(WRECK, mods);
+            StructureTemplate.StructureBlockInfo own = at(palettes(mods).get(PALETTE), spot);
+            if (own == null || own.nbt() == null || !own.nbt().equals(snbt(modsNow))) {
+                return "the mod's piece wasn't made: " + own;
+            }
+            write(file, entry(spot, block, modsBefore, block, mine));
+            BlockPatches.apply(WRECK, mods);
+            StructureTemplate.StructureBlockInfo now = at(palettes(mods).get(PALETTE), spot);
+            CompoundTag expected = snbt(applies ? mine : modsNow);
+            if (now == null || !Objects.equals(now.nbt(), expected)) {
+                return "the piece has " + (now == null ? "nothing" : now.nbt()) + ", not " + expected;
+            }
+            if (!applies && !JesLog.reportedToGameLog(BlockPatches.skippedKey(WRECK, PALETTE, spot))) {
+                return "the skipped change wasn't logged";
+            }
+            return null;
+        } catch (IOException e) {
+            throw new AssertionError("couldn't write the test's files", e);
+        } finally {
+            leaveFolder();
+        }
+    }
+
+    /** A sign whose text the mod changed since a change was saved keeps the mod's text, and the skip is logged. */
+    public static void blockEditOverAChangedSignIsSkipped(GameTestHelper helper) {
+        String problem = changeOverModsData(helper, 0, "minecraft:oak_sign", "{front_text:{messages:['\"old\"','\"\"','\"\"','\"\"']}}",
+                "{front_text:{messages:['\"new\"','\"\"','\"\"','\"\"']}}", "{front_text:{messages:['\"mine\"','\"\"','\"\"','\"\"']}}", false);
+        helper.assertTrue(problem == null, String.valueOf(problem));
+        helper.succeed();
+    }
+
+    /** A chest whose loot table the mod changed since a change was saved keeps the mod's loot table, and the skip is logged. */
+    public static void blockEditOverChangedLootIsSkipped(GameTestHelper helper) {
+        String problem = changeOverModsData(helper, 1, "minecraft:chest", "{LootTable:\"minecraft:chests/simple_dungeon\"}",
+                "{LootTable:\"minecraft:chests/desert_pyramid\"}", "{LootTable:\"" + LOOT + "\"}", false);
+        helper.assertTrue(problem == null, String.valueOf(problem));
+        helper.succeed();
+    }
+
+    /** A chest whose data the mod hasn't changed takes the change, though the piece's chest has a loot seed the saved data hasn't. */
+    public static void blockEditOverUnchangedDataApplies(GameTestHelper helper) {
+        String problem = changeOverModsData(helper, 2, "minecraft:chest", "{LootTable:\"minecraft:chests/simple_dungeon\"}",
+                "{LootTable:\"minecraft:chests/simple_dungeon\",LootTableSeed:5L}", "{LootTable:\"" + LOOT + "\"}", true);
+        helper.assertTrue(problem == null, String.valueOf(problem));
+        helper.succeed();
+    }
+
+    /**
+     * A change saved again over one skipped because the mod changed the block's data is made against
+     * the data the piece has now, so it applies.
+     */
+    public static void blockEditOverOneWithChangedDataApplies(GameTestHelper helper) {
+        MinecraftServer server = helper.getLevel().getServer();
+        StructureTemplate wreck = server.getStructureManager().get(WRECK).orElse(null);
+        helper.assertTrue(wreck != null && palettes(wreck).size() > PALETTE, "the shipwreck piece didn't load with its palettes");
+        StructureTemplate.StructureBlockInfo own = null;
+        for (StructureTemplate.StructureBlockInfo info : palettes(wreck).get(PALETTE).blocks()) {
+            if (own == null && info.state().hasBlockEntity() && info.nbt() != null) {
+                own = info;
+            }
+        }
+        helper.assertTrue(own != null, "the shipwreck piece has no block with data in palette " + PALETTE);
+        BlockPos spot = own.pos();
+        Path dir = freshFolder();
+        try {
+            Path file = dir.resolve("blocks.json");
+            CompoundTag mine = snbt("{LootTable:\"" + LOOT + "\"}");
+            BlockPatches.save(server.getStructureManager(), WRECK, PALETTE, List.of(new BlockPatches.Edit(spot, own.state(), mine)));
+            // As if the change was made when the mod's block held other data.
+            JsonObject json = JsonParser.parseString(Files.readString(file)).getAsJsonObject();
+            json.getAsJsonArray("patches").get(0).getAsJsonObject().addProperty("original_nbt", "{LootTable:\"minecraft:chests/simple_dungeon\"}");
+            Files.writeString(file, json.toString());
+            BlockPatches.load();
+            StructureTemplate skipped = copy(wreck);
+            BlockPatches.apply(WRECK, skipped);
+            helper.assertTrue(Objects.equals(at(palettes(skipped).get(PALETTE), spot), own), "a change over data the mod changed applied: " + at(palettes(skipped).get(PALETTE), spot));
+
+            CompoundTag again = snbt("{LootTable:\"minecraft:chests/desert_pyramid\"}");
+            BlockPatches.save(server.getStructureManager(), WRECK, PALETTE, List.of(new BlockPatches.Edit(spot, own.state(), again)));
+            BlockPatches.Patch over = BlockPatches.find(WRECK, PALETTE, spot);
+            helper.assertTrue(over != null && Objects.equals(over.originalNbt(), own.nbt()),
+                    "a change saved over one with changed data was made against " + (over == null ? "nothing" : over.originalNbt()) + ", not " + own.nbt());
+            StructureTemplate fixed = copy(wreck);
+            BlockPatches.apply(WRECK, fixed);
+            StructureTemplate.StructureBlockInfo now = at(palettes(fixed).get(PALETTE), spot);
+            helper.assertTrue(now != null && Objects.equals(now.nbt(), again), "the change saved again left " + now + ", not " + again);
+        } catch (IOException e) {
+            throw new AssertionError("couldn't write the test's files", e);
+        } finally {
+            leaveFolder();
+        }
+        helper.succeed();
+    }
+
     /** A mob saved by an older game is brought up to date as it's read: a cat from 1.18.2, whose coat was a number, gets its coat's name. */
     public static void oldMobDataIsBroughtUpToDate(GameTestHelper helper) {
         Path dir = freshFolder();

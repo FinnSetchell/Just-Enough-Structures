@@ -12,7 +12,7 @@ import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 
 /** The data of block entities in an edit plot, as templates keep it: with the block entity's id, without its place. */
-final class BlockData {
+public final class BlockData {
     private BlockData() {
     }
 
@@ -53,7 +53,7 @@ final class BlockData {
      * Whether two blocks hold the same, leaving out what the game sets by itself: the seed each placed
      * loot container gets, and the id and skin it looks up for a player head that has no skin.
      */
-    static boolean same(CompoundTag first, CompoundTag second) {
+    public static boolean same(CompoundTag first, CompoundTag second) {
         if (first == null || second == null) {
             return first == second;
         }

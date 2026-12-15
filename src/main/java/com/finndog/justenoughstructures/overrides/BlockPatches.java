@@ -5,6 +5,7 @@ import com.finndog.justenoughstructures.Nbt;
 import com.finndog.justenoughstructures.Regs;
 import com.finndog.justenoughstructures.mixin.StructureTemplateAccessor;
 import com.finndog.justenoughstructures.mixin.StructureTemplatePaletteAccessor;
+import com.finndog.justenoughstructures.server.BlockData;
 import com.finndog.justenoughstructures.server.PackToolsState;
 import com.finndog.justenoughstructures.server.ServerConfig;
 import com.google.gson.JsonElement;
@@ -43,9 +44,9 @@ import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemp
  * before container and spawner changes, so world generation, /place, structure blocks and previews
  * all get the changed piece, without the template's file being edited.
  *
- * <p>A patch whose spot no longer holds the block it was made against, because the structure's mod
- * changed its template, is skipped and logged once, never forced. Block entity data is saved with the
- * game's data version and brought up to date by the game's own fixers when a newer game reads it.
+ * <p>A patch whose spot no longer holds the block it was made against, or holds it with other block
+ * entity data, because the structure's mod changed its template, is skipped and logged once, never
+ * forced. Block entity data is saved with the game's data version and brought up to date by the game's own fixers when a newer game reads it.
  * Nothing here can stop a template loading.
  */
 public final class BlockPatches {
@@ -168,12 +169,12 @@ public final class BlockPatches {
             // it, so then the block there is the template's own.
             Patch applied = null;
             Patch earlier = saved.get(pos);
-            if (earlier != null && Objects.equals(here, earlier.block())) {
+            if (earlier != null && holds(info, earlier)) {
                 applied = earlier;
             } else {
                 List<Patch> undone = STORE.undone(id, palette, pos);
                 for (int i = undone.size() - 1; i >= 0 && applied == null; i--) {
-                    if (Objects.equals(here, undone.get(i).block())) {
+                    if (holds(info, undone.get(i))) {
                         applied = undone.get(i);
                     }
                 }
@@ -183,6 +184,11 @@ public final class BlockPatches {
             patches.add(new Patch(id, palette, pos, original, originalNbt, edit.block(), edit.nbt() == null ? null : edit.nbt().copy()));
         });
         return STORE.save(patches);
+    }
+
+    /** Whether the template's block {@code info}, null for none, is the one {@code patch} puts there, with its data. */
+    private static boolean holds(StructureTemplate.StructureBlockInfo info, Patch patch) {
+        return info == null ? patch.block() == null : Objects.equals(info.state(), patch.block()) && BlockData.same(info.nbt(), patch.nbt());
     }
 
     private static CompoundTag ownNbt(StructureTemplate.StructureBlockInfo info) {
@@ -252,6 +258,8 @@ public final class BlockPatches {
                 // Already as the patch would make it, so there's nothing to do.
             } else if (!Objects.equals(here, patch.original())) {
                 skipped(patch, "the piece has " + name(here) + " there, not " + name(patch.original()));
+            } else if (!fits(ownNbt(info), patch.originalNbt())) {
+                skipped(patch, "the piece's " + name(here) + " there holds " + ownNbt(info) + ", not " + patch.originalNbt());
             } else {
                 if (patch.block() == null) {
                     blocks.remove(patch.pos());
@@ -265,6 +273,25 @@ public final class BlockPatches {
             palettes.set(index, rebuilt(blocks.values()));
             JesLog.debug("Changed blocks in palette {} of {}", index, id);
         }
+    }
+
+    /**
+     * Whether the template's data {@code own} is what a patch was made against. A patch saved before JES
+     * kept that data has none, and fits. The block entity's id is left out: the block already says what it
+     * is, and a template can leave it out.
+     */
+    private static boolean fits(CompoundTag own, CompoundTag original) {
+        if (original == null) {
+            return true;
+        }
+        if (own == null) {
+            return false;
+        }
+        CompoundTag one = own.copy();
+        CompoundTag other = original.copy();
+        one.remove("id");
+        other.remove("id");
+        return BlockData.same(one, other);
     }
 
     /**

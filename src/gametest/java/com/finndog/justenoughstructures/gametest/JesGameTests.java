@@ -1464,6 +1464,26 @@ public final class JesGameTests {
     }
 
     @GameTest(template = EMPTY_STRUCTURE)
+    public void blockEditOverAChangedSignIsSkipped(GameTestHelper helper) {
+        BlockEditTests.blockEditOverAChangedSignIsSkipped(helper);
+    }
+
+    @GameTest(template = EMPTY_STRUCTURE)
+    public void blockEditOverChangedLootIsSkipped(GameTestHelper helper) {
+        BlockEditTests.blockEditOverChangedLootIsSkipped(helper);
+    }
+
+    @GameTest(template = EMPTY_STRUCTURE)
+    public void blockEditOverUnchangedDataApplies(GameTestHelper helper) {
+        BlockEditTests.blockEditOverUnchangedDataApplies(helper);
+    }
+
+    @GameTest(template = EMPTY_STRUCTURE)
+    public void blockEditOverOneWithChangedDataApplies(GameTestHelper helper) {
+        BlockEditTests.blockEditOverOneWithChangedDataApplies(helper);
+    }
+
+    @GameTest(template = EMPTY_STRUCTURE)
     public void oldBlockEntityDataIsBroughtUpToDate(GameTestHelper helper) {
         BlockEditTests.oldBlockEntityDataIsBroughtUpToDate(helper);
     }
