@@ -14,6 +14,7 @@ import com.google.gson.JsonPrimitive;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -23,6 +24,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.WeakHashMap;
 import net.minecraft.commands.arguments.blocks.BlockStateParser;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Vec3i;
@@ -203,6 +205,32 @@ public final class BlockPatches {
         return info.nbt() == null ? new CompoundTag() : info.nbt().copy();
     }
 
+    /**
+     * Saves {@code patch}, which no longer fits, again over the block its piece has there now, so it fits.
+     * That's the piece's own block as it last loaded, before any chest or spawner change to it. The patch
+     * as it was moves to the removed list in the same write.
+     */
+    static Outcome keepOver(StructureTemplateManager templates, Patch patch) {
+        if (!ServerConfig.get().containerChanges()) {
+            return refused("screen.justenoughstructures.block.turned_off");
+        }
+        Optional<StructureTemplate> loaded = templates.get(patch.template());
+        Map<TemplateSpot, Own> own = loaded.map(OWN::get).orElse(null);
+        Own here = own == null ? null : own.get(patch.spot());
+        if (here == null) {
+            return refused("screen.justenoughstructures.block.none");
+        }
+        return STORE.replace(new Patch(patch.template(), patch.palette(), patch.pos(), here.state(), here.nbt() == null ? null : here.nbt().copy(),
+                patch.block(), patch.nbt() == null ? null : patch.nbt().copy()));
+    }
+
+    /** A piece's own block at a spot, null for none, with its data if it's a block entity. */
+    private record Own(BlockState state, CompoundTag nbt) {
+    }
+
+    /** Each loaded piece's own block where a block change didn't fit it, as it loaded. */
+    private static final Map<StructureTemplate, Map<TemplateSpot, Own>> OWN = Collections.synchronizedMap(new WeakHashMap<>());
+
     /** Stops changing these spots of one palette of a template. The patches move to the file's removed list. */
     public static Outcome remove(ResourceLocation template, int palette, Collection<BlockPos> spots) {
         if (palette < 0) {
@@ -262,8 +290,10 @@ public final class BlockPatches {
             } else if (Objects.equals(here, patch.block()) && Objects.equals(info == null ? null : info.nbt(), patch.nbt())) {
                 // Already as the patch would make it, so there's nothing to do.
             } else if (!Objects.equals(here, patch.original())) {
+                own(template, patch, here, info);
                 skipped(template, patch, Misfits.Reason.OTHER_BLOCK, describe(here, ownNbt(info)), "the piece has " + name(here) + " there, not " + name(patch.original()));
             } else if (!fits(ownNbt(info), patch.originalNbt())) {
+                own(template, patch, here, info);
                 skipped(template, patch, Misfits.Reason.OTHER_DATA, describe(here, ownNbt(info)), "the piece's " + name(here) + " there holds " + ownNbt(info) + ", not " + patch.originalNbt());
             } else {
                 if (patch.block() == null) {
@@ -316,6 +346,16 @@ public final class BlockPatches {
 
     private static boolean inside(Vec3i size, BlockPos pos) {
         return pos.getX() >= 0 && pos.getY() >= 0 && pos.getZ() >= 0 && pos.getX() < size.getX() && pos.getY() < size.getY() && pos.getZ() < size.getZ();
+    }
+
+    /** Keeps the piece's own block where {@code patch} doesn't fit, copied, as chest and spawner changes later change it in place. */
+    private static void own(StructureTemplate template, Patch patch, BlockState here, StructureTemplate.StructureBlockInfo info) {
+        Own own = new Own(here, ownNbt(info));
+        OWN.compute(template, (key, before) -> {
+            Map<TemplateSpot, Own> out = before == null ? new HashMap<>() : new HashMap<>(before);
+            out.put(patch.spot(), own);
+            return out;
+        });
     }
 
     /** Notes a patch that doesn't fit {@code template}, which has {@code now} at its spot. */

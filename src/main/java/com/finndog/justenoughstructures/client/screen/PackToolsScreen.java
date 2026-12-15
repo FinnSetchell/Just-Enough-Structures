@@ -82,6 +82,8 @@ public final class PackToolsScreen extends BackdropScreen implements Nav.Page {
     private boolean messageGood;
     private long messageUntil;
     private int seenReloads = ClientRequests.reloads();
+    /** Set when the message is about a /reload that's on its way, so it stays once that's done. */
+    private boolean messageOutlastsReload;
     private LootIndex seenIndex = ClientIndex.latestIndex();
     /** Whether another screen has been over this one since it was last shown. */
     private boolean covered;
@@ -156,6 +158,12 @@ public final class PackToolsScreen extends BackdropScreen implements Nav.Page {
             say(reply.message(), JesScreen.replyIs(reply.message(), goodKeyEnd));
         }
         refresh();
+    }
+
+    /** Shows the server's reply about something it reloaded for, which the reload doesn't clear. */
+    void repliedBeforeReload(PackToolsRequests.EditReply reply, String goodKeyEnd) {
+        replied(reply, goodKeyEnd);
+        messageOutlastsReload = reply.message() != null;
     }
 
     boolean waiting(String key) {
@@ -406,7 +414,11 @@ public final class PackToolsScreen extends BackdropScreen implements Nav.Page {
         if (ClientRequests.reloads() != seenReloads) {
             seenReloads = ClientRequests.reloads();
             // Changes that were waiting for it are in use now, so a "from the next /reload" message no longer applies.
-            message = null;
+            if (messageOutlastsReload) {
+                messageOutlastsReload = false;
+            } else {
+                message = null;
+            }
             refresh();
         }
         // A new loot index knows which structures use each piece, so Needs a look can group by them.

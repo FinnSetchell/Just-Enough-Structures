@@ -1,5 +1,6 @@
 package com.finndog.justenoughstructures.gametest;
 
+import com.finndog.justenoughstructures.JustEnoughStructures;
 import static com.finndog.justenoughstructures.gametest.TestSupport.copy;
 import static com.finndog.justenoughstructures.gametest.TestSupport.firstBlock;
 import static com.finndog.justenoughstructures.gametest.TestSupport.packToolsFor;
@@ -36,6 +37,8 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.contents.TranslatableContents;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
@@ -423,13 +426,29 @@ public final class MisfitTests {
         String staleBlock = """
                 {"template": "%s", "palette": %d, "pos": %s, "original": {"Name": "minecraft:emerald_block"}, "block": {"Name": "minecraft:gold_block"}}
                 """.formatted(WRECK, PALETTE, pos(stale.pos()));
+        ServerConfig.Settings settings = ServerConfig.get();
+        Path configRoot = JustEnoughStructures.configDir().getParent();
         Path dir = freshFolder();
         try {
-            // Mine on a block.
+            JustEnoughStructures.setConfigDir(Files.createTempDirectory("jes-choices-rules"));
+            ServerConfig.set(settings.withContainerChanges(true));
+            PackToolsServer.reloaded();
+            // Mine while changes are turned off, waiting for the /reload: refused, and the change is left as it was.
             write(dir, "blocks.json", staleBlock);
             Misfits.Misfit block = checked(helper, WRECK, Misfits.Kind.BLOCK, stale.pos());
             helper.assertTrue(block != null && block.reason() == Misfits.Reason.OTHER_BLOCK, "the block change wasn't found not fitting: " + block);
-            Choices.Result mine = Choices.apply(server.getStructureManager(), List.of(pick(block, Choices.Choice.MINE)));
+            PackToolsServer.saveRules(server, ServerConfig.get().withContainerChanges(false));
+            helper.assertTrue(!ServerConfig.get().containerChanges() && PackToolsServer.containerChangesInUse(),
+                    "turning changes off in the rules didn't wait for the /reload");
+            Choices.Result off = Choices.apply(server.getStructureManager(), List.of(pick(block, Choices.Choice.MINE)));
+            ServerConfig.set(settings.withContainerChanges(true));
+            PackToolsServer.reloaded();
+            helper.assertTrue(off.done() == 0 && off.problem() != null && BlockPatches.find(WRECK, PALETTE, stale.pos()) != null
+                    && removedIn(dir, "blocks.json") == 0, "Mine with changes turned off lost the change or wasn't refused: " + off);
+
+            // Mine on a block, picked three times, once The mod's first: the last pick is carried out, once.
+            Choices.Result mine = Choices.apply(server.getStructureManager(), List.of(pick(block, Choices.Choice.MODS), pick(block, Choices.Choice.MINE),
+                    pick(block, Choices.Choice.MINE)));
             BlockPatches.Patch kept = BlockPatches.find(WRECK, PALETTE, stale.pos());
             helper.assertTrue(mine.done() == 1 && mine.problem() == null, "Mine on a block wasn't carried out: " + mine);
             helper.assertTrue(kept != null && kept.original() == stale.state() && kept.block() == Blocks.GOLD_BLOCK.defaultBlockState(),
@@ -446,6 +465,10 @@ public final class MisfitTests {
             Choices.Result again = Choices.apply(server.getStructureManager(), List.of(pick(block, Choices.Choice.MODS), pick(block, Choices.Choice.MINE)));
             helper.assertTrue(again.done() == 0 && again.problem() == null && removedIn(dir, "blocks.json") == 1,
                     "choices for a change that's gone were carried out: " + again);
+            // Pack tools is told none were made, and nothing is reloaded for them.
+            Component none = PackToolsServer.choose(server, List.of(pick(block, Choices.Choice.MODS)));
+            helper.assertTrue(none.getContents() instanceof TranslatableContents said && said.getKey().endsWith("choices.none_made"),
+                    "Pack tools was told " + none.getString() + " for choices with nothing left to do");
 
             // Mine on a chest whose table the mod changed.
             write(dir, "containers.json", """
@@ -459,6 +482,29 @@ public final class MisfitTests {
                             && chestKept.table().toString().equals("minecraft:chests/igloo_chest") && removedIn(dir, "containers.json") == 1,
                     "Mine didn't make the chest change over the mod's table " + table + ": " + chestKept);
             helper.assertTrue(checked(helper, TOWER, Misfits.Kind.CONTAINER, chest.pos()) == null, "the chest change kept with Mine still doesn't fit");
+
+            // Mine on the chest's block, which a chest change also changes as the piece loads: made over the mod's own chest.
+            write(dir, "blocks.json", """
+                    {"template": "%s", "palette": 0, "pos": %s, "original": {"Name": "minecraft:emerald_block"}, "block": {"Name": "minecraft:barrel"}}
+                    """.formatted(TOWER, pos(chest.pos())));
+            Misfits.Misfit chestBlock = checked(helper, TOWER, Misfits.Kind.BLOCK, chest.pos());
+            helper.assertTrue(chestBlock != null && chestBlock.reason() == Misfits.Reason.OTHER_BLOCK, "the chest's block change wasn't found not fitting: " + chestBlock);
+            Choices.Result chestBlockMine = Choices.apply(server.getStructureManager(), List.of(pick(chestBlock, Choices.Choice.MINE)));
+            BlockPatches.Patch overChest = BlockPatches.find(TOWER, 0, chest.pos());
+            helper.assertTrue(chestBlockMine.done() == 1 && overChest != null && overChest.original() == chest.state() && overChest.originalNbt() != null
+                            && table.equals(overChest.originalNbt().getString("LootTable")),
+                    "Mine on the chest's block wasn't made over the mod's own chest with " + table + ": " + overChest);
+            helper.assertTrue(checked(helper, TOWER, Misfits.Kind.BLOCK, chest.pos()) == null, "the chest's block change kept with Mine still doesn't fit");
+
+            // The mod's on a chest, whose change is for every palette.
+            write(dir, "blocks.json", "");
+            write(dir, "containers.json", """
+                    {"template": "%s", "pos": %s, "block": "%s", "original": "minecraft:chests/simple_dungeon", "table": "minecraft:chests/igloo_chest"}
+                    """.formatted(TOWER, pos(chest.pos()), SpawnerPatches.blockOf(chest)));
+            container = checked(helper, TOWER, Misfits.Kind.CONTAINER, chest.pos());
+            Choices.Result chestMods = Choices.apply(server.getStructureManager(), List.of(pick(container, Choices.Choice.MODS)));
+            helper.assertTrue(chestMods.done() == 1 && ContainerPatches.find(TOWER, chest.pos()) == null && removedIn(dir, "containers.json") == 1,
+                    "The mod's didn't move the chest change to the removed list: " + chestMods);
 
             // Mine on a spawner whose mob the mod changed.
             write(dir, "spawners.json", """
@@ -487,6 +533,9 @@ public final class MisfitTests {
         } catch (IOException e) {
             throw new AssertionError("couldn't write the test's files", e);
         } finally {
+            JustEnoughStructures.setConfigDir(configRoot);
+            ServerConfig.set(settings);
+            PackToolsServer.reloaded();
             leaveFolder();
             for (ResourceLocation id : List.of(WRECK, TOWER, BASIN)) {
                 ((StructureTemplateManagerAccessor) server.getStructureManager()).justenoughstructures$loaded().remove(id);

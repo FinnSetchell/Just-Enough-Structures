@@ -453,8 +453,11 @@ public final class PackToolsServer {
         // Someone who can't use Pack tools gets no blocks, so their screen isn't left waiting.
         PackToolsCodecs.Piece piece = PackToolsAccess.allowed(player) ? piece(Players.server(player), template, palette)
                 : new PackToolsCodecs.Piece(template, palette, Vec3i.ZERO, List.of());
-        JesServer.sendBlob(player, JesNetwork.KIND_PIECE, requestId,
-                Blobs.deflate(Blobs.toBytes(player.level().registryAccess(), buf -> PackToolsCodecs.writePiece(buf, piece))));
+        byte[] compressed = Blobs.deflate(Blobs.toBytes(player.level().registryAccess(), buf -> PackToolsCodecs.writePiece(buf, piece)));
+        // Within what may be sent to one player, as the browser's structures are.
+        if (JesServer.maySend(player, compressed)) {
+            JesServer.sendBlob(player, JesNetwork.KIND_PIECE, requestId, compressed);
+        }
     }
 
     /** One palette of a piece as it's loaded now, or no blocks if there's no such piece or palette, or it's too big to show. */
@@ -480,8 +483,12 @@ public final class PackToolsServer {
         if (result.done() > 0) {
             reload(server);
         }
-        return result.problem() != null ? result.problem()
-                : Component.translatable("screen.justenoughstructures.choices.done", result.done());
+        if (result.problem() != null) {
+            return result.problem();
+        }
+        // None made, as each change was dealt with or changed since: nothing was reloaded.
+        return result.done() > 0 ? Component.translatable("screen.justenoughstructures.choices.done", result.done())
+                : Component.translatable("screen.justenoughstructures.choices.none_made");
     }
 
     public static void onContainerAction(ServerPlayer player, int requestId, ResourceLocation template, BlockPos pos, ResourceLocation table) {

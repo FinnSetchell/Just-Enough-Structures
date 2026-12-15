@@ -1092,6 +1092,7 @@
   "screen.justenoughstructures.choices.gone": "The mod removed the piece %s. Your %s changes to it can't be placed.",
   "screen.justenoughstructures.choices.remove": "Remove them",
   "screen.justenoughstructures.choices.done": "Made %s choices and reloaded",
+  "screen.justenoughstructures.choices.none_made": "Nothing to do: these changes were dealt with or changed since",
 
   "_comment.preview_errors": "Why a preview couldn't be built",
   "screen.justenoughstructures.error.hidden": "This server keeps this structure hidden",

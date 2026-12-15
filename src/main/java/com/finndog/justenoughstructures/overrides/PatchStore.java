@@ -165,7 +165,19 @@ final class PatchStore<P extends PatchStore.Spot> {
     }
 
     /** Saves patches all at once, each replacing any for the same spot. They apply from the next /reload. */
-    synchronized Outcome save(List<P> patches) {
+    Outcome save(List<P> patches) {
+        return save(patches, false);
+    }
+
+    /**
+     * Saves a patch in place of the one at its spot, which moves to the file's removed list in the same
+     * write, so it's never lost and never kept twice. It applies from the next /reload.
+     */
+    Outcome replace(P patch) {
+        return save(List.of(patch), true);
+    }
+
+    private synchronized Outcome save(List<P> patches, boolean keepReplaced) {
         if (patches.isEmpty()) {
             return new Outcome(false, Component.translatable("screen.justenoughstructures." + name + ".nothing"));
         }
@@ -173,7 +185,7 @@ final class PatchStore<P extends PatchStore.Spot> {
         patches.forEach(patch -> spots.add(patch.spot()));
         List<P> replaced = all().stream().filter(patch -> spots.contains(patch.spot())).toList();
         try {
-            file.save(patches.stream().map(toJson).toList());
+            file.save(patches.stream().map(toJson).toList(), keepReplaced);
         } catch (IOException | RuntimeException e) {
             P first = patches.isEmpty() ? null : patches.get(0);
             Object where = first == null ? "" : first.pos();

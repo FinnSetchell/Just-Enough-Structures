@@ -129,6 +129,12 @@ public final class RequestTests {
             buf.writeUtf("en_us", StructureNameFiles.MAX_LANGUAGE);
             buf.writeUtf("Snow hut", StructureNameFiles.MAX_NAME);
         }, Requests.ToolsAction::read);
+        check(helper, new Requests.Piece(25, igloo, 2), JesNetwork.TOOLS_ACTION, buf -> {
+            buf.writeVarInt(25);
+            buf.writeVarInt(JesNetwork.TOOLS_PIECE);
+            buf.writeResourceLocation(igloo);
+            buf.writeVarInt(2);
+        }, Requests.ToolsAction::read);
 
         // Notes past the limit are cut to it before they're written, as the client always did.
         String longNotes = "n".repeat(PackToolsCodecs.MAX_NOTES + 40);

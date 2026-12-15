@@ -1,6 +1,10 @@
 package com.finndog.justenoughstructures.overrides;
 
+import com.finndog.justenoughstructures.server.ServerConfig;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
@@ -38,16 +42,28 @@ public final class Choices {
      * many were carried out, and the first problem, if any.
      */
     public static Result apply(StructureTemplateManager templates, List<Pick> picks) {
-        List<Misfits.Misfit> misfits = Misfits.check(templates);
+        Map<Spot, Misfits.Misfit> misfits = new HashMap<>();
+        for (Misfits.Misfit misfit : Misfits.check(templates)) {
+            misfits.putIfAbsent(new Spot(misfit.kind(), misfit.template(), misfit.palette(), misfit.pos()), misfit);
+        }
+        // One choice for each change, the last made: two for one would undo each other.
+        Map<Spot, Choice> chosen = new LinkedHashMap<>();
+        for (Pick pick : picks) {
+            Spot spot = new Spot(pick.kind(), pick.template(), pick.palette(), pick.pos());
+            if (misfits.containsKey(spot)) {
+                chosen.remove(spot);
+                chosen.put(spot, pick.choice());
+            }
+        }
         int done = 0;
         Component problem = null;
-        for (Pick pick : picks) {
-            Misfits.Misfit misfit = misfits.stream().filter(found -> found.kind() == pick.kind() && found.template().equals(pick.template())
-                    && found.palette() == pick.palette() && found.pos().equals(pick.pos())).findFirst().orElse(null);
-            if (misfit == null || pick.choice() == Choice.MINE && !canKeep(misfit.reason())) {
+        for (Map.Entry<Spot, Choice> pick : chosen.entrySet()) {
+            Misfits.Misfit misfit = misfits.get(pick.getKey());
+            Choice choice = pick.getValue();
+            if (choice == Choice.MINE && !canKeep(misfit.reason())) {
                 continue;
             }
-            Outcome outcome = pick.choice() == Choice.MINE ? keep(templates, misfit) : TemplatePatches.store(misfit.kind())
+            Outcome outcome = choice == Choice.MINE ? keep(templates, misfit) : TemplatePatches.store(misfit.kind())
                     .remove(misfit.template(), misfit.palette(), List.of(misfit.pos()));
             if (outcome.done()) {
                 done++;
@@ -58,44 +74,48 @@ public final class Choices {
         return new Result(done, problem);
     }
 
+    /** What a pick and a misfit name a change by. */
+    private record Spot(Misfits.Kind kind, ResourceLocation template, int palette, BlockPos pos) {
+    }
+
     /** How many picks were carried out, and the first problem, or null. */
     public record Result(int done, Component problem) {
     }
 
-    /** Saves a change again against what the piece has at its spot now, the old one going to the removed list first. */
+    /**
+     * Saves a change again against what the piece has at its spot now. The change as it was goes to the
+     * removed list in the same write, so a save that fails leaves it as it was.
+     */
     private static Outcome keep(StructureTemplateManager templates, Misfits.Misfit misfit) {
         return switch (misfit.kind()) {
             case BLOCK -> {
                 BlockPatches.Patch patch = BlockPatches.STORE.find(misfit.template(), misfit.palette(), misfit.pos());
-                if (patch == null) {
-                    yield new Outcome(false, Component.translatable("screen.justenoughstructures.block.none"));
-                }
-                Outcome removed = BlockPatches.STORE.remove(misfit.template(), misfit.palette(), List.of(misfit.pos()));
-                // Saved over the loaded piece, which has the mod's block there, as the change didn't fit it.
-                yield removed.done() ? BlockPatches.save(templates, misfit.template(), misfit.palette(),
-                        List.of(new BlockPatches.Edit(misfit.pos(), patch.block(), patch.nbt()))) : removed;
+                yield patch == null ? refused("block.none") : BlockPatches.keepOver(templates, patch);
             }
             case CONTAINER -> {
                 ContainerPatches.Patch patch = ContainerPatches.STORE.find(misfit.template(), misfit.pos());
                 if (patch == null) {
-                    yield new Outcome(false, Component.translatable("screen.justenoughstructures.container.none"));
+                    yield refused("container.none");
                 }
-                Outcome removed = ContainerPatches.STORE.remove(misfit.template(), misfit.pos());
-                yield removed.done() ? ContainerPatches.STORE.save(new ContainerPatches.Patch(patch.template(), patch.pos(), patch.block(),
-                        afterBlock(misfit.now()), patch.table())) : removed;
+                yield !ServerConfig.get().containerChanges() ? refused("container.turned_off")
+                        : ContainerPatches.STORE.replace(new ContainerPatches.Patch(patch.template(), patch.pos(), patch.block(), afterBlock(misfit.now()), patch.table()));
             }
             case SPAWNER -> {
                 SpawnerPatches.Patch patch = SpawnerPatches.STORE.find(misfit.template(), misfit.pos());
                 if (patch == null) {
-                    yield new Outcome(false, Component.translatable("screen.justenoughstructures.spawner.none"));
+                    yield refused("spawner.none");
                 }
-                Outcome removed = SpawnerPatches.STORE.remove(misfit.template(), misfit.pos());
-                yield removed.done() ? SpawnerPatches.STORE.save(new SpawnerPatches.Patch(patch.template(), patch.pos(), patch.block(),
-                        afterBlock(misfit.now()), patch.others(), patch.mob(), patch.to())) : removed;
+                yield !ServerConfig.get().containerChanges() ? refused("spawner.turned_off")
+                        : SpawnerPatches.STORE.replace(new SpawnerPatches.Patch(patch.template(), patch.pos(), patch.block(), afterBlock(misfit.now()),
+                                patch.others(), patch.mob(), patch.to()));
             }
             // A mob taken out that the piece hasn't got has nothing to be kept against.
-            case MOB -> new Outcome(false, Component.translatable("screen.justenoughstructures.mob.none"));
+            case MOB -> refused("mob.none");
         };
+    }
+
+    private static Outcome refused(String key) {
+        return new Outcome(false, Component.translatable("screen.justenoughstructures." + key));
     }
 
     /** What a container's or spawner's misfit says the piece has now, after its block: "minecraft:chest minecraft:chests/x" gives the table. */

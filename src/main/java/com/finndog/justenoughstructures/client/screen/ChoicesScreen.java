@@ -32,6 +32,7 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.AbstractSliderButton;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Vec3i;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
@@ -111,11 +112,25 @@ public final class ChoicesScreen extends BackdropScreen {
     protected void init() {
         preview.setBounds(previewX(), top(), previewW(), contentBottom() - top());
         int y = buttonsY();
+        // Done and Cancel first, so on a narrow screen nothing is over them.
+        Component doneLabel = Component.translatable("gui.done");
+        int doneW = font.width(doneLabel) + 16;
+        done = addRenderableWidget(Button.builder(doneLabel, b -> send()).bounds(right() - doneW, y, doneW, 20).build());
+        Component cancel = Component.translatable("gui.cancel");
+        int cancelW = font.width(cancel) + 16;
+        addRenderableWidget(Button.builder(cancel, b -> onClose()).bounds(right() - doneW - 2 - cancelW, y, cancelW, 20).build());
         int x = previewX() - 1;
+        // The view buttons share what room is left before them, each as wide as its label where they fit.
+        int room = right() - doneW - 2 - cancelW - 6 - x;
+        int wanted = 0;
+        for (Showing each : Showing.values()) {
+            wanted += font.width(Component.translatable(each.key)) + 16 + 2;
+        }
         viewButtons.clear();
         for (Showing each : Showing.values()) {
             Component label = Component.translatable(each.key);
-            Button button = addRenderableWidget(Button.builder(label, b -> show(each)).bounds(x, y, font.width(label) + 16, 20).build());
+            int w = wanted <= room ? font.width(label) + 16 : Math.max(20, room / Showing.values().length - 2);
+            Button button = addRenderableWidget(Button.builder(label, b -> show(each)).bounds(x, y, w, 20).build());
             viewButtons.put(each, button);
             x += button.getWidth() + 2;
         }
@@ -127,12 +142,6 @@ public final class ChoicesScreen extends BackdropScreen {
         } else {
             slider.visible = false;
         }
-        Component doneLabel = Component.translatable("gui.done");
-        int doneW = font.width(doneLabel) + 16;
-        done = addRenderableWidget(Button.builder(doneLabel, b -> send()).bounds(right() - doneW, y, doneW, 20).build());
-        Component cancel = Component.translatable("gui.cancel");
-        int cancelW = font.width(cancel) + 16;
-        addRenderableWidget(Button.builder(cancel, b -> onClose()).bounds(right() - doneW - 2 - cancelW, y, cancelW, 20).build());
         if (selected < 0) {
             select(rows.isEmpty() ? -1 : 0);
         }
@@ -158,8 +167,11 @@ public final class ChoicesScreen extends BackdropScreen {
         sent = true;
         updateButtons();
         PackToolsRequests.choose(picks).thenAccept(reply -> minecraft.execute(() -> {
-            minecraft.setScreen(parent);
-            parent.replied(reply, "choices.done");
+            // Back to Pack tools only from here: the player may have gone on elsewhere meanwhile.
+            if (minecraft.screen == this) {
+                minecraft.setScreen(parent);
+            }
+            parent.repliedBeforeReload(reply, "choices.done");
         }));
     }
 
@@ -204,7 +216,7 @@ public final class ChoicesScreen extends BackdropScreen {
         if (row < 0 || row >= rows.size()) {
             shownPiece = null;
             views.clear();
-            preview.setHighlight(null);
+            preview.setView(null);
             updateButtons();
             return;
         }
@@ -213,10 +225,11 @@ public final class ChoicesScreen extends BackdropScreen {
         if (!key.equals(shownPiece)) {
             shownPiece = key;
             views.clear();
+            preview.setView(null);
             updateButtons();
             pieces.computeIfAbsent(key, k -> PackToolsRequests.piece(misfit.template(), Math.max(0, misfit.palette())))
                     .thenAccept(piece -> minecraft.execute(() -> {
-                        if (key.equals(shownPiece)) {
+                        if (minecraft.screen == this && key.equals(shownPiece)) {
                             build(piece);
                             tint();
                         }
@@ -287,6 +300,9 @@ public final class ChoicesScreen extends BackdropScreen {
             if (!patch.template().equals(piece.template()) || patch.palette() != piece.palette()) {
                 continue;
             }
+            if (!inside(patch.pos(), piece.size())) {
+                continue;
+            }
             long key = patch.pos().asLong();
             boolean fits = !misfitting.contains(patch.pos());
             // The loaded piece has a change that fits, and the mod's block where one doesn't.
@@ -306,6 +322,10 @@ public final class ChoicesScreen extends BackdropScreen {
             preview.viewport().setCamera(camera);
         }
         updateButtons();
+    }
+
+    private static boolean inside(BlockPos pos, Vec3i size) {
+        return pos.getX() >= 0 && pos.getY() >= 0 && pos.getZ() >= 0 && pos.getX() < size.getX() && pos.getY() < size.getY() && pos.getZ() < size.getZ();
     }
 
     private static void put(Long2ObjectMap<BlockState> states, Long2ObjectMap<CompoundTag> data, long key, BlockState state, CompoundTag nbt) {
@@ -569,10 +589,15 @@ public final class ChoicesScreen extends BackdropScreen {
 
         Component allMods = Component.translatable("screen.justenoughstructures.choices.all_mods");
         Component allMine = Component.translatable("screen.justenoughstructures.choices.all_mine");
-        int bx = x + w - ui.buttonWidth(allMods);
-        ui.button(g, allMods, bx, bulkY, !rows.isEmpty(), () -> pickAll(Choices.Choice.MODS));
-        bx -= 2 + ui.buttonWidth(allMine);
-        ui.button(g, allMine, bx, bulkY, rows.stream().anyMatch(misfit -> Choices.canKeep(misfit.reason())), () -> pickAll(Choices.Choice.MINE));
+        // Each as wide as its label, or half the list each where both don't fit.
+        boolean fit = ui.buttonWidth(allMods) + 2 + ui.buttonWidth(allMine) <= w;
+        int modsW = fit ? ui.buttonWidth(allMods) : (w - 2) / 2;
+        int mineW = fit ? ui.buttonWidth(allMine) : w - 2 - modsW;
+        int bx = x + w - modsW;
+        ui.button(g, allMods, bx, bulkY, modsW, ToolsUi.BUTTON, !rows.isEmpty(), () -> pickAll(Choices.Choice.MODS));
+        bx -= 2 + mineW;
+        ui.button(g, allMine, bx, bulkY, mineW, ToolsUi.BUTTON, rows.stream().anyMatch(misfit -> Choices.canKeep(misfit.reason())),
+                () -> pickAll(Choices.Choice.MINE));
     }
 
     /** A change: where it is, yours and the mod's, and Mine and The mod's to choose between. Returns its height. */
@@ -625,6 +650,8 @@ public final class ChoicesScreen extends BackdropScreen {
 
     @Override
     public void removed() {
+        // A piece still on its way isn't shown in a screen that's gone.
+        shownPiece = null;
         thumbnails.close();
         preview.close();
         views.clear();

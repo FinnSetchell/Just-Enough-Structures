@@ -41,15 +41,28 @@ final class PatchFile {
 
     /** Saves entries, each replacing any for the same spot. Every entry names its own template, palette and spot. */
     void save(List<JsonObject> entries) throws IOException {
+        save(entries, false);
+    }
+
+    /**
+     * Saves entries, each replacing any for the same spot, and with {@code keepReplaced} moves the ones
+     * replaced to the list of removed ones in the same write.
+     */
+    void save(List<JsonObject> entries, boolean keepReplaced) throws IOException {
         JsonObject json = read();
         Set<TemplateSpot> spots = spots(entries);
         JsonArray kept = new JsonArray();
+        JsonArray removed = json.getAsJsonArray("removed");
+        String now = Instant.now().toString();
         for (JsonElement element : json.getAsJsonArray("patches")) {
             if (!spots.contains(spot(element))) {
                 kept.add(element);
+            } else if (keepReplaced) {
+                JsonObject gone = element.getAsJsonObject().deepCopy();
+                gone.addProperty("removed", now);
+                removed.add(gone);
             }
         }
-        String now = Instant.now().toString();
         for (JsonObject entry : entries) {
             entry.addProperty("saved", now);
             kept.add(entry);

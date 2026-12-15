@@ -49,6 +49,7 @@ public final class PackToolsRequests {
         overrides = Map.of();
         ClientRequests.cancelAll(TABLES);
         ClientRequests.cancelAll(EDITS);
+        ClientRequests.cancelAll(PIECES);
         if (tools != null) {
             tools.cancel(false);
         }
