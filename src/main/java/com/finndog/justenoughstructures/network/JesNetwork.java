@@ -19,7 +19,7 @@ public final class JesNetwork {
      * Goes up when the wire format changes incompatibly. It's in every channel name except {@link #PRESENT},
      * so mismatched versions ignore each other instead of misreading.
      */
-    public static final int PROTOCOL = 8;
+    public static final int PROTOCOL = 9;
 
     public static final ResourceLocation REQUEST_CATALOG = channel("request_catalog");
     public static final ResourceLocation REQUEST_CAPTURE = channel("request_capture");

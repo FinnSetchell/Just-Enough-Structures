@@ -2,9 +2,11 @@ package com.finndog.justenoughstructures.overrides;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.WeakHashMap;
 import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceLocation;
@@ -84,6 +86,10 @@ public final class Misfits {
         return FOUND.getOrDefault(template, List.of());
     }
 
+    /** A saved change, as a misfit names it. */
+    private record Saved(Kind kind, int palette, BlockPos pos, String made) {
+    }
+
     /**
      * Every change in use that doesn't fit its piece, by piece. Loads each changed piece nothing has
      * loaded yet; a piece that won't load is gone, and none of its changes fit.
@@ -93,7 +99,11 @@ public final class Misfits {
         for (ResourceLocation id : TemplatePatches.changed()) {
             Optional<StructureTemplate> template = templates.get(id);
             if (template.isPresent()) {
-                out.addAll(of(template.get()));
+                // The record is the piece's as it loaded; a change undone or replaced since in Pack tools is gone from the
+                // saved ones at once, but the piece keeps its record until the next /reload.
+                Set<Saved> saved = new HashSet<>();
+                TemplatePatches.forEachChange(id, (kind, change) -> saved.add(new Saved(kind, change.palette(), change.pos(), change.against())));
+                of(template.get()).stream().filter(misfit -> saved.contains(new Saved(misfit.kind(), misfit.palette(), misfit.pos(), misfit.made()))).forEach(out::add);
             } else {
                 TemplatePatches.forEachChange(id, (kind, change) -> out.add(new Misfit(id, kind, change.palette(), change.pos(), change.against(), "", Reason.NO_PIECE)));
             }

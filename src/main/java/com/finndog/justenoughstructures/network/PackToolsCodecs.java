@@ -13,8 +13,12 @@ import static com.finndog.justenoughstructures.network.Codecs.writeMap;
 
 import com.finndog.justenoughstructures.catalog.StructureCatalog;
 import com.finndog.justenoughstructures.catalog.StructureInfo;
+import com.finndog.justenoughstructures.Regs;
+import com.finndog.justenoughstructures.overrides.BlockPatches;
 import com.finndog.justenoughstructures.overrides.ContainerPatches;
 import com.finndog.justenoughstructures.overrides.LootOverrides;
+import com.finndog.justenoughstructures.overrides.Misfits;
+import com.finndog.justenoughstructures.overrides.MobPatches;
 import com.finndog.justenoughstructures.overrides.SpawnerPatches;
 import com.finndog.justenoughstructures.server.PackToolsState;
 import com.finndog.justenoughstructures.server.ServerConfig;
@@ -24,9 +28,14 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.NbtUtils;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.Vec3;
 
 /** Pack tools as it's sent: the server's rules, everything Pack tools shows, and loot tables being edited. */
 public final class PackToolsCodecs {
@@ -88,6 +97,9 @@ public final class PackToolsCodecs {
                 buf.writeResourceLocation(patch.to());
             }
         }
+        writeList(buf, state.blocks(), PackToolsCodecs::writeBlock);
+        writeList(buf, state.mobs(), PackToolsCodecs::writeMob);
+        writeList(buf, state.misfits(), PackToolsCodecs::writeMisfit);
         buf.writeVarInt(state.structures().size());
         state.structures().forEach((id, written) -> {
             buf.writeResourceLocation(id);
@@ -119,6 +131,9 @@ public final class PackToolsCodecs {
             spawners.add(new SpawnerPatches.Patch(buf.readResourceLocation(), buf.readBlockPos(), buf.readResourceLocation(), buf.readUtf(),
                     buf.readVarInt(), buf.readUtf(), buf.readBoolean() ? buf.readResourceLocation() : null));
         }
+        List<BlockPatches.Patch> blocks = readList(buf, PackToolsCodecs::readBlock);
+        List<MobPatches.Patch> mobs = readList(buf, PackToolsCodecs::readMob);
+        List<Misfits.Misfit> misfits = readList(buf, PackToolsCodecs::readMisfit);
         Map<ResourceLocation, PackToolsState.Written> structures = new TreeMap<>();
         count = buf.readVarInt();
         for (int i = 0; i < count; i++) {
@@ -129,7 +144,77 @@ public final class PackToolsCodecs {
         List<StructureCatalog.Entry> hidden = readCatalog(buf);
         List<ResourceLocation> tables = readList(buf, FriendlyByteBuf::readResourceLocation);
         Map<String, List<ResourceLocation>> names = readMap(buf, FriendlyByteBuf::readUtf, b -> readList(b, FriendlyByteBuf::readResourceLocation));
-        return new PackToolsState(settings, pending, overrides, patches, spawners, structures, hidden, tables, names);
+        return new PackToolsState(settings, pending, overrides, patches, spawners, blocks, mobs, misfits, structures, hidden, tables, names);
+    }
+
+    /** A changed block; a block goes by name rather than numeric id, as in a captured structure. */
+    private static void writeBlock(FriendlyByteBuf buf, BlockPatches.Patch patch) {
+        buf.writeResourceLocation(patch.template());
+        buf.writeVarInt(patch.palette());
+        buf.writeBlockPos(patch.pos());
+        writeState(buf, patch.original());
+        writeNullableNbt(buf, patch.originalNbt());
+        writeState(buf, patch.block());
+        writeNullableNbt(buf, patch.nbt());
+    }
+
+    private static BlockPatches.Patch readBlock(FriendlyByteBuf buf) {
+        return new BlockPatches.Patch(buf.readResourceLocation(), buf.readVarInt(), buf.readBlockPos(), readState(buf), readNullableNbt(buf), readState(buf),
+                readNullableNbt(buf));
+    }
+
+    private static void writeMob(FriendlyByteBuf buf, MobPatches.Patch patch) {
+        buf.writeResourceLocation(patch.template());
+        buf.writeBlockPos(patch.pos());
+        buf.writeResourceLocation(patch.type());
+        buf.writeDouble(patch.at().x);
+        buf.writeDouble(patch.at().y);
+        buf.writeDouble(patch.at().z);
+        writeNullableNbt(buf, patch.nbt());
+    }
+
+    private static MobPatches.Patch readMob(FriendlyByteBuf buf) {
+        return new MobPatches.Patch(buf.readResourceLocation(), buf.readBlockPos(), buf.readResourceLocation(), new Vec3(buf.readDouble(), buf.readDouble(), buf.readDouble()),
+                readNullableNbt(buf));
+    }
+
+    /** A change that doesn't fit. What it was made against and what's there now can be long block entity data, so they go as text of any length. */
+    private static void writeMisfit(FriendlyByteBuf buf, Misfits.Misfit misfit) {
+        buf.writeResourceLocation(misfit.template());
+        buf.writeEnum(misfit.kind());
+        buf.writeVarInt(misfit.palette() + 1);
+        buf.writeBlockPos(misfit.pos());
+        writeText(buf, misfit.made());
+        writeText(buf, misfit.now());
+        buf.writeEnum(misfit.reason());
+    }
+
+    private static Misfits.Misfit readMisfit(FriendlyByteBuf buf) {
+        return new Misfits.Misfit(buf.readResourceLocation(), buf.readEnum(Misfits.Kind.class), buf.readVarInt() - 1, buf.readBlockPos(), readText(buf), readText(buf),
+                buf.readEnum(Misfits.Reason.class));
+    }
+
+    /** A block, or none. */
+    private static void writeState(FriendlyByteBuf buf, BlockState state) {
+        buf.writeBoolean(state != null);
+        if (state != null) {
+            buf.writeNbt(NbtUtils.writeBlockState(state));
+        }
+    }
+
+    private static BlockState readState(FriendlyByteBuf buf) {
+        return buf.readBoolean() ? NbtUtils.readBlockState(Regs.getter(BuiltInRegistries.BLOCK), Codecs.readAnySizeNbt(buf)) : null;
+    }
+
+    private static void writeNullableNbt(FriendlyByteBuf buf, CompoundTag tag) {
+        buf.writeBoolean(tag != null);
+        if (tag != null) {
+            buf.writeNbt(tag);
+        }
+    }
+
+    private static CompoundTag readNullableNbt(FriendlyByteBuf buf) {
+        return buf.readBoolean() ? Codecs.readAnySizeNbt(buf) : null;
     }
 
     /** A loot table for the editor, or the reason it can't be shown. */

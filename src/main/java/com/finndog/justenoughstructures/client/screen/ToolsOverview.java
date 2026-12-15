@@ -1,20 +1,28 @@
 package com.finndog.justenoughstructures.client.screen;
 
 import com.finndog.justenoughstructures.Regs;
+import com.finndog.justenoughstructures.overrides.BlockPatches;
 import com.finndog.justenoughstructures.overrides.ContainerPatches;
 import com.finndog.justenoughstructures.overrides.LootOverrides;
+import com.finndog.justenoughstructures.overrides.Misfits;
+import com.finndog.justenoughstructures.overrides.MobPatches;
 import com.finndog.justenoughstructures.overrides.SpawnerPatches;
 import com.finndog.justenoughstructures.server.PackToolsState;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.TreeMap;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.block.state.BlockState;
 
 /**
- * Pack tools' first page: anything that needs looking at, ways to start, and everything changed so far.
+ * Pack tools' first page: anything that needs looking at, changes that no longer fit their piece, ways
+ * to start, and everything changed so far.
  */
 final class ToolsOverview extends ToolsSection {
     /** The widest the page gets, so its rows don't stretch across a wide screen. */
@@ -66,6 +74,13 @@ final class ToolsOverview extends ToolsSection {
             }
             cy += 4;
         }
+        if (!state.misfits().isEmpty()) {
+            cy = ui.heading(g, Component.translatable("screen.justenoughstructures.tools.misfits"), x, cy, cw);
+            for (Misfits.Misfit misfit : state.misfits()) {
+                cy += misfitRow(g, ui, x, cy, cw, misfit);
+            }
+            cy += 4;
+        }
 
         int bx = x;
         String[][] starts = {{"edit", "LOOT"}, {"chest", "CHESTS"}, {"spawner", "SPAWNERS"}, {"new", null}, {"hide", "STRUCTURES"}, {"notes", "STRUCTURES"}};
@@ -101,6 +116,16 @@ final class ToolsOverview extends ToolsSection {
         }
         for (SpawnerPatches.Patch patch : state.spawners()) {
             cy += spawnerRow(g, ui, x, cy, cw, patch);
+        }
+        Map<ResourceLocation, List<BlockPatches.Patch>> blocks = new TreeMap<>();
+        state.blocks().forEach(patch -> blocks.computeIfAbsent(patch.template(), template -> new ArrayList<>()).add(patch));
+        for (Map.Entry<ResourceLocation, List<BlockPatches.Patch>> e : blocks.entrySet()) {
+            cy += blocksRow(g, ui, x, cy, cw, e.getKey(), e.getValue());
+        }
+        Map<ResourceLocation, List<MobPatches.Patch>> mobs = new TreeMap<>();
+        state.mobs().forEach(patch -> mobs.computeIfAbsent(patch.template(), template -> new ArrayList<>()).add(patch));
+        for (Map.Entry<ResourceLocation, List<MobPatches.Patch>> e : mobs.entrySet()) {
+            cy += mobsRow(g, ui, x, cy, cw, e.getKey(), e.getValue());
         }
         scroller.end(g, ui, cy - top + 2);
     }
@@ -153,6 +178,63 @@ final class ToolsOverview extends ToolsSection {
         return row(g, ui, x, y, w, Icon.item(ToolsSpawners.mobIcon(patch.mob())), name,
                 waiting ? Component.translatable("screen.justenoughstructures.tools.after_reload") : null, ToolsUi.changed(),
                 ToolsSpawners.changed(patch), buttons, null, 0, false);
+    }
+
+    /** A piece's changed blocks: the piece and how many. */
+    private int blocksRow(GuiGraphics g, ToolsUi ui, int x, int y, int w, ResourceLocation template, List<BlockPatches.Patch> patches) {
+        boolean waiting = patches.stream().anyMatch(patch -> screen.waiting(PackToolsState.blockKey(template, patch.palette(), patch.pos())));
+        BlockState shown = patches.stream().map(BlockPatches.Patch::block).filter(state -> state != null && !state.isAir()).findFirst().orElse(null);
+        return row(g, ui, x, y, w, Icon.item(shown == null ? ItemStack.EMPTY : new ItemStack(shown.getBlock())), templateName(template),
+                waiting ? Component.translatable("screen.justenoughstructures.tools.after_reload") : null, ToolsUi.changed(),
+                Component.translatable("screen.justenoughstructures.tools.blocks_changed", patches.size()).getString(), List.of(), null, 0, false);
+    }
+
+    /** A piece's added and taken out mobs: the piece and how many. */
+    private int mobsRow(GuiGraphics g, ToolsUi ui, int x, int y, int w, ResourceLocation template, List<MobPatches.Patch> patches) {
+        boolean waiting = patches.stream().anyMatch(patch -> screen.waiting(PackToolsState.mobKey(template, patch.type(), patch.at().x, patch.at().y, patch.at().z)));
+        return row(g, ui, x, y, w, Icon.item(ToolsSpawners.mobIcon(patches.get(0).type().toString())), templateName(template),
+                waiting ? Component.translatable("screen.justenoughstructures.tools.after_reload") : null, ToolsUi.changed(),
+                Component.translatable("screen.justenoughstructures.tools.mobs_changed", patches.size()).getString(), List.of(), null, 0, false);
+    }
+
+    /** A change that no longer fits its piece: where it is, why, and what it was made against and the piece has there now. */
+    private int misfitRow(GuiGraphics g, ToolsUi ui, int x, int y, int w, Misfits.Misfit misfit) {
+        String name = Component.translatable("screen.justenoughstructures.tools.chest_name", templateName(misfit.template()),
+                Component.translatable(kindKey(misfit.kind()), misfit.pos().toShortString())).getString();
+        String detail = Component.translatable(reasonKey(misfit.reason())).getString();
+        if (!misfit.made().isEmpty() || !misfit.now().isEmpty()) {
+            detail = Component.translatable("screen.justenoughstructures.tools.misfit.detail", detail, orNothing(misfit.made()), orNothing(misfit.now())).getString();
+        }
+        return row(g, ui, x, y, w, Icon.item(new ItemStack(Items.BARRIER)), name,
+                misfit.used() ? Component.translatable("screen.justenoughstructures.tools.misfit.used") : null, ToolsUi.changed(), detail, List.of(), null, 0, false);
+    }
+
+    private static String orNothing(String text) {
+        return text.isEmpty() ? Component.translatable("screen.justenoughstructures.tools.misfit.nothing").getString() : text;
+    }
+
+    private static String kindKey(Misfits.Kind kind) {
+        return switch (kind) {
+            case BLOCK -> "screen.justenoughstructures.tools.misfit.block";
+            case CONTAINER -> "screen.justenoughstructures.tools.misfit.container";
+            case SPAWNER -> "screen.justenoughstructures.tools.misfit.spawner";
+            case MOB -> "screen.justenoughstructures.tools.misfit.mob";
+        };
+    }
+
+    private static String reasonKey(Misfits.Reason reason) {
+        return switch (reason) {
+            case NO_PIECE -> "screen.justenoughstructures.tools.misfit.no_piece";
+            case NO_PALETTE -> "screen.justenoughstructures.tools.misfit.no_palette";
+            case OUTSIDE -> "screen.justenoughstructures.tools.misfit.outside";
+            case OTHER_BLOCK -> "screen.justenoughstructures.tools.misfit.other_block";
+            case OTHER_DATA -> "screen.justenoughstructures.tools.misfit.other_data";
+            case NO_MOB -> "screen.justenoughstructures.tools.misfit.no_mob";
+            case NO_CONTAINER -> "screen.justenoughstructures.tools.misfit.no_container";
+            case NO_SPAWNER -> "screen.justenoughstructures.tools.misfit.no_spawner";
+            case CANT_BECOME -> "screen.justenoughstructures.tools.misfit.cant_become";
+            case CHANGED -> "screen.justenoughstructures.tools.misfit.changed";
+        };
     }
 
     static String tableName(String table) {

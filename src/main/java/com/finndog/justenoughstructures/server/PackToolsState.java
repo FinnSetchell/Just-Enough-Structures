@@ -2,8 +2,11 @@ package com.finndog.justenoughstructures.server;
 
 import com.finndog.justenoughstructures.catalog.StructureCatalog;
 import com.finndog.justenoughstructures.catalog.StructureInfo;
+import com.finndog.justenoughstructures.overrides.BlockPatches;
 import com.finndog.justenoughstructures.overrides.ContainerPatches;
 import com.finndog.justenoughstructures.overrides.LootOverrides;
+import com.finndog.justenoughstructures.overrides.Misfits;
+import com.finndog.justenoughstructures.overrides.MobPatches;
 import com.finndog.justenoughstructures.overrides.SpawnerPatches;
 import java.util.List;
 import java.util.Map;
@@ -12,14 +15,18 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceLocation;
 
 /**
- * Everything Pack tools shows about a server: its rules, each loot table edited, each container
- * and spawner changed, what's written about each structure, and what's waiting for a /reload.
+ * Everything Pack tools shows about a server: its rules, each loot table edited, each container,
+ * spawner, block and mob changed, each change that no longer fits its piece, what's written about
+ * each structure, and what's waiting for a /reload.
  *
  * @param settings   the server's rules, as server.json5 has them
  * @param pending    changes saved since the last /reload, as {@link #tableKey}, {@link #chestKey}, {@link #spawnerKey} and {@link #RULES}
  * @param overrides  each loot table with an override, and how it stands
  * @param patches    each container pointed at another loot table, used or not
  * @param spawners   each spawner given another mob, used or not
+ * @param blocks     each block changed in a piece, used or not
+ * @param mobs       each mob added to a piece or taken out of it, used or not
+ * @param misfits    each change in use that doesn't fit its piece as the piece is now
  * @param structures what's written about each structure that has anything, and whether Pack tools wrote it
  * @param hidden     the structures players can't see, which the browser's list leaves out
  * @param tables     every loot table the server has
@@ -27,7 +34,8 @@ import net.minecraft.resources.ResourceLocation;
  *                   {@link #STRUCTURE_TAGS}, {@link #PREDICATES}, {@link #ITEM_MODIFIERS} and, from 26.1, {@link #CLOCKS}
  */
 public record PackToolsState(ServerConfig.Settings settings, Set<String> pending, Map<ResourceLocation, LootOverrides.Status> overrides,
-                             List<ContainerPatches.Patch> patches, List<SpawnerPatches.Patch> spawners, Map<ResourceLocation, Written> structures,
+                             List<ContainerPatches.Patch> patches, List<SpawnerPatches.Patch> spawners, List<BlockPatches.Patch> blocks,
+                             List<MobPatches.Patch> mobs, List<Misfits.Misfit> misfits, Map<ResourceLocation, Written> structures,
                              List<StructureCatalog.Entry> hidden, List<ResourceLocation> tables, Map<String, List<ResourceLocation>> names) {
     public static final String STRUCTURES = "structures";
     public static final String STRUCTURE_TAGS = "structure_tags";

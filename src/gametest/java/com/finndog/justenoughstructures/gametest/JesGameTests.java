@@ -1514,6 +1514,16 @@ public final class JesGameTests {
     }
 
     @GameTest(template = EMPTY_STRUCTURE)
+    public void packToolsGetsBlockMobAndMisfitChanges(GameTestHelper helper) {
+        MisfitTests.packToolsGetsBlockMobAndMisfitChanges(helper);
+    }
+
+    @GameTest(template = EMPTY_STRUCTURE)
+    public void packToolsIsSentChangesThatDontFit(GameTestHelper helper) {
+        MisfitTests.packToolsIsSentChangesThatDontFit(helper);
+    }
+
+    @GameTest(template = EMPTY_STRUCTURE)
     public void blockEditOverUnchangedDataApplies(GameTestHelper helper) {
         BlockEditTests.blockEditOverUnchangedDataApplies(helper);
     }

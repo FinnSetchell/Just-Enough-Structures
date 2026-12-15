@@ -2,27 +2,44 @@ package com.finndog.justenoughstructures.gametest;
 
 import static com.finndog.justenoughstructures.gametest.TestSupport.copy;
 import static com.finndog.justenoughstructures.gametest.TestSupport.firstBlock;
+import static com.finndog.justenoughstructures.gametest.TestSupport.packToolsFor;
 
 import com.finndog.justenoughstructures.Ids;
 import com.finndog.justenoughstructures.mixin.StructureTemplateAccessor;
 import com.finndog.justenoughstructures.mixin.StructureTemplateManagerAccessor;
+import com.finndog.justenoughstructures.network.Blobs;
+import com.finndog.justenoughstructures.network.JesNetwork;
+import com.finndog.justenoughstructures.network.PackToolsCodecs;
 import com.finndog.justenoughstructures.overrides.BlockPatches;
 import com.finndog.justenoughstructures.overrides.ContainerPatches;
 import com.finndog.justenoughstructures.overrides.LootOverrides;
 import com.finndog.justenoughstructures.overrides.Misfits;
 import com.finndog.justenoughstructures.overrides.MobPatches;
 import com.finndog.justenoughstructures.overrides.SpawnerPatches;
+import com.finndog.justenoughstructures.server.PackToolsServer;
+import com.finndog.justenoughstructures.server.PackToolsState;
+import com.finndog.justenoughstructures.server.ServerConfig;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import net.minecraft.commands.arguments.blocks.BlockStateParser;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.StairBlock;
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate;
+import net.minecraft.world.phys.Vec3;
 
 /**
  * Saved structure changes that no longer fit their piece are recorded with what the piece has there
@@ -122,7 +139,7 @@ public final class MisfitTests {
             List<Misfits.Misfit> found = Misfits.of(edited);
             helper.assertTrue(found.size() == 3, "expected three block changes recorded as not fitting, got " + found);
             Misfits.Misfit other = only(helper, edited, Misfits.Kind.BLOCK, stale.pos());
-            expect(helper, other, Misfits.Reason.OTHER_BLOCK, Blocks.EMERALD_BLOCK.defaultBlockState().toString(), stale.state().toString());
+            expect(helper, other, Misfits.Reason.OTHER_BLOCK, BlockStateParser.serialize(Blocks.EMERALD_BLOCK.defaultBlockState()), BlockStateParser.serialize(stale.state()));
             helper.assertTrue(other.template().equals(WRECK) && other.palette() == PALETTE && !other.used(), "the stale change was recorded as " + other);
             expect(helper, only(helper, edited, Misfits.Kind.BLOCK, BlockPos.ZERO), Misfits.Reason.NO_PALETTE, "", "");
             expect(helper, only(helper, edited, Misfits.Kind.BLOCK, outside), Misfits.Reason.OUTSIDE, "", "");
@@ -165,7 +182,7 @@ public final class MisfitTests {
             BlockPatches.apply(WRECK, mods);
             Misfits.Misfit misfit = only(helper, mods, Misfits.Kind.BLOCK, spot);
             helper.assertTrue(misfit.reason() == Misfits.Reason.OTHER_DATA && misfit.made().contains("simple_dungeon") && misfit.now().contains("igloo_chest")
-                    && misfit.made().startsWith(barrel.state().toString()), "the changed data was recorded as " + misfit);
+                    && misfit.made().startsWith(BlockStateParser.serialize(barrel.state())), "the changed data was recorded as " + misfit);
         } catch (IOException e) {
             throw new AssertionError("couldn't write the test's files", e);
         } finally {
@@ -181,10 +198,17 @@ public final class MisfitTests {
         try {
             write(dir, "mobs.json", """
                     {"template": "%1$s", "pos": [1, 1, 1], "type": "minecraft:zombie", "at": [1.5, 1.0, 1.5]},
-                    {"template": "%1$s", "pos": [2, 1, 1], "type": "minecraft:pig", "at": [2.5, 1.0, 1.5], "nbt": "{}"}
+                    {"template": "%1$s", "pos": [2, 1, 1], "type": "minecraft:pig", "at": [2.5, 1.0, 1.5], "nbt": "{}"},
+                    {"template": "%1$s", "pos": [3, 1, 3], "type": "minecraft:zombie", "at": [3.5, 1.0, 3.5]}
                     """.formatted(WRECK));
             StructureTemplate changed = copy(wreck);
+            // A zombie the piece has, which the third change takes out.
+            CompoundTag zombie = new CompoundTag();
+            zombie.putString("id", "minecraft:zombie");
+            List<StructureTemplate.StructureEntityInfo> mobs = ((StructureTemplateAccessor) changed).justenoughstructures$entities();
+            mobs.add(new StructureTemplate.StructureEntityInfo(new Vec3(3.5, 1.0, 3.5), new BlockPos(3, 1, 3), zombie));
             MobPatches.apply(WRECK, changed);
+            helper.assertTrue(mobs.stream().noneMatch(info -> info.pos.equals(new Vec3(3.5, 1.0, 3.5))), "the zombie the piece has wasn't taken out");
             helper.assertTrue(Misfits.of(changed).size() == 1, "expected one mob change recorded as not fitting, got " + Misfits.of(changed));
             Misfits.Misfit misfit = only(helper, changed, Misfits.Kind.MOB, new BlockPos(1, 1, 1));
             expect(helper, misfit, Misfits.Reason.NO_MOB, "minecraft:zombie 1.50,1.00,1.50", "");
@@ -290,7 +314,7 @@ public final class MisfitTests {
         MinecraftServer server = helper.getLevel().getServer();
         StructureTemplate wreck = loaded(helper, WRECK);
         StructureTemplate.StructureBlockInfo stale = ((StructureTemplateAccessor) wreck).justenoughstructures$palettes().get(PALETTE).blocks().stream()
-                .filter(info -> info.nbt() == null && !info.state().isAir()).findFirst().orElse(null);
+                .filter(info -> info.nbt() == null && !info.state().isAir() && info.state() == info.state().getBlock().defaultBlockState()).findFirst().orElse(null);
         helper.assertTrue(stale != null, "the shipwreck piece has no plain block in palette " + PALETTE);
         Path dir = freshFolder();
         try {
@@ -318,7 +342,7 @@ public final class MisfitTests {
                 helper.assertTrue(gone.stream().anyMatch(misfit -> misfit.kind() == kind), "the gone piece's " + kind + " change wasn't found: " + gone);
             }
             helper.assertTrue(gone.stream().anyMatch(misfit -> misfit.kind() == Misfits.Kind.BLOCK && misfit.palette() == 0
-                            && misfit.made().equals(Blocks.STONE.defaultBlockState().toString())),
+                            && misfit.made().equals(BlockStateParser.serialize(Blocks.STONE.defaultBlockState()))),
                     "the gone piece's block change wasn't recorded with its palette and block: " + gone);
             helper.assertTrue(gone.stream().anyMatch(misfit -> misfit.kind() == Misfits.Kind.CONTAINER && misfit.made().equals("minecraft:chest minecraft:chests/simple_dungeon")),
                     "the gone piece's container change wasn't recorded with what it was made against: " + gone);
@@ -326,6 +350,14 @@ public final class MisfitTests {
             List<Misfits.Misfit> unused = found.stream().filter(misfit -> misfit.template().equals(WRECK)).toList();
             helper.assertTrue(unused.size() == 1 && unused.get(0).reason() == Misfits.Reason.OTHER_BLOCK && unused.get(0).pos().equals(stale.pos()),
                     "the piece nothing had loaded wasn't checked: " + unused);
+
+            // The change replaced in Pack tools by one that fits: the piece keeps its record until /reload, the list doesn't.
+            write(dir, "blocks.json", """
+                    {"template": "%1$s", "palette": 0, "pos": [0, 1, 2], "original": {"Name": "minecraft:stone"}, "block": {"Name": "minecraft:gold_block"}},
+                    {"template": "%2$s", "palette": %3$d, "pos": %4$s, "original": {"Name": "%5$s"}, "block": {"Name": "minecraft:gold_block"}}
+                    """.formatted(GONE, WRECK, PALETTE, pos(stale.pos()), BuiltInRegistries.BLOCK.getKey(stale.state().getBlock())));
+            helper.assertTrue(Misfits.check(server.getStructureManager()).stream().noneMatch(misfit -> misfit.template().equals(WRECK)),
+                    "a change replaced since the piece loaded is still listed as not fitting: " + Misfits.check(server.getStructureManager()));
 
             for (String file : List.of("blocks.json", "containers.json", "spawners.json", "mobs.json")) {
                 Files.delete(dir.resolve(file));
@@ -339,6 +371,77 @@ public final class MisfitTests {
             leaveFolder();
             // Loaded again without the test's changes when next used.
             ((StructureTemplateManagerAccessor) server.getStructureManager()).justenoughstructures$loaded().remove(WRECK);
+        }
+        helper.succeed();
+    }
+
+    /** Pack tools gets every block and mob change and every change that no longer fits as the server has them, however long their text. */
+    public static void packToolsGetsBlockMobAndMisfitChanges(GameTestHelper helper) {
+        BlockPos pos = new BlockPos(3, 1, 4);
+        CompoundTag loot = new CompoundTag();
+        loot.putString("LootTable", "minecraft:chests/igloo_chest");
+        CompoundTag pig = new CompoundTag();
+        pig.putFloat("Health", 4.0F);
+        List<BlockPatches.Patch> blocks = List.of(
+                new BlockPatches.Patch(WRECK, PALETTE, pos, Blocks.CHEST.defaultBlockState(), loot, Blocks.GOLD_BLOCK.defaultBlockState(), null),
+                new BlockPatches.Patch(WRECK, 0, pos.above(), null, null, Blocks.OAK_STAIRS.defaultBlockState().setValue(StairBlock.FACING, Direction.EAST), loot),
+                new BlockPatches.Patch(GONE, 7, pos.below(), Blocks.STONE.defaultBlockState(), null, null, null));
+        List<MobPatches.Patch> mobs = List.of(
+                new MobPatches.Patch(WRECK, pos, Ids.parse("zombie"), new Vec3(3.5, 1.0, 4.25), null),
+                new MobPatches.Patch(GONE, pos.above(), Ids.parse("pig"), new Vec3(3.5, 2.0, 4.5), pig));
+        List<Misfits.Misfit> misfits = new ArrayList<>();
+        Misfits.Reason[] reasons = Misfits.Reason.values();
+        for (int i = 0; i < reasons.length; i++) {
+            misfits.add(new Misfits.Misfit(i % 2 == 0 ? WRECK : GONE, Misfits.Kind.values()[i % Misfits.Kind.values().length], i % 3 == 0 ? -1 : i,
+                    pos.offset(i, 0, 0), i == 0 ? "x".repeat(40000) : "made " + i, i == 1 ? "" : "now " + i, reasons[i]));
+        }
+        PackToolsState state = new PackToolsState(ServerConfig.get(), Set.of(PackToolsState.blockKey(WRECK, PALETTE, pos)), Map.of(), List.of(), List.of(),
+                blocks, mobs, misfits, Map.of(), List.of(), List.of(), Map.of());
+        byte[] written = Blobs.toBytes(helper.getLevel().registryAccess(), buf -> PackToolsCodecs.writeTools(buf, state));
+        FriendlyByteBuf buf = Blobs.fromBytes(helper.getLevel().registryAccess(), written);
+        PackToolsState read = PackToolsCodecs.readTools(buf);
+        helper.assertTrue(!buf.isReadable(), buf.readableBytes() + " bytes of Pack tools were left unread");
+        helper.assertTrue(read.blocks().equals(blocks), "the block changes came back as " + read.blocks());
+        helper.assertTrue(read.mobs().equals(mobs), "the mob changes came back as " + read.mobs());
+        helper.assertTrue(read.misfits().equals(misfits), "the changes that don't fit came back as " + read.misfits().stream().map(m -> m.reason() + "/" + m.made().length()).toList());
+        helper.assertTrue(read.pending().equals(state.pending()), "what's waiting came back as " + read.pending());
+        helper.succeed();
+    }
+
+    /**
+     * What Pack tools is sent holds the block and mob changes saved and every change that no longer
+     * fits, a gone piece's too. A player who can't use Pack tools is sent nothing.
+     */
+    public static void packToolsIsSentChangesThatDontFit(GameTestHelper helper) {
+        MinecraftServer server = helper.getLevel().getServer();
+        ServerPlayer player = TestPlayers.mock(helper);
+        ServerConfig.Settings before = ServerConfig.get();
+        Path dir = freshFolder();
+        try {
+            ServerConfig.set(packToolsFor(0));
+            Files.writeString(dir.resolve("mobs.json"), """
+                    {"patches": [{"template": "%s", "pos": [7, 8, 9], "type": "minecraft:zombie", "at": [7.5, 8.0, 9.5]}]}
+                    """.formatted(GONE));
+            write(dir, "blocks.json", """
+                    {"template": "%s", "palette": 0, "pos": [0, 1, 2], "original": {"Name": "minecraft:stone"}, "block": {"Name": "minecraft:gold_block"}}
+                    """.formatted(GONE));
+            PackToolsState state = PackToolsServer.state(server);
+            helper.assertTrue(state.blocks().size() == 1 && state.blocks().get(0).template().equals(GONE), "Pack tools has the block changes " + state.blocks());
+            helper.assertTrue(state.mobs().size() == 1 && state.mobs().get(0).template().equals(GONE), "Pack tools has the mob changes " + state.mobs());
+            helper.assertTrue(state.misfits().size() == 2 && state.misfits().stream().allMatch(misfit -> misfit.template().equals(GONE) && misfit.reason() == Misfits.Reason.NO_PIECE),
+                    "Pack tools has the changes that don't fit " + state.misfits());
+
+            ServerConfig.set(packToolsFor(4));
+            helper.assertTrue(MessageTests.sent(player, JesNetwork.TRANSFER, () -> PackToolsServer.onRequestTools(player)).isEmpty(),
+                    "a player who can't use Pack tools was sent its changes");
+            ServerConfig.set(packToolsFor(0));
+            helper.assertTrue(!MessageTests.sent(player, JesNetwork.TRANSFER, () -> PackToolsServer.onRequestTools(player)).isEmpty(),
+                    "a player who can use Pack tools wasn't sent its changes");
+        } catch (IOException e) {
+            throw new AssertionError("couldn't write the test's files", e);
+        } finally {
+            ServerConfig.set(before);
+            leaveFolder();
         }
         helper.succeed();
     }

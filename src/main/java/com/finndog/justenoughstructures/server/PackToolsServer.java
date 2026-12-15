@@ -14,8 +14,11 @@ import com.finndog.justenoughstructures.network.LootCodecs;
 import com.finndog.justenoughstructures.network.Messages;
 import com.finndog.justenoughstructures.network.PackToolsCodecs;
 import com.finndog.justenoughstructures.network.JesNetwork;
+import com.finndog.justenoughstructures.overrides.BlockPatches;
 import com.finndog.justenoughstructures.overrides.ContainerPatches;
 import com.finndog.justenoughstructures.overrides.LootOverrides;
+import com.finndog.justenoughstructures.overrides.Misfits;
+import com.finndog.justenoughstructures.overrides.MobPatches;
 import com.finndog.justenoughstructures.overrides.SpawnerPatches;
 import com.finndog.justenoughstructures.overrides.StructureInfoFiles;
 import com.finndog.justenoughstructures.overrides.StructureNameFiles;
@@ -136,7 +139,8 @@ public final class PackToolsServer {
         names.put(PackToolsState.ITEM_MODIFIERS, new ArrayList<>(new TreeSet<>(server.getLootData().getKeys(LootDataType.MODIFIER))));
         //?}
         return new PackToolsState(ServerConfig.get(), Set.copyOf(PENDING), LootOverrides.statuses(server.getResourceManager()),
-                ContainerPatches.all(), SpawnerPatches.all(), structures, hidden, tables, names);
+                ContainerPatches.all(), SpawnerPatches.all(), BlockPatches.all(), MobPatches.all(), Misfits.check(server.getStructureManager()),
+                structures, hidden, tables, names);
     }
 
     //? if >=26.1 {

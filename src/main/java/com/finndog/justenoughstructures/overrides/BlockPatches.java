@@ -23,6 +23,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
+import net.minecraft.commands.arguments.blocks.BlockStateParser;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Vec3i;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -331,7 +332,7 @@ public final class BlockPatches {
 
     /** A block and its data, as {@link Misfits.Misfit} gives them: "" for no block. */
     private static String describe(BlockState state, CompoundTag nbt) {
-        return state == null ? "" : nbt == null ? state.toString() : state + " " + nbt;
+        return state == null ? "" : nbt == null ? BlockStateParser.serialize(state) : BlockStateParser.serialize(state) + " " + nbt;
     }
 
     private static JsonObject toJson(Patch patch) {
