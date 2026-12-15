@@ -267,6 +267,27 @@ public final class EditSessions {
         return new Result(true, null);
     }
 
+    /**
+     * Undoes the player's changes at these places in their plot, each at every copy of its piece, then
+     * sends them the list of changes again. A place that holds no change is left as it is.
+     */
+    public static Result undo(ServerPlayer player, List<BlockPos> places) {
+        Plot plot = plotOf(player);
+        if (plot == null) {
+            return notEditing();
+        }
+        if (plot.placed == null) {
+            return notPlacedYet();
+        }
+        ServerLevel level = EditPlots.level(Players.server(player));
+        // What other copies show is brought up to date first, so it isn't copied back over the undone spot.
+        copyChanges(level, Integer.MAX_VALUE);
+        int written = plot.placed.undo(level, places, plot.jigsawsUnlocked);
+        plot.recount = true;
+        sendChanges(player);
+        return new Result(true, Component.translatableWithFallback(KEYS + "undone", "Put back %s blocks", written));
+    }
+
     /** The result of a save: whether anything was saved, what to say, and the warnings about changes left out. */
     public record Saved(boolean done, Component message, List<Component> warnings) {
     }

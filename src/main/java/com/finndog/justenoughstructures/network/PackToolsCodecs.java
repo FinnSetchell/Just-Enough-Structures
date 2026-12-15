@@ -255,6 +255,15 @@ public final class PackToolsCodecs {
         return new Draft(buf.readResourceLocation(), readText(buf));
     }
 
+    /** Places in an edit plot, for the Your changes list's Undo. */
+    public static void writePlaces(FriendlyByteBuf buf, List<BlockPos> places) {
+        writeList(buf, places, FriendlyByteBuf::writeBlockPos);
+    }
+
+    public static List<BlockPos> readPlaces(FriendlyByteBuf buf) {
+        return readList(buf, FriendlyByteBuf::readBlockPos);
+    }
+
     public static void writeChoices(FriendlyByteBuf buf, List<Choices.Pick> picks) {
         writeList(buf, picks, (b, pick) -> {
             b.writeEnum(pick.kind());

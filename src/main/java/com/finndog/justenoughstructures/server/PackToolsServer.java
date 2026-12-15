@@ -531,6 +531,19 @@ public final class PackToolsServer {
                 JesNetwork.send(player, JesNetwork.LOOT, buf);
                 return;
             }
+            if (done.kind() == JesNetwork.KIND_UNDO_EDITS) {
+                List<BlockPos> places;
+                try {
+                    places = PackToolsCodecs.readPlaces(Blobs.fromBytes(server.registryAccess(), Blobs.inflate(done.bytes(), Uploads.MOST_UNPACKED)));
+                } catch (RuntimeException e) {
+                    JesLog.warnOnce("upload:" + player.getUUID(), "Ignoring an upload from {} that didn't read: {}", player.getName().getString(), e.getMessage());
+                    return;
+                }
+                // The list is sent again after, so the screen shows what's left.
+                EditSessions.Result undone = EditSessions.undo(player, places);
+                sendEditReply(player, done.requestId(), undone.done() ? null : undone.message(), null);
+                return;
+            }
             if (done.kind() == JesNetwork.KIND_CHOICES) {
                 List<Choices.Pick> picks;
                 try {

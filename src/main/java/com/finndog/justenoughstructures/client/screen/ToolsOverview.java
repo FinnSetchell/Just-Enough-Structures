@@ -28,8 +28,12 @@ import net.minecraft.world.level.block.state.BlockState;
 final class ToolsOverview extends ToolsSection {
     /** The widest the page gets, so its rows don't stretch across a wide screen. */
     private static final int WIDEST = 640;
-    /** How big a structure's picture is in Needs a look, and how far its changes are set in under it. */
-    private static final int PICTURE = 32;
+    /**
+     * How big a structure's picture is in Needs a look: the browser list's size, as it can't be drawn
+     * bigger. How tall the structure's line is, and how far its changes are set in under it.
+     */
+    private static final int PICTURE = 16;
+    private static final int ENTRY = 30;
     private static final int INDENT = 12;
     private final Scroller scroller = new Scroller();
 
@@ -199,20 +203,22 @@ final class ToolsOverview extends ToolsSection {
      */
     private int structureEntry(GuiGraphics g, ToolsUi ui, int x, int y, int w, NeedsLook.Entry entry) {
         int top = y;
-        g.fill(x, y, x + w, y + PICTURE + 4, ToolsUi.statusColours(ToolsUi.STATUS_CHANGED)[0]);
-        if (entry.structure() == null || !Thumbnails.draw(g, entry.structure(), x + 2, y + 2, PICTURE)) {
-            g.renderItem(new ItemStack(Items.FILLED_MAP), x + 2 + (PICTURE - 16) / 2, y + 2 + (PICTURE - 16) / 2);
+        g.fill(x, y, x + w, y + ENTRY, ToolsUi.statusColours(ToolsUi.STATUS_CHANGED)[0]);
+        // Nothing in its place while it's loading, or for a piece no structure uses.
+        if (entry.structure() != null) {
+            screen.wantThumbnail(entry.structure());
+            Thumbnails.draw(g, entry.structure(), x + 4, y + (ENTRY - PICTURE) / 2, PICTURE);
         }
-        int textX = x + PICTURE + 8;
+        int textX = x + PICTURE + 10;
         Component look = Component.translatable("screen.justenoughstructures.tools.look");
         int lookX = x + w - 4 - ui.buttonWidth(look);
-        ui.button(g, look, lookX, y + (PICTURE + 4 - ToolsUi.BUTTON) / 2, true,
+        ui.button(g, look, lookX, y + (ENTRY - ToolsUi.BUTTON) / 2, true,
                 () -> net.minecraft.client.Minecraft.getInstance().setScreen(new ChoicesScreen(screen, screen.state(), entry)));
         String name = entry.structure() != null ? StructureNames.structure(entry.structure()) : templateName(entry.piece());
-        Gui.drawClipped(g, font, name, textX, y + 7, lookX - 4 - textX, ToolsUi.TEXT, false);
+        Gui.drawClipped(g, font, name, textX, y + 5, lookX - 4 - textX, ToolsUi.TEXT, false);
         Gui.fineClipped(g, font, Component.translatable("screen.justenoughstructures.tools.needs_choice", entry.misfits().size(), entry.fit()).getString(),
-                textX, y + 19, lookX - 4 - textX, Gui.labelSoft());
-        y += PICTURE + 4;
+                textX, y + 17, lookX - 4 - textX, Gui.labelSoft());
+        y += ENTRY;
         for (Misfits.Misfit misfit : entry.misfits()) {
             y += misfitRow(g, ui, x + INDENT, y, w - INDENT, misfit);
         }

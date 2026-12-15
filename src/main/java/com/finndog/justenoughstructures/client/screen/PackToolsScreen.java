@@ -69,6 +69,10 @@ public final class PackToolsScreen extends BackdropScreen implements Nav.Page {
     /** The structure this was opened for, or null. */
     private final ToolsFocus focus;
     private final ToolsUi ui;
+    /** Loads the pictures of the structures a section shows, as the browser's list does. */
+    private final ThumbnailQueue thumbnails = new ThumbnailQueue();
+    /** The structures whose pictures were drawn this frame, to load the next one that isn't loaded. */
+    private final List<ResourceLocation> wantedThumbnails = new ArrayList<>();
     private final NavBar navBar = new NavBar(this);
     private final Map<Section, ToolsSection> sections = new EnumMap<>(Section.class);
     private Section section;
@@ -422,6 +426,8 @@ public final class PackToolsScreen extends BackdropScreen implements Nav.Page {
         backdrop(g);
         Gui.panel(g, PAD, TOP, width - PAD * 2, height - TOP - PAD);
         ui.begin(mouseX, mouseY);
+        thumbnails.tick(List.copyOf(wantedThumbnails), false);
+        wantedThumbnails.clear();
 
         // The title row: what this is and any message on the left, what's waiting and the way back on the right.
         int rowY = TOP + 5;
@@ -572,10 +578,16 @@ public final class PackToolsScreen extends BackdropScreen implements Nav.Page {
         minecraft.setScreen(parent);
     }
 
+    /** A section draws this structure's picture: it's loaded when it isn't yet, a frame or so later. */
+    void wantThumbnail(ResourceLocation id) {
+        wantedThumbnails.add(id);
+    }
+
     @Override
     public void removed() {
         // Another screen's opened over this one.
         covered = true;
+        thumbnails.close();
         super.removed();
     }
 

@@ -2,6 +2,7 @@ package com.finndog.justenoughstructures.client.screen;
 
 import com.finndog.justenoughstructures.Regs;
 import com.finndog.justenoughstructures.client.PackToolsRequests;
+import com.finndog.justenoughstructures.client.Thumbnails;
 import com.finndog.justenoughstructures.client.render.Highlight;
 import com.finndog.justenoughstructures.client.render.SnapshotView;
 import com.finndog.justenoughstructures.client.render.StructureViewport;
@@ -47,6 +48,10 @@ import net.minecraft.world.level.block.state.BlockState;
 public final class ChoicesScreen extends BackdropScreen {
     private static final int PAD = 6;
     private static final int ROW_LINES = 3;
+    /** How big the structure's picture beside the title is: the browser list's size, as it can't be drawn bigger. */
+    private static final int PICTURE = 16;
+    /** Loads the structure's picture for beside the title, as the browser's list does. */
+    private final ThumbnailQueue thumbnails = new ThumbnailQueue();
 
     /** The three ways the preview shows a piece. */
     private enum Showing {
@@ -502,8 +507,17 @@ public final class ChoicesScreen extends BackdropScreen {
         ui.begin(mouseX, mouseY);
         String summary = Component.translatable("screen.justenoughstructures.choices.summary", entry.fit(), entry.misfits().size()).getString();
         int titleW = Math.min(font.width(title), right() - left());
-        Gui.drawClipped(g, font, title.getString(), left(), PAD + 9, right() - left(), Gui.label(), false);
-        Gui.fineClipped(g, font, summary, left() + titleW + 8, PAD + 10, right() - left() - titleW - 8, Gui.labelSoft());
+        // The structure's picture, where there's one, as small as the browser list has it.
+        int titleX = left();
+        if (entry.structure() != null) {
+            thumbnails.tick(List.of(entry.structure()), preview.viewport().meshing());
+        }
+        if (entry.structure() != null && Thumbnails.draw(g, entry.structure(), left(), PAD + 5, PICTURE)) {
+            titleX += PICTURE + 4;
+        }
+        titleW = Math.min(titleW, right() - titleX);
+        Gui.drawClipped(g, font, title.getString(), titleX, PAD + 9, right() - titleX, Gui.label(), false);
+        Gui.fineClipped(g, font, summary, titleX + titleW + 8, PAD + 10, right() - titleX - titleW - 8, Gui.labelSoft());
 
         preview.renderBackdrop(g);
         if (preview.view() != null && !views.isEmpty()) {
@@ -611,6 +625,7 @@ public final class ChoicesScreen extends BackdropScreen {
 
     @Override
     public void removed() {
+        thumbnails.close();
         preview.close();
         views.clear();
         super.removed();

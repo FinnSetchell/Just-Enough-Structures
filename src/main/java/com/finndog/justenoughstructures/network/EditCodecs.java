@@ -61,11 +61,12 @@ public final class EditCodecs {
         writeNullableNbt(buf, change.beforeData());
         writeState(buf, change.after());
         writeNullableNbt(buf, change.afterData());
+        writeState(buf, change.inPiece());
     }
 
     private static PlacedStructure.Listed readChange(FriendlyByteBuf buf) {
         return new PlacedStructure.Listed(buf.readBlockPos(),
                 buf.readBoolean() ? new PlacedStructure.Spot(buf.readResourceLocation(), buf.readVarInt(), buf.readBlockPos()) : null,
-                buf.readEnum(PlacedStructure.Kind.class), readState(buf), readNullableNbt(buf), readState(buf), readNullableNbt(buf));
+                buf.readEnum(PlacedStructure.Kind.class), readState(buf), readNullableNbt(buf), readState(buf), readNullableNbt(buf), readState(buf));
     }
 }

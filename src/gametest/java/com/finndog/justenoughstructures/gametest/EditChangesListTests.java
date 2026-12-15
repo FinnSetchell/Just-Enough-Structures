@@ -14,6 +14,7 @@ import com.finndog.justenoughstructures.server.EditPlots;
 import com.finndog.justenoughstructures.server.EditSessions;
 import com.finndog.justenoughstructures.server.PlacedStructure;
 import com.finndog.justenoughstructures.server.ServerConfig;
+import com.finndog.justenoughstructures.network.PackToolsCodecs;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -100,6 +101,74 @@ public final class EditChangesListTests {
     }
 
     /**
+     * Undo in the Your changes list puts the mod's block back: a gold block put in a piece goes from every
+     * copy of the piece, whichever copy it's undone from, diamonds put in the template's loot chest go
+     * from every copy and its loot table comes back, and a block put outside every piece goes back to
+     * what was there. A place named twice is written once, and one outside the plot not at all. The list
+     * is empty after, and a save has nothing to keep.
+     */
+    public static void editChangesListUndoPutsBack(GameTestHelper helper) {
+        List<EditDataTests.Target> spots = new ArrayList<>();
+        BlockPos[] outside = {null};
+        BlockState[] was = {null};
+        EditDataTests.play(helper, List.of(
+                plot -> {
+                    spots.add(EditDataTests.copied(plot, spot -> spot.expected().isAir()).get(0));
+                    spots.add(EditDataTests.ownChest(plot));
+                    BoundingBox area = plot.placed().area();
+                    outside[0] = new BlockPos(area.minX(), area.maxY() - 1, area.minZ());
+                    check(plot.placed().spotAt(outside[0]) == null && !plot.placed().inCodeBuilt(outside[0]), "the plot's corner is in a piece");
+                    was[0] = plot.level().getBlockState(outside[0]);
+                    plot.level().setBlock(plot.first(spots.get(0)), Blocks.GOLD_BLOCK.defaultBlockState(), EditDataTests.FLAGS);
+                    EditDataTests.container(plot, spots.get(1)).setItem(3, new ItemStack(Items.DIAMOND, 5));
+                    plot.level().setBlock(outside[0], Blocks.GLASS.defaultBlockState(), EditDataTests.FLAGS);
+                    return true;
+                },
+                plot -> {
+                    List<BlockPos> copies = plot.copies(spots.get(0));
+                    for (BlockPos copy : copies) {
+                        check(plot.level().getBlockState(copy).is(Blocks.GOLD_BLOCK), "the gold block didn't reach " + copy.toShortString());
+                    }
+                    List<PlacedStructure.Listed> listed = EditSessions.changes(plot.player());
+                    PlacedStructure.Listed gold = inPiece(plot, listed, spots.get(0));
+                    check(gold.inPiece() != null && gold.inPiece().is(Blocks.GOLD_BLOCK), "the gold block is in the piece as " + gold.inPiece());
+                    List<BlockPos> chests = plot.copies(spots.get(1));
+                    for (BlockPos chest : chests) {
+                        check(EditDataTests.data(plot, chest).contains("minecraft:diamond"), "the diamonds didn't reach the chest at " + chest.toShortString());
+                    }
+                    BlockPos beyond = new BlockPos(plot.placed().area().maxX() + 5, outside[0].getY(), outside[0].getZ());
+                    BlockState beyondWas = plot.level().getBlockState(beyond);
+                    BlockPos last = copies.get(copies.size() - 1);
+                    EditSessions.Result undone = EditSessions.undo(plot.player(), List.of(last, last, chests.get(chests.size() - 1), outside[0], beyond));
+                    check(undone.done(), "the undo was refused: " + undone.message().getString());
+                    Object written = ((TranslatableContents) undone.message().getContents()).getArgs()[0];
+                    check(String.valueOf(written).equals(String.valueOf(copies.size() + chests.size() + 1)),
+                            "the undo wrote " + written + " blocks, not " + (copies.size() + chests.size() + 1));
+                    for (BlockPos copy : copies) {
+                        check(plot.level().getBlockState(copy).isAir(), "the gold block is still at " + copy.toShortString());
+                    }
+                    for (BlockPos chest : chests) {
+                        String data = EditDataTests.data(plot, chest);
+                        check(!data.contains("minecraft:diamond") && data.contains("LootTable"), "the chest at " + chest.toShortString() + " holds " + data);
+                    }
+                    check(plot.level().getBlockState(beyond).equals(beyondWas), "a place outside the plot was written");
+                    check(plot.level().getBlockState(outside[0]).equals(was[0]), "the corner holds " + plot.level().getBlockState(outside[0]) + ", not " + was[0]);
+                    check(EditSessions.changes(plot.player()).isEmpty(), "after the undo, the list holds " + names(EditSessions.changes(plot.player())));
+                    return true;
+                },
+                plot -> {
+                    // A tick later, nothing undone has come back by being copied from another copy.
+                    for (BlockPos copy : plot.copies(spots.get(0))) {
+                        check(plot.level().getBlockState(copy).isAir(), "the gold block came back at " + copy.toShortString());
+                    }
+                    check(EditSessions.changes(plot.player()).isEmpty(), "a tick after the undo, the list holds " + names(EditSessions.changes(plot.player())));
+                    plot.save(0, "nothing after the undo");
+                    return true;
+                }), () -> {
+        });
+    }
+
+    /**
      * The desert pyramid is built by its code. A block of the pyramid taken away is listed as a change in
      * a code-built piece, and a chest of its hidden room, below the piece's box, as one outside the
      * pieces, with the chest and loot table the structure placed there. A save leaves both out.
@@ -179,7 +248,8 @@ public final class EditChangesListTests {
         PlacedStructure.Spot spot = new PlacedStructure.Spot(Ids.parse("pillager_outpost/watchtower"), 2, new BlockPos(3, 4, 5));
         List<PlacedStructure.Listed> listed = List.of(
                 new PlacedStructure.Listed(new BlockPos(1000, 70, -3), spot, PlacedStructure.Kind.IN_PIECE, Blocks.CHEST.defaultBlockState(), big,
-                        Blocks.OAK_STAIRS.defaultBlockState().setValue(StairBlock.FACING, Direction.EAST), sign),
+                        Blocks.OAK_STAIRS.defaultBlockState().setValue(StairBlock.FACING, Direction.EAST), sign,
+                        Blocks.OAK_STAIRS.defaultBlockState().setValue(StairBlock.FACING, Direction.SOUTH)),
                 new PlacedStructure.Listed(new BlockPos(-1, -64, 9), spot, PlacedStructure.Kind.LOCKED_JIGSAW, Blocks.JIGSAW.defaultBlockState(), null,
                         Blocks.STRUCTURE_VOID.defaultBlockState(), null),
                 new PlacedStructure.Listed(new BlockPos(2, 3, 4), null, PlacedStructure.Kind.OUTSIDE, Blocks.AIR.defaultBlockState(), null, null, null),
@@ -196,6 +266,12 @@ public final class EditChangesListTests {
                 "the list came back for " + read.structure() + " in " + read.shown());
         helper.assertTrue(read.listed().equals(listed), "the changes came back as " + names(read.listed()));
         helper.assertTrue(read.copies().equals(sent.copies()), "the copies came back as " + names(read.copies()));
+
+        // The places the list's Undo uploads.
+        List<BlockPos> places = List.of(new BlockPos(1000, 70, -3), new BlockPos(-30000000, -64, 29999999), BlockPos.ZERO);
+        FriendlyByteBuf undo = Blobs.fromBytes(helper.getLevel().registryAccess(),
+                Blobs.toBytes(helper.getLevel().registryAccess(), out -> PackToolsCodecs.writePlaces(out, places)));
+        helper.assertTrue(PackToolsCodecs.readPlaces(undo).equals(places) && !undo.isReadable(), "the places to undo didn't come back as sent");
         helper.succeed();
     }
 
@@ -232,6 +308,20 @@ public final class EditChangesListTests {
         check(rows.get(0).changes().equals(List.of(listed.get(1), listed.get(3))) && rows.get(0).kept() && !rows.get(3).kept(),
                 "a row doesn't hold its changes in order, or says wrongly whether a save keeps them");
         check(ChangeRows.kept(rows) == 4 && ChangeRows.kept(List.of()) == 0, "a save would keep " + ChangeRows.kept(rows) + " of the rows' changes, not 4");
+
+        // By piece: each piece and palette by id, then the changes in no piece.
+        PlacedStructure.Spot base = new PlacedStructure.Spot(Ids.parse("pillager_outpost/base_plate"), 0, BlockPos.ZERO);
+        PlacedStructure.Spot otherPalette = new PlacedStructure.Spot(Ids.parse("pillager_outpost/watchtower"), 1, BlockPos.ZERO);
+        List<PlacedStructure.Listed> more = new ArrayList<>(listed);
+        more.add(new PlacedStructure.Listed(new BlockPos(8, 0, 0), otherPalette, PlacedStructure.Kind.IN_PIECE, air, null, planks, null));
+        more.add(new PlacedStructure.Listed(new BlockPos(9, 0, 0), base, PlacedStructure.Kind.LOCKED_JIGSAW, planks, null, air, null));
+        List<ChangeRows.Group> groups = ChangeRows.groups(more);
+        List<String> pieces = groups.stream().map(group -> group.template() + "#" + group.palette() + " " + group.rows().size()).toList();
+        check(pieces.equals(List.of(base.template() + "#0 1", spot.template() + "#0 3", spot.template() + "#1 1", "null#-1 3")),
+                "the pieces came out as " + pieces);
+        check(groups.get(1).rows().equals(rows.subList(0, 3)) && groups.get(3).rows().equals(rows.subList(3, 6)) && !groups.get(3).inPiece(),
+                "a piece's rows aren't grouped as the list without pieces has them");
+        check(ChangeRows.keptInGroups(groups) == 5 && ChangeRows.groups(List.of()).isEmpty(), "a save would keep " + ChangeRows.keptInGroups(groups) + " changes, not 5");
         helper.succeed();
     }
 

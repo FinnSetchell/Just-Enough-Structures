@@ -1268,6 +1268,22 @@ final class InfoPanel {
 
     // ------------------------------------------------------------------ blocks
 
+    /**
+     * The tooltip of a row of blocks, as the Blocks tab has it: the name, then each note in grey, and with
+     * advanced tooltips on, the blocks' ids.
+     */
+    static List<Component> blockTooltip(Component name, List<Component> notes, Block... blocks) {
+        List<Component> lines = new ArrayList<>();
+        lines.add(name);
+        notes.forEach(note -> lines.add(note.copy().withStyle(ChatFormatting.GRAY)));
+        if (Minecraft.getInstance().options.advancedItemTooltips) {
+            for (Block block : blocks) {
+                lines.add(Component.literal(BuiltInRegistries.BLOCK.getKey(block).toString()).withStyle(ChatFormatting.DARK_GRAY));
+            }
+        }
+        return lines;
+    }
+
     private int blocks(GuiGraphics g, int cy, int mouseX, int mouseY, int clipTop, int clipHeight) {
         if (result == null || !result.succeeded()) {
             return Gui.fineWrapped(g, font, Component.translatable("screen.justenoughstructures.loot_waiting"), x + PAD, cy, textWidth(), Gui.labelSoft());
@@ -1324,16 +1340,8 @@ final class InfoPanel {
                 opens(g, contentRight - 9, cy + (rowHeight - 8) / 2, hovered);
             }
             if (hovered) {
-                List<Component> lines = new ArrayList<>();
-                lines.add(block.getName());
-                lines.add(stacks(count).copy().withStyle(ChatFormatting.GRAY));
-                if (count < BLOCK_TOUR) {
-                    lines.add(Component.translatable("screen.justenoughstructures.blocks_tour").withStyle(ChatFormatting.GRAY));
-                }
-                if (Minecraft.getInstance().options.advancedItemTooltips) {
-                    lines.add(Component.literal(BuiltInRegistries.BLOCK.getKey(block).toString()).withStyle(ChatFormatting.DARK_GRAY));
-                }
-                hoveredText = lines;
+                hoveredText = count < BLOCK_TOUR ? blockTooltip(block.getName(), List.of(stacks(count), Component.translatable("screen.justenoughstructures.blocks_tour")), block)
+                        : blockTooltip(block.getName(), List.of(stacks(count)), block);
                 if (count <= Highlight.MAX_BLOCKS) {
                     hoveredBlocks = new Hovered("block:" + BuiltInRegistries.BLOCK.getKey(block), snapshot -> positionsOf(snapshot, block), true);
                 }

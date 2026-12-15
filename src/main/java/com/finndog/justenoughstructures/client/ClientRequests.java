@@ -321,7 +321,15 @@ public final class ClientRequests {
         } else if (part.kind() == JesNetwork.KIND_PIECE) {
             PackToolsRequests.onPiece(part.requestId(), buf);
         } else if (part.kind() == JesNetwork.KIND_EDIT_CHANGES) {
-            Minecraft.getInstance().setScreen(new ChangesScreen(EditCodecs.read(buf)));
+            EditCodecs.Changes changes = EditCodecs.read(buf);
+            // An open list, after an undo, is brought up to date where it is. One sent after an undo
+            // doesn't open the list again if the player closed it meanwhile.
+            boolean afterUndo = ChangesScreen.takeUpdate();
+            if (Minecraft.getInstance().screen instanceof ChangesScreen open) {
+                open.update(changes);
+            } else if (!afterUndo) {
+                Minecraft.getInstance().setScreen(new ChangesScreen(changes));
+            }
         }
     }
 

@@ -1835,6 +1835,11 @@ public final class JesGameTests {
         EditChangesListTests.editChangesListShowsEachChange(helper);
     }
 
+    @GameTest(template = EMPTY_STRUCTURE, batch = "edit_list_undo", timeoutTicks = 1800)
+    public void editChangesListUndoPutsBack(GameTestHelper helper) {
+        EditChangesListTests.editChangesListUndoPutsBack(helper);
+    }
+
     @GameTest(template = EMPTY_STRUCTURE, batch = "edit_list_built", timeoutTicks = 1200)
     public void editChangesListShowsCodeBuilt(GameTestHelper helper) {
         EditChangesListTests.editChangesListShowsCodeBuilt(helper);

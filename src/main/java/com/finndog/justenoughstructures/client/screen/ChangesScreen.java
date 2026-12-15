@@ -1,10 +1,13 @@
 package com.finndog.justenoughstructures.client.screen;
 
 import com.finndog.justenoughstructures.capture.StructureSnapshot;
+import com.finndog.justenoughstructures.client.PackToolsRequests;
+import com.finndog.justenoughstructures.client.Thumbnails;
 import com.finndog.justenoughstructures.client.render.Highlight;
 import com.finndog.justenoughstructures.client.render.SnapshotView;
 import com.finndog.justenoughstructures.client.render.StructureViewport;
 import com.finndog.justenoughstructures.network.EditCodecs;
+import com.finndog.justenoughstructures.network.PackToolsCodecs;
 import com.finndog.justenoughstructures.server.PlacedStructure;
 import com.mojang.blaze3d.platform.InputConstants;
 import it.unimi.dsi.fastutil.longs.Long2ObjectLinkedOpenHashMap;
@@ -12,63 +15,106 @@ import it.unimi.dsi.fastutil.longs.Long2ObjectMap;
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import it.unimi.dsi.fastutil.longs.LongSet;
 import java.util.ArrayList;
-import java.util.HashSet;
+import java.util.HashMap;
 import java.util.List;
-import java.util.Set;
+import java.util.Map;
+import java.util.Objects;
+import java.util.concurrent.CompletableFuture;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.AbstractSliderButton;
 import net.minecraft.client.gui.components.Button;
-import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Vec3i;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
-import net.minecraft.world.item.ItemStack;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Blocks;
-import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.level.levelgen.structure.BoundingBox;
 
 /**
- * The changes made in an edit plot, to look over before saving: the structure as it is now, or as it
- * was, with the changes of the row picked tinted, blue where a save keeps them and orange where it
- * leaves them out. Opened by {@code /jes edit changes}, from the button in the edit help.
+ * The changes made in an edit plot, to look over before saving, grouped by the piece they're in. The
+ * preview shows one piece's template at a time, with the changes in it or as the mod made it, so each
+ * change shows once, unturned, whether or not the piece was placed in this layout. Changes in no piece
+ * show as loose blocks. Each row is a change from one block to another: hovering says what, its
+ * buttons undo it in the plot or show it, and clicking it goes through its blocks one at a time.
+ * Opened by {@code /jes edit changes}, from the button in the edit help.
  */
 public final class ChangesScreen extends BackdropScreen {
     private static final int PAD = 6;
-    private static final int ROW = 24;
+    private static final int ROW = 20;
+    private static final int HEADER = 13;
     private static final int WARN_FILL = 0x30FF9A2E;
+    /** How big the structure's picture beside the title is: the browser list's size, as it can't be drawn bigger. */
+    private static final int PICTURE = 16;
 
-    private final EditCodecs.Changes changes;
-    private final List<ChangeRows.Row> rows;
+    /** A row of the list, said by what it's for, which stays the same when the list comes again. */
+    private record RowKey(ResourceLocation template, int palette, Block before, Block after, PlacedStructure.Kind kind) {
+        static RowKey of(ChangeRows.Group group, ChangeRows.Row row) {
+            return new RowKey(group.template(), group.palette(), row.before(), row.after(), row.kind());
+        }
+    }
+
+    private EditCodecs.Changes changes;
+    private List<ChangeRows.Group> groups;
     private final StructurePreview preview = new StructurePreview();
-    private final Scroll scroll = new Scroll(ROW);
-    /** Where the preview's first block is in the world. */
+    private final PreviewTour tour = new PreviewTour();
+    /** Loads the structure's picture for beside the title, as the browser's list does. */
+    private final ThumbnailQueue thumbnails = new ThumbnailQueue();
+    private final ToolsUi ui;
+    private final Scroller scroller = new Scroller();
+    private final Map<String, CompletableFuture<PackToolsCodecs.Piece>> pieces = new HashMap<>();
+    /** The group the preview shows, or -1 for none. */
+    private int shownGroup = -1;
+    /** Where the preview's first block is in the plot, for a group in no piece; zero in a piece's template. */
     private BlockPos origin = BlockPos.ZERO;
-    private Vec3i size = Vec3i.ZERO;
     private SnapshotView after;
     private SnapshotView before;
     private boolean showingBefore;
-    private int selected;
+    /** The row whose changes are tinted, or null for every change in the piece. */
+    private RowKey shownRow;
+    /** The popup going through a row's blocks, or null. */
+    private ChangePopup popup;
+    private RowKey popupRow;
     private boolean pressedInPreview;
-    private HeldBar heldBar;
+    /** Lists the server sends again after an undo still on its way: they update an open list but don't open one. */
+    private static int updatesDue;
+    /** Why the last undo wasn't done, shown over the preview, or null. */
+    private Component notice;
+    /** The middle of each row drawn last frame, in list order. Read by the scripted scenarios to click one. */
+    private final List<int[]> rowSpots = new ArrayList<>();
     private Button beforeButton;
     private Button afterButton;
+    private Button popupPrev;
+    private Button popupNext;
+    private Button popupUndo;
+    private Button popupShow;
+    private Button popupDone;
 
     public ChangesScreen(EditCodecs.Changes changes) {
         super(Component.translatable("screen.justenoughstructures.changes.title", StructureNames.structure(changes.structure())));
+        this.ui = new ToolsUi(net.minecraft.client.Minecraft.getInstance().font);
         this.changes = changes;
-        this.rows = ChangeRows.of(changes.listed());
+        this.groups = ChangeRows.groups(changes.listed());
     }
 
     @Override
     protected void init() {
-        if (after == null && minecraft.level != null) {
-            build(minecraft.level);
-        }
         preview.setBounds(previewX(), top(), previewW(), contentBottom() - top());
+        // The popup's buttons, as the browser's popups have them: the arrows, then what acts on the block, then Done.
+        // Added first, so a click on one isn't taken by a button under the popup.
+        popupPrev = addRenderableWidget(iconButton(Icons.STEP_LEFT, "screen.justenoughstructures.popup_previous", b -> step(-1)));
+        popupNext = addRenderableWidget(iconButton(Icons.STEP_RIGHT, "screen.justenoughstructures.popup_next", b -> step(1)));
+        popupUndo = addRenderableWidget(iconButton(Icons.UNDO_SMALL, "screen.justenoughstructures.changes.undo_block", b -> {
+            if (popup != null) {
+                undo(List.of(popup.change));
+            }
+        }));
+        popupShow = addRenderableWidget(iconButton(Icons.OPEN, "screen.justenoughstructures.changes.show_block", b -> lookAtStep()));
+        popupDone = addRenderableWidget(Button.builder(Component.translatable("gui.done"), b -> closePopup()).bounds(0, 0, 44, 20).build());
         int y = buttonsY();
         int x = previewX() - 1;
         beforeButton = addRenderableWidget(Button.builder(Component.translatable("screen.justenoughstructures.changes.before"), b -> show(true))
@@ -85,14 +131,29 @@ public final class ChangesScreen extends BackdropScreen {
         } else {
             slider.visible = false;
         }
-        Component save = Component.translatable("screen.justenoughstructures.changes.save", ChangeRows.kept(rows));
+        Component save = Component.translatable("screen.justenoughstructures.changes.save", ChangeRows.keptInGroups(groups));
         int saveW = font.width(save) + 16;
         // Both stay on with nothing listed: mobs changed aren't listed yet, and a save or discard takes them too.
         addRenderableWidget(Button.builder(save, b -> run("jes edit save")).bounds(right() - saveW, y, saveW, 20).build());
         int discardW = buttonWidth("screen.justenoughstructures.changes.discard");
         addRenderableWidget(Button.builder(Component.translatable("screen.justenoughstructures.changes.discard"), b -> run("jes edit discard"))
                 .bounds(right() - saveW - 2 - discardW, y, discardW, 20).build());
+
+        if (shownGroup < 0 && !groups.isEmpty()) {
+            showGroup(0);
+        }
+        if (popup != null) {
+            popup.placeAt(popupX(), height, font);
+        }
+        layoutPopupButtons();
         updateButtons();
+    }
+
+    private static LabelledIconButton iconButton(ResourceLocation icon, String key, Button.OnPress press) {
+        Component label = Component.translatable(key);
+        LabelledIconButton button = new LabelledIconButton(0, 0, 20, 20, icon, Icons.SMALL, label, press);
+        button.setTooltip(Tooltip.create(label));
+        return button;
     }
 
     private int buttonWidth(String key) {
@@ -108,25 +169,136 @@ public final class ChangesScreen extends BackdropScreen {
         }
     }
 
+    /**
+     * The list as the server has it now, after an undo: the piece shown stays, its preview built again
+     * with the camera where it is, and the popup goes on through what's left of its row.
+     */
+    public void update(EditCodecs.Changes fresh) {
+        ChangeRows.Group was = shownGroup >= 0 && shownGroup < groups.size() ? groups.get(shownGroup) : null;
+        changes = fresh;
+        groups = ChangeRows.groups(fresh.listed());
+        int index = was == null ? -1 : groupOf(was.template(), was.palette());
+        shownGroup = index;
+        if (popup != null) {
+            ChangeRows.Row row = row(popupRow);
+            if (row == null || index < 0) {
+                closePopup();
+            } else {
+                // The block undone is gone from the row: on to the one that took its place, which the
+                // camera turns to once the preview's built again.
+                openStep(row, Math.min(Math.max(0, popup.index), row.changes().size() - 1));
+            }
+        }
+        if (shownRow != null && row(shownRow) == null) {
+            shownRow = null;
+            if (popup == null) {
+                tour.end(preview);
+            }
+        }
+        if (index < 0) {
+            shownGroup = -1;
+            after = before = null;
+            preview.setView(null);
+            tour.forget();
+            if (!groups.isEmpty()) {
+                showGroup(0);
+            }
+        } else {
+            build(true);
+        }
+        // The Save button's count.
+        rebuildWidgets();
+    }
+
     // ------------------------------------------------------------------ the preview
 
-    /**
-     * The two versions of the structure: the blocks in the plot as this game sees them, with each
-     * change as the server has it, and the same with each change undone. A kept change is put in at
-     * every copy the structure shows; changes outside the structure are added as single blocks, so
-     * the grid of pieces beside it stays out.
-     */
-    private void build(ClientLevel level) {
-        BoundingBox shown = changes.shown();
-        int minX = shown.minX(), minY = shown.minY(), minZ = shown.minZ();
-        int maxX = shown.maxX(), maxY = shown.maxY(), maxZ = shown.maxZ();
-        List<PlacedStructure.Listed> placed = new ArrayList<>(changes.copies());
-        for (PlacedStructure.Listed change : changes.listed()) {
-            BlockPos pos = change.world();
-            // Kept ones are in the copies; a locked jigsaw's copy in the grid isn't shown.
-            if (change.kind() == PlacedStructure.Kind.IN_PIECE || change.spot() != null && !shown.isInside(pos)) {
+    /** Shows a group: its piece's template, asked for once, or its loose blocks. */
+    private void showGroup(int index) {
+        if (index == shownGroup) {
+            return;
+        }
+        closePopup();
+        tour.forget();
+        shownGroup = index;
+        shownRow = null;
+        after = before = null;
+        preview.setView(null);
+        build(false);
+    }
+
+    /** Builds the preview of the shown group, keeping the camera where it is with {@code keepCamera}. */
+    private void build(boolean keepCamera) {
+        if (shownGroup < 0 || shownGroup >= groups.size() || minecraft == null || minecraft.level == null) {
+            return;
+        }
+        ChangeRows.Group group = groups.get(shownGroup);
+        if (!group.inPiece()) {
+            buildLoose(group, keepCamera);
+            return;
+        }
+        String asked = pieceKey(group);
+        pieces.computeIfAbsent(asked, key -> PackToolsRequests.piece(group.template(), Math.max(0, group.palette())))
+                .thenAccept(piece -> minecraft.execute(() -> {
+                    if (minecraft.screen == this && shownGroup >= 0 && shownGroup < groups.size() && asked.equals(pieceKey(groups.get(shownGroup)))) {
+                        buildPiece(piece, groups.get(shownGroup), keepCamera);
+                    }
+                }));
+    }
+
+    private static String pieceKey(ChangeRows.Group group) {
+        return group.template() + "#" + group.palette();
+    }
+
+    /** The piece's template as it's loaded, and the same with the group's changes put in at their spots. */
+    private void buildPiece(PackToolsCodecs.Piece piece, ChangeRows.Group group, boolean keepCamera) {
+        if (piece.blocks().isEmpty() || minecraft.level == null) {
+            setViews(null, null, keepCamera);
+            return;
+        }
+        LongSet changedSpots = new LongOpenHashSet();
+        group.rows().forEach(row -> row.changes().forEach(change -> changedSpots.add(change.spot().local().asLong())));
+        Long2ObjectMap<BlockState> states = new Long2ObjectLinkedOpenHashMap<>();
+        Long2ObjectMap<CompoundTag> data = new Long2ObjectLinkedOpenHashMap<>();
+        for (PackToolsCodecs.PieceBlock block : piece.blocks()) {
+            // Air, and the jigsaws and voids a placed piece never shows, are left out, unless one was changed.
+            boolean hidden = block.state().is(Blocks.JIGSAW) || block.state().is(Blocks.STRUCTURE_VOID);
+            if (block.state().isAir() || hidden && !changedSpots.contains(block.pos().asLong())) {
                 continue;
             }
+            states.put(block.pos().asLong(), block.state());
+            if (block.nbt() != null) {
+                data.put(block.pos().asLong(), block.nbt());
+            }
+        }
+        Long2ObjectMap<BlockState> changed = new Long2ObjectLinkedOpenHashMap<>(states);
+        Long2ObjectMap<CompoundTag> changedData = new Long2ObjectLinkedOpenHashMap<>(data);
+        Vec3i size = piece.size();
+        for (ChangeRows.Row row : group.rows()) {
+            for (PlacedStructure.Listed change : row.changes()) {
+                BlockPos at = change.spot().local();
+                if (inside(at, size)) {
+                    put(changed, changedData, at.asLong(), change.inPiece(), change.afterData());
+                }
+            }
+        }
+        origin = BlockPos.ZERO;
+        setViews(PreviewBlocks.view(piece.template(), minecraft.level, BlockPos.ZERO, size, states, data),
+                PreviewBlocks.view(piece.template(), minecraft.level, BlockPos.ZERO, size, changed, changedData), keepCamera);
+    }
+
+    /** The changes in no piece, each block by itself, as it was and as it is now. */
+    private void buildLoose(ChangeRows.Group group, boolean keepCamera) {
+        List<PlacedStructure.Listed> all = new ArrayList<>();
+        group.rows().forEach(row -> all.addAll(row.changes()));
+        if (all.isEmpty()) {
+            setViews(null, null, keepCamera);
+            return;
+        }
+        BlockPos first = all.get(0).world();
+        int minX = first.getX(), minY = first.getY(), minZ = first.getZ(), maxX = minX, maxY = minY, maxZ = minZ;
+        List<PlacedStructure.Listed> shown = new ArrayList<>();
+        for (PlacedStructure.Listed change : all) {
+            BlockPos pos = change.world();
             int x0 = Math.min(minX, pos.getX()), y0 = Math.min(minY, pos.getY()), z0 = Math.min(minZ, pos.getZ());
             int x1 = Math.max(maxX, pos.getX()), y1 = Math.max(maxY, pos.getY()), z1 = Math.max(maxZ, pos.getZ());
             // One far off would make the preview too big to show; it's still listed.
@@ -137,78 +309,74 @@ public final class ChangesScreen extends BackdropScreen {
                 maxX = x1;
                 maxY = y1;
                 maxZ = z1;
-                placed.add(change);
+                shown.add(change);
             }
         }
         origin = new BlockPos(minX, minY, minZ);
-        size = new Vec3i(maxX - minX + 1, maxY - minY + 1, maxZ - minZ + 1);
-
-        Long2ObjectMap<BlockState> states = new Long2ObjectLinkedOpenHashMap<>();
-        Long2ObjectMap<CompoundTag> data = new Long2ObjectLinkedOpenHashMap<>();
-        BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
-        for (int x = shown.minX(); x <= shown.maxX(); x++) {
-            for (int y = shown.minY(); y <= shown.maxY(); y++) {
-                for (int z = shown.minZ(); z <= shown.maxZ(); z++) {
-                    pos.set(x, y, z);
-                    BlockState state = level.getBlockState(pos);
-                    // The plot keeps the pieces' jigsaw blocks, which a placed structure never shows; they'd
-                    // cover the tints. One a change is about is put back below.
-                    if (state.isAir() || state.is(Blocks.JIGSAW)) {
-                        continue;
-                    }
-                    long key = pos.asLong();
-                    states.put(key, state);
-                    BlockEntity blockEntity = state.hasBlockEntity() ? level.getBlockEntity(pos) : null;
-                    if (blockEntity != null) {
-                        //? if >=1.21 {
-                        /*data.put(key, blockEntity.saveWithFullMetadata(level.registryAccess()));
-                        *///?} else {
-                        data.put(key, blockEntity.saveWithFullMetadata());
-                        //?}
-                    }
-                }
-            }
+        Vec3i size = new Vec3i(maxX - minX + 1, maxY - minY + 1, maxZ - minZ + 1);
+        Long2ObjectMap<BlockState> was = new Long2ObjectLinkedOpenHashMap<>();
+        Long2ObjectMap<CompoundTag> wasData = new Long2ObjectLinkedOpenHashMap<>();
+        Long2ObjectMap<BlockState> now = new Long2ObjectLinkedOpenHashMap<>();
+        Long2ObjectMap<CompoundTag> nowData = new Long2ObjectLinkedOpenHashMap<>();
+        for (PlacedStructure.Listed change : shown) {
+            long key = change.world().subtract(origin).asLong();
+            put(was, wasData, key, change.before(), change.beforeData());
+            put(now, nowData, key, change.after(), change.afterData());
         }
-        after = view(level, states, data, placed, false);
-        before = view(level, states, data, placed, true);
-        preview.setView(after);
-        select(0);
+        setViews(PreviewBlocks.view(changes.structure(), minecraft.level, BlockPos.ZERO, size, was, wasData),
+                PreviewBlocks.view(changes.structure(), minecraft.level, BlockPos.ZERO, size, now, nowData), keepCamera);
     }
 
-    private SnapshotView view(ClientLevel level, Long2ObjectMap<BlockState> blocks, Long2ObjectMap<CompoundTag> blockData,
-                              List<PlacedStructure.Listed> placed, boolean undone) {
-        Long2ObjectMap<BlockState> states = new Long2ObjectLinkedOpenHashMap<>(blocks);
-        Long2ObjectMap<CompoundTag> data = new Long2ObjectLinkedOpenHashMap<>(blockData);
-        for (PlacedStructure.Listed change : placed) {
-            long key = change.world().asLong();
-            BlockState state = undone ? change.before() : change.after();
-            CompoundTag tag = undone ? change.beforeData() : change.afterData();
-            if (state == null || state.isAir()) {
-                states.remove(key);
-            } else {
-                states.put(key, state);
-            }
-            if (tag == null) {
-                data.remove(key);
-            } else {
-                data.put(key, tag);
-            }
-        }
-        return PreviewBlocks.view(changes.structure(), level, origin, size, states, data);
+    private static boolean inside(BlockPos pos, Vec3i size) {
+        return pos.getX() >= 0 && pos.getY() >= 0 && pos.getZ() >= 0 && pos.getX() < size.getX() && pos.getY() < size.getY() && pos.getZ() < size.getZ();
     }
 
-    /** Shows the structure with its changes undone, or as it is now, from where the camera is and with the layers as they are. */
+    private static void put(Long2ObjectMap<BlockState> states, Long2ObjectMap<CompoundTag> data, long key, BlockState state, CompoundTag tag) {
+        if (state == null || state.isAir() || state.is(Blocks.STRUCTURE_VOID)) {
+            states.remove(key);
+        } else {
+            states.put(key, state);
+        }
+        if (tag == null) {
+            data.remove(key);
+        } else {
+            data.put(key, tag);
+        }
+    }
+
+    /** Shows the new views, as they were or as they are now, as the buttons last chose. */
+    private void setViews(SnapshotView was, SnapshotView now, boolean keepCamera) {
+        StructureViewport.Camera camera = keepCamera && preview.view() != null ? preview.viewport().camera() : null;
+        int layers = keepCamera && preview.view() != null ? preview.view().sliceY() : -1;
+        before = was;
+        after = now;
+        preview.setView(showingBefore ? before : after);
+        if (camera != null && preview.view() != null) {
+            preview.viewport().setCamera(camera);
+            preview.setLayers(layers);
+        }
+        tint();
+        updateButtons();
+        // A block or row opened while its piece was on its way, or a block that took the place of
+        // one undone: the camera turns to it now it's here.
+        if (popup != null) {
+            lookAtStep();
+        } else if (!keepCamera && row(shownRow) != null) {
+            lookAtRow(row(shownRow));
+        }
+    }
+
+    /** Shows the piece as it was, or as it is now, from where the camera is and with the layers as they are. */
     private void show(boolean undone) {
         SnapshotView next = undone ? before : after;
-        if (next == null || next == preview.view()) {
-            return;
-        }
-        StructureViewport.Camera camera = preview.viewport().camera();
-        int layers = preview.view().sliceY();
-        preview.setView(next);
-        preview.viewport().setCamera(camera);
-        preview.setLayers(layers);
         showingBefore = undone;
+        if (next != null && next != preview.view() && preview.view() != null) {
+            StructureViewport.Camera camera = preview.viewport().camera();
+            int layers = preview.view().sliceY();
+            preview.setView(next);
+            preview.viewport().setCamera(camera);
+            preview.setLayers(layers);
+        }
         updateButtons();
     }
 
@@ -219,29 +387,246 @@ public final class ChangesScreen extends BackdropScreen {
         }
     }
 
-    /** Picks a row and tints its changes where the preview shows them, a kept one at each of its copies. */
-    private void select(int row) {
-        selected = row;
-        if (row < 0 || row >= rows.size()) {
+    /** Where a change is in the preview, or null where it isn't shown. */
+    private BlockPos shownAt(PlacedStructure.Listed change) {
+        BlockPos at = change.spot() != null ? change.spot().local() : change.world().subtract(origin);
+        SnapshotView view = preview.view();
+        return view == null || !inside(at, view.size()) ? null : at;
+    }
+
+    /**
+     * Tints the block the popup is at, or the row shown, or else every change in the piece: blue where a
+     * save keeps them, orange where it leaves them out.
+     */
+    private void tint() {
+        if (shownGroup < 0 || shownGroup >= groups.size()) {
             preview.setHighlight(null);
             return;
         }
-        ChangeRows.Row picked = rows.get(row);
-        List<PlacedStructure.Listed> shownAt = picked.changes();
-        if (picked.kept()) {
-            Set<PlacedStructure.Spot> spots = new HashSet<>();
-            picked.changes().forEach(change -> spots.add(change.spot()));
-            shownAt = changes.copies().stream().filter(copy -> spots.contains(copy.spot())).toList();
+        List<PlacedStructure.Listed> tinted = new ArrayList<>();
+        boolean kept;
+        ChangeRows.Row shown = row(shownRow);
+        if (popup != null) {
+            tinted.add(popup.change);
+            kept = popup.change.kind() == PlacedStructure.Kind.IN_PIECE;
+        } else if (shown != null) {
+            tinted.addAll(shown.changes());
+            kept = shown.kept();
+        } else {
+            // Those a save keeps, or the others where it keeps none here.
+            ChangeRows.Group group = groups.get(shownGroup);
+            kept = group.rows().stream().anyMatch(ChangeRows.Row::kept);
+            group.rows().stream().filter(row -> row.kept() == kept).forEach(row -> tinted.addAll(row.changes()));
         }
         LongSet positions = new LongOpenHashSet();
-        for (PlacedStructure.Listed change : shownAt) {
-            BlockPos local = change.world().subtract(origin);
-            if (local.getX() >= 0 && local.getY() >= 0 && local.getZ() >= 0
-                    && local.getX() < size.getX() && local.getY() < size.getY() && local.getZ() < size.getZ()) {
-                positions.add(local.asLong());
+        for (PlacedStructure.Listed change : tinted) {
+            BlockPos at = shownAt(change);
+            if (at != null) {
+                positions.add(at.asLong());
             }
         }
-        preview.highlight(positions, picked.kept() ? Highlight.Tint.YOURS : Highlight.Tint.MODS);
+        preview.highlight(positions, kept ? Highlight.Tint.YOURS : Highlight.Tint.MODS);
+    }
+
+    // ------------------------------------------------------------------ what the rows do
+
+    /** The row the list has for this key now, or null if it's gone. */
+    private ChangeRows.Row row(RowKey key) {
+        if (key == null) {
+            return null;
+        }
+        for (ChangeRows.Group group : groups) {
+            for (ChangeRows.Row row : group.rows()) {
+                if (RowKey.of(group, row).equals(key)) {
+                    return row;
+                }
+            }
+        }
+        return null;
+    }
+
+    private int groupOf(ResourceLocation template, int palette) {
+        for (int i = 0; i < groups.size(); i++) {
+            if (Objects.equals(groups.get(i).template(), template) && groups.get(i).palette() == palette) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    /**
+     * Puts the mod's blocks back at these changes, at every copy in the plot; the list comes again
+     * after. When the server doesn't do it, it says why, and no list comes.
+     */
+    private void undo(List<PlacedStructure.Listed> undone) {
+        notice = null;
+        updatesDue++;
+        PackToolsRequests.undoEdits(undone.stream().map(PlacedStructure.Listed::world).toList()).thenAccept(reply -> minecraft.execute(() -> {
+            if (reply.message() != null) {
+                updatesDue = Math.max(0, updatesDue - 1);
+                notice = reply.message();
+            }
+        }));
+    }
+
+    /**
+     * Whether a list the server just sent is one it sent again after an undo, which updates an open
+     * list but doesn't open one, as the player may have closed it since.
+     */
+    public static boolean takeUpdate() {
+        if (updatesDue > 0) {
+            updatesDue--;
+            return true;
+        }
+        return false;
+    }
+
+    /** Tints only this row's changes and turns the camera to them. */
+    private void showRow(RowKey key) {
+        int group = groupOf(key.template(), key.palette());
+        if (group < 0) {
+            return;
+        }
+        dropPopup();
+        showGroup(group);
+        shownRow = key;
+        tint();
+        ChangeRows.Row row = row(key);
+        if (row != null && preview.view() != null) {
+            lookAtRow(row);
+        }
+    }
+
+    /** Turns the camera to the middle of a row's blocks. */
+    private void lookAtRow(ChangeRows.Row row) {
+        // The middle of its blocks, with the layers cut down to the top one if something's in the way.
+        double x = 0, y = 0, z = 0;
+        int count = 0, top = 0;
+        BlockPos only = null;
+        for (PlacedStructure.Listed change : row.changes()) {
+            BlockPos at = shownAt(change);
+            if (at != null) {
+                x += at.getX() + 0.5;
+                y += at.getY() + 0.5;
+                z += at.getZ() + 0.5;
+                top = Math.max(top, at.getY() + 1);
+                only = at;
+                count++;
+            }
+        }
+        if (count > 0) {
+            tour.lookAt(preview, x / count, y / count, z / count, count == 1 ? only : null, top);
+        }
+    }
+
+    /** Opens the popup at the first block of a row, to go through them one at a time. */
+    private void openRow(RowKey key) {
+        int group = groupOf(key.template(), key.palette());
+        ChangeRows.Row row = row(key);
+        if (group < 0 || row == null) {
+            return;
+        }
+        showGroup(group);
+        shownRow = key;
+        popupRow = key;
+        openStep(row, 0);
+        lookAtStep();
+    }
+
+    /** Shows the row's block at {@code index} in the popup, and tints only it. */
+    private void openStep(ChangeRows.Row row, int index) {
+        popup = new ChangePopup(row.changes().get(index), name(row), reason(row.kind()), index, row.changes().size());
+        popup.placeAt(popupX(), height, font);
+        layoutPopupButtons();
+        tint();
+    }
+
+    /** The popup's arrows: on to the row's previous or next block. */
+    private void step(int direction) {
+        ChangeRows.Row row = row(popupRow);
+        if (popup == null || row == null) {
+            return;
+        }
+        PlacedStructure.Listed next = PreviewTour.stepFrom(row.changes(), popup.change, false, direction);
+        if (next != null) {
+            openStep(row, row.changes().indexOf(next));
+            lookAtStep();
+        }
+    }
+
+    /** Turns the camera to the block the popup is at. A piece still on its way is turned to once it's built. */
+    private void lookAtStep() {
+        BlockPos at = popup == null ? null : shownAt(popup.change);
+        if (at != null) {
+            tour.lookAt(preview, at);
+        }
+    }
+
+    private void closePopup() {
+        if (popup != null) {
+            dropPopup();
+            tour.end(preview);
+        }
+    }
+
+    /** Closes the popup, leaving the camera where it is, as something else is shown next. */
+    private void dropPopup() {
+        popup = null;
+        popupRow = null;
+        layoutPopupButtons();
+        tint();
+    }
+
+    /** Clicking the piece's name shows all its changes again, with the camera back where it was. */
+    private void showWholeGroup(int index) {
+        if (index != shownGroup) {
+            showGroup(index);
+            return;
+        }
+        closePopup();
+        shownRow = null;
+        tour.end(preview);
+        tint();
+    }
+
+    private void layoutPopupButtons() {
+        boolean open = popup != null;
+        for (Button button : new Button[]{popupPrev, popupNext, popupUndo, popupShow, popupDone}) {
+            if (button != null) {
+                button.visible = open;
+            }
+        }
+        if (!open || popupPrev == null) {
+            return;
+        }
+        int rowY = popup.buttonRowY(font);
+        popupPrev.setPosition(popup.x + 6, rowY);
+        popupNext.setPosition(popup.x + 28, rowY);
+        popupPrev.active = popupNext.active = popup.count > 1;
+        popupUndo.setPosition(popup.x + 56, rowY);
+        popupShow.setPosition(popup.x + 78, rowY);
+        popupDone.setPosition(popup.x + SidePopup.WIDTH - 50, rowY);
+    }
+
+    /** A block's icon in a slot; air leaves the slot empty. */
+    static ItemStack icon(Block block) {
+        return block == Blocks.AIR ? ItemStack.EMPTY : InfoPanel.blockIcon(block);
+    }
+
+    /** What a row is, as its tooltip and popup title say: what was there and what's there now. */
+    private static Component name(ChangeRows.Row row) {
+        return row.before() == row.after() ? row.after().getName()
+                : Component.translatable("screen.justenoughstructures.changes.row", row.before().getName(), row.after().getName());
+    }
+
+    /** Why a save leaves out changes of this kind, or null for those it keeps. */
+    private static Component reason(PlacedStructure.Kind kind) {
+        return switch (kind) {
+            case IN_PIECE -> null;
+            case OUTSIDE -> Component.translatable("screen.justenoughstructures.changes.outside");
+            case CODE_BUILT -> Component.translatable("screen.justenoughstructures.changes.code_built");
+            case LOCKED_JIGSAW -> Component.translatable("screen.justenoughstructures.changes.jigsaw");
+        };
     }
 
     // ------------------------------------------------------------------ layout
@@ -267,7 +652,7 @@ public final class ChangesScreen extends BackdropScreen {
     }
 
     private int listW() {
-        return Math.max(150, Math.min(260, (width - PAD * 2) * 2 / 5));
+        return Math.max(110, Math.min(180, (width - PAD * 2) / 4));
     }
 
     private int listX() {
@@ -282,33 +667,24 @@ public final class ChangesScreen extends BackdropScreen {
         return listX() - 10 - previewX();
     }
 
-    // ------------------------------------------------------------------ input
-
-    private int rowAt(double mouseX, double mouseY) {
-        if (mouseX < listX() || mouseX >= listX() + listW() || mouseY < top() + 1 || mouseY >= contentBottom() - 1) {
-            return -1;
-        }
-        int row = (int) ((mouseY - top() - 1 + scroll.top()) / ROW);
-        return row < rows.size() ? row : -1;
+    /** The popup goes over the list, by the preview's right edge, so what it's about stays in view. */
+    private int popupX() {
+        return Math.max(previewX(), right() - SidePopup.WIDTH);
     }
+
+    // ------------------------------------------------------------------ input
 
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
         if (super.mouseClicked(mouseX, mouseY, button)) {
             return true;
         }
-        if (button == InputConstants.MOUSE_BUTTON_LEFT) {
-            fitScroll();
-            heldBar = HeldBar.at(scroll, mouseX, mouseY, listX() + listW() - 1, top() + 1, contentBottom() - top() - 2);
-            if (heldBar != null) {
-                return true;
-            }
-            int row = rowAt(mouseX, mouseY);
-            if (row >= 0) {
-                Gui.clickSound();
-                select(row);
-                return true;
-            }
+        if (popup != null && popup.contains(mouseX, mouseY, font)) {
+            return true;
+        }
+        if (button == InputConstants.MOUSE_BUTTON_LEFT && ui.click(mouseX, mouseY)) {
+            setFocused(null);
+            return true;
         }
         if (preview.view() != null && preview.contains(mouseX, mouseY)) {
             pressedInPreview = true;
@@ -321,8 +697,7 @@ public final class ChangesScreen extends BackdropScreen {
 
     @Override
     public boolean mouseDragged(double mouseX, double mouseY, int button, double dx, double dy) {
-        if (heldBar != null) {
-            heldBar.dragTo(mouseY);
+        if (ui.drag(mouseY)) {
             return true;
         }
         if (pressedInPreview) {
@@ -339,31 +714,30 @@ public final class ChangesScreen extends BackdropScreen {
     @Override
     public boolean mouseReleased(double mouseX, double mouseY, int button) {
         pressedInPreview = false;
-        if (heldBar != null) {
-            heldBar.letGo();
-            heldBar = null;
-            return true;
-        }
+        ui.release();
         return super.mouseReleased(mouseX, mouseY, button);
     }
 
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double delta) {
         if (preview.view() != null && preview.contains(mouseX, mouseY)) {
-            preview.viewport().zoom(delta);
+            tour.zoom(preview.viewport(), delta);
             return true;
         }
-        if (mouseX >= listX() && mouseX < listX() + listW() && mouseY >= top() && mouseY < contentBottom()) {
-            fitScroll();
-            scroll.wheel(delta);
+        if ((popup == null || !popup.contains(mouseX, mouseY, font)) && scroller.scroll(mouseX, mouseY, delta)) {
             return true;
         }
         // The layer slider takes the wheel too.
         return super.mouseScrolled(mouseX, mouseY, delta);
     }
 
-    private void fitScroll() {
-        scroll.fit(contentBottom() - top() - 2, rows.size() * ROW);
+    @Override
+    public boolean keyPressed(int key, int scanCode, int modifiers) {
+        if (key == InputConstants.KEY_ESCAPE && popup != null) {
+            closePopup();
+            return true;
+        }
+        return super.keyPressed(key, scanCode, modifiers);
     }
 
     // ------------------------------------------------------------------ drawing
@@ -372,81 +746,146 @@ public final class ChangesScreen extends BackdropScreen {
     public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
         backdrop(g);
         Gui.panel(g, PAD, PAD, width - PAD * 2, height - PAD * 2);
-        Gui.drawClipped(g, font, title.getString(), left(), PAD + 9, right() - left(), Gui.label(), false);
+        // The structure's picture, where there's one, as small as the browser list has it.
+        int titleX = left();
+        thumbnails.tick(List.of(changes.structure()), preview.viewport().meshing());
+        if (Thumbnails.draw(g, changes.structure(), left(), PAD + 5, PICTURE)) {
+            titleX += PICTURE + 4;
+        }
+        Gui.drawClipped(g, font, title.getString(), titleX, PAD + 9, right() - titleX, Gui.label(), false);
+        // The list under the popup isn't hovered or clicked through it.
+        boolean underPopup = popup != null && popup.contains(mouseX, mouseY, font);
+        ui.begin(underPopup ? -1 : mouseX, underPopup ? -1 : mouseY);
 
         preview.renderBackdrop(g);
-        preview.render(g, partialTick, List.of());
-        Component showing = Component.translatable(showingBefore ? "screen.justenoughstructures.changes.showing_before"
-                : "screen.justenoughstructures.changes.showing_after");
-        g.drawString(font, showing, previewX() + 4, contentBottom() - 12, 0xFFFFFFFF, true);
+        if (preview.view() != null) {
+            preview.render(g, partialTick, List.of());
+            Component showing = Component.translatable(showingBefore ? "screen.justenoughstructures.changes.showing_before"
+                    : "screen.justenoughstructures.changes.showing_after");
+            g.drawString(font, showing, previewX() + 4, contentBottom() - 12, 0xFFFFFFFF, true);
+            if (notice != null) {
+                Gui.wrapped(g, font, notice, previewX() + 6, top() + 6, previewW() - 12, 0xFFFFB060);
+            }
+        } else if (shownGroup >= 0 && shownGroup < groups.size()) {
+            ChangeRows.Group group = groups.get(shownGroup);
+            CompletableFuture<PackToolsCodecs.Piece> asked = group.inPiece() ? pieces.get(pieceKey(group)) : null;
+            boolean waiting = asked != null && !asked.isDone();
+            Gui.wrapped(g, font, Component.translatable(waiting ? "screen.justenoughstructures.tools.loading" : "screen.justenoughstructures.changes.no_piece"),
+                    previewX() + 6, top() + 6, previewW() - 12, 0xFFFFFFFF);
+        }
 
-        renderList(g, mouseX, mouseY);
+        renderList(g);
         // Under the slider, whose left edge covers the end's right one.
         preview.renderSliderEnd(g);
+        List<Component> tip = null;
+        // The popup's buttons are drawn over it, after the rest.
+        Button[] popupButtons = {popupPrev, popupNext, popupUndo, popupShow, popupDone};
+        for (Button button : popupButtons) {
+            button.visible = false;
+        }
         super.render(g, mouseX, mouseY, partialTick);
+        if (popup != null) {
+            // Only what's cut short in the popup counts now: the rest is behind it.
+            coverClipped();
+            Gui.push(g);
+            Gui.lift(g, 400);
+            popup.render(g, font, mouseX, mouseY);
+            layoutPopupButtons();
+            for (Button button : popupButtons) {
+                Gui.render(g, button, mouseX, mouseY, partialTick);
+            }
+            Gui.pop(g);
+            tip = popup.tip();
+        }
+        if (tip == null) {
+            tip = ui.tooltip();
+        }
         Gui.push(g);
         Gui.lift(g, 600);
-        clippedTooltip(g, mouseX, mouseY);
+        if (tip != null) {
+            List<net.minecraft.util.FormattedCharSequence> lines = new ArrayList<>();
+            for (Component line : tip) {
+                lines.addAll(font.split(line, 260));
+            }
+            g.renderTooltip(font, lines, mouseX, mouseY);
+        } else {
+            clippedTooltip(g, mouseX, mouseY);
+        }
         Gui.pop(g);
     }
 
-    private void renderList(GuiGraphics g, int mouseX, int mouseY) {
+    private void renderList(GuiGraphics g) {
         int x = listX();
         int y0 = top();
-        int h = contentBottom() - top();
         int w = listW();
+        int h = contentBottom() - top();
         Gui.inset(g, x, y0, w, h, Gui.Tone.LIGHT);
-        fitScroll();
-        if (rows.isEmpty()) {
+        if (groups.isEmpty()) {
             Component none = Component.translatable("screen.justenoughstructures.changes.none");
             Gui.drawClipped(g, font, none.getString(), x + 6, y0 + 8, w - 12, Gui.labelSoft(), false);
             return;
         }
-        int room = scroll.scrolls() ? 6 : 0;
-        int hovered = rowAt(mouseX, mouseY);
-        Gui.scissor(g, x + 1, y0 + 1, x + w - 1, y0 + h - 1);
-        int y = y0 + 1 - scroll.top();
-        for (int i = 0; i < rows.size(); i++, y += ROW) {
-            if (y + ROW < y0 || y > y0 + h) {
-                continue;
+        rowSpots.clear();
+        int top = scroller.begin(g, ui, x + 1, y0 + 1, w - 2, h - 2);
+        int cw = scroller.width();
+        int y = top;
+        for (int i = 0; i < groups.size(); i++) {
+            ChangeRows.Group group = groups.get(i);
+            y += header(g, x + 1, y, cw, i, group);
+            for (ChangeRows.Row row : group.rows()) {
+                y += row(g, x + 1, y, cw, group, row);
             }
-            ChangeRows.Row row = rows.get(i);
-            if (i == selected) {
-                g.fill(x + 1, y, x + w - 1, y + ROW, Gui.rowSelected());
-            } else if (i == hovered) {
-                g.fill(x + 1, y, x + w - 1, y + ROW, Gui.rowHover());
-            } else if (!row.kept()) {
-                g.fill(x + 1, y, x + w - 1, y + ROW, WARN_FILL);
-            }
-            boolean same = row.before() == row.after();
-            g.renderItem(new ItemStack(row.before()), x + 4, y + 4);
-            int textX = x + 24;
-            if (!same) {
-                g.drawString(font, "\u2192", x + 22, y + 8, Gui.labelSoft(), false);
-                g.renderItem(new ItemStack(row.after()), x + 30, y + 4);
-                textX = x + 50;
-            }
-            Component name = same ? row.after().getName()
-                    : Component.translatable("screen.justenoughstructures.changes.row", row.before().getName(), row.after().getName());
-            Gui.drawClipped(g, font, name.getString(), textX, y + 3, x + w - 4 - room - textX, Gui.label(), false);
-            Gui.drawClipped(g, font, subline(row).getString(), textX, y + 13, x + w - 4 - room - textX,
-                    row.kept() ? Gui.labelSoft() : Gui.ink(0xFF8A4A00, 0xFFFFB060), false);
         }
-        Gui.endScissor(g);
-        Gui.scrollbar(g, x + w - 5, y0 + 1, h - 2, scroll.offset(), scroll.most());
+        scroller.end(g, ui, y - top);
     }
 
-    /** How many blocks a row is, and for those a save leaves out, why. */
-    private static Component subline(ChangeRows.Row row) {
+    /** A piece's name over its rows, or one for the changes in no piece; clicking it shows the piece. */
+    private int header(GuiGraphics g, int x, int y, int w, int index, ChangeRows.Group group) {
+        String name = group.inPiece() ? ToolsSection.templateName(group.template())
+                : Component.translatable("screen.justenoughstructures.changes.no_piece_group").getString();
+        boolean shown = index == shownGroup;
+        if (!shown && ui.hovered(x, y, w, HEADER)) {
+            g.fill(x, y, x + w, y + HEADER, Gui.rowHover());
+        }
+        Gui.fineClipped(g, font, name, x + 3, y + 3, w - 6, shown ? Gui.label() : Gui.labelSoft());
+        ui.row(x, y, w, HEADER, () -> showWholeGroup(index), Component.literal(name));
+        return HEADER;
+    }
+
+    /** A change from one block to another: what was there and what's there now, and buttons that act on it. */
+    private int row(GuiGraphics g, int x, int y, int w, ChangeRows.Group group, ChangeRows.Row row) {
+        RowKey key = RowKey.of(group, row);
+        if (key.equals(shownRow)) {
+            g.fill(x, y, x + w, y + ROW, Gui.rowSelected());
+        } else if (ui.hovered(x, y, w, ROW)) {
+            g.fill(x, y, x + w, y + ROW, Gui.rowHover());
+        } else if (!row.kept()) {
+            // Orange stays, so a change a save leaves out shows without hovering.
+            g.fill(x, y, x + w, y + ROW, WARN_FILL);
+        }
+        Gui.slot(g, x + 2, y + 1);
+        g.renderItem(icon(row.before()), x + 3, y + 2);
+        g.drawString(font, "→", x + 22, y + 6, Gui.labelSoft(), false);
+        Gui.slot(g, x + 30, y + 1);
+        g.renderItem(icon(row.after()), x + 31, y + 2);
+        ui.row(x, y, w, ROW, () -> openRow(key), name(row));
+        rowSpots.add(new int[]{x + w / 3, y + ROW / 2});
+        // Its buttons, on the right: Undo, then Show.
+        int bx = x + w - 2 - ToolsUi.ICON_BUTTON;
+        int by = y + (ROW - ToolsUi.BUTTON) / 2;
+        ui.iconOnlyButton(g, Icons.OPEN, Component.translatable("screen.justenoughstructures.changes.show"), bx, by, true, () -> showRow(key), null);
+        bx -= ToolsUi.ICON_BUTTON + 2;
+        ui.iconOnlyButton(g, Icons.UNDO_SMALL, Component.translatable("screen.justenoughstructures.changes.undo"), bx, by, true, () -> undo(row.changes()), null);
+        // The Blocks tab's tooltip, over the rest of the row.
         int count = row.changes().size();
-        Component blocks = count == 1 ? Component.translatable("screen.justenoughstructures.changes.one_block")
-                : Component.translatable("screen.justenoughstructures.changes.blocks", count);
-        return switch (row.kind()) {
-            case IN_PIECE -> blocks;
-            case OUTSIDE -> Component.translatable("screen.justenoughstructures.changes.outside", blocks);
-            case CODE_BUILT -> Component.translatable("screen.justenoughstructures.changes.code_built", blocks);
-            case LOCKED_JIGSAW -> Component.translatable("screen.justenoughstructures.changes.jigsaw", blocks);
-        };
+        List<Component> notes = new ArrayList<>();
+        notes.add(count == 1 ? Component.translatable("screen.justenoughstructures.changes.one_block")
+                : Component.translatable("screen.justenoughstructures.changes.blocks", count));
+        if (reason(row.kind()) != null) {
+            notes.add(reason(row.kind()));
+        }
+        ui.tooltip(x, y, bx - 2 - x, ROW, InfoPanel.blockTooltip(name(row), notes, row.before(), row.after()).toArray(Component[]::new));
+        return ROW;
     }
 
     @Override
@@ -456,6 +895,7 @@ public final class ChangesScreen extends BackdropScreen {
 
     @Override
     public void removed() {
+        thumbnails.close();
         preview.close();
         after = null;
         before = null;

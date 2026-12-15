@@ -197,16 +197,8 @@ public class JesScreen extends BackdropScreen implements Nav.Page {
     private int seenStructureChanges = ClientRequests.structureChanges();
     private int captureRequest;
     private CompletableFuture<CaptureCodecs.CaptureReply> capturing;
-    /** The camera before the popup's arrows turned it to a container, to go back to when the popup closes. */
-    private StructureViewport.Camera tourFrom;
-    /** The layers showing when the popup's arrows first turned the camera, to put back when it closes, or -1. */
-    private int tourSlice = -1;
-    /** Set when the preview changed size while a popup had the camera, so closing it fits the structure to the new size. */
-    private boolean refitAfterTour;
-    /** How far from a container the arrows bring the camera, the same for every one. */
-    private static final float TOUR_DISTANCE = 10f;
-    /** Zoom the player set while a popup had the camera, kept for the next one the arrows go to; 0 for none. */
-    private float tourZoom;
+    /** The popup's arrows turning the camera to each container, spawner, mob or block like the one it shows. */
+    private final PreviewTour tour = new PreviewTour();
     /** Set when the preview was dropped because another screen opened over this one. */
     private boolean dropped;
     /** The marker kind, and whether markers are secret, that the markers button's label was last built for. */
@@ -454,11 +446,7 @@ public class JesScreen extends BackdropScreen implements Nav.Page {
         if (viewW != lastViewW || viewH != lastViewH) {
             // A bigger or smaller preview (maximised, or the window resized) gets zoomed to fit again,
             // though not while a popup has it turned to a container or spawner: that waits until it closes.
-            if (tourFrom == null) {
-                viewport.refit();
-            } else {
-                refitAfterTour = true;
-            }
+            tour.resized(viewport);
             lastViewW = viewW;
             lastViewH = viewH;
         }
@@ -1130,20 +1118,7 @@ public class JesScreen extends BackdropScreen implements Nav.Page {
             }
             return;
         }
-        StructureViewport.Camera now = viewport.camera();
-        // The first one is seen from the same distance every time; going on to the next keeps a zoom the player chose.
-        float distance = tourFrom != null && tourZoom > 0 ? tourZoom : TOUR_DISTANCE;
-        if (tourFrom == null) {
-            tourFrom = now;
-            tourSlice = view.sliceY();
-        }
-        StructureViewport.Camera to = new StructureViewport.Camera(now.yaw(), now.pitch(), distance, (float) x, (float) y, (float) z, now.moved());
-        int keep = top > tourSlice ? view.size().getY() : tourSlice;
-        int slice = viewport.blocked(to, target, keep) ? top : keep;
-        if (slice != view.sliceY()) {
-            preview.setLayers(slice);
-        }
-        viewport.glideTo(to);
+        tour.lookAt(preview, x, y, z, target, top);
     }
 
     /** The block a mob's middle is in, which stands for where it is, as a block does for a container. */
@@ -1402,42 +1377,30 @@ public class JesScreen extends BackdropScreen implements Nav.Page {
     /** The popup's arrows: on to the previous or next container, spawner, mob or block like the one it shows. */
     private void stepPopup(int direction) {
         if (sidePopup instanceof SpawnerPopup open) {
-            StructureSnapshot.Spawner next = stepFrom(SpawnerKind.same(result.snapshot(), open.spawner), open.spawner, open.overview(), direction);
+            StructureSnapshot.Spawner next = PreviewTour.stepFrom(SpawnerKind.same(result.snapshot(), open.spawner), open.spawner, open.overview(), direction);
             if (next != null) {
                 showSpawner(next, false);
                 lookAt(next.pos());
             }
         } else if (sidePopup instanceof MobPopup open) {
-            Entity next = view == null ? null : stepFrom(sameMobs(open.mob), open.mob, open.overview(), direction);
+            Entity next = view == null ? null : PreviewTour.stepFrom(sameMobs(open.mob), open.mob, open.overview(), direction);
             if (next != null) {
                 showMob(next, false);
                 lookAt(next);
             }
         } else if (sidePopup instanceof BlockPopup open) {
-            BlockPos next = view == null ? null : stepFrom(sameBlocks(open.state.getBlock()), open.pos, open.overview(), direction);
+            BlockPos next = view == null ? null : PreviewTour.stepFrom(sameBlocks(open.state.getBlock()), open.pos, open.overview(), direction);
             if (next != null) {
                 showBlock(next, false);
                 lookAt(next);
             }
         } else if (popup != null && popup.container != null) {
-            StructureSnapshot.Container next = stepFrom(sameTable(popup.container), popup.container, popup.overview(), direction);
+            StructureSnapshot.Container next = PreviewTour.stepFrom(sameTable(popup.container), popup.container, popup.overview(), direction);
             if (next != null) {
                 showContainer(next, false);
                 lookAt(next.pos());
             }
         }
-    }
-
-    /**
-     * The one after {@code current} among {@code same}, or before it when {@code direction} is -1, going
-     * round. From the overview the first step goes to the first or the last one. Null when there's no other.
-     */
-    private static <T> T stepFrom(List<T> same, T current, boolean overview, int direction) {
-        if (same.size() <= 1) {
-            return null;
-        }
-        int at = overview ? (direction > 0 ? -1 : same.size()) : same.indexOf(current);
-        return same.get(Math.floorMod(at + direction, same.size()));
     }
 
     private List<StructureSnapshot.Container> sameTable(StructureSnapshot.Container container) {
@@ -2613,27 +2576,7 @@ public class JesScreen extends BackdropScreen implements Nav.Page {
         popup = null;
         sidePopup = null;
         layoutPopupButtons();
-        if (tourFrom != null) {
-            // Restore the earlier zoom and centre, but keep the angle the player turned to.
-            StructureViewport.Camera now = viewport.camera();
-            StructureViewport.Camera back = new StructureViewport.Camera(now.yaw(), now.pitch(), tourFrom.distance(),
-                    tourFrom.focusX(), tourFrom.focusY(), tourFrom.focusZ(), now.moved());
-            if (refitAfterTour) {
-                // The zoom from before was for another size of preview: fit to this one instead.
-                viewport.setCamera(back);
-                viewport.refit();
-            } else {
-                viewport.glideTo(back);
-            }
-            tourFrom = null;
-        }
-        // Restore the layers too, if the tour cut the structure open to show something inside.
-        if (tourSlice >= 0 && view != null && view.sliceY() != tourSlice) {
-            preview.setLayers(tourSlice);
-        }
-        tourSlice = -1;
-        refitAfterTour = false;
-        tourZoom = 0;
+        tour.end(preview);
     }
 
     private void layoutPopupButtons() {
@@ -3750,10 +3693,7 @@ public class JesScreen extends BackdropScreen implements Nav.Page {
 
     /** Zooms on what a popup has the camera turned to, and keeps the zoom for the next one the arrows go to. */
     private void zoomOnTour(double delta) {
-        viewport.zoom(delta);
-        if (tourFrom != null) {
-            tourZoom = viewport.targetDistance();
-        }
+        tour.zoom(viewport, delta);
     }
 
     @Override

@@ -12,6 +12,7 @@ import com.finndog.justenoughstructures.overrides.MobPatches;
 import it.unimi.dsi.fastutil.longs.Long2BooleanOpenHashMap;
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
+import it.unimi.dsi.fastutil.longs.LongSet;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
@@ -488,7 +489,16 @@ public final class PlacedStructure {
      * for its template spot, however many copies show it; the rest once for each block, as the save's
      * warnings count them.
      */
-    public record Listed(BlockPos world, Spot spot, Kind kind, BlockState before, CompoundTag beforeData, BlockState after, CompoundTag afterData) {
+    public record Listed(BlockPos world, Spot spot, Kind kind, BlockState before, CompoundTag beforeData, BlockState after, CompoundTag afterData,
+                         BlockState inPiece) {
+        /** {@code inPiece} is what's there now as the piece's template has it, unturned: null outside every piece, or for a structure void. */
+        public Listed {
+        }
+
+        /** One with nothing said of how its piece's template has it. */
+        public Listed(BlockPos world, Spot spot, Kind kind, BlockState before, CompoundTag beforeData, BlockState after, CompoundTag afterData) {
+            this(world, spot, kind, before, beforeData, after, afterData, null);
+        }
     }
 
     /**
@@ -570,7 +580,72 @@ public final class PlacedStructure {
     /** A changed spot in a piece, now holding {@code now}, as the list of changes shows it. */
     private Listed listed(ServerLevel level, Change spot, Kind kind, BlockState now) {
         return new Listed(spot.world(), Spot.of(spot), kind, spot.block(), BlockData.asPlaced(level, spot.world(), spot.block(), spot.nbt()),
-                now, data(level, spot.world()));
+                now, data(level, spot.world()), inTemplate(spot.piece(), now));
+    }
+
+    /**
+     * Puts back what changed spots should hold, as they were placed or last saved: at every copy of its
+     * piece for a spot in a piece, or the one block for a spot outside every piece. A locked jigsaw is
+     * put back only where it's named, as the list shows each copy of one by itself, and a copy, or a
+     * place, that holds no change is left as it is. Each place is written at most once, however often
+     * it's named. Gives back how many blocks were written. Server thread only.
+     */
+    public int undo(ServerLevel level, Collection<BlockPos> places, boolean jigsawsUnlocked) {
+        LongSet written = new LongOpenHashSet();
+        for (BlockPos world : places) {
+            if (!area.isInside(world) || !level.isInWorldBounds(world) || written.contains(world.asLong())) {
+                continue;
+            }
+            Change spot = spotAt(world);
+            if (spot == null) {
+                long key = world.asLong();
+                BlockState placed = outside.getOrDefault(key, Blocks.AIR.defaultBlockState());
+                if (EditSwitches.same(byHand(level, world), placed)) {
+                    continue;
+                }
+                CompoundTag data = outsideData.get(key);
+                EditCopies.quietly(() -> {
+                    level.setBlock(world, placed, FLAGS);
+                    if (data != null) {
+                        BlockData.put(level, world, data);
+                    }
+                });
+                forget(world);
+                written.add(key);
+            } else if (lockedJigsaw(byHand(level, world), expected(spot), jigsawsUnlocked)) {
+                putBack(level, spot, written);
+            } else {
+                for (Piece copy : copies().get(copyKey(spot.piece()))) {
+                    BlockPos at = StructureTemplate.calculateRelativePosition(copy.settings(), spot.local()).offset(copy.offset());
+                    Change there = spotAt(at);
+                    if (there != null && there.piece() == copy && !written.contains(at.asLong())) {
+                        putBack(level, there, written);
+                    }
+                }
+            }
+        }
+        return written.size();
+    }
+
+    /** Puts back what one spot in a piece should hold, if it holds something else, and notes it as written. */
+    private void putBack(ServerLevel level, Change spot, LongSet written) {
+        BlockPos at = spot.world();
+        if (!level.isInWorldBounds(at) || !differs(spot, byHand(level, at))) {
+            return;
+        }
+        BlockState state = expected(spot);
+        CompoundTag data = expectedData(level, spot);
+        EditCopies.quietly(() -> {
+            level.setBlock(at, state, FLAGS);
+            if (data != null) {
+                BlockData.put(level, at, data);
+            }
+        });
+        forget(at);
+        changedData.remove(at.asLong());
+        editedData.remove(at.asLong());
+        note(spot, state);
+        written.add(at.asLong());
     }
 
     /**

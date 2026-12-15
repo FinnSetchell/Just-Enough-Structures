@@ -90,6 +90,11 @@ public final class JesNetwork {
     public static final int KIND_CHOICES = 10;
     /** One palette of a structure piece as the server has it loaded, for the choices' preview. */
     public static final int KIND_PIECE = 11;
+    /**
+     * An upload: places in the player's edit plot whose changes are undone, from the Your changes list.
+     * An upload, as a row can hold more places than one packet can.
+     */
+    public static final int KIND_UNDO_EDITS = 12;
 
     /** Actions for {@link #TABLE_ACTION}. */
     public static final int ACTION_KEEP = 0;

@@ -136,6 +136,14 @@ public final class PackToolsRequests {
         return ClientRequests.ask(TABLES, requestId -> ClientRequests.send(new Requests.Table(requestId, id)));
     }
 
+    /**
+     * Undoes the changes at these places in the player's edit plot; the list of changes comes again
+     * after. The reply has no message when it's done, and says why not when it isn't.
+     */
+    public static CompletableFuture<EditReply> undoEdits(List<BlockPos> places) {
+        return ClientRequests.ask(EDITS, requestId -> sendUpload(JesNetwork.KIND_UNDO_EDITS, requestId, buf -> PackToolsCodecs.writePlaces(buf, places)));
+    }
+
     /** Gets one palette of a piece as the server has it loaded, for the choices' preview. */
     public static CompletableFuture<PackToolsCodecs.Piece> piece(ResourceLocation template, int palette) {
         return ClientRequests.ask(PIECES, requestId -> ClientRequests.send(new Requests.Piece(requestId, template, palette)));
