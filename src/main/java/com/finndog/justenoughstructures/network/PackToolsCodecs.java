@@ -99,6 +99,7 @@ public final class PackToolsCodecs {
         writeList(buf, state.blocks(), PackToolsCodecs::writeBlock);
         writeList(buf, state.mobs(), PackToolsCodecs::writeMob);
         writeList(buf, state.misfits(), PackToolsCodecs::writeMisfit);
+        writeMap(buf, state.pieceStructures(), FriendlyByteBuf::writeResourceLocation, (b, ids) -> writeList(b, ids, FriendlyByteBuf::writeResourceLocation));
         buf.writeVarInt(state.structures().size());
         state.structures().forEach((id, written) -> {
             buf.writeResourceLocation(id);
@@ -133,6 +134,8 @@ public final class PackToolsCodecs {
         List<BlockPatches.Patch> blocks = readList(buf, PackToolsCodecs::readBlock);
         List<MobPatches.Patch> mobs = readList(buf, PackToolsCodecs::readMob);
         List<Misfits.Misfit> misfits = readList(buf, PackToolsCodecs::readMisfit);
+        Map<ResourceLocation, List<ResourceLocation>> pieceStructures = readMap(buf, FriendlyByteBuf::readResourceLocation,
+                b -> readList(b, FriendlyByteBuf::readResourceLocation));
         Map<ResourceLocation, PackToolsState.Written> structures = new TreeMap<>();
         count = buf.readVarInt();
         for (int i = 0; i < count; i++) {
@@ -143,7 +146,7 @@ public final class PackToolsCodecs {
         List<StructureCatalog.Entry> hidden = readCatalog(buf);
         List<ResourceLocation> tables = readList(buf, FriendlyByteBuf::readResourceLocation);
         Map<String, List<ResourceLocation>> names = readMap(buf, FriendlyByteBuf::readUtf, b -> readList(b, FriendlyByteBuf::readResourceLocation));
-        return new PackToolsState(settings, pending, overrides, patches, spawners, blocks, mobs, misfits, structures, hidden, tables, names);
+        return new PackToolsState(settings, pending, overrides, patches, spawners, blocks, mobs, misfits, pieceStructures, structures, hidden, tables, names);
     }
 
     /** A changed block; a block goes by name rather than numeric id, as in a captured structure. */

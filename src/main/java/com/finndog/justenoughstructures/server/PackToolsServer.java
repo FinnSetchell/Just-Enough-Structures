@@ -22,6 +22,7 @@ import com.finndog.justenoughstructures.overrides.MobPatches;
 import com.finndog.justenoughstructures.overrides.SpawnerPatches;
 import com.finndog.justenoughstructures.overrides.StructureInfoFiles;
 import com.finndog.justenoughstructures.overrides.StructureNameFiles;
+import com.finndog.justenoughstructures.overrides.TemplatePatches;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -140,7 +141,7 @@ public final class PackToolsServer {
         //?}
         return new PackToolsState(ServerConfig.get(), Set.copyOf(PENDING), LootOverrides.statuses(server.getResourceManager()),
                 ContainerPatches.all(), SpawnerPatches.all(), BlockPatches.all(), MobPatches.all(), Misfits.check(server.getStructureManager()),
-                structures, hidden, tables, names);
+                LootIndexStore.structuresUsing(TemplatePatches.changed()), structures, hidden, tables, names);
     }
 
     //? if >=26.1 {

@@ -16,6 +16,7 @@ import com.finndog.justenoughstructures.network.LootCodecs;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -77,6 +78,8 @@ public final class LootIndexStore {
 
     // Changed on the server thread only.
     private static StructureScan scan;
+    /** The last scan finished, or an early one, kept while the next is built, for which structures use each piece. */
+    private static StructureScan lastScan;
     private static LootIndex index;
     private static byte[] payload;
     private static String fingerprint;
@@ -343,6 +346,7 @@ public final class LootIndexStore {
         lastToRoll = null;
         lastStale = null;
         scan = null;
+        lastScan = null;
         index = null;
         payload = null;
         fingerprint = null;
@@ -494,6 +498,7 @@ public final class LootIndexStore {
     private static void finish(MinecraftServer server, StructureScan done, LootIndex finished) {
         building = false;
         scan = done;
+        lastScan = done;
         index = finished;
         publish(server);
         built(true);
@@ -548,7 +553,7 @@ public final class LootIndexStore {
             }
             JesLog.debug(cutShort ? "Going on with the loot index build that was cut short: {} of {} structures still to generate"
                     : "Bringing the saved loot index up to date: {} of {} structures to generate again", left, structures);
-            useEarly(server, soon);
+            useEarly(server, soon, kept);
         });
         int from = done;
         return d -> {
@@ -571,13 +576,17 @@ public final class LootIndexStore {
             }
             JesLog.debug("The loot index can be used after {} s, with {} of {} structures still to generate", (System.nanoTime() - started) / 1_000_000_000L,
                     total - done, total);
-            useEarly(server, soon);
+            useEarly(server, soon, early);
         });
     }
 
-    /** Makes this the index for now and sends it, with how far the rest has got. Server thread only. */
-    private static void useEarly(MinecraftServer server, LootIndex early) {
+    /**
+     * Makes this the index for now and sends it, with how far the rest has got. Its scan knows the pieces
+     * each structure's pools can place, so it stands in for which structures use a piece. Server thread only.
+     */
+    private static void useEarly(MinecraftServer server, LootIndex early, StructureScan earlyScan) {
         index = early;
+        lastScan = earlyScan;
         partial = true;
         send(server);
         Players.forEachOnline(server, WAITING, LootIndexStore::tellProgress);
@@ -648,6 +657,21 @@ public final class LootIndexStore {
      */
     public static Set<ResourceLocation> templates(ResourceLocation structure) {
         return scan == null ? Set.of() : scan.entry(structure).templates();
+    }
+
+    /**
+     * For each of {@code templates}, the structures whose pieces can be it, as the last scan found them:
+     * none before there's been a scan, or for a piece no structure uses any more. While the index is built,
+     * the early one, or the scan before, says, as which structures use a piece seldom changes. Server thread only.
+     */
+    public static Map<ResourceLocation, List<ResourceLocation>> structuresUsing(Collection<ResourceLocation> templates) {
+        StructureScan known = scan != null ? scan : lastScan;
+        if (known == null) {
+            Map<ResourceLocation, List<ResourceLocation>> out = new TreeMap<>();
+            templates.forEach(template -> out.put(template, List.of()));
+            return out;
+        }
+        return known.structuresUsing(templates);
     }
 
     /** The index without the structures the server hides, and without loot tables only they use. */

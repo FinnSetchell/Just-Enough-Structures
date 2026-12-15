@@ -1524,6 +1524,16 @@ public final class JesGameTests {
     }
 
     @GameTest(template = EMPTY_STRUCTURE)
+    public void needsLookGroupsByStructure(GameTestHelper helper) {
+        MisfitTests.needsLookGroupsByStructure(helper);
+    }
+
+    @GameTest(template = EMPTY_STRUCTURE)
+    public void structuresUsingComeFromTheScan(GameTestHelper helper) {
+        MisfitTests.structuresUsingComeFromTheScan(helper);
+    }
+
+    @GameTest(template = EMPTY_STRUCTURE)
     public void blockEditOverUnchangedDataApplies(GameTestHelper helper) {
         BlockEditTests.blockEditOverUnchangedDataApplies(helper);
     }

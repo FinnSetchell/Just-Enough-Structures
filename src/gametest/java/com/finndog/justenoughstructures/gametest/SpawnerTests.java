@@ -303,7 +303,7 @@ public final class SpawnerTests {
                 new SpawnerPatches.Patch(Ids.of("mod", "rooms/crypt"), pos.above(), Ids.parse("spawner"), "", 2, ""),
                 new SpawnerPatches.Patch(Ids.of("mod", "rooms/vault"), pos.below(), Ids.parse("spawner"), MAGMA_CUBE, 0, HUSK, Ids.parse("trial_spawner")));
         PackToolsState state = new PackToolsState(ServerConfig.get(), Set.of(PackToolsState.spawnerKey(BASIN, pos)), Map.of(), List.of(), patches,
-                List.of(), List.of(), List.of(), Map.of(), List.of(), List.of(), Map.of(PackToolsState.STRUCTURE_TAGS, List.of(Ids.parse("on_treasure_maps"))));
+                List.of(), List.of(), List.of(), Map.of(), Map.of(), List.of(), List.of(), Map.of(PackToolsState.STRUCTURE_TAGS, List.of(Ids.parse("on_treasure_maps"))));
         FriendlyByteBuf buf = new FriendlyByteBuf(Unpooled.buffer());
         PackToolsCodecs.writeTools(buf, state);
         PackToolsState read = PackToolsCodecs.readTools(buf);

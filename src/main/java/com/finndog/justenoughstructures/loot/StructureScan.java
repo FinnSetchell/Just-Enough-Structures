@@ -1,5 +1,8 @@
 package com.finndog.justenoughstructures.loot;
 
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -66,6 +69,20 @@ public record StructureScan(Map<ResourceLocation, Entry> entries,
                     parts.getOrDefault(id, Map.of())));
         }
         return new StructureScan(entries, patches, retry, rolled, rolledUnder);
+    }
+
+    /** For each of {@code templates}, the structures whose pieces can be it, each in id order; none for a piece no structure uses. */
+    public Map<ResourceLocation, List<ResourceLocation>> structuresUsing(Collection<ResourceLocation> templates) {
+        Map<ResourceLocation, List<ResourceLocation>> out = new TreeMap<>();
+        templates.forEach(template -> out.put(template, new ArrayList<>()));
+        entries.forEach((structure, entry) -> entry.templates().forEach(template -> {
+            List<ResourceLocation> users = out.get(template);
+            if (users != null) {
+                users.add(structure);
+            }
+        }));
+        out.values().forEach(users -> users.sort(null));
+        return out;
     }
 
     /** A structure's entry, or an empty one. */

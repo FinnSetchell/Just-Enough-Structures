@@ -5,6 +5,8 @@ import static com.finndog.justenoughstructures.gametest.TestSupport.firstBlock;
 import static com.finndog.justenoughstructures.gametest.TestSupport.packToolsFor;
 
 import com.finndog.justenoughstructures.Ids;
+import com.finndog.justenoughstructures.client.screen.NeedsLook;
+import com.finndog.justenoughstructures.loot.StructureScan;
 import com.finndog.justenoughstructures.mixin.StructureTemplateAccessor;
 import com.finndog.justenoughstructures.mixin.StructureTemplateManagerAccessor;
 import com.finndog.justenoughstructures.network.Blobs;
@@ -396,7 +398,7 @@ public final class MisfitTests {
                     pos.offset(i, 0, 0), i == 0 ? "x".repeat(40000) : "made " + i, i == 1 ? "" : "now " + i, reasons[i]));
         }
         PackToolsState state = new PackToolsState(ServerConfig.get(), Set.of(PackToolsState.blockKey(WRECK, PALETTE, pos)), Map.of(), List.of(), List.of(),
-                blocks, mobs, misfits, Map.of(), List.of(), List.of(), Map.of());
+                blocks, mobs, misfits, Map.of(WRECK, List.of(Ids.parse("shipwreck"), Ids.parse("shipwreck_beached")), GONE, List.of()), Map.of(), List.of(), List.of(), Map.of());
         byte[] written = Blobs.toBytes(helper.getLevel().registryAccess(), buf -> PackToolsCodecs.writeTools(buf, state));
         FriendlyByteBuf buf = Blobs.fromBytes(helper.getLevel().registryAccess(), written);
         PackToolsState read = PackToolsCodecs.readTools(buf);
@@ -405,6 +407,74 @@ public final class MisfitTests {
         helper.assertTrue(read.mobs().equals(mobs), "the mob changes came back as " + read.mobs());
         helper.assertTrue(read.misfits().equals(misfits), "the changes that don't fit came back as " + read.misfits().stream().map(m -> m.reason() + "/" + m.made().length()).toList());
         helper.assertTrue(read.pending().equals(state.pending()), "what's waiting came back as " + read.pending());
+        helper.assertTrue(read.pieceStructures().equals(state.pieceStructures()), "the structures using each piece came back as " + read.pieceStructures());
+        helper.succeed();
+    }
+
+    /**
+     * Needs a look lists each structure with changes that don't fit once, with every one in its pieces in
+     * piece order, a piece two structures share under both, and a piece no structure uses on its own. A
+     * structure whose changes all fit isn't listed. It counts every kind of change in the structure's
+     * pieces that still fits, and the loot tables the mod changed or that no longer load.
+     */
+    public static void needsLookGroupsByStructure(GameTestHelper helper) {
+        ResourceLocation shared = Ids.parse("village/plains/houses/plains_small_house_1");
+        ResourceLocation onlyPlains = Ids.parse("village/plains/houses/plains_big_house_1");
+        ResourceLocation fits = Ids.parse("village/desert/houses/desert_small_house_1");
+        ResourceLocation plains = Ids.parse("village_plains");
+        ResourceLocation snowy = Ids.parse("village_snowy");
+        ResourceLocation desert = Ids.parse("village_desert");
+        BlockPos pos = new BlockPos(1, 1, 1);
+        List<BlockPatches.Patch> blocks = new ArrayList<>();
+        for (int i = 0; i < 4; i++) {
+            blocks.add(new BlockPatches.Patch(shared, 0, pos.above(i), Blocks.STONE.defaultBlockState(), null, Blocks.GOLD_BLOCK.defaultBlockState(), null));
+        }
+        for (int i = 0; i < 3; i++) {
+            blocks.add(new BlockPatches.Patch(onlyPlains, 0, pos.above(i), Blocks.STONE.defaultBlockState(), null, Blocks.GOLD_BLOCK.defaultBlockState(), null));
+            blocks.add(new BlockPatches.Patch(fits, 0, pos.above(i), Blocks.STONE.defaultBlockState(), null, Blocks.GOLD_BLOCK.defaultBlockState(), null));
+        }
+        blocks.add(new BlockPatches.Patch(GONE, 0, pos, Blocks.STONE.defaultBlockState(), null, Blocks.GOLD_BLOCK.defaultBlockState(), null));
+        List<MobPatches.Patch> mobs = List.of(new MobPatches.Patch(shared, pos, Ids.parse("zombie"), new Vec3(1.5, 1.0, 1.5), null));
+        List<ContainerPatches.Patch> containers = List.of(new ContainerPatches.Patch(shared, pos.east(), Ids.parse("chest"), "minecraft:chests/village/village_plains_house",
+                Ids.parse("chests/igloo_chest")));
+        List<SpawnerPatches.Patch> spawners = List.of(new SpawnerPatches.Patch(shared, pos.west(), SpawnerPatches.SPAWNER, "minecraft:zombie", 0, "minecraft:husk"));
+        List<Misfits.Misfit> misfits = List.of(
+                new Misfits.Misfit(shared, Misfits.Kind.BLOCK, 0, pos, "minecraft:stone", "minecraft:oak_planks", Misfits.Reason.OTHER_BLOCK),
+                new Misfits.Misfit(shared, Misfits.Kind.MOB, -1, pos, "minecraft:zombie", "", Misfits.Reason.NO_MOB),
+                new Misfits.Misfit(onlyPlains, Misfits.Kind.BLOCK, 0, pos, "minecraft:stone", "minecraft:dirt", Misfits.Reason.OTHER_BLOCK),
+                new Misfits.Misfit(GONE, Misfits.Kind.BLOCK, 0, pos, "minecraft:stone", "", Misfits.Reason.NO_PIECE));
+        ResourceLocation changed = Ids.parse("chests/village/village_weaponsmith");
+        ResourceLocation broken = Ids.parse("chests/village/village_toolsmith");
+        PackToolsState state = new PackToolsState(ServerConfig.get(), Set.of(),
+                Map.of(changed, LootOverrides.Status.ORIGINAL_CHANGED, broken, LootOverrides.Status.BROKEN, Ids.parse("chests/igloo_chest"), LootOverrides.Status.ACTIVE),
+                containers, spawners, blocks, mobs, misfits,
+                Map.of(shared, List.of(plains, snowy), onlyPlains, List.of(plains), fits, List.of(desert)), Map.of(), List.of(), List.of(), Map.of());
+
+        List<NeedsLook.Entry> entries = NeedsLook.structures(state);
+        // The big house sorts before the small one. The small house has 4 blocks, a mob, a chest and a spawner changed.
+        List<NeedsLook.Entry> expected = List.of(
+                new NeedsLook.Entry(plains, null, List.of(misfits.get(2), misfits.get(0), misfits.get(1)), 3 + 7 - 3),
+                new NeedsLook.Entry(snowy, null, misfits.subList(0, 2), 7 - 2),
+                new NeedsLook.Entry(null, GONE, misfits.subList(3, 4), 0));
+        helper.assertTrue(entries.equals(expected), "Needs a look listed " + entries);
+        helper.assertTrue(NeedsLook.tables(state).equals(List.of(changed, broken).stream().sorted().toList()), "Needs a look listed the loot tables " + NeedsLook.tables(state));
+        helper.assertTrue(NeedsLook.count(state) == 5, "the top bar would say " + NeedsLook.count(state) + " need looking at");
+        helper.succeed();
+    }
+
+    /**
+     * The structures using each piece come from the scan, in id order, a piece shared by two structures
+     * under both and a piece no structure uses with none.
+     */
+    public static void structuresUsingComeFromTheScan(GameTestHelper helper) {
+        ResourceLocation shared = Ids.parse("village/common/well_bottom");
+        ResourceLocation onlyPlains = Ids.parse("village/plains/houses/plains_small_house_1");
+        StructureScan scan = StructureScan.of(Map.of(), Map.of(Ids.parse("village_snowy"), Set.of(shared), Ids.parse("village_plains"), Set.of(shared, onlyPlains)),
+                Map.of(), Set.of(), Map.of(), Map.of(), "", Map.of());
+        Map<ResourceLocation, List<ResourceLocation>> using = scan.structuresUsing(List.of(shared, onlyPlains, GONE));
+        Map<ResourceLocation, List<ResourceLocation>> expected = Map.of(shared, List.of(Ids.parse("village_plains"), Ids.parse("village_snowy")),
+                onlyPlains, List.of(Ids.parse("village_plains")), GONE, List.of());
+        helper.assertTrue(using.equals(expected), "the structures using each piece came out as " + using);
         helper.succeed();
     }
 
@@ -430,6 +500,7 @@ public final class MisfitTests {
             helper.assertTrue(state.mobs().size() == 1 && state.mobs().get(0).template().equals(GONE), "Pack tools has the mob changes " + state.mobs());
             helper.assertTrue(state.misfits().size() == 2 && state.misfits().stream().allMatch(misfit -> misfit.template().equals(GONE) && misfit.reason() == Misfits.Reason.NO_PIECE),
                     "Pack tools has the changes that don't fit " + state.misfits());
+            helper.assertTrue(state.pieceStructures().equals(Map.of(GONE, List.of())), "Pack tools has the structures using each changed piece " + state.pieceStructures());
 
             ServerConfig.set(packToolsFor(4));
             helper.assertTrue(MessageTests.sent(player, JesNetwork.TRANSFER, () -> PackToolsServer.onRequestTools(player)).isEmpty(),

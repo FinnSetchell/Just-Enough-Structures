@@ -5,6 +5,7 @@ import com.finndog.justenoughstructures.JustEnoughStructures;
 import com.finndog.justenoughstructures.capture.StructureSnapshot;
 import com.finndog.justenoughstructures.catalog.StructureCatalog;
 import com.finndog.justenoughstructures.client.ClientIndex;
+import com.finndog.justenoughstructures.loot.LootIndex;
 import com.finndog.justenoughstructures.client.ClientRequests;
 import com.finndog.justenoughstructures.client.EmiHold;
 import com.finndog.justenoughstructures.client.PackToolsRequests;
@@ -77,6 +78,7 @@ public final class PackToolsScreen extends BackdropScreen implements Nav.Page {
     private boolean messageGood;
     private long messageUntil;
     private int seenReloads = ClientRequests.reloads();
+    private LootIndex seenIndex = ClientIndex.latestIndex();
     /** Whether another screen has been over this one since it was last shown. */
     private boolean covered;
     private int seenStructures = ClientRequests.structureChanges();
@@ -403,6 +405,11 @@ public final class PackToolsScreen extends BackdropScreen implements Nav.Page {
             message = null;
             refresh();
         }
+        // A new loot index knows which structures use each piece, so Needs a look can group by them.
+        if (ClientIndex.latestIndex() != seenIndex) {
+            seenIndex = ClientIndex.latestIndex();
+            refresh();
+        }
         if (ClientRequests.structureChanges() != seenStructures) {
             seenStructures = ClientRequests.structureChanges();
             ClientRequests.catalog().thenAccept(entries -> catalog = entries);
@@ -436,6 +443,16 @@ public final class PackToolsScreen extends BackdropScreen implements Nav.Page {
                 waiting).getString();
         right -= Gui.fineWidth(font, status);
         Gui.fine(g, font, status, right, rowY + 3, waiting > 0 ? ToolsUi.changed() : Gui.labelSoft());
+        int needs = state == null ? 0 : NeedsLook.count(state);
+        String needsText = Component.translatable("screen.justenoughstructures.tools.needs_look_count", needs).getString();
+        // Left out where it would run into the title: the Overview lists them too.
+        if (needs > 0 && right - Gui.fineWidth(font, needsText) - 8 >= PAD + 26 + font.width(title)) {
+            right -= Gui.fineWidth(font, needsText) + 8;
+            Gui.fine(g, font, needsText, right, rowY + 3, ToolsUi.changed());
+            if (section != Section.OVERVIEW) {
+                ui.spot(right, rowY + 1, Gui.fineWidth(font, needsText), 10, () -> go(Section.OVERVIEW, null));
+            }
+        }
         if (message != null && Util.getMillis() > messageUntil) {
             message = null;
         }

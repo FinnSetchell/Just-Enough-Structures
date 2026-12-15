@@ -27,6 +27,7 @@ import net.minecraft.resources.ResourceLocation;
  * @param blocks     each block changed in a piece, used or not
  * @param mobs       each mob added to a piece or taken out of it, used or not
  * @param misfits    each change in use that doesn't fit its piece as the piece is now
+ * @param pieceStructures for each changed piece, the structures that use it, as the last scan found them
  * @param structures what's written about each structure that has anything, and whether Pack tools wrote it
  * @param hidden     the structures players can't see, which the browser's list leaves out
  * @param tables     every loot table the server has
@@ -35,7 +36,8 @@ import net.minecraft.resources.ResourceLocation;
  */
 public record PackToolsState(ServerConfig.Settings settings, Set<String> pending, Map<ResourceLocation, LootOverrides.Status> overrides,
                              List<ContainerPatches.Patch> patches, List<SpawnerPatches.Patch> spawners, List<BlockPatches.Patch> blocks,
-                             List<MobPatches.Patch> mobs, List<Misfits.Misfit> misfits, Map<ResourceLocation, Written> structures,
+                             List<MobPatches.Patch> mobs, List<Misfits.Misfit> misfits, Map<ResourceLocation, List<ResourceLocation>> pieceStructures,
+                             Map<ResourceLocation, Written> structures,
                              List<StructureCatalog.Entry> hidden, List<ResourceLocation> tables, Map<String, List<ResourceLocation>> names) {
     public static final String STRUCTURES = "structures";
     public static final String STRUCTURE_TAGS = "structure_tags";

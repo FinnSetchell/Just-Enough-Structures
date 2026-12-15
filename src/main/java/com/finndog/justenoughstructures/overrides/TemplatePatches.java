@@ -58,7 +58,7 @@ public final class TemplatePatches {
     }
 
     /** Every template with changes in use, in order. */
-    static Set<ResourceLocation> changed() {
+    public static Set<ResourceLocation> changed() {
         Set<ResourceLocation> out = new TreeSet<>();
         KINDS.forEach(kind -> out.addAll(kind.store().get().patches().keySet()));
         return out;

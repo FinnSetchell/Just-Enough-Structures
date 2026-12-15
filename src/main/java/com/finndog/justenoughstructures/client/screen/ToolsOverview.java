@@ -1,6 +1,7 @@
 package com.finndog.justenoughstructures.client.screen;
 
 import com.finndog.justenoughstructures.Regs;
+import com.finndog.justenoughstructures.client.Thumbnails;
 import com.finndog.justenoughstructures.overrides.BlockPatches;
 import com.finndog.justenoughstructures.overrides.ContainerPatches;
 import com.finndog.justenoughstructures.overrides.LootOverrides;
@@ -27,6 +28,9 @@ import net.minecraft.world.level.block.state.BlockState;
 final class ToolsOverview extends ToolsSection {
     /** The widest the page gets, so its rows don't stretch across a wide screen. */
     private static final int WIDEST = 640;
+    /** How big a structure's picture is in Needs a look, and how far its changes are set in under it. */
+    private static final int PICTURE = 32;
+    private static final int INDENT = 12;
     private final Scroller scroller = new Scroller();
 
     ToolsOverview(PackToolsScreen screen) {
@@ -51,33 +55,25 @@ final class ToolsOverview extends ToolsSection {
         int cw = scroller.width();
         int cy = top;
 
-        List<Map.Entry<ResourceLocation, LootOverrides.Status>> needs = new ArrayList<>();
-        for (Map.Entry<ResourceLocation, LootOverrides.Status> e : state.overrides().entrySet()) {
-            if (e.getValue() == LootOverrides.Status.ORIGINAL_CHANGED || e.getValue() == LootOverrides.Status.BROKEN) {
-                needs.add(e);
-            }
-        }
-        if (!needs.isEmpty()) {
+        List<NeedsLook.Entry> structures = NeedsLook.structures(state);
+        List<ResourceLocation> tables = NeedsLook.tables(state);
+        if (!structures.isEmpty() || !tables.isEmpty()) {
             cy = ui.heading(g, Component.translatable("screen.justenoughstructures.tools.needs_look"), x, cy, cw);
-            for (Map.Entry<ResourceLocation, LootOverrides.Status> e : needs) {
-                ResourceLocation table = e.getKey();
+            for (NeedsLook.Entry entry : structures) {
+                cy += structureEntry(g, ui, x, cy, cw, entry);
+            }
+            for (ResourceLocation table : tables) {
+                LootOverrides.Status status = state.overrides().get(table);
                 List<RowButton> buttons = new ArrayList<>();
-                if (e.getValue() == LootOverrides.Status.BROKEN) {
+                if (status == LootOverrides.Status.BROKEN) {
                     buttons.add(RowButton.of("tools.edit", () -> screen.openEditor(table, false)));
                 }
-                for (OverrideChoices choice : OverrideChoices.of(e.getValue())) {
+                for (OverrideChoices choice : OverrideChoices.of(status)) {
                     // Only Use the mod's has its hint here.
                     buttons.add(new RowButton(choice.label(), screen.choose(choice, table), choice == OverrideChoices.USE_MODS ? choice.hint() : null));
                 }
-                cy += row(g, ui, x, cy, cw, Icon.item(CHEST), StructureNames.lootTable(table.toString()), null, 0, statusText(e.getValue()).getString(),
+                cy += row(g, ui, x, cy, cw, Icon.item(CHEST), StructureNames.lootTable(table.toString()), null, 0, statusText(status).getString(),
                         buttons, null, ToolsUi.statusColours(ToolsUi.STATUS_CHANGED)[0], false);
-            }
-            cy += 4;
-        }
-        if (!state.misfits().isEmpty()) {
-            cy = ui.heading(g, Component.translatable("screen.justenoughstructures.tools.misfits"), x, cy, cw);
-            for (Misfits.Misfit misfit : state.misfits()) {
-                cy += misfitRow(g, ui, x, cy, cw, misfit);
             }
             cy += 4;
         }
@@ -195,6 +191,28 @@ final class ToolsOverview extends ToolsSection {
         return row(g, ui, x, y, w, Icon.item(ToolsSpawners.mobIcon(patches.get(0).type().toString())), templateName(template),
                 waiting ? Component.translatable("screen.justenoughstructures.tools.after_reload") : null, ToolsUi.changed(),
                 Component.translatable("screen.justenoughstructures.tools.mobs_changed", patches.size()).getString(), List.of(), null, 0, false);
+    }
+
+    /**
+     * A structure with changes that no longer fit, or a piece no structure uses now: its picture, how
+     * many changes need a choice and how many still fit, then each one that doesn't, under it.
+     */
+    private int structureEntry(GuiGraphics g, ToolsUi ui, int x, int y, int w, NeedsLook.Entry entry) {
+        int top = y;
+        g.fill(x, y, x + w, y + PICTURE + 4, ToolsUi.statusColours(ToolsUi.STATUS_CHANGED)[0]);
+        if (entry.structure() == null || !Thumbnails.draw(g, entry.structure(), x + 2, y + 2, PICTURE)) {
+            g.renderItem(new ItemStack(Items.FILLED_MAP), x + 2 + (PICTURE - 16) / 2, y + 2 + (PICTURE - 16) / 2);
+        }
+        int textX = x + PICTURE + 8;
+        String name = entry.structure() != null ? StructureNames.structure(entry.structure()) : templateName(entry.piece());
+        Gui.drawClipped(g, font, name, textX, y + 7, x + w - 2 - textX, ToolsUi.TEXT, false);
+        Gui.fineClipped(g, font, Component.translatable("screen.justenoughstructures.tools.needs_choice", entry.misfits().size(), entry.fit()).getString(),
+                textX, y + 19, x + w - 2 - textX, Gui.labelSoft());
+        y += PICTURE + 4;
+        for (Misfits.Misfit misfit : entry.misfits()) {
+            y += misfitRow(g, ui, x + INDENT, y, w - INDENT, misfit);
+        }
+        return y - top;
     }
 
     /** A change that no longer fits its piece: where it is, why, and what it was made against and the piece has there now. */
