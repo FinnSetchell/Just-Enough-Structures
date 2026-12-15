@@ -1785,6 +1785,16 @@ public final class JesGameTests {
         EditDataTests.editBlockDataIsCopiedAndSaved(helper);
     }
 
+    @GameTest(template = EMPTY_STRUCTURE, batch = "edit_list", timeoutTicks = 1800)
+    public void editChangesListShowsEachChange(GameTestHelper helper) {
+        EditChangesListTests.editChangesListShowsEachChange(helper);
+    }
+
+    @GameTest(template = EMPTY_STRUCTURE, batch = "edit_list_built", timeoutTicks = 1200)
+    public void editChangesListShowsCodeBuilt(GameTestHelper helper) {
+        EditChangesListTests.editChangesListShowsCodeBuilt(helper);
+    }
+
     // Waits for a furnace to smelt an item.
     @GameTest(template = EMPTY_STRUCTURE, batch = "edit_data_game", timeoutTicks = 2400)
     public void editDataTheGameChangesIsNotCounted(GameTestHelper helper) {

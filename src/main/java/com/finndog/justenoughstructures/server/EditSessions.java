@@ -216,6 +216,21 @@ public final class EditSessions {
         return new Result(true, Component.translatableWithFallback(KEYS + "left", "You're back where you were before editing"));
     }
 
+    /**
+     * The block changes in the plot of the structure the player is editing, for the list shown before a
+     * save: those a save keeps, from the same look the save takes, and those it leaves out. Empty when the
+     * player isn't editing or the structure isn't placed yet.
+     */
+    public static List<PlacedStructure.Listed> changes(ServerPlayer player) {
+        Plot plot = plotOf(player);
+        if (plot == null || plot.placed == null) {
+            return List.of();
+        }
+        ServerLevel level = EditPlots.level(Players.server(player));
+        copyChanges(level, Integer.MAX_VALUE);
+        return plot.placed.changes(level, plot.jigsawsUnlocked).listed();
+    }
+
     /** The result of a save: whether anything was saved, what to say, and the warnings about changes left out. */
     public record Saved(boolean done, Component message, List<Component> warnings) {
     }

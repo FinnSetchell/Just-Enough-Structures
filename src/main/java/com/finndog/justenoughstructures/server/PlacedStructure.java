@@ -82,6 +82,8 @@ public final class PlacedStructure {
     private final BoundingBox area;
     /** What was placed outside the templates (ground, code-built pieces), to tell changes there. */
     private final Long2ObjectOpenHashMap<BlockState> outside = new Long2ObjectOpenHashMap<>();
+    /** What the blocks in {@link #outside} that hold data were placed with. */
+    private final Long2ObjectOpenHashMap<CompoundTag> outsideData = new Long2ObjectOpenHashMap<>();
     /** Spots whose changes have been saved: what they hold now counts as unchanged. */
     private final Long2ObjectOpenHashMap<BlockState> saved = new Long2ObjectOpenHashMap<>();
     /** What the blocks in {@link #saved} held then, for those that hold data. */
@@ -466,8 +468,38 @@ public final class PlacedStructure {
     public record MobChange(Piece piece, ResourceLocation type, Vec3 local, CompoundTag nbt, boolean added) {
     }
 
-    /** The changes in the plot: those in the pieces, and how many are refused, by why. */
-    public record Changes(List<Change> inPieces, int outside, int codeBuilt, int jigsaws) {
+    /** Where a change in the plot is, which says whether a save keeps it: only those in a piece are kept. */
+    public enum Kind {
+        IN_PIECE, OUTSIDE, CODE_BUILT, LOCKED_JIGSAW
+    }
+
+    /**
+     * One of the player's changes, as a list of them shows it: where it is, the template spot it's in
+     * (null outside every template piece), what the mod placed there and what's there now, both turned as
+     * the plot shows them, each with its data or null for none. A change a save keeps is listed once
+     * for its template spot, however many copies show it; the rest once for each block, as the save's
+     * warnings count them.
+     */
+    public record Listed(BlockPos world, Spot spot, Kind kind, BlockState before, CompoundTag beforeData, BlockState after, CompoundTag afterData) {
+    }
+
+    /** The changes in the plot: those in the pieces, every copy of each, and the list of all of them, refused ones too. */
+    public record Changes(List<Change> inPieces, List<Listed> listed) {
+        public int outside() {
+            return count(Kind.OUTSIDE);
+        }
+
+        public int codeBuilt() {
+            return count(Kind.CODE_BUILT);
+        }
+
+        public int jigsaws() {
+            return count(Kind.LOCKED_JIGSAW);
+        }
+
+        private int count(Kind kind) {
+            return (int) listed.stream().filter(change -> change.kind() == kind).count();
+        }
     }
 
     /**
@@ -478,8 +510,10 @@ public final class PlacedStructure {
      */
     public Changes changes(ServerLevel level, boolean jigsawsUnlocked) {
         Long2ObjectOpenHashMap<Change> owned = spots();
-        int jigsaws = 0;
         List<Change> out = new ArrayList<>();
+        // The first copy of each template spot, as distinct() keeps it.
+        Map<Spot, Listed> inPieces = new LinkedHashMap<>();
+        List<Listed> refused = new ArrayList<>();
         // A full look: what differs is found again here, in case a change went unnoted.
         differing.clear();
         for (Change spot : owned.values()) {
@@ -490,30 +524,38 @@ public final class PlacedStructure {
             }
             differing.add(spot.world().asLong());
             if (lockedJigsaw(here, expected, jigsawsUnlocked)) {
-                jigsaws++;
+                refused.add(listed(level, spot, Kind.LOCKED_JIGSAW, here));
                 continue;
             }
             // A furnace still burning what it holds is kept lit, as that's kept too.
-            BlockState block = inTemplate(spot.piece(), settled(spot, isLit(level.getBlockState(spot.world())) ? level.getBlockState(spot.world()) : here));
-            out.add(new Change(spot.piece(), spot.world(), spot.local(), block, block == null ? null : data(level, spot.world())));
+            BlockState now = settled(spot, isLit(level.getBlockState(spot.world())) ? level.getBlockState(spot.world()) : here);
+            BlockState block = inTemplate(spot.piece(), now);
+            Change change = new Change(spot.piece(), spot.world(), spot.local(), block, block == null ? null : data(level, spot.world()));
+            out.add(change);
+            inPieces.computeIfAbsent(Spot.of(change), key -> listed(level, spot, Kind.IN_PIECE, now));
         }
-        int outsideChanges = 0;
-        int codeBuiltChanges = 0;
         BlockState air = Blocks.AIR.defaultBlockState();
         for (BlockPos pos : BlockPos.betweenClosed(area.minX(), area.minY(), area.minZ(), area.maxX(), area.maxY(), area.maxZ())) {
             long key = pos.asLong();
             if (owned.containsKey(key) || !level.isInWorldBounds(pos)) {
                 continue;
             }
-            if (!EditSwitches.same(byHand(level, pos), outside.getOrDefault(key, air))) {
-                if (inCodeBuilt(pos)) {
-                    codeBuiltChanges++;
-                } else {
-                    outsideChanges++;
-                }
+            BlockState here = byHand(level, pos);
+            BlockState placed = outside.getOrDefault(key, air);
+            if (!EditSwitches.same(here, placed)) {
+                refused.add(new Listed(pos.immutable(), null, inCodeBuilt(pos) ? Kind.CODE_BUILT : Kind.OUTSIDE, placed, outsideData.get(key),
+                        here, data(level, pos)));
             }
         }
-        return new Changes(out, outsideChanges, codeBuiltChanges, jigsaws);
+        List<Listed> listed = new ArrayList<>(inPieces.values());
+        listed.addAll(refused);
+        return new Changes(out, listed);
+    }
+
+    /** A changed spot in a piece, now holding {@code now}, as the list of changes shows it. */
+    private Listed listed(ServerLevel level, Change spot, Kind kind, BlockState now) {
+        return new Listed(spot.world(), Spot.of(spot), kind, spot.block(), BlockData.asPlaced(level, spot.world(), spot.block(), spot.nbt()),
+                now, data(level, spot.world()));
     }
 
     /**
@@ -1068,6 +1110,7 @@ public final class PlacedStructure {
                 continue;
             }
             BlockData.put(level, at, tag);
+            outsideData.put(at.asLong(), BlockData.read(level, at));
         }
     }
 }
