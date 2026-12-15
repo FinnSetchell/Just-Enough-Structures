@@ -86,6 +86,10 @@ public final class JesNetwork {
     public static final int KIND_SAME = 8;
     /** The changes in the edit plot a player is in, for the list they look over before saving. */
     public static final int KIND_EDIT_CHANGES = 9;
+    /** An upload: Pack tools' choices for changes that no longer fit after an update, made all at once before a /reload. */
+    public static final int KIND_CHOICES = 10;
+    /** One palette of a structure piece as the server has it loaded, for the choices' preview. */
+    public static final int KIND_PIECE = 11;
 
     /** Actions for {@link #TABLE_ACTION}. */
     public static final int ACTION_KEEP = 0;
@@ -97,6 +101,8 @@ public final class JesNetwork {
     public static final int TOOLS_RELOAD = 2;
     /** Sets a structure's name in one language, or removes it. */
     public static final int TOOLS_NAME = 3;
+    /** Asks for one palette of a piece, which comes back as a {@link #KIND_PIECE} transfer. */
+    public static final int TOOLS_PIECE = 4;
 
     private static ServerSender serverSender = (player, channel, buf) -> {
     };

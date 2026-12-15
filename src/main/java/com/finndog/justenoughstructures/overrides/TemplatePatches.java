@@ -64,6 +64,11 @@ public final class TemplatePatches {
         return out;
     }
 
+    /** Where changes of this kind are kept. */
+    static PatchStore<?> store(Misfits.Kind kind) {
+        return KINDS.stream().map(each -> each.store().get()).filter(store -> store.kind == kind).findFirst().orElseThrow();
+    }
+
     /** Gives {@code action} each change in use to the template {@code id}, with its kind. */
     static void forEachChange(ResourceLocation id, BiConsumer<Misfits.Kind, PatchStore.Spot> action) {
         for (Kind kind : KINDS) {

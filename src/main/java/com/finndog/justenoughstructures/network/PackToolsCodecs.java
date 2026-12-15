@@ -18,6 +18,7 @@ import static com.finndog.justenoughstructures.network.Codecs.writeState;
 import com.finndog.justenoughstructures.catalog.StructureCatalog;
 import com.finndog.justenoughstructures.catalog.StructureInfo;
 import com.finndog.justenoughstructures.overrides.BlockPatches;
+import com.finndog.justenoughstructures.overrides.Choices;
 import com.finndog.justenoughstructures.overrides.ContainerPatches;
 import com.finndog.justenoughstructures.overrides.LootOverrides;
 import com.finndog.justenoughstructures.overrides.Misfits;
@@ -31,9 +32,13 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Vec3i;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
 
 /** Pack tools as it's sent: the server's rules, everything Pack tools shows, and loot tables being edited. */
@@ -248,6 +253,51 @@ public final class PackToolsCodecs {
 
     public static Draft readDraft(FriendlyByteBuf buf) {
         return new Draft(buf.readResourceLocation(), readText(buf));
+    }
+
+    public static void writeChoices(FriendlyByteBuf buf, List<Choices.Pick> picks) {
+        writeList(buf, picks, (b, pick) -> {
+            b.writeEnum(pick.kind());
+            b.writeResourceLocation(pick.template());
+            b.writeVarInt(pick.palette());
+            b.writeBlockPos(pick.pos());
+            b.writeEnum(pick.choice());
+        });
+    }
+
+    public static List<Choices.Pick> readChoices(FriendlyByteBuf buf) {
+        return readList(buf, b -> new Choices.Pick(b.readEnum(Misfits.Kind.class), b.readResourceLocation(), b.readVarInt(), b.readBlockPos(),
+                b.readEnum(Choices.Choice.class)));
+    }
+
+    /**
+     * One palette of a piece, as the server has it loaded: its size and each block in it, with its data.
+     * No blocks when the server hasn't got the piece or palette, or it's too big to show.
+     */
+    public record Piece(ResourceLocation template, int palette, Vec3i size, List<PieceBlock> blocks) {
+    }
+
+    public record PieceBlock(BlockPos pos, BlockState state, CompoundTag nbt) {
+    }
+
+    public static void writePiece(FriendlyByteBuf buf, Piece piece) {
+        buf.writeResourceLocation(piece.template());
+        buf.writeVarInt(piece.palette());
+        buf.writeVarInt(piece.size().getX());
+        buf.writeVarInt(piece.size().getY());
+        buf.writeVarInt(piece.size().getZ());
+        writeList(buf, piece.blocks(), (b, block) -> {
+            b.writeBlockPos(block.pos());
+            writeState(b, block.state());
+            writeNullableNbt(b, block.nbt());
+        });
+    }
+
+    public static Piece readPiece(FriendlyByteBuf buf) {
+        ResourceLocation template = buf.readResourceLocation();
+        int palette = buf.readVarInt();
+        Vec3i size = new Vec3i(buf.readVarInt(), buf.readVarInt(), buf.readVarInt());
+        return new Piece(template, palette, size, readList(buf, b -> new PieceBlock(b.readBlockPos(), readState(b), readNullableNbt(b))));
     }
 
     /** Text of any length, or null. Loot tables can be longer than a string packet field allows. */

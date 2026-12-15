@@ -1,6 +1,5 @@
 package com.finndog.justenoughstructures.client.screen;
 
-import com.finndog.justenoughstructures.capture.SandboxTerrain;
 import com.finndog.justenoughstructures.capture.StructureSnapshot;
 import com.finndog.justenoughstructures.client.render.Highlight;
 import com.finndog.justenoughstructures.client.render.SnapshotView;
@@ -12,7 +11,6 @@ import it.unimi.dsi.fastutil.longs.Long2ObjectLinkedOpenHashMap;
 import it.unimi.dsi.fastutil.longs.Long2ObjectMap;
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import it.unimi.dsi.fastutil.longs.LongSet;
-import it.unimi.dsi.fastutil.objects.Object2IntOpenHashMap;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -196,38 +194,7 @@ public final class ChangesScreen extends BackdropScreen {
                 data.put(key, tag);
             }
         }
-        List<BlockState> palette = new ArrayList<>();
-        Object2IntOpenHashMap<BlockState> paletteIndex = new Object2IntOpenHashMap<>();
-        int[] positions = new int[states.size()];
-        int[] indices = new int[states.size()];
-        List<CompoundTag> blockEntities = new ArrayList<>();
-        int i = 0;
-        for (Long2ObjectMap.Entry<BlockState> entry : states.long2ObjectEntrySet()) {
-            BlockPos at = BlockPos.of(entry.getLongKey());
-            BlockState state = entry.getValue();
-            int index = paletteIndex.getOrDefault(state, -1);
-            if (index < 0) {
-                index = palette.size();
-                palette.add(state);
-                paletteIndex.put(state, index);
-            }
-            int x = at.getX() - origin.getX(), y = at.getY() - origin.getY(), z = at.getZ() - origin.getZ();
-            positions[i] = StructureSnapshot.pack(x, y, z);
-            indices[i++] = index;
-            CompoundTag tag = data.get(entry.getLongKey());
-            if (tag != null && state.hasBlockEntity()) {
-                CompoundTag local = tag.copy();
-                local.putInt("x", x);
-                local.putInt("y", y);
-                local.putInt("z", z);
-                blockEntities.add(local);
-            }
-        }
-        StructureSnapshot snapshot = new StructureSnapshot(changes.structure(), 0, SandboxTerrain.LAND, origin, size, palette, positions, indices,
-                blockEntities, List.of(), 1);
-        SnapshotView view = new SnapshotView(snapshot);
-        view.createRenderables(level);
-        return view;
+        return PreviewBlocks.view(changes.structure(), level, origin, size, states, data);
     }
 
     /** Shows the structure with its changes undone, or as it is now, from where the camera is and with the layers as they are. */

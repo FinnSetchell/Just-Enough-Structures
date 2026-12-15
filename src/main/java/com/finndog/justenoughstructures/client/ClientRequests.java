@@ -318,6 +318,8 @@ public final class ClientRequests {
             PackToolsRequests.onTools(buf);
         } else if (part.kind() == JesNetwork.KIND_TABLE) {
             PackToolsRequests.onTable(part.requestId(), buf);
+        } else if (part.kind() == JesNetwork.KIND_PIECE) {
+            PackToolsRequests.onPiece(part.requestId(), buf);
         } else if (part.kind() == JesNetwork.KIND_EDIT_CHANGES) {
             Minecraft.getInstance().setScreen(new ChangesScreen(EditCodecs.read(buf)));
         }

@@ -13,6 +13,7 @@ import com.finndog.justenoughstructures.network.Blobs;
 import com.finndog.justenoughstructures.network.JesNetwork;
 import com.finndog.justenoughstructures.network.PackToolsCodecs;
 import com.finndog.justenoughstructures.overrides.BlockPatches;
+import com.finndog.justenoughstructures.overrides.Choices;
 import com.finndog.justenoughstructures.overrides.ContainerPatches;
 import com.finndog.justenoughstructures.overrides.LootOverrides;
 import com.finndog.justenoughstructures.overrides.Misfits;
@@ -374,6 +375,149 @@ public final class MisfitTests {
             // Loaded again without the test's changes when next used.
             ((StructureTemplateManagerAccessor) server.getStructureManager()).justenoughstructures$loaded().remove(WRECK);
         }
+        helper.succeed();
+    }
+
+    /** The one misfit checking every changed piece finds for {@code template} at {@code pos}, failing unless there's exactly one. */
+    private static Misfits.Misfit checked(GameTestHelper helper, ResourceLocation template, Misfits.Kind kind, BlockPos pos) {
+        MinecraftServer server = helper.getLevel().getServer();
+        // Loaded again with the files as they are now.
+        ((StructureTemplateManagerAccessor) server.getStructureManager()).justenoughstructures$loaded().remove(template);
+        List<Misfits.Misfit> found = Misfits.check(server.getStructureManager()).stream()
+                .filter(misfit -> misfit.template().equals(template) && misfit.kind() == kind && misfit.pos().equals(pos)).toList();
+        helper.assertTrue(found.size() <= 1, "expected at most one " + kind + " change at " + pos.toShortString() + " in " + template + " not fitting, got " + found);
+        return found.isEmpty() ? null : found.get(0);
+    }
+
+    private static Choices.Pick pick(Misfits.Misfit misfit, Choices.Choice choice) {
+        return new Choices.Pick(misfit.kind(), misfit.template(), misfit.palette(), misfit.pos(), choice);
+    }
+
+    /** How many entries a change file's removed list has. */
+    private static int removedIn(Path dir, String file) throws IOException {
+        com.google.gson.JsonObject json = com.google.gson.JsonParser.parseString(Files.readString(dir.resolve(file))).getAsJsonObject();
+        return json.has("removed") ? json.getAsJsonArray("removed").size() : 0;
+    }
+
+    /**
+     * Each choice after an update changes the files as it says, and the change fits again or is gone
+     * afterwards. Mine on a block saves it again over the mod's block, the old entry going to the
+     * removed list; The mod's moves it to the removed list. Mine on a chest's or spawner's table or mob
+     * the mod changed makes it over the mod's. Remove them takes away a gone piece's changes. A choice
+     * for a change that fits again, and Mine for one that can't be kept, are left out.
+     */
+    public static void choicesChangeTheSavedFiles(GameTestHelper helper) {
+        MinecraftServer server = helper.getLevel().getServer();
+        StructureTemplate wreck = loaded(helper, WRECK);
+        StructureTemplate.StructureBlockInfo stale = ((StructureTemplateAccessor) wreck).justenoughstructures$palettes().get(PALETTE).blocks().stream()
+                .filter(info -> info.nbt() == null && !info.state().isAir() && info.state() == info.state().getBlock().defaultBlockState()).findFirst().orElse(null);
+        helper.assertTrue(stale != null, "the shipwreck piece has no plain block in palette " + PALETTE);
+        StructureTemplate tower = loaded(helper, TOWER);
+        StructureTemplate.StructureBlockInfo chest = firstBlock(tower, ContainerPatches::hasTable);
+        helper.assertTrue(chest != null, "the watchtower has no container with a loot table");
+        StructureTemplate basin = loaded(helper, BASIN);
+        StructureTemplate.StructureBlockInfo spawner = firstBlock(basin, SpawnerPatches::isSpawner);
+        helper.assertTrue(spawner != null, "the lava basin has no spawner");
+        String table = ContainerPatches.tableOf(chest);
+        String mob = SpawnerPatches.mobOf(spawner.nbt());
+        String staleBlock = """
+                {"template": "%s", "palette": %d, "pos": %s, "original": {"Name": "minecraft:emerald_block"}, "block": {"Name": "minecraft:gold_block"}}
+                """.formatted(WRECK, PALETTE, pos(stale.pos()));
+        Path dir = freshFolder();
+        try {
+            // Mine on a block.
+            write(dir, "blocks.json", staleBlock);
+            Misfits.Misfit block = checked(helper, WRECK, Misfits.Kind.BLOCK, stale.pos());
+            helper.assertTrue(block != null && block.reason() == Misfits.Reason.OTHER_BLOCK, "the block change wasn't found not fitting: " + block);
+            Choices.Result mine = Choices.apply(server.getStructureManager(), List.of(pick(block, Choices.Choice.MINE)));
+            BlockPatches.Patch kept = BlockPatches.find(WRECK, PALETTE, stale.pos());
+            helper.assertTrue(mine.done() == 1 && mine.problem() == null, "Mine on a block wasn't carried out: " + mine);
+            helper.assertTrue(kept != null && kept.original() == stale.state() && kept.block() == Blocks.GOLD_BLOCK.defaultBlockState(),
+                    "Mine didn't save the block again over the mod's " + stale.state() + ": " + kept);
+            helper.assertTrue(removedIn(dir, "blocks.json") == 1, "Mine didn't keep the old block change in the removed list");
+            helper.assertTrue(checked(helper, WRECK, Misfits.Kind.BLOCK, stale.pos()) == null, "the block change kept with Mine still doesn't fit");
+
+            // The mod's on a block, then a choice for a change that's gone already.
+            write(dir, "blocks.json", staleBlock);
+            block = checked(helper, WRECK, Misfits.Kind.BLOCK, stale.pos());
+            Choices.Result mods = Choices.apply(server.getStructureManager(), List.of(pick(block, Choices.Choice.MODS)));
+            helper.assertTrue(mods.done() == 1 && BlockPatches.find(WRECK, PALETTE, stale.pos()) == null && removedIn(dir, "blocks.json") == 1,
+                    "The mod's didn't move the block change to the removed list: " + mods);
+            Choices.Result again = Choices.apply(server.getStructureManager(), List.of(pick(block, Choices.Choice.MODS), pick(block, Choices.Choice.MINE)));
+            helper.assertTrue(again.done() == 0 && again.problem() == null && removedIn(dir, "blocks.json") == 1,
+                    "choices for a change that's gone were carried out: " + again);
+
+            // Mine on a chest whose table the mod changed.
+            write(dir, "containers.json", """
+                    {"template": "%s", "pos": %s, "block": "%s", "original": "minecraft:chests/simple_dungeon", "table": "minecraft:chests/igloo_chest"}
+                    """.formatted(TOWER, pos(chest.pos()), SpawnerPatches.blockOf(chest)));
+            Misfits.Misfit container = checked(helper, TOWER, Misfits.Kind.CONTAINER, chest.pos());
+            helper.assertTrue(container != null && container.reason() == Misfits.Reason.CHANGED, "the chest change wasn't found not fitting: " + container);
+            Choices.Result chestMine = Choices.apply(server.getStructureManager(), List.of(pick(container, Choices.Choice.MINE)));
+            ContainerPatches.Patch chestKept = ContainerPatches.find(TOWER, chest.pos());
+            helper.assertTrue(chestMine.done() == 1 && chestKept != null && table.equals(chestKept.original())
+                            && chestKept.table().toString().equals("minecraft:chests/igloo_chest") && removedIn(dir, "containers.json") == 1,
+                    "Mine didn't make the chest change over the mod's table " + table + ": " + chestKept);
+            helper.assertTrue(checked(helper, TOWER, Misfits.Kind.CONTAINER, chest.pos()) == null, "the chest change kept with Mine still doesn't fit");
+
+            // Mine on a spawner whose mob the mod changed.
+            write(dir, "spawners.json", """
+                    {"template": "%s", "pos": %s, "block": "%s", "original": "minecraft:zombie", "mob": "minecraft:husk"}
+                    """.formatted(BASIN, pos(spawner.pos()), SpawnerPatches.blockOf(spawner)));
+            Misfits.Misfit spawnerMisfit = checked(helper, BASIN, Misfits.Kind.SPAWNER, spawner.pos());
+            helper.assertTrue(spawnerMisfit != null && spawnerMisfit.reason() == Misfits.Reason.CHANGED, "the spawner change wasn't found not fitting: " + spawnerMisfit);
+            Choices.Result spawnerMine = Choices.apply(server.getStructureManager(), List.of(pick(spawnerMisfit, Choices.Choice.MINE)));
+            SpawnerPatches.Patch spawnerKept = SpawnerPatches.find(BASIN, spawner.pos());
+            helper.assertTrue(spawnerMine.done() == 1 && spawnerKept != null && mob.equals(spawnerKept.original()) && "minecraft:husk".equals(spawnerKept.mob())
+                            && removedIn(dir, "spawners.json") == 1,
+                    "Mine didn't make the spawner change over the mod's mob " + mob + ": " + spawnerKept);
+            helper.assertTrue(checked(helper, BASIN, Misfits.Kind.SPAWNER, spawner.pos()) == null, "the spawner change kept with Mine still doesn't fit");
+
+            // Remove them for a gone piece: Mine can't be kept, so only The mod's is carried out.
+            write(dir, "blocks.json", """
+                    {"template": "%s", "palette": 0, "pos": [0, 1, 2], "original": {"Name": "minecraft:stone"}, "block": {"Name": "minecraft:gold_block"}}
+                    """.formatted(GONE));
+            Misfits.Misfit gone = checked(helper, GONE, Misfits.Kind.BLOCK, new BlockPos(0, 1, 2));
+            helper.assertTrue(gone != null && gone.reason() == Misfits.Reason.NO_PIECE, "the gone piece's change wasn't found: " + gone);
+            Choices.Result goneMine = Choices.apply(server.getStructureManager(), List.of(pick(gone, Choices.Choice.MINE)));
+            helper.assertTrue(goneMine.done() == 0 && BlockPatches.find(GONE, 0, new BlockPos(0, 1, 2)) != null, "Mine was carried out for a gone piece: " + goneMine);
+            Choices.Result removed = Choices.apply(server.getStructureManager(), List.of(pick(gone, Choices.Choice.MODS)));
+            helper.assertTrue(removed.done() == 1 && checked(helper, GONE, Misfits.Kind.BLOCK, new BlockPos(0, 1, 2)) == null,
+                    "Remove them didn't take away the gone piece's change: " + removed);
+        } catch (IOException e) {
+            throw new AssertionError("couldn't write the test's files", e);
+        } finally {
+            leaveFolder();
+            for (ResourceLocation id : List.of(WRECK, TOWER, BASIN)) {
+                ((StructureTemplateManagerAccessor) server.getStructureManager()).justenoughstructures$loaded().remove(id);
+            }
+        }
+        helper.succeed();
+    }
+
+    /**
+     * Pack tools' choices and the piece sent for their preview come through the network as they went in,
+     * and the piece is one palette as loaded, or no blocks for a palette the piece doesn't have.
+     */
+    public static void choicesAndPieceRoundTrip(GameTestHelper helper) {
+        MinecraftServer server = helper.getLevel().getServer();
+        List<Choices.Pick> picks = List.of(new Choices.Pick(Misfits.Kind.BLOCK, WRECK, PALETTE, new BlockPos(1, 2, 3), Choices.Choice.MINE),
+                new Choices.Pick(Misfits.Kind.MOB, GONE, -1, new BlockPos(-4, 0, 70000), Choices.Choice.MODS));
+        byte[] written = Blobs.toBytes(helper.getLevel().registryAccess(), buf -> PackToolsCodecs.writeChoices(buf, picks));
+        List<Choices.Pick> read = PackToolsCodecs.readChoices(Blobs.fromBytes(helper.getLevel().registryAccess(), written));
+        helper.assertTrue(read.equals(picks), "the choices came back as " + read);
+
+        StructureTemplate wreck = loaded(helper, WRECK);
+        List<StructureTemplate.StructureBlockInfo> blocks = ((StructureTemplateAccessor) wreck).justenoughstructures$palettes().get(PALETTE).blocks();
+        PackToolsCodecs.Piece piece = PackToolsServer.piece(server, WRECK, PALETTE);
+        helper.assertTrue(piece.size().equals(wreck.getSize()) && piece.blocks().size() == blocks.size(),
+                "the piece was sent with " + piece.blocks().size() + " blocks of " + blocks.size() + ", " + piece.size() + " big");
+        byte[] pieceBytes = Blobs.toBytes(helper.getLevel().registryAccess(), buf -> PackToolsCodecs.writePiece(buf, piece));
+        PackToolsCodecs.Piece back = PackToolsCodecs.readPiece(Blobs.fromBytes(helper.getLevel().registryAccess(), pieceBytes));
+        helper.assertTrue(back.template().equals(WRECK) && back.palette() == PALETTE && back.size().equals(piece.size()) && back.blocks().equals(piece.blocks()),
+                "the piece didn't come back as it went");
+        helper.assertTrue(PackToolsServer.piece(server, WRECK, 99).blocks().isEmpty() && PackToolsServer.piece(server, GONE, 0).blocks().isEmpty(),
+                "a piece was sent for a palette or piece there isn't");
         helper.succeed();
     }
 

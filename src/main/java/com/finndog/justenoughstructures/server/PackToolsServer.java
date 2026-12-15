@@ -4,6 +4,8 @@ import com.finndog.justenoughstructures.JesLog;
 import com.finndog.justenoughstructures.JustEnoughStructures;
 import com.finndog.justenoughstructures.Players;
 import com.finndog.justenoughstructures.Regs;
+import com.finndog.justenoughstructures.capture.LoadedPieces;
+import com.finndog.justenoughstructures.capture.StructureSnapshot;
 import com.finndog.justenoughstructures.catalog.StructureCatalog;
 import com.finndog.justenoughstructures.catalog.StructureInfo;
 import com.finndog.justenoughstructures.loot.LootOdds;
@@ -15,6 +17,7 @@ import com.finndog.justenoughstructures.network.Messages;
 import com.finndog.justenoughstructures.network.PackToolsCodecs;
 import com.finndog.justenoughstructures.network.JesNetwork;
 import com.finndog.justenoughstructures.overrides.BlockPatches;
+import com.finndog.justenoughstructures.overrides.Choices;
 import com.finndog.justenoughstructures.overrides.ContainerPatches;
 import com.finndog.justenoughstructures.overrides.LootOverrides;
 import com.finndog.justenoughstructures.overrides.Misfits;
@@ -38,6 +41,7 @@ import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Vec3i;
 import net.minecraft.core.Registry;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
@@ -441,6 +445,45 @@ public final class PackToolsServer {
         sendEditReply(player, requestId, allowed(player, () -> reload(Players.server(player))), null);
     }
 
+    /**
+     * Sends one palette of a piece as it's loaded now, for the choices' preview: with each change that fits
+     * already in it, and each that doesn't left out. A change made for every palette shows the first.
+     */
+    public static void onRequestPiece(ServerPlayer player, int requestId, ResourceLocation template, int palette) {
+        // Someone who can't use Pack tools gets no blocks, so their screen isn't left waiting.
+        PackToolsCodecs.Piece piece = PackToolsAccess.allowed(player) ? piece(Players.server(player), template, palette)
+                : new PackToolsCodecs.Piece(template, palette, Vec3i.ZERO, List.of());
+        JesServer.sendBlob(player, JesNetwork.KIND_PIECE, requestId,
+                Blobs.deflate(Blobs.toBytes(player.level().registryAccess(), buf -> PackToolsCodecs.writePiece(buf, piece))));
+    }
+
+    /** One palette of a piece as it's loaded now, or no blocks if there's no such piece or palette, or it's too big to show. */
+    public static PackToolsCodecs.Piece piece(MinecraftServer server, ResourceLocation template, int palette) {
+        int index = Math.max(0, palette);
+        Optional<StructureTemplate> loaded = LoadedPieces.during(server, () -> server.getStructureManager().get(template));
+        List<StructureTemplate.Palette> palettes = loaded.map(each -> ((StructureTemplateAccessor) each).justenoughstructures$palettes()).orElse(List.of());
+        Vec3i size = loaded.map(StructureTemplate::getSize).orElse(Vec3i.ZERO);
+        if (index >= palettes.size() || size.getX() > StructureSnapshot.MAX_SIZE || size.getY() > StructureSnapshot.MAX_SIZE
+                || size.getZ() > StructureSnapshot.MAX_SIZE) {
+            return new PackToolsCodecs.Piece(template, palette, size, List.of());
+        }
+        List<PackToolsCodecs.PieceBlock> blocks = new ArrayList<>();
+        for (StructureTemplate.StructureBlockInfo info : palettes.get(index).blocks()) {
+            blocks.add(new PackToolsCodecs.PieceBlock(info.pos(), info.state(), info.nbt() == null ? null : info.nbt().copy()));
+        }
+        return new PackToolsCodecs.Piece(template, palette, size, blocks);
+    }
+
+    /** Carries out Pack tools' choices for changes that no longer fit, then reloads so they're used at once. */
+    public static Component choose(MinecraftServer server, List<Choices.Pick> picks) {
+        Choices.Result result = Choices.apply(server.getStructureManager(), picks);
+        if (result.done() > 0) {
+            reload(server);
+        }
+        return result.problem() != null ? result.problem()
+                : Component.translatable("screen.justenoughstructures.choices.done", result.done());
+    }
+
     public static void onContainerAction(ServerPlayer player, int requestId, ResourceLocation template, BlockPos pos, ResourceLocation table) {
         Component reply = table == null ? unpatchContainer(player, template, pos) : patchContainer(player, template, pos, table);
         sendEditReply(player, requestId, reply, null);
@@ -486,6 +529,17 @@ public final class PackToolsServer {
                 buf.writeVarInt(done.requestId());
                 LootCodecs.writeItems(buf, draftRoll(player, roll));
                 JesNetwork.send(player, JesNetwork.LOOT, buf);
+                return;
+            }
+            if (done.kind() == JesNetwork.KIND_CHOICES) {
+                List<Choices.Pick> picks;
+                try {
+                    picks = PackToolsCodecs.readChoices(Blobs.fromBytes(server.registryAccess(), Blobs.inflate(done.bytes(), Uploads.MOST_UNPACKED)));
+                } catch (RuntimeException e) {
+                    JesLog.warnOnce("upload:" + player.getUUID(), "Ignoring an upload from {} that didn't read: {}", player.getName().getString(), e.getMessage());
+                    return;
+                }
+                sendEditReply(player, done.requestId(), choose(server, picks), null);
                 return;
             }
             PackToolsCodecs.Draft draft;

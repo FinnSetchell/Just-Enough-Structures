@@ -218,7 +218,7 @@ public final class Requests {
      * A Pack tools action on {@link JesNetwork#TOOLS_ACTION}: the request id, which action, then its
      * fields. {@link #read} gives null for an action this version doesn't know, which gets no reply.
      */
-    public sealed interface ToolsAction extends Request permits SaveRules, SaveStructure, Reload, SaveName {
+    public sealed interface ToolsAction extends Request permits SaveRules, SaveStructure, Reload, SaveName, Piece {
         int requestId();
 
         int action();
@@ -249,6 +249,8 @@ public final class Requests {
             } else if (action == JesNetwork.TOOLS_NAME) {
                 return new SaveName(requestId, buf.readResourceLocation(), buf.readUtf(StructureNameFiles.MAX_LANGUAGE),
                         buf.readUtf(StructureNameFiles.MAX_NAME));
+            } else if (action == JesNetwork.TOOLS_PIECE) {
+                return new Piece(requestId, buf.readResourceLocation(), buf.readVarInt());
             }
             return null;
         }
@@ -306,6 +308,20 @@ public final class Requests {
             buf.writeResourceLocation(id);
             buf.writeUtf(language, StructureNameFiles.MAX_LANGUAGE);
             buf.writeUtf(name, StructureNameFiles.MAX_NAME);
+        }
+    }
+
+    /** Asks for one palette of a piece as the server has it loaded; a change made for every palette shows the first. */
+    public record Piece(int requestId, ResourceLocation template, int palette) implements ToolsAction {
+        @Override
+        public int action() {
+            return JesNetwork.TOOLS_PIECE;
+        }
+
+        @Override
+        public void writeFields(FriendlyByteBuf buf) {
+            buf.writeResourceLocation(template);
+            buf.writeVarInt(palette);
         }
     }
 }

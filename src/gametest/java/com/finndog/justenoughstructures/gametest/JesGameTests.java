@@ -1549,6 +1549,16 @@ public final class JesGameTests {
     }
 
     @GameTest(template = EMPTY_STRUCTURE)
+    public void choicesChangeTheSavedFiles(GameTestHelper helper) {
+        MisfitTests.choicesChangeTheSavedFiles(helper);
+    }
+
+    @GameTest(template = EMPTY_STRUCTURE)
+    public void choicesAndPieceRoundTrip(GameTestHelper helper) {
+        MisfitTests.choicesAndPieceRoundTrip(helper);
+    }
+
+    @GameTest(template = EMPTY_STRUCTURE)
     public void blockEditOverUnchangedDataApplies(GameTestHelper helper) {
         BlockEditTests.blockEditOverUnchangedDataApplies(helper);
     }

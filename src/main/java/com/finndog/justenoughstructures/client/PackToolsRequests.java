@@ -5,6 +5,7 @@ import com.finndog.justenoughstructures.network.Blobs;
 import com.finndog.justenoughstructures.network.JesNetwork;
 import com.finndog.justenoughstructures.network.PackToolsCodecs;
 import com.finndog.justenoughstructures.network.Requests;
+import com.finndog.justenoughstructures.overrides.Choices;
 import com.finndog.justenoughstructures.overrides.LootOverrides;
 import com.finndog.justenoughstructures.overrides.StructureNameFiles;
 import com.finndog.justenoughstructures.server.PackToolsState;
@@ -29,6 +30,7 @@ public final class PackToolsRequests {
     private static Map<ResourceLocation, LootOverrides.Status> overrides = Map.of();
     private static int nextUploadId = 1;
     private static final Map<Integer, CompletableFuture<PackToolsCodecs.TableReply>> TABLES = new HashMap<>();
+    private static final Map<Integer, CompletableFuture<PackToolsCodecs.Piece>> PIECES = new HashMap<>();
     private static final Map<Integer, CompletableFuture<EditReply>> EDITS = new HashMap<>();
     /** Pending request for the Pack tools state, and the last state received. */
     private static CompletableFuture<PackToolsState> tools;
@@ -134,6 +136,16 @@ public final class PackToolsRequests {
         return ClientRequests.ask(TABLES, requestId -> ClientRequests.send(new Requests.Table(requestId, id)));
     }
 
+    /** Gets one palette of a piece as the server has it loaded, for the choices' preview. */
+    public static CompletableFuture<PackToolsCodecs.Piece> piece(ResourceLocation template, int palette) {
+        return ClientRequests.ask(PIECES, requestId -> ClientRequests.send(new Requests.Piece(requestId, template, palette)));
+    }
+
+    /** Sends the choices for changes that no longer fit, all at once; the server reloads once it has made them. */
+    public static CompletableFuture<EditReply> choose(List<Choices.Pick> picks) {
+        return ClientRequests.ask(EDITS, requestId -> sendUpload(JesNetwork.KIND_CHOICES, requestId, buf -> PackToolsCodecs.writeChoices(buf, picks)));
+    }
+
     /** Gets the odds of an edit that isn't saved yet. */
     public static CompletableFuture<EditReply> draftOdds(ResourceLocation id, String json) {
         return upload(JesNetwork.KIND_DRAFT, id, json);
@@ -200,6 +212,13 @@ public final class PackToolsRequests {
     }
 
     /** A loot table for the editor, for the request with this id. */
+    static void onPiece(int requestId, FriendlyByteBuf buf) {
+        CompletableFuture<PackToolsCodecs.Piece> future = PIECES.remove(requestId);
+        if (future != null) {
+            future.complete(PackToolsCodecs.readPiece(buf));
+        }
+    }
+
     static void onTable(int requestId, FriendlyByteBuf buf) {
         CompletableFuture<PackToolsCodecs.TableReply> future = TABLES.remove(requestId);
         if (future != null) {

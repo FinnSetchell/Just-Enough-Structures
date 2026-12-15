@@ -204,10 +204,14 @@ final class ToolsOverview extends ToolsSection {
             g.renderItem(new ItemStack(Items.FILLED_MAP), x + 2 + (PICTURE - 16) / 2, y + 2 + (PICTURE - 16) / 2);
         }
         int textX = x + PICTURE + 8;
+        Component look = Component.translatable("screen.justenoughstructures.tools.look");
+        int lookX = x + w - 4 - ui.buttonWidth(look);
+        ui.button(g, look, lookX, y + (PICTURE + 4 - ToolsUi.BUTTON) / 2, true,
+                () -> net.minecraft.client.Minecraft.getInstance().setScreen(new ChoicesScreen(screen, screen.state(), entry)));
         String name = entry.structure() != null ? StructureNames.structure(entry.structure()) : templateName(entry.piece());
-        Gui.drawClipped(g, font, name, textX, y + 7, x + w - 2 - textX, ToolsUi.TEXT, false);
+        Gui.drawClipped(g, font, name, textX, y + 7, lookX - 4 - textX, ToolsUi.TEXT, false);
         Gui.fineClipped(g, font, Component.translatable("screen.justenoughstructures.tools.needs_choice", entry.misfits().size(), entry.fit()).getString(),
-                textX, y + 19, x + w - 2 - textX, Gui.labelSoft());
+                textX, y + 19, lookX - 4 - textX, Gui.labelSoft());
         y += PICTURE + 4;
         for (Misfits.Misfit misfit : entry.misfits()) {
             y += misfitRow(g, ui, x + INDENT, y, w - INDENT, misfit);
