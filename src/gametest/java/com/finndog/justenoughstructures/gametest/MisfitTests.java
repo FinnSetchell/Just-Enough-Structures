@@ -562,6 +562,7 @@ public final class MisfitTests {
         String mob = SpawnerPatches.mobOf(spawner.nbt());
         BlockPos zombieAt = new BlockPos(1, 1, 1);
         ServerConfig.Settings settings = ServerConfig.get();
+        Path configRoot = JustEnoughStructures.configDir().getParent();
         Path dir = freshFolder();
         try {
             ServerConfig.set(settings.withContainerChanges(true));
@@ -601,8 +602,8 @@ public final class MisfitTests {
             helper.assertTrue(goneMods.done() == 1 && SpawnerPatches.find(BASIN, spawner.pos()) == null && removedIn(dir, "spawners.json") == 1,
                     "The mod's didn't move the spawner change for a chest to the removed list: " + goneMods);
 
-            // Mine on a chest's and a spawner's change while chest and spawner changes are turned off: both
-            // refused, Pack tools is told the first problem, and nothing is reloaded or changed.
+            // Mine on a chest's and a spawner's change once chest and spawner changes are turned off, while that
+            // waits for the /reload: both refused, Pack tools is told the first problem, and nothing is changed.
             StructureTemplate.StructureBlockInfo chest = firstBlock(loaded(helper, TOWER), ContainerPatches::hasTable);
             helper.assertTrue(chest != null, "the watchtower has no container with a loot table");
             write(dir, "containers.json", """
@@ -614,7 +615,10 @@ public final class MisfitTests {
             Misfits.Misfit container = checked(helper, TOWER, Misfits.Kind.CONTAINER, chest.pos());
             changed = checked(helper, BASIN, Misfits.Kind.SPAWNER, spawner.pos());
             helper.assertTrue(container != null && changed != null, "the chest's and spawner's changes weren't found not fitting: " + container + ", " + changed);
-            ServerConfig.set(settings.withContainerChanges(false));
+            JustEnoughStructures.setConfigDir(Files.createTempDirectory("jes-choices-off"));
+            PackToolsServer.saveRules(server, ServerConfig.get().withContainerChanges(false));
+            helper.assertTrue(!ServerConfig.get().containerChanges() && PackToolsServer.containerChangesInUse(),
+                    "turning changes off in the rules didn't wait for the /reload");
             Component off = PackToolsServer.choose(server, List.of(pick(container, Choices.Choice.MINE), pick(changed, Choices.Choice.MINE)));
             helper.assertTrue(off.getContents() instanceof TranslatableContents said && said.getKey().endsWith("container.turned_off"),
                     "Mine with chest and spawner changes turned off was answered with " + off.getString());
@@ -626,6 +630,7 @@ public final class MisfitTests {
         } catch (IOException e) {
             throw new AssertionError("couldn't write the test's files", e);
         } finally {
+            JustEnoughStructures.setConfigDir(configRoot);
             ServerConfig.set(settings);
             PackToolsServer.reloaded();
             leaveFolder();
