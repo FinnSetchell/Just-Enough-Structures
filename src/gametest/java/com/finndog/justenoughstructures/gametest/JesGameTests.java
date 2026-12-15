@@ -1554,6 +1554,21 @@ public final class JesGameTests {
     }
 
     @GameTest(template = EMPTY_STRUCTURE)
+    public void choosingTheModsForMobsAndSpawners(GameTestHelper helper) {
+        MisfitTests.choosingTheModsForMobsAndSpawners(helper);
+    }
+
+    @GameTest(template = EMPTY_STRUCTURE)
+    public void choicesFromPlayersWithoutPackToolsAreRefused(GameTestHelper helper) {
+        MisfitTests.choicesFromPlayersWithoutPackToolsAreRefused(helper);
+    }
+
+    @GameTest(template = EMPTY_STRUCTURE)
+    public void uploadsAndPiecesAreAnswered(GameTestHelper helper) {
+        MisfitTests.uploadsAndPiecesAreAnswered(helper);
+    }
+
+    @GameTest(template = EMPTY_STRUCTURE)
     public void choicesAndPieceRoundTrip(GameTestHelper helper) {
         MisfitTests.choicesAndPieceRoundTrip(helper);
     }

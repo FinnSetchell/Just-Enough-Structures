@@ -351,37 +351,43 @@ public final class EditChangesListTests {
                             "a game without JES was sent " + plain.size() + " messages and told " + result[0].message());
                     check(!helpCommands(player).contains("/jes edit changes"), "the help offers a game without JES the list of changes");
 
+                    // Only for this step: leaving the plot sends its outlines over the real network, and NeoForge refuses
+                    // those on a test connection that never agreed the channel.
                     modded[0] = true;
-                    check(helpCommands(player).contains("/jes edit changes"), "the help doesn't offer the list of changes: " + helpCommands(player));
-                    List<byte[]> sent = MessageTests.sent(player, JesNetwork.TRANSFER, () -> result[0] = EditSessions.sendChanges(player));
-                    check(result[0].done() && result[0].message() == null, "sending the list said " + result[0].message());
-                    check(sent.size() == 1, "the list went in " + sent.size() + " messages");
-                    Blobs.Part part = Blobs.Part.read(Blobs.fromBytes(plot.level().registryAccess(), sent.get(0)));
-                    check(part.kind() == JesNetwork.KIND_EDIT_CHANGES && part.count() == 1, "the list went as kind " + part.kind() + " in " + part.count() + " parts");
-                    EditCodecs.Changes changes = EditCodecs.read(Blobs.fromBytes(plot.level().registryAccess(), Blobs.inflate(part.data())));
-                    List<PlacedStructure.Listed> listed = EditSessions.changes(player);
-                    check(changes.structure().equals(EditDataTests.OUTPOST) && changes.shown().equals(plot.placed().shown()) && changes.listed().equals(listed)
-                            && listed.size() == 1, "the list sent was " + changes.structure() + " " + names(changes.listed()) + ", not " + names(listed));
-                    BoundingBox shown = plot.placed().shown();
-                    List<PlacedStructure.Piece> grid = plot.placed().grid();
-                    check(!grid.isEmpty() && grid.stream().noneMatch(cell -> shown.intersects(cell.box()))
-                                    && plot.placed().pieces().stream().filter(piece -> !grid.contains(piece))
-                                    .allMatch(piece -> shown.isInside(new BlockPos(piece.box().minX(), piece.box().minY(), piece.box().minZ()))
-                                            && shown.isInside(new BlockPos(piece.box().maxX(), piece.box().maxY(), piece.box().maxZ()))),
-                            "the structure's bounds " + shown + " take in the grid or miss some of its pieces");
-                    // The gold shows at every copy of its spot in the structure, each sent for the preview, and none in the grid.
-                    List<BlockPos> inShown = plot.copies(spots.get(0)).stream().filter(shown::isInside).toList();
-                    List<BlockPos> sentAt = changes.copies().stream().map(PlacedStructure.Listed::world).toList();
-                    check(!inShown.isEmpty() && sentAt.size() == inShown.size() && sentAt.containsAll(inShown)
-                                    && changes.copies().stream().allMatch(copy -> copy.kind() == PlacedStructure.Kind.IN_PIECE
-                                    && copy.spot().equals(listed.get(0).spot()) && copy.after().is(Blocks.GOLD_BLOCK)),
-                            "the copies sent for the preview were " + names(changes.copies()) + ", not the gold at " + inShown);
+                    try {
+                        check(helpCommands(player).contains("/jes edit changes"), "the help doesn't offer the list of changes: " + helpCommands(player));
+                        List<byte[]> sent = MessageTests.sent(player, JesNetwork.TRANSFER, () -> result[0] = EditSessions.sendChanges(player));
+                        check(result[0].done() && result[0].message() == null, "sending the list said " + result[0].message());
+                        check(sent.size() == 1, "the list went in " + sent.size() + " messages");
+                        Blobs.Part part = Blobs.Part.read(Blobs.fromBytes(plot.level().registryAccess(), sent.get(0)));
+                        check(part.kind() == JesNetwork.KIND_EDIT_CHANGES && part.count() == 1, "the list went as kind " + part.kind() + " in " + part.count() + " parts");
+                        EditCodecs.Changes changes = EditCodecs.read(Blobs.fromBytes(plot.level().registryAccess(), Blobs.inflate(part.data())));
+                        List<PlacedStructure.Listed> listed = EditSessions.changes(player);
+                        check(changes.structure().equals(EditDataTests.OUTPOST) && changes.shown().equals(plot.placed().shown()) && changes.listed().equals(listed)
+                                && listed.size() == 1, "the list sent was " + changes.structure() + " " + names(changes.listed()) + ", not " + names(listed));
+                        BoundingBox shown = plot.placed().shown();
+                        List<PlacedStructure.Piece> grid = plot.placed().grid();
+                        check(!grid.isEmpty() && grid.stream().noneMatch(cell -> shown.intersects(cell.box()))
+                                        && plot.placed().pieces().stream().filter(piece -> !grid.contains(piece))
+                                        .allMatch(piece -> shown.isInside(new BlockPos(piece.box().minX(), piece.box().minY(), piece.box().minZ()))
+                                                && shown.isInside(new BlockPos(piece.box().maxX(), piece.box().maxY(), piece.box().maxZ()))),
+                                "the structure's bounds " + shown + " take in the grid or miss some of its pieces");
+                        // The gold shows at every copy of its spot in the structure, each sent for the preview, and none in the grid.
+                        List<BlockPos> inShown = plot.copies(spots.get(0)).stream().filter(shown::isInside).toList();
+                        List<BlockPos> sentAt = changes.copies().stream().map(PlacedStructure.Listed::world).toList();
+                        check(!inShown.isEmpty() && sentAt.size() == inShown.size() && sentAt.containsAll(inShown)
+                                        && changes.copies().stream().allMatch(copy -> copy.kind() == PlacedStructure.Kind.IN_PIECE
+                                        && copy.spot().equals(listed.get(0).spot()) && copy.after().is(Blocks.GOLD_BLOCK)),
+                                "the copies sent for the preview were " + names(changes.copies()) + ", not the gold at " + inShown);
 
-                    ServerConfig.set(TestSupport.packToolsFor(4));
-                    List<byte[]> denied = MessageTests.sent(player, JesNetwork.TRANSFER, () -> result[0] = EditSessions.sendChanges(player));
-                    check(denied.isEmpty() && !result[0].done(), "a player who can't use Pack tools was sent " + denied.size() + " messages");
-                    ServerConfig.set(TestSupport.packToolsFor(0));
-                    return true;
+                        ServerConfig.set(TestSupport.packToolsFor(4));
+                        List<byte[]> denied = MessageTests.sent(player, JesNetwork.TRANSFER, () -> result[0] = EditSessions.sendChanges(player));
+                        check(denied.isEmpty() && !result[0].done(), "a player who can't use Pack tools was sent " + denied.size() + " messages");
+                        ServerConfig.set(TestSupport.packToolsFor(0));
+                        return true;
+                    } finally {
+                        modded[0] = false;
+                    }
                 }), () -> JesNetwork.setServerCanSend(canSendBefore));
     }
 

@@ -6,12 +6,14 @@ import static com.finndog.justenoughstructures.gametest.TestSupport.firstBlock;
 import static com.finndog.justenoughstructures.gametest.TestSupport.packToolsFor;
 
 import com.finndog.justenoughstructures.Ids;
+import com.finndog.justenoughstructures.Nbt;
 import com.finndog.justenoughstructures.client.screen.NeedsLook;
 import com.finndog.justenoughstructures.loot.StructureScan;
 import com.finndog.justenoughstructures.mixin.StructureTemplateAccessor;
 import com.finndog.justenoughstructures.mixin.StructureTemplateManagerAccessor;
 import com.finndog.justenoughstructures.network.Blobs;
 import com.finndog.justenoughstructures.network.JesNetwork;
+import com.finndog.justenoughstructures.network.Messages;
 import com.finndog.justenoughstructures.network.PackToolsCodecs;
 import com.finndog.justenoughstructures.overrides.BlockPatches;
 import com.finndog.justenoughstructures.overrides.Choices;
@@ -20,6 +22,7 @@ import com.finndog.justenoughstructures.overrides.LootOverrides;
 import com.finndog.justenoughstructures.overrides.Misfits;
 import com.finndog.justenoughstructures.overrides.MobPatches;
 import com.finndog.justenoughstructures.overrides.SpawnerPatches;
+import com.finndog.justenoughstructures.server.EditSessions;
 import com.finndog.justenoughstructures.server.PackToolsServer;
 import com.finndog.justenoughstructures.server.PackToolsState;
 import com.finndog.justenoughstructures.server.ServerConfig;
@@ -492,7 +495,7 @@ public final class MisfitTests {
             Choices.Result chestBlockMine = Choices.apply(server.getStructureManager(), List.of(pick(chestBlock, Choices.Choice.MINE)));
             BlockPatches.Patch overChest = BlockPatches.find(TOWER, 0, chest.pos());
             helper.assertTrue(chestBlockMine.done() == 1 && overChest != null && overChest.original() == chest.state() && overChest.originalNbt() != null
-                            && table.equals(overChest.originalNbt().getString("LootTable")),
+                            && table.equals(Nbt.string(overChest.originalNbt(), "LootTable")),
                     "Mine on the chest's block wasn't made over the mod's own chest with " + table + ": " + overChest);
             helper.assertTrue(checked(helper, TOWER, Misfits.Kind.BLOCK, chest.pos()) == null, "the chest's block change kept with Mine still doesn't fit");
 
@@ -542,6 +545,201 @@ public final class MisfitTests {
             }
         }
         helper.succeed();
+    }
+
+    /**
+     * The mod's on a mob change or a spawner change that no longer fits moves it to its file's removed
+     * list, so it isn't made any more and doesn't need a look. Mine on a mob the piece hasn't got is left
+     * out, as there's nothing to keep it against.
+     */
+    public static void choosingTheModsForMobsAndSpawners(GameTestHelper helper) {
+        MinecraftServer server = helper.getLevel().getServer();
+        loaded(helper, WRECK);
+        StructureTemplate basin = loaded(helper, BASIN);
+        StructureTemplate.StructureBlockInfo spawner = firstBlock(basin, SpawnerPatches::isSpawner);
+        helper.assertTrue(spawner != null, "the lava basin has no spawner");
+        String block = SpawnerPatches.blockOf(spawner).toString();
+        String mob = SpawnerPatches.mobOf(spawner.nbt());
+        BlockPos zombieAt = new BlockPos(1, 1, 1);
+        ServerConfig.Settings settings = ServerConfig.get();
+        Path dir = freshFolder();
+        try {
+            ServerConfig.set(settings.withContainerChanges(true));
+            PackToolsServer.reloaded();
+            // A zombie taken out that the piece hasn't got.
+            write(dir, "mobs.json", """
+                    {"template": "%s", "pos": %s, "type": "minecraft:zombie", "at": [1.5, 1.0, 1.5]}
+                    """.formatted(WRECK, pos(zombieAt)));
+            Misfits.Misfit mobMisfit = checked(helper, WRECK, Misfits.Kind.MOB, zombieAt);
+            helper.assertTrue(mobMisfit != null && mobMisfit.reason() == Misfits.Reason.NO_MOB, "the mob change wasn't found not fitting: " + mobMisfit);
+            Choices.Result mobMine = Choices.apply(server.getStructureManager(), List.of(pick(mobMisfit, Choices.Choice.MINE)));
+            helper.assertTrue(mobMine.done() == 0 && mobMine.problem() == null && MobPatches.all().size() == 1 && removedIn(dir, "mobs.json") == 0,
+                    "Mine on a mob the piece hasn't got was carried out: " + mobMine + ", " + MobPatches.all());
+            Choices.Result mobMods = Choices.apply(server.getStructureManager(), List.of(pick(mobMisfit, Choices.Choice.MODS)));
+            helper.assertTrue(mobMods.done() == 1 && mobMods.problem() == null && MobPatches.all().isEmpty() && removedIn(dir, "mobs.json") == 1,
+                    "The mod's didn't move the mob change to the removed list: " + mobMods + ", " + MobPatches.all());
+            helper.assertTrue(checked(helper, WRECK, Misfits.Kind.MOB, zombieAt) == null, "the mob change taken away with The mod's still needs a look");
+
+            // A spawner whose mob the mod changed.
+            write(dir, "spawners.json", """
+                    {"template": "%s", "pos": %s, "block": "%s", "original": "minecraft:zombie", "mob": "minecraft:husk"}
+                    """.formatted(BASIN, pos(spawner.pos()), block));
+            Misfits.Misfit changed = checked(helper, BASIN, Misfits.Kind.SPAWNER, spawner.pos());
+            helper.assertTrue(changed != null && changed.reason() == Misfits.Reason.CHANGED, "the spawner change wasn't found not fitting: " + changed);
+            Choices.Result spawnerMods = Choices.apply(server.getStructureManager(), List.of(pick(changed, Choices.Choice.MODS)));
+            helper.assertTrue(spawnerMods.done() == 1 && spawnerMods.problem() == null && SpawnerPatches.find(BASIN, spawner.pos()) == null
+                    && removedIn(dir, "spawners.json") == 1, "The mod's didn't move the spawner change to the removed list: " + spawnerMods);
+            helper.assertTrue(checked(helper, BASIN, Misfits.Kind.SPAWNER, spawner.pos()) == null, "the spawner change taken away with The mod's still needs a look");
+
+            // A spawner change made for a chest the piece no longer has there.
+            write(dir, "spawners.json", """
+                    {"template": "%s", "pos": %s, "block": "minecraft:chest", "original": "%s", "mob": "minecraft:husk"}
+                    """.formatted(BASIN, pos(spawner.pos()), mob));
+            Misfits.Misfit noSpawner = checked(helper, BASIN, Misfits.Kind.SPAWNER, spawner.pos());
+            helper.assertTrue(noSpawner != null && noSpawner.reason() == Misfits.Reason.NO_SPAWNER, "the spawner change for a chest wasn't found not fitting: " + noSpawner);
+            Choices.Result goneMods = Choices.apply(server.getStructureManager(), List.of(pick(noSpawner, Choices.Choice.MODS)));
+            helper.assertTrue(goneMods.done() == 1 && SpawnerPatches.find(BASIN, spawner.pos()) == null && removedIn(dir, "spawners.json") == 1,
+                    "The mod's didn't move the spawner change for a chest to the removed list: " + goneMods);
+
+            // Mine on a chest's and a spawner's change while chest and spawner changes are turned off: both
+            // refused, Pack tools is told the first problem, and nothing is reloaded or changed.
+            StructureTemplate.StructureBlockInfo chest = firstBlock(loaded(helper, TOWER), ContainerPatches::hasTable);
+            helper.assertTrue(chest != null, "the watchtower has no container with a loot table");
+            write(dir, "containers.json", """
+                    {"template": "%s", "pos": %s, "block": "%s", "original": "minecraft:chests/simple_dungeon", "table": "minecraft:chests/igloo_chest"}
+                    """.formatted(TOWER, pos(chest.pos()), SpawnerPatches.blockOf(chest)));
+            write(dir, "spawners.json", """
+                    {"template": "%s", "pos": %s, "block": "%s", "original": "minecraft:zombie", "mob": "minecraft:husk"}
+                    """.formatted(BASIN, pos(spawner.pos()), block));
+            Misfits.Misfit container = checked(helper, TOWER, Misfits.Kind.CONTAINER, chest.pos());
+            changed = checked(helper, BASIN, Misfits.Kind.SPAWNER, spawner.pos());
+            helper.assertTrue(container != null && changed != null, "the chest's and spawner's changes weren't found not fitting: " + container + ", " + changed);
+            ServerConfig.set(settings.withContainerChanges(false));
+            Component off = PackToolsServer.choose(server, List.of(pick(container, Choices.Choice.MINE), pick(changed, Choices.Choice.MINE)));
+            helper.assertTrue(off.getContents() instanceof TranslatableContents said && said.getKey().endsWith("container.turned_off"),
+                    "Mine with chest and spawner changes turned off was answered with " + off.getString());
+            Choices.Result spawnerOff = Choices.apply(server.getStructureManager(), List.of(pick(changed, Choices.Choice.MINE)));
+            helper.assertTrue(spawnerOff.done() == 0 && spawnerOff.problem() != null && spawnerOff.problem().getContents() instanceof TranslatableContents key
+                    && key.getKey().endsWith("spawner.turned_off"), "Mine on a spawner with changes turned off wasn't refused: " + spawnerOff);
+            helper.assertTrue(ContainerPatches.find(TOWER, chest.pos()) != null && SpawnerPatches.find(BASIN, spawner.pos()) != null
+                    && removedIn(dir, "containers.json") == 0 && removedIn(dir, "spawners.json") == 0, "Mine with changes turned off changed the saved files");
+        } catch (IOException e) {
+            throw new AssertionError("couldn't write the test's files", e);
+        } finally {
+            ServerConfig.set(settings);
+            PackToolsServer.reloaded();
+            leaveFolder();
+            for (ResourceLocation id : List.of(WRECK, BASIN, TOWER)) {
+                ((StructureTemplateManagerAccessor) server.getStructureManager()).justenoughstructures$loaded().remove(id);
+            }
+        }
+        helper.succeed();
+    }
+
+    /**
+     * Uploads of choices and of edits to undo that don't read are dropped without an answer; undo from a
+     * player who isn't editing says so; and the piece for the choices' preview is sent as loaded to a
+     * player who can use Pack tools, and with no blocks to anyone else.
+     */
+    public static void uploadsAndPiecesAreAnswered(GameTestHelper helper) {
+        MinecraftServer server = helper.getLevel().getServer();
+        ServerPlayer player = TestPlayers.mock(helper);
+        ServerConfig.Settings settings = ServerConfig.get();
+        try {
+            ServerConfig.set(packToolsFor(0));
+            byte[] junk = Blobs.deflate(new byte[]{1, 2, 3});
+            for (int kind : new int[]{JesNetwork.KIND_CHOICES, JesNetwork.KIND_UNDO_EDITS}) {
+                List<byte[]> replies = MessageTests.sent(player, JesNetwork.EDIT_REPLY,
+                        () -> PackToolsServer.onUploadPart(server, player, new Blobs.Part(40 + kind, kind, 40 + kind, 0, 1, junk)));
+                helper.assertTrue(replies.isEmpty(), "an upload of kind " + kind + " that doesn't read was answered");
+            }
+
+            byte[] undo = Blobs.deflate(Blobs.toBytes(server.registryAccess(), buf -> PackToolsCodecs.writePlaces(buf, List.of(BlockPos.ZERO))));
+            String notEditing = upload(helper, server, player, JesNetwork.KIND_UNDO_EDITS, 51, undo);
+            helper.assertTrue(notEditing.endsWith("not_editing"), "undo from a player who isn't editing was answered with " + notEditing);
+            helper.assertTrue(EditSessions.changes(player).isEmpty(), "a player who isn't editing has changes listed");
+            helper.assertTrue(!EditSessions.sendChanges(player).done(), "the changes of a player who isn't editing were sent");
+
+            StructureTemplate wreck = loaded(helper, WRECK);
+            PackToolsCodecs.Piece sent = pieceSent(helper, player, 52);
+            helper.assertTrue(sent.template().equals(WRECK) && sent.palette() == PALETTE && sent.size().equals(wreck.getSize())
+                    && sent.blocks().size() == ((StructureTemplateAccessor) wreck).justenoughstructures$palettes().get(PALETTE).blocks().size(),
+                    "the piece sent has " + sent.blocks().size() + " blocks, " + sent.size() + " big");
+            ServerConfig.set(packToolsFor(4));
+            PackToolsCodecs.Piece refused = pieceSent(helper, player, 53);
+            helper.assertTrue(refused.blocks().isEmpty(), "a player who can't use Pack tools was sent " + refused.blocks().size() + " blocks of a piece");
+        } finally {
+            ServerConfig.set(settings);
+        }
+        helper.succeed();
+    }
+
+    /** The piece {@link PackToolsServer#onRequestPiece} sends {@code player} for the shipwreck piece's palette. */
+    private static PackToolsCodecs.Piece pieceSent(GameTestHelper helper, ServerPlayer player, int requestId) {
+        List<byte[]> sent = MessageTests.sent(player, JesNetwork.TRANSFER, () -> PackToolsServer.onRequestPiece(player, requestId, WRECK, PALETTE));
+        helper.assertTrue(sent.size() == 1, "the piece went in " + sent.size() + " messages");
+        Blobs.Part part = Blobs.Part.read(Blobs.fromBytes(player.level().registryAccess(), sent.get(0)));
+        helper.assertTrue(part.kind() == JesNetwork.KIND_PIECE && part.requestId() == requestId && part.count() == 1,
+                "the piece went as kind " + part.kind() + " for request " + part.requestId() + " in " + part.count() + " parts");
+        return PackToolsCodecs.readPiece(Blobs.fromBytes(player.level().registryAccess(), Blobs.inflate(part.data())));
+    }
+
+    /**
+     * Choices sent by a player who can't use Pack tools are turned down with no change made; the same
+     * upload from a player who can is carried out.
+     */
+    public static void choicesFromPlayersWithoutPackToolsAreRefused(GameTestHelper helper) {
+        MinecraftServer server = helper.getLevel().getServer();
+        StructureTemplate wreck = loaded(helper, WRECK);
+        StructureTemplate.StructureBlockInfo stale = ((StructureTemplateAccessor) wreck).justenoughstructures$palettes().get(PALETTE).blocks().stream()
+                .filter(info -> info.nbt() == null && !info.state().isAir() && info.state() == info.state().getBlock().defaultBlockState()).findFirst().orElse(null);
+        helper.assertTrue(stale != null, "the shipwreck piece has no plain block in palette " + PALETTE);
+        ServerPlayer player = TestPlayers.mock(helper);
+        ServerConfig.Settings settings = ServerConfig.get();
+        Path dir = freshFolder();
+        try {
+            write(dir, "blocks.json", """
+                    {"template": "%s", "palette": %d, "pos": %s, "original": {"Name": "minecraft:emerald_block"}, "block": {"Name": "minecraft:gold_block"}}
+                    """.formatted(WRECK, PALETTE, pos(stale.pos())));
+            Misfits.Misfit block = checked(helper, WRECK, Misfits.Kind.BLOCK, stale.pos());
+            helper.assertTrue(block != null && block.reason() == Misfits.Reason.OTHER_BLOCK, "the block change wasn't found not fitting: " + block);
+            byte[] upload = Blobs.deflate(Blobs.toBytes(server.registryAccess(), buf -> PackToolsCodecs.writeChoices(buf, List.of(pick(block, Choices.Choice.MODS)))));
+
+            ServerConfig.set(packToolsFor(4));
+            String refused = uploaded(helper, server, player, 31, upload);
+            helper.assertTrue(refused.endsWith("override.no_permission"), "choices from a player who can't use Pack tools were answered with " + refused);
+            helper.assertTrue(BlockPatches.find(WRECK, PALETTE, stale.pos()) != null && removedIn(dir, "blocks.json") == 0,
+                    "choices from a player who can't use Pack tools changed the saved files");
+
+            // The same choice for a change that's gone already, from a player who can: answered, with nothing left to do.
+            ServerConfig.set(packToolsFor(0));
+            write(dir, "blocks.json", "");
+            String allowed = uploaded(helper, server, player, 32, upload);
+            helper.assertTrue(allowed.endsWith("choices.none_made"), "choices from a player who can use Pack tools were answered with " + allowed);
+        } catch (IOException e) {
+            throw new AssertionError("couldn't write the test's files", e);
+        } finally {
+            ServerConfig.set(settings);
+            leaveFolder();
+            ((StructureTemplateManagerAccessor) server.getStructureManager()).justenoughstructures$loaded().remove(WRECK);
+        }
+        helper.succeed();
+    }
+
+    /** Sends {@code upload} as one part of a choices upload from {@code player}, and gives the key of the one reply. */
+    private static String uploaded(GameTestHelper helper, MinecraftServer server, ServerPlayer player, int requestId, byte[] upload) {
+        return upload(helper, server, player, JesNetwork.KIND_CHOICES, requestId, upload);
+    }
+
+    /** Sends {@code upload} as one part of an upload of {@code kind} from {@code player}, and gives the key of the one reply. */
+    private static String upload(GameTestHelper helper, MinecraftServer server, ServerPlayer player, int kind, int requestId, byte[] upload) {
+        List<byte[]> replies = MessageTests.sent(player, JesNetwork.EDIT_REPLY,
+                () -> PackToolsServer.onUploadPart(server, player, new Blobs.Part(requestId, kind, requestId, 0, 1, upload)));
+        helper.assertTrue(replies.size() == 1, "the upload was answered " + replies.size() + " times");
+        Messages.EditReply reply = Messages.readEditReply(Blobs.fromBytes(server.registryAccess(), replies.get(0)));
+        helper.assertTrue(reply.requestId() == requestId && reply.message() != null && reply.message().getContents() instanceof TranslatableContents,
+                "the upload was answered with " + reply);
+        return ((TranslatableContents) reply.message().getContents()).getKey();
     }
 
     /**
