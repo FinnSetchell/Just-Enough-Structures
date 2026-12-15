@@ -52,6 +52,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.levelgen.structure.BoundingBox;
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate;
 import net.minecraft.world.level.storage.LevelResource;
 //? if >=1.21 {
@@ -223,13 +224,19 @@ public final class EditSessions {
      * player isn't editing or the structure isn't placed yet.
      */
     public static List<PlacedStructure.Listed> changes(ServerPlayer player) {
+        PlacedStructure.Changes changes = allChanges(player);
+        return changes == null ? List.of() : changes.listed();
+    }
+
+    /** The changes in the player's plot, with every copy of each brought up to date first, or null if nothing's placed. */
+    private static PlacedStructure.Changes allChanges(ServerPlayer player) {
         Plot plot = plotOf(player);
         if (plot == null || plot.placed == null) {
-            return List.of();
+            return null;
         }
         ServerLevel level = EditPlots.level(Players.server(player));
         copyChanges(level, Integer.MAX_VALUE);
-        return plot.placed.changes(level, plot.jigsawsUnlocked).listed();
+        return plot.placed.changes(level, plot.jigsawsUnlocked);
     }
 
     /**
@@ -250,7 +257,11 @@ public final class EditSessions {
         if (!JesNetwork.canSend(player, JesNetwork.TRANSFER)) {
             return status(player);
         }
-        EditCodecs.Changes changes = new EditCodecs.Changes(structure(player), plot.placed.shown(), changes(player));
+        PlacedStructure.Changes all = allChanges(player);
+        BoundingBox shown = plot.placed.shown();
+        // The copies in the grid beside the structure aren't shown, so they aren't sent.
+        EditCodecs.Changes changes = new EditCodecs.Changes(structure(player), shown, all.listed(),
+                all.copies().stream().filter(copy -> shown.isInside(copy.world())).toList());
         JesServer.sendBlob(player, JesNetwork.KIND_EDIT_CHANGES, 0,
                 Blobs.deflate(Blobs.toBytes(player.level().registryAccess(), buf -> EditCodecs.write(buf, changes))));
         return new Result(true, null);

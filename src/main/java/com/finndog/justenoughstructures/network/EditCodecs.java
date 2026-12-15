@@ -20,9 +20,11 @@ public final class EditCodecs {
 
     /**
      * The changes to {@code structure}: where the structure stands in the plot, without the grid of
-     * pieces beside it, and each change, those a save leaves out too.
+     * pieces beside it, each change, those a save leaves out too, and each place in {@code shown}
+     * that a kept change shows, for the preview.
      */
-    public record Changes(ResourceLocation structure, BoundingBox shown, List<PlacedStructure.Listed> listed) {
+    public record Changes(ResourceLocation structure, BoundingBox shown, List<PlacedStructure.Listed> listed,
+                          List<PlacedStructure.Listed> copies) {
     }
 
     public static void write(FriendlyByteBuf buf, Changes changes) {
@@ -35,12 +37,14 @@ public final class EditCodecs {
         buf.writeVarInt(box.maxY());
         buf.writeVarInt(box.maxZ());
         writeList(buf, changes.listed(), EditCodecs::writeChange);
+        writeList(buf, changes.copies(), EditCodecs::writeChange);
     }
 
     public static Changes read(FriendlyByteBuf buf) {
         ResourceLocation structure = buf.readResourceLocation();
         BoundingBox shown = new BoundingBox(buf.readVarInt(), buf.readVarInt(), buf.readVarInt(), buf.readVarInt(), buf.readVarInt(), buf.readVarInt());
-        return new Changes(structure, shown, readList(buf, EditCodecs::readChange));
+        List<PlacedStructure.Listed> listed = readList(buf, EditCodecs::readChange);
+        return new Changes(structure, shown, listed, readList(buf, EditCodecs::readChange));
     }
 
     /** A change; its block entity data can be long, so it goes with no size limit. */

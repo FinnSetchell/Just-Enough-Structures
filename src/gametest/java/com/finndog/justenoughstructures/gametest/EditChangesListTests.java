@@ -3,6 +3,7 @@ package com.finndog.justenoughstructures.gametest;
 import static com.finndog.justenoughstructures.gametest.EditDataTests.check;
 
 import com.finndog.justenoughstructures.Ids;
+import com.finndog.justenoughstructures.client.screen.ChangeRows;
 import com.finndog.justenoughstructures.network.Blobs;
 import com.finndog.justenoughstructures.network.EditCodecs;
 import com.finndog.justenoughstructures.network.JesNetwork;
@@ -184,7 +185,9 @@ public final class EditChangesListTests {
                 new PlacedStructure.Listed(new BlockPos(2, 3, 4), null, PlacedStructure.Kind.OUTSIDE, Blocks.AIR.defaultBlockState(), null, null, null),
                 new PlacedStructure.Listed(new BlockPos(5, 6, 7), null, PlacedStructure.Kind.CODE_BUILT, Blocks.SANDSTONE.defaultBlockState(), null,
                         Blocks.AIR.defaultBlockState(), null));
-        EditCodecs.Changes sent = new EditCodecs.Changes(Ids.parse("pillager_outpost"), new BoundingBox(-10, -64, 3, 400, 320, 512), listed);
+        EditCodecs.Changes sent = new EditCodecs.Changes(Ids.parse("pillager_outpost"), new BoundingBox(-10, -64, 3, 400, 320, 512), listed,
+                List.of(listed.get(0), new PlacedStructure.Listed(new BlockPos(1010, 70, -3), spot, PlacedStructure.Kind.IN_PIECE,
+                        Blocks.CHEST.defaultBlockState(), null, Blocks.OAK_STAIRS.defaultBlockState(), sign)));
         byte[] written = Blobs.toBytes(helper.getLevel().registryAccess(), buf -> EditCodecs.write(buf, sent));
         FriendlyByteBuf buf = Blobs.fromBytes(helper.getLevel().registryAccess(), written);
         EditCodecs.Changes read = EditCodecs.read(buf);
@@ -192,6 +195,43 @@ public final class EditChangesListTests {
         helper.assertTrue(read.structure().equals(sent.structure()) && read.shown().equals(sent.shown()),
                 "the list came back for " + read.structure() + " in " + read.shown());
         helper.assertTrue(read.listed().equals(listed), "the changes came back as " + names(read.listed()));
+        helper.assertTrue(read.copies().equals(sent.copies()), "the copies came back as " + names(read.copies()));
+        helper.succeed();
+    }
+
+    /**
+     * The Your changes list groups changes from one block to another, kept apart by whether a save keeps
+     * them and why not, with the kept ones first and the biggest groups first among each.
+     */
+    public static void editChangesListGroupsRows(GameTestHelper helper) {
+        PlacedStructure.Spot spot = new PlacedStructure.Spot(Ids.parse("pillager_outpost/watchtower"), 0, BlockPos.ZERO);
+        BlockState planks = Blocks.DARK_OAK_PLANKS.defaultBlockState();
+        BlockState spruce = Blocks.SPRUCE_PLANKS.defaultBlockState();
+        BlockState stairs = Blocks.OAK_STAIRS.defaultBlockState();
+        BlockState air = Blocks.AIR.defaultBlockState();
+        List<PlacedStructure.Listed> listed = List.of(
+                new PlacedStructure.Listed(new BlockPos(0, 0, 0), spot, PlacedStructure.Kind.IN_PIECE, air, null, planks, null),
+                new PlacedStructure.Listed(new BlockPos(1, 0, 0), spot, PlacedStructure.Kind.IN_PIECE, planks, null, spruce, null),
+                new PlacedStructure.Listed(new BlockPos(2, 0, 0), null, PlacedStructure.Kind.OUTSIDE, air, null, planks, null),
+                new PlacedStructure.Listed(new BlockPos(3, 0, 0), spot, PlacedStructure.Kind.IN_PIECE, planks, null, spruce, null),
+                new PlacedStructure.Listed(new BlockPos(4, 0, 0), spot, PlacedStructure.Kind.IN_PIECE, stairs, null,
+                        stairs.setValue(StairBlock.FACING, Direction.EAST), null),
+                new PlacedStructure.Listed(new BlockPos(5, 0, 0), null, PlacedStructure.Kind.OUTSIDE, air, null, planks, null),
+                new PlacedStructure.Listed(new BlockPos(6, 0, 0), null, PlacedStructure.Kind.CODE_BUILT, planks, null, air, null),
+                new PlacedStructure.Listed(new BlockPos(7, 0, 0), null, PlacedStructure.Kind.OUTSIDE, null, null, null, null));
+        List<ChangeRows.Row> rows = ChangeRows.of(listed);
+        List<String> shown = rows.stream().map(row -> row.before() + ">" + row.after() + " " + row.kind() + " x" + row.changes().size()).toList();
+        check(shown.equals(List.of(
+                        Blocks.DARK_OAK_PLANKS + ">" + Blocks.SPRUCE_PLANKS + " IN_PIECE x2",
+                        Blocks.AIR + ">" + Blocks.DARK_OAK_PLANKS + " IN_PIECE x1",
+                        Blocks.OAK_STAIRS + ">" + Blocks.OAK_STAIRS + " IN_PIECE x1",
+                        Blocks.AIR + ">" + Blocks.DARK_OAK_PLANKS + " OUTSIDE x2",
+                        Blocks.DARK_OAK_PLANKS + ">" + Blocks.AIR + " CODE_BUILT x1",
+                        Blocks.AIR + ">" + Blocks.AIR + " OUTSIDE x1")),
+                "the rows came out as " + shown);
+        check(rows.get(0).changes().equals(List.of(listed.get(1), listed.get(3))) && rows.get(0).kept() && !rows.get(3).kept(),
+                "a row doesn't hold its changes in order, or says wrongly whether a save keeps them");
+        check(ChangeRows.kept(rows) == 4 && ChangeRows.kept(List.of()) == 0, "a save would keep " + ChangeRows.kept(rows) + " of the rows' changes, not 4");
         helper.succeed();
     }
 
@@ -239,6 +279,13 @@ public final class EditChangesListTests {
                                     .allMatch(piece -> shown.isInside(new BlockPos(piece.box().minX(), piece.box().minY(), piece.box().minZ()))
                                             && shown.isInside(new BlockPos(piece.box().maxX(), piece.box().maxY(), piece.box().maxZ()))),
                             "the structure's bounds " + shown + " take in the grid or miss some of its pieces");
+                    // The gold shows at every copy of its spot in the structure, each sent for the preview, and none in the grid.
+                    List<BlockPos> inShown = plot.copies(spots.get(0)).stream().filter(shown::isInside).toList();
+                    List<BlockPos> sentAt = changes.copies().stream().map(PlacedStructure.Listed::world).toList();
+                    check(!inShown.isEmpty() && sentAt.size() == inShown.size() && sentAt.containsAll(inShown)
+                                    && changes.copies().stream().allMatch(copy -> copy.kind() == PlacedStructure.Kind.IN_PIECE
+                                    && copy.spot().equals(listed.get(0).spot()) && copy.after().is(Blocks.GOLD_BLOCK)),
+                            "the copies sent for the preview were " + names(changes.copies()) + ", not the gold at " + inShown);
 
                     ServerConfig.set(TestSupport.packToolsFor(4));
                     List<byte[]> denied = MessageTests.sent(player, JesNetwork.TRANSFER, () -> result[0] = EditSessions.sendChanges(player));

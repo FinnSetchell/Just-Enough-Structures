@@ -491,8 +491,12 @@ public final class PlacedStructure {
     public record Listed(BlockPos world, Spot spot, Kind kind, BlockState before, CompoundTag beforeData, BlockState after, CompoundTag afterData) {
     }
 
-    /** The changes in the plot: those in the pieces, every copy of each, and the list of all of them, refused ones too. */
-    public record Changes(List<Change> inPieces, List<Listed> listed) {
+    /**
+     * The changes in the plot: those in the pieces, every copy of each, and the list of all of them,
+     * refused ones too. {@code copies} has the kept ones as the list shows them, but once for every place
+     * they show, each with what the mod placed at that place, as copies can be turned differently.
+     */
+    public record Changes(List<Change> inPieces, List<Listed> listed, List<Listed> copies) {
         public int outside() {
             return count(Kind.OUTSIDE);
         }
@@ -521,6 +525,7 @@ public final class PlacedStructure {
         List<Change> out = new ArrayList<>();
         // The first copy of each template spot, as distinct() keeps it.
         Map<Spot, Listed> inPieces = new LinkedHashMap<>();
+        List<Listed> copies = new ArrayList<>();
         List<Listed> refused = new ArrayList<>();
         // A full look: what differs is found again here, in case a change went unnoted.
         differing.clear();
@@ -540,7 +545,9 @@ public final class PlacedStructure {
             BlockState block = inTemplate(spot.piece(), now);
             Change change = new Change(spot.piece(), spot.world(), spot.local(), block, block == null ? null : data(level, spot.world()));
             out.add(change);
-            inPieces.computeIfAbsent(Spot.of(change), key -> listed(level, spot, Kind.IN_PIECE, now));
+            Listed copy = listed(level, spot, Kind.IN_PIECE, now);
+            copies.add(copy);
+            inPieces.putIfAbsent(Spot.of(change), copy);
         }
         BlockState air = Blocks.AIR.defaultBlockState();
         for (BlockPos pos : BlockPos.betweenClosed(area.minX(), area.minY(), area.minZ(), area.maxX(), area.maxY(), area.maxZ())) {
@@ -557,7 +564,7 @@ public final class PlacedStructure {
         }
         List<Listed> listed = new ArrayList<>(inPieces.values());
         listed.addAll(refused);
-        return new Changes(out, listed);
+        return new Changes(out, listed, copies);
     }
 
     /** A changed spot in a piece, now holding {@code now}, as the list of changes shows it. */

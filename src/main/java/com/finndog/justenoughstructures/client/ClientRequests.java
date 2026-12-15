@@ -6,11 +6,13 @@ import com.finndog.justenoughstructures.Players;
 import com.finndog.justenoughstructures.catalog.StructureCatalog;
 import com.finndog.justenoughstructures.client.render.EditBar;
 import com.finndog.justenoughstructures.client.render.EditOutlines;
+import com.finndog.justenoughstructures.client.screen.ChangesScreen;
 import com.finndog.justenoughstructures.client.screen.Nav;
 import com.finndog.justenoughstructures.client.screen.StructureNames;
 import com.finndog.justenoughstructures.loot.LootOdds;
 import com.finndog.justenoughstructures.network.Blobs;
 import com.finndog.justenoughstructures.network.CatalogCodecs;
+import com.finndog.justenoughstructures.network.EditCodecs;
 import com.finndog.justenoughstructures.network.JesNetwork;
 import com.finndog.justenoughstructures.network.Messages;
 import com.finndog.justenoughstructures.network.Requests;
@@ -316,6 +318,8 @@ public final class ClientRequests {
             PackToolsRequests.onTools(buf);
         } else if (part.kind() == JesNetwork.KIND_TABLE) {
             PackToolsRequests.onTable(part.requestId(), buf);
+        } else if (part.kind() == JesNetwork.KIND_EDIT_CHANGES) {
+            Minecraft.getInstance().setScreen(new ChangesScreen(EditCodecs.read(buf)));
         }
     }
 

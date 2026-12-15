@@ -1810,6 +1810,11 @@ public final class JesGameTests {
         EditChangesListTests.editChangesListSurvivesBeingSent(helper);
     }
 
+    @GameTest(template = EMPTY_STRUCTURE, batch = "edit_list_rows")
+    public void editChangesListGroupsRows(GameTestHelper helper) {
+        EditChangesListTests.editChangesListGroupsRows(helper);
+    }
+
     @GameTest(template = EMPTY_STRUCTURE, batch = "edit_list_sent", timeoutTicks = 1800)
     public void editChangesListIsSentToPackToolsPlayers(GameTestHelper helper) {
         EditChangesListTests.editChangesListIsSentToPackToolsPlayers(helper);
