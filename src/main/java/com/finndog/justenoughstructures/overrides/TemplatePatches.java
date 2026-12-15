@@ -1,11 +1,17 @@
 package com.finndog.justenoughstructures.overrides;
 
+import com.finndog.justenoughstructures.mixin.StructureTemplateAccessor;
 import com.google.common.hash.Hasher;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Set;
+import java.util.TreeSet;
+import java.util.function.BiConsumer;
+import java.util.function.Supplier;
+import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.packs.resources.ResourceManager;
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate;
@@ -24,7 +30,8 @@ public final class TemplatePatches {
         void apply(ResourceLocation id, StructureTemplate template, ResourceManager resources);
     }
 
-    private record Kind(String file, Runnable reloaded, Applier applier) {
+    /** {@code store} is a supplier, so the kinds' classes, whose stores check their file against this one's list, load after it. */
+    private record Kind(String file, Supplier<PatchStore<?>> store, Applier applier) {
     }
 
     /**
@@ -32,10 +39,10 @@ public final class TemplatePatches {
      * others then change in place.
      */
     private static final List<Kind> KINDS = List.of(
-            new Kind(BLOCKS, BlockPatches::reloaded, (id, template, resources) -> BlockPatches.apply(id, template)),
-            new Kind(CONTAINERS, ContainerPatches::reloaded, (id, template, resources) -> ContainerPatches.apply(id, template)),
-            new Kind(SPAWNERS, SpawnerPatches::reloaded, SpawnerPatches::apply),
-            new Kind(MOBS, MobPatches::reloaded, (id, template, resources) -> MobPatches.apply(id, template)));
+            new Kind(BLOCKS, () -> BlockPatches.STORE, (id, template, resources) -> BlockPatches.apply(id, template)),
+            new Kind(CONTAINERS, () -> ContainerPatches.STORE, (id, template, resources) -> ContainerPatches.apply(id, template)),
+            new Kind(SPAWNERS, () -> SpawnerPatches.STORE, SpawnerPatches::apply),
+            new Kind(MOBS, () -> MobPatches.STORE, (id, template, resources) -> MobPatches.apply(id, template)));
 
     private TemplatePatches() {
     }
@@ -47,7 +54,34 @@ public final class TemplatePatches {
 
     /** Reads every kind again as the server starts or after a /reload, and forgets the ones undone before it. */
     public static void reloadAll() {
-        KINDS.forEach(kind -> kind.reloaded().run());
+        KINDS.forEach(kind -> kind.store().get().reloaded());
+    }
+
+    /** Every template with changes in use, in order. */
+    static Set<ResourceLocation> changed() {
+        Set<ResourceLocation> out = new TreeSet<>();
+        KINDS.forEach(kind -> out.addAll(kind.store().get().patches().keySet()));
+        return out;
+    }
+
+    /** Gives {@code action} each change in use to the template {@code id}, with its kind. */
+    static void forEachChange(ResourceLocation id, BiConsumer<Misfits.Kind, PatchStore.Spot> action) {
+        for (Kind kind : KINDS) {
+            PatchStore<?> store = kind.store().get();
+            store.patches().getOrDefault(id, List.of()).forEach(change -> action.accept(store.kind, change));
+        }
+    }
+
+    /** The block at {@code pos} in the first of {@code template}'s palettes that has one there, or null. */
+    static StructureTemplate.StructureBlockInfo blockAt(StructureTemplate template, BlockPos pos) {
+        for (StructureTemplate.Palette palette : ((StructureTemplateAccessor) template).justenoughstructures$palettes()) {
+            for (StructureTemplate.StructureBlockInfo info : palette.blocks()) {
+                if (info.pos().equals(pos)) {
+                    return info;
+                }
+            }
+        }
+        return null;
     }
 
     /**

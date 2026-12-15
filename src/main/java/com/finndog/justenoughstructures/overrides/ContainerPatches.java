@@ -27,11 +27,15 @@ import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemp
  * removed is kept in the file's list of removed patches. Nothing here can stop a template loading.
  */
 public final class ContainerPatches {
-    private static final PatchStore<Patch> STORE = new PatchStore<>(TemplatePatches.CONTAINERS, "container", ContainerPatches::parse, ContainerPatches::toJson,
+    static final PatchStore<Patch> STORE = new PatchStore<>(TemplatePatches.CONTAINERS, Misfits.Kind.CONTAINER, ContainerPatches::parse, ContainerPatches::toJson,
             spot -> PackToolsState.chestKey(spot.template(), spot.pos()));
 
     /** Points the container at {@code pos} in {@code template} at {@code table}. {@code block} and {@code original} are what the template had there. */
     public record Patch(ResourceLocation template, BlockPos pos, ResourceLocation block, String original, ResourceLocation table) implements PatchStore.Spot {
+        @Override
+        public String against() {
+            return block + " " + original;
+        }
     }
 
     private static final String VAULT = "minecraft:vault";
@@ -85,6 +89,8 @@ public final class ContainerPatches {
             try {
                 // Logged once per problem, since templates load again on every /reload.
                 if (!applyOne(template, patch)) {
+                    StructureTemplate.StructureBlockInfo info = TemplatePatches.blockAt(template, patch.pos());
+                    STORE.misfit(template, patch, info == null ? "" : SpawnerPatches.blockOf(info) + (hasTable(info) ? " " + tableOf(info) : ""), Misfits.Reason.NO_CONTAINER);
                     JesLog.warnOnce("patch:" + id + "@" + patch.pos().toShortString(),
                             "Not changing the container at {} in {}: there's no {} with a loot table there any more", patch.pos(), id, patch.block());
                 }
@@ -154,6 +160,7 @@ public final class ContainerPatches {
                 }
                 String now = tableOf(info);
                 if (!now.equals(patch.original()) && !now.equals(patch.table().toString())) {
+                    STORE.misfit(template, patch, patch.block() + " " + now, Misfits.Reason.CHANGED);
                     JesLog.warnOnce("patch-changed:" + patch.template() + "@" + patch.pos().toShortString(),
                             "The container at {} in {} had its loot table changed by its mod, from {} to {}; using {} as set in the browser",
                             patch.pos(), patch.template(), patch.original(), now, patch.table());

@@ -1474,6 +1474,36 @@ public final class JesGameTests {
     }
 
     @GameTest(template = EMPTY_STRUCTURE)
+    public void blockChangesThatDontFitAreRecorded(GameTestHelper helper) {
+        MisfitTests.blockChangesThatDontFitAreRecorded(helper);
+    }
+
+    @GameTest(template = EMPTY_STRUCTURE)
+    public void blockDataChangesThatDontFitAreRecorded(GameTestHelper helper) {
+        MisfitTests.blockDataChangesThatDontFitAreRecorded(helper);
+    }
+
+    @GameTest(template = EMPTY_STRUCTURE)
+    public void mobChangesThatDontFitAreRecorded(GameTestHelper helper) {
+        MisfitTests.mobChangesThatDontFitAreRecorded(helper);
+    }
+
+    @GameTest(template = EMPTY_STRUCTURE)
+    public void containerChangesThatDontFitAreRecorded(GameTestHelper helper) {
+        MisfitTests.containerChangesThatDontFitAreRecorded(helper);
+    }
+
+    @GameTest(template = EMPTY_STRUCTURE)
+    public void spawnerChangesThatDontFitAreRecorded(GameTestHelper helper) {
+        MisfitTests.spawnerChangesThatDontFitAreRecorded(helper);
+    }
+
+    @GameTest(template = EMPTY_STRUCTURE)
+    public void checkingFindsGoneAndUnusedPieces(GameTestHelper helper) {
+        MisfitTests.checkingFindsGoneAndUnusedPieces(helper);
+    }
+
+    @GameTest(template = EMPTY_STRUCTURE)
     public void blockEditOverUnchangedDataApplies(GameTestHelper helper) {
         BlockEditTests.blockEditOverUnchangedDataApplies(helper);
     }

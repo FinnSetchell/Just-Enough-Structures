@@ -51,7 +51,7 @@ import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemp
  */
 public final class BlockPatches {
     private static final String VOID = "void";
-    private static final PatchStore<Patch> STORE = new PatchStore<>(TemplatePatches.BLOCKS, "block", BlockPatches::parse, BlockPatches::toJson,
+    static final PatchStore<Patch> STORE = new PatchStore<>(TemplatePatches.BLOCKS, Misfits.Kind.BLOCK, BlockPatches::parse, BlockPatches::toJson,
             spot -> PackToolsState.blockKey(spot.template(), spot.palette(), spot.pos()));
 
     /**
@@ -63,6 +63,10 @@ public final class BlockPatches {
      */
     public record Patch(ResourceLocation template, int palette, BlockPos pos, BlockState original, CompoundTag originalNbt, BlockState block,
                         CompoundTag nbt) implements PatchStore.Spot {
+        @Override
+        public String against() {
+            return describe(original, originalNbt);
+        }
     }
 
     /** A change to one spot of a piece: the block to put there, or null for none, and its block entity's data. */
@@ -240,7 +244,7 @@ public final class BlockPatches {
 
     private static void applyTo(ResourceLocation id, StructureTemplate template, List<StructureTemplate.Palette> palettes, int index, List<Patch> patches) {
         if (index < 0 || index >= palettes.size()) {
-            patches.forEach(patch -> skipped(patch, "it has no palette " + index));
+            patches.forEach(patch -> skipped(template, patch, Misfits.Reason.NO_PALETTE, "", "it has no palette " + index));
             return;
         }
         Vec3i size = template.getSize();
@@ -253,13 +257,13 @@ public final class BlockPatches {
             StructureTemplate.StructureBlockInfo info = blocks.get(patch.pos());
             BlockState here = info == null ? null : info.state();
             if (!inside(size, patch.pos())) {
-                skipped(patch, "the spot is outside the piece");
+                skipped(template, patch, Misfits.Reason.OUTSIDE, "", "the spot is outside the piece");
             } else if (Objects.equals(here, patch.block()) && Objects.equals(info == null ? null : info.nbt(), patch.nbt())) {
                 // Already as the patch would make it, so there's nothing to do.
             } else if (!Objects.equals(here, patch.original())) {
-                skipped(patch, "the piece has " + name(here) + " there, not " + name(patch.original()));
+                skipped(template, patch, Misfits.Reason.OTHER_BLOCK, describe(here, ownNbt(info)), "the piece has " + name(here) + " there, not " + name(patch.original()));
             } else if (!fits(ownNbt(info), patch.originalNbt())) {
-                skipped(patch, "the piece's " + name(here) + " there holds " + ownNbt(info) + ", not " + patch.originalNbt());
+                skipped(template, patch, Misfits.Reason.OTHER_DATA, describe(here, ownNbt(info)), "the piece's " + name(here) + " there holds " + ownNbt(info) + ", not " + patch.originalNbt());
             } else {
                 if (patch.block() == null) {
                     blocks.remove(patch.pos());
@@ -313,7 +317,9 @@ public final class BlockPatches {
         return pos.getX() >= 0 && pos.getY() >= 0 && pos.getZ() >= 0 && pos.getX() < size.getX() && pos.getY() < size.getY() && pos.getZ() < size.getZ();
     }
 
-    private static void skipped(Patch patch, String why) {
+    /** Notes a patch that doesn't fit {@code template}, which has {@code now} at its spot. */
+    private static void skipped(StructureTemplate template, Patch patch, Misfits.Reason reason, String now, String why) {
+        STORE.misfit(template, patch, now, reason);
         // Logged once per patch, since templates load again on every /reload.
         JesLog.warnOnce(skippedKey(patch.template(), patch.palette(), patch.pos()), "Not changing the block at {} in palette {} of {}: {}",
                 patch.pos(), patch.palette(), patch.template(), why);
@@ -321,6 +327,11 @@ public final class BlockPatches {
 
     private static String name(BlockState state) {
         return state == null ? "no block" : state.toString();
+    }
+
+    /** A block and its data, as {@link Misfits.Misfit} gives them: "" for no block. */
+    private static String describe(BlockState state, CompoundTag nbt) {
+        return state == null ? "" : nbt == null ? state.toString() : state + " " + nbt;
     }
 
     private static JsonObject toJson(Patch patch) {

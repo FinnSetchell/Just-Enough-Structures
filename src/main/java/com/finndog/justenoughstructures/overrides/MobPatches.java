@@ -35,7 +35,7 @@ import net.minecraft.world.phys.Vec3;
  * it when another of the template's mob changes has that block.
  */
 public final class MobPatches {
-    private static final PatchStore<Patch> STORE = new PatchStore<>(TemplatePatches.MOBS, "mob", MobPatches::parse, MobPatches::toJson, null);
+    static final PatchStore<Patch> STORE = new PatchStore<>(TemplatePatches.MOBS, Misfits.Kind.MOB, MobPatches::parse, MobPatches::toJson, null);
     /** The changes each loaded template was given as it loaded, for as long as it's in use. */
     private static final Map<StructureTemplate, List<Patch>> APPLIED = Collections.synchronizedMap(new WeakHashMap<>());
     /** How near, in blocks, a mob must stand to where a template has one to be taken for it. */
@@ -45,6 +45,12 @@ public final class MobPatches {
     public record Patch(ResourceLocation template, BlockPos pos, ResourceLocation type, Vec3 at, CompoundTag nbt) implements PatchStore.Spot {
         public boolean added() {
             return nbt != null;
+        }
+
+        /** The mob's type and where it stood. */
+        @Override
+        public String against() {
+            return type + " " + String.format(java.util.Locale.ROOT, "%.2f,%.2f,%.2f", at.x, at.y, at.z);
         }
     }
 
@@ -121,7 +127,8 @@ public final class MobPatches {
             return;
         }
         APPLIED.put(template, patches);
-        change(id, ((StructureTemplateAccessor) template).justenoughstructures$entities(), patches);
+        change(id, ((StructureTemplateAccessor) template).justenoughstructures$entities(), patches)
+                .forEach(patch -> STORE.misfit(template, patch, "", Misfits.Reason.NO_MOB));
     }
 
     /**
@@ -143,20 +150,26 @@ public final class MobPatches {
         return entities;
     }
 
-    /** Takes mobs out of {@code entities} and then adds others, in that order so that no added mob is taken for one of the template's own. */
-    private static void change(ResourceLocation id, List<StructureTemplate.StructureEntityInfo> entities, List<Patch> patches) {
+    /**
+     * Takes mobs out of {@code entities} and then adds others, in that order so that no added mob is taken for one of the template's own.
+     * Returns the takings-out that found no such mob.
+     */
+    private static List<Patch> change(ResourceLocation id, List<StructureTemplate.StructureEntityInfo> entities, List<Patch> patches) {
+        List<Patch> missed = new ArrayList<>();
         for (Patch patch : patches) {
             if (!patch.added()) {
                 int index = indexOf(entities, patch.type(), patch.at());
                 if (index < 0) {
                     JesLog.warnOnce("mob-patch:" + patch.template() + "@" + patch.pos().toShortString(),
                             "Not taking the {} at {} out of {}: the template has no such mob there", patch.type(), patch.at(), id);
+                    missed.add(patch);
                 } else {
                     entities.remove(index);
                 }
             }
         }
         patches.stream().filter(Patch::added).map(MobPatches::entity).forEach(entities::add);
+        return missed;
     }
 
     /** Whether a mob of the template {@code id}, as {@link #pending} gives them, is one added to it rather than its own. */

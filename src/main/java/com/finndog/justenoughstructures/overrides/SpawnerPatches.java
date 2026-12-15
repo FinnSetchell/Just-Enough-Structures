@@ -38,7 +38,7 @@ import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemp
  * ominous, keeping the rest of its settings.
  */
 public final class SpawnerPatches {
-    private static final PatchStore<Patch> STORE = new PatchStore<>(TemplatePatches.SPAWNERS, "spawner", SpawnerPatches::parse, SpawnerPatches::toJson,
+    static final PatchStore<Patch> STORE = new PatchStore<>(TemplatePatches.SPAWNERS, Misfits.Kind.SPAWNER, SpawnerPatches::parse, SpawnerPatches::toJson,
             spot -> PackToolsState.spawnerKey(spot.template(), spot.pos()));
     public static final ResourceLocation SPAWNER = Ids.of("minecraft", "spawner");
 
@@ -52,6 +52,11 @@ public final class SpawnerPatches {
                         ResourceLocation to) implements PatchStore.Spot {
         public Patch(ResourceLocation template, BlockPos pos, ResourceLocation block, String original, int others, String mob) {
             this(template, pos, block, original, others, mob, null);
+        }
+
+        @Override
+        public String against() {
+            return block + " " + original;
         }
 
         /** The block it ends up as. */
@@ -173,9 +178,11 @@ public final class SpawnerPatches {
             String where = id + "@" + patch.pos().toShortString();
             try {
                 if (patch.to() != null && !patch.to().equals(patch.block()) && !canBecome(patch.to())) {
+                    STORE.misfit(template, patch, describe(TemplatePatches.blockAt(template, patch.pos()), resources), Misfits.Reason.CANT_BECOME);
                     JesLog.warnOnce("spawner-patch-to:" + where, "Not changing the spawner at {} in {} into {}: it can only become a spawner, or a trial spawner from 1.21",
                             patch.pos(), id, patch.to());
                 } else if (!applyOne(template, patch, resources)) {
+                    STORE.misfit(template, patch, describe(TemplatePatches.blockAt(template, patch.pos()), resources), Misfits.Reason.NO_SPAWNER);
                     JesLog.warnOnce("spawner-patch:" + where, "Not changing the spawner at {} in {}: there's no {} there any more", patch.pos(), id, patch.block());
                 }
             } catch (RuntimeException e) {
@@ -195,6 +202,7 @@ public final class SpawnerPatches {
                 }
                 String now = mobOf(info, resources);
                 if (now != null && !now.equals(patch.original()) && !now.equals(patch.mob())) {
+                    STORE.misfit(template, patch, patch.block() + " " + now, Misfits.Reason.CHANGED);
                     JesLog.warnOnce("spawner-patch-changed:" + patch.template() + "@" + patch.pos().toShortString(),
                             "The spawner at {} in {} had its mob changed by its mod, from {} to {}; using {} as set in the browser",
                             patch.pos(), patch.template(), patch.original(), now, patch.mob());
@@ -217,6 +225,15 @@ public final class SpawnerPatches {
             }
         }
         return applied;
+    }
+
+    /** A template's block and, for a spawner, its mob, as {@link Misfits.Misfit} gives them: "" for no block. */
+    private static String describe(StructureTemplate.StructureBlockInfo info, ResourceManager resources) {
+        if (info == null) {
+            return "";
+        }
+        String mob = isSpawner(info) ? mobOf(info, resources) : null;
+        return mob == null ? blockOf(info).toString() : blockOf(info) + " " + mob;
     }
 
     /**

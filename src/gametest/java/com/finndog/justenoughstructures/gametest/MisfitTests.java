@@ -1,0 +1,345 @@
+package com.finndog.justenoughstructures.gametest;
+
+import static com.finndog.justenoughstructures.gametest.TestSupport.copy;
+import static com.finndog.justenoughstructures.gametest.TestSupport.firstBlock;
+
+import com.finndog.justenoughstructures.Ids;
+import com.finndog.justenoughstructures.mixin.StructureTemplateAccessor;
+import com.finndog.justenoughstructures.mixin.StructureTemplateManagerAccessor;
+import com.finndog.justenoughstructures.overrides.BlockPatches;
+import com.finndog.justenoughstructures.overrides.ContainerPatches;
+import com.finndog.justenoughstructures.overrides.LootOverrides;
+import com.finndog.justenoughstructures.overrides.Misfits;
+import com.finndog.justenoughstructures.overrides.MobPatches;
+import com.finndog.justenoughstructures.overrides.SpawnerPatches;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate;
+
+/**
+ * Saved structure changes that no longer fit their piece are recorded with what the piece has there
+ * now, for each kind of change, and a piece that's gone or that nothing has loaded yet is found when
+ * every changed piece is checked. Tests write their files in a fresh temporary folder.
+ */
+public final class MisfitTests {
+    private static final ResourceLocation WRECK = Ids.parse("shipwreck/upsidedown_backhalf");
+    private static final int PALETTE = 2;
+    private static final ResourceLocation TOWER = Ids.parse("pillager_outpost/watchtower");
+    private static final ResourceLocation BASIN = Ids.parse("bastion/treasure/bases/lava_basin");
+    private static final ResourceLocation GONE = Ids.of("justenoughstructures", "test/renamed_piece");
+
+    private MisfitTests() {
+    }
+
+    private static Path freshFolder() {
+        try {
+            Path dir = Files.createTempDirectory("jes-misfits");
+            LootOverrides.setFolder(dir);
+            reloadAll();
+            return dir;
+        } catch (IOException e) {
+            throw new AssertionError("couldn't make a temporary folder", e);
+        }
+    }
+
+    private static void reloadAll() {
+        BlockPatches.reloaded();
+        ContainerPatches.reloaded();
+        SpawnerPatches.reloaded();
+        MobPatches.reloaded();
+    }
+
+    private static void leaveFolder() {
+        LootOverrides.setFolder(null);
+        reloadAll();
+    }
+
+    private static void write(Path dir, String file, String patches) throws IOException {
+        Files.writeString(dir.resolve(file), "{\"patches\": [" + patches + "]}");
+        reloadAll();
+    }
+
+    private static String pos(BlockPos pos) {
+        return "[" + pos.getX() + ", " + pos.getY() + ", " + pos.getZ() + "]";
+    }
+
+    private static StructureTemplate loaded(GameTestHelper helper, ResourceLocation id) {
+        StructureTemplate template = helper.getLevel().getServer().getStructureManager().get(id).orElse(null);
+        helper.assertTrue(template != null, id + " didn't load");
+        return template;
+    }
+
+    private static StructureTemplate.StructureBlockInfo at(StructureTemplate.Palette palette, BlockPos pos) {
+        return palette.blocks().stream().filter(info -> info.pos().equals(pos)).findFirst().orElse(null);
+    }
+
+    /** The one misfit {@code template} was found with at {@code pos}, failing unless there's exactly one. */
+    private static Misfits.Misfit only(GameTestHelper helper, StructureTemplate template, Misfits.Kind kind, BlockPos pos) {
+        List<Misfits.Misfit> found = Misfits.of(template).stream().filter(misfit -> misfit.kind() == kind && misfit.pos().equals(pos)).toList();
+        helper.assertTrue(found.size() == 1, "expected one " + kind + " change at " + pos.toShortString() + " recorded as not fitting, got " + Misfits.of(template));
+        return found.get(0);
+    }
+
+    private static void expect(GameTestHelper helper, Misfits.Misfit misfit, Misfits.Reason reason, String made, String now) {
+        helper.assertTrue(misfit.reason() == reason && misfit.made().equals(made) && misfit.now().equals(now),
+                "expected " + reason + " made against \"" + made + "\" with \"" + now + "\" there now, got " + misfit);
+    }
+
+    /**
+     * Block changes made against another block, for a palette the piece doesn't have and for a spot
+     * outside it are each recorded once, however often the piece loads; one that fits isn't.
+     */
+    public static void blockChangesThatDontFitAreRecorded(GameTestHelper helper) {
+        StructureTemplate wreck = loaded(helper, WRECK);
+        List<StructureTemplate.StructureBlockInfo> plain = ((StructureTemplateAccessor) wreck).justenoughstructures$palettes().get(PALETTE).blocks().stream()
+                .filter(info -> info.nbt() == null && !info.state().isAir() && !info.pos().equals(BlockPos.ZERO)).toList();
+        // The fitting change names its block by id alone, so it needs one in its usual state.
+        StructureTemplate.StructureBlockInfo fitting = plain.stream().filter(info -> info.state().equals(info.state().getBlock().defaultBlockState()))
+                .reduce((first, second) -> second).orElse(null);
+        StructureTemplate.StructureBlockInfo stale = plain.isEmpty() ? null : plain.get(0);
+        helper.assertTrue(fitting != null && stale != null && fitting != stale, "the shipwreck piece lacks two plain blocks, one in its usual state, in palette " + PALETTE);
+        BlockPos outside = new BlockPos(wreck.getSize().getX(), 0, 0);
+        String fittingName = BuiltInRegistries.BLOCK.getKey(fitting.state().getBlock()).toString();
+        Path dir = freshFolder();
+        try {
+            write(dir, "blocks.json", """
+                    {"template": "%1$s", "palette": %2$d, "pos": %3$s, "original": {"Name": "minecraft:emerald_block"}, "block": {"Name": "minecraft:gold_block"}},
+                    {"template": "%1$s", "palette": 99, "pos": [0, 0, 0], "original": "void", "block": {"Name": "minecraft:gold_block"}},
+                    {"template": "%1$s", "palette": %2$d, "pos": %4$s, "original": "void", "block": {"Name": "minecraft:gold_block"}},
+                    {"template": "%1$s", "palette": %2$d, "pos": %5$s, "original": {"Name": "%6$s"}, "block": {"Name": "minecraft:gold_block"}}
+                    """.formatted(WRECK, PALETTE, pos(stale.pos()), pos(outside), pos(fitting.pos()), fittingName));
+            StructureTemplate edited = copy(wreck);
+            BlockPatches.apply(WRECK, edited);
+            BlockPatches.apply(WRECK, edited);
+            List<Misfits.Misfit> found = Misfits.of(edited);
+            helper.assertTrue(found.size() == 3, "expected three block changes recorded as not fitting, got " + found);
+            Misfits.Misfit other = only(helper, edited, Misfits.Kind.BLOCK, stale.pos());
+            expect(helper, other, Misfits.Reason.OTHER_BLOCK, Blocks.EMERALD_BLOCK.defaultBlockState().toString(), stale.state().toString());
+            helper.assertTrue(other.template().equals(WRECK) && other.palette() == PALETTE && !other.used(), "the stale change was recorded as " + other);
+            expect(helper, only(helper, edited, Misfits.Kind.BLOCK, BlockPos.ZERO), Misfits.Reason.NO_PALETTE, "", "");
+            expect(helper, only(helper, edited, Misfits.Kind.BLOCK, outside), Misfits.Reason.OUTSIDE, "", "");
+            helper.assertTrue(Misfits.of(wreck).isEmpty(), "changing a copy recorded misfits for the loaded piece: " + Misfits.of(wreck));
+        } catch (IOException e) {
+            throw new AssertionError("couldn't write the test's files", e);
+        } finally {
+            leaveFolder();
+        }
+        helper.succeed();
+    }
+
+    /** A block change made against data the mod has changed since is recorded with both. */
+    public static void blockDataChangesThatDontFitAreRecorded(GameTestHelper helper) {
+        StructureTemplate wreck = loaded(helper, WRECK);
+        StructureTemplate.Palette palette = ((StructureTemplateAccessor) wreck).justenoughstructures$palettes().get(PALETTE);
+        BlockPos spot = null;
+        for (BlockPos pos : BlockPos.betweenClosed(BlockPos.ZERO, new BlockPos(wreck.getSize().getX() - 1, wreck.getSize().getY() - 1, wreck.getSize().getZ() - 1))) {
+            if (at(palette, pos) == null) {
+                spot = pos.immutable();
+            }
+        }
+        helper.assertTrue(spot != null, "the shipwreck piece has no empty spot in palette " + PALETTE);
+        Path dir = freshFolder();
+        try {
+            // The mod's piece: a barrel with the igloo's loot, put there by a change first.
+            write(dir, "blocks.json", """
+                    {"template": "%s", "palette": %d, "pos": %s, "original": "void", "block": {"Name": "minecraft:barrel"}, "nbt": "{LootTable:\\"minecraft:chests/igloo_chest\\"}"}
+                    """.formatted(WRECK, PALETTE, pos(spot)));
+            StructureTemplate mods = copy(wreck);
+            BlockPatches.apply(WRECK, mods);
+            StructureTemplate.StructureBlockInfo barrel = at(((StructureTemplateAccessor) mods).justenoughstructures$palettes().get(PALETTE), spot);
+            helper.assertTrue(barrel != null && barrel.state().is(Blocks.BARREL) && barrel.nbt() != null, "the mod's barrel wasn't made: " + barrel);
+            helper.assertTrue(Misfits.of(mods).isEmpty(), "a change that fits was recorded: " + Misfits.of(mods));
+            // A change made when the barrel had the dungeon's loot.
+            write(dir, "blocks.json", """
+                    {"template": "%s", "palette": %d, "pos": %s, "original": {"Name": "minecraft:barrel"}, "original_nbt": "{LootTable:\\"minecraft:chests/simple_dungeon\\"}",
+                     "block": {"Name": "minecraft:barrel"}, "nbt": "{LootTable:\\"minecraft:chests/buried_treasure\\"}"}
+                    """.formatted(WRECK, PALETTE, pos(spot)));
+            BlockPatches.apply(WRECK, mods);
+            Misfits.Misfit misfit = only(helper, mods, Misfits.Kind.BLOCK, spot);
+            helper.assertTrue(misfit.reason() == Misfits.Reason.OTHER_DATA && misfit.made().contains("simple_dungeon") && misfit.now().contains("igloo_chest")
+                    && misfit.made().startsWith(barrel.state().toString()), "the changed data was recorded as " + misfit);
+        } catch (IOException e) {
+            throw new AssertionError("couldn't write the test's files", e);
+        } finally {
+            leaveFolder();
+        }
+        helper.succeed();
+    }
+
+    /** Taking out a mob the piece no longer has is recorded; adding one never is. */
+    public static void mobChangesThatDontFitAreRecorded(GameTestHelper helper) {
+        StructureTemplate wreck = loaded(helper, WRECK);
+        Path dir = freshFolder();
+        try {
+            write(dir, "mobs.json", """
+                    {"template": "%1$s", "pos": [1, 1, 1], "type": "minecraft:zombie", "at": [1.5, 1.0, 1.5]},
+                    {"template": "%1$s", "pos": [2, 1, 1], "type": "minecraft:pig", "at": [2.5, 1.0, 1.5], "nbt": "{}"}
+                    """.formatted(WRECK));
+            StructureTemplate changed = copy(wreck);
+            MobPatches.apply(WRECK, changed);
+            helper.assertTrue(Misfits.of(changed).size() == 1, "expected one mob change recorded as not fitting, got " + Misfits.of(changed));
+            Misfits.Misfit misfit = only(helper, changed, Misfits.Kind.MOB, new BlockPos(1, 1, 1));
+            expect(helper, misfit, Misfits.Reason.NO_MOB, "minecraft:zombie 1.50,1.00,1.50", "");
+            helper.assertTrue(misfit.palette() == -1, "a mob change was recorded for palette " + misfit.palette());
+        } catch (IOException e) {
+            throw new AssertionError("couldn't write the test's files", e);
+        } finally {
+            leaveFolder();
+        }
+        helper.succeed();
+    }
+
+    /**
+     * A container change for a block the piece no longer has there is recorded and not used; one whose
+     * loot table the mod changed is recorded and still used.
+     */
+    public static void containerChangesThatDontFitAreRecorded(GameTestHelper helper) {
+        StructureTemplate tower = loaded(helper, TOWER);
+        StructureTemplate.StructureBlockInfo chest = firstBlock(tower, ContainerPatches::hasTable);
+        helper.assertTrue(chest != null, "the watchtower has no container with a loot table");
+        String block = SpawnerPatches.blockOf(chest).toString();
+        String table = ContainerPatches.tableOf(chest);
+        Path dir = freshFolder();
+        try {
+            write(dir, "containers.json", """
+                    {"template": "%s", "pos": %s, "block": "minecraft:dispenser", "original": "%s", "table": "minecraft:chests/igloo_chest"}
+                    """.formatted(TOWER, pos(chest.pos()), table));
+            StructureTemplate moved = copy(tower);
+            ContainerPatches.apply(TOWER, moved);
+            Misfits.Misfit gone = only(helper, moved, Misfits.Kind.CONTAINER, chest.pos());
+            expect(helper, gone, Misfits.Reason.NO_CONTAINER, "minecraft:dispenser " + table, block + " " + table);
+            helper.assertTrue(!gone.used(), "a container change that wasn't used was recorded as used");
+
+            write(dir, "containers.json", """
+                    {"template": "%s", "pos": %s, "block": "%s", "original": "minecraft:chests/simple_dungeon", "table": "minecraft:chests/igloo_chest"}
+                    """.formatted(TOWER, pos(chest.pos()), block));
+            StructureTemplate changed = copy(tower);
+            ContainerPatches.apply(TOWER, changed);
+            Misfits.Misfit kept = only(helper, changed, Misfits.Kind.CONTAINER, chest.pos());
+            expect(helper, kept, Misfits.Reason.CHANGED, block + " minecraft:chests/simple_dungeon", block + " " + table);
+            helper.assertTrue(kept.used(), "a container change used over the mod's was recorded as not used");
+            helper.assertTrue("minecraft:chests/igloo_chest".equals(ContainerPatches.tableOf(firstBlock(changed, info -> info.pos().equals(chest.pos())))),
+                    "the container change wasn't used over the mod's");
+        } catch (IOException e) {
+            throw new AssertionError("couldn't write the test's files", e);
+        } finally {
+            leaveFolder();
+        }
+        helper.succeed();
+    }
+
+    /**
+     * A spawner change for a block the piece no longer has there, or into a block a spawner can't
+     * become, is recorded and not used; one whose mob the mod changed is recorded and still used.
+     */
+    public static void spawnerChangesThatDontFitAreRecorded(GameTestHelper helper) {
+        MinecraftServer server = helper.getLevel().getServer();
+        StructureTemplate basin = loaded(helper, BASIN);
+        StructureTemplate.StructureBlockInfo spawner = firstBlock(basin, SpawnerPatches::isSpawner);
+        helper.assertTrue(spawner != null, "the lava basin has no spawner");
+        String block = SpawnerPatches.blockOf(spawner).toString();
+        String mob = SpawnerPatches.mobOf(spawner.nbt());
+        Path dir = freshFolder();
+        try {
+            write(dir, "spawners.json", """
+                    {"template": "%s", "pos": %s, "block": "minecraft:chest", "original": "%s", "mob": "minecraft:husk"}
+                    """.formatted(BASIN, pos(spawner.pos()), mob));
+            StructureTemplate moved = copy(basin);
+            SpawnerPatches.apply(BASIN, moved, server.getResourceManager());
+            expect(helper, only(helper, moved, Misfits.Kind.SPAWNER, spawner.pos()), Misfits.Reason.NO_SPAWNER, "minecraft:chest " + mob, block + " " + mob);
+
+            write(dir, "spawners.json", """
+                    {"template": "%s", "pos": %s, "block": "%s", "original": "%s", "mob": "minecraft:husk", "to": "minecraft:stone"}
+                    """.formatted(BASIN, pos(spawner.pos()), block, mob));
+            StructureTemplate stone = copy(basin);
+            SpawnerPatches.apply(BASIN, stone, server.getResourceManager());
+            expect(helper, only(helper, stone, Misfits.Kind.SPAWNER, spawner.pos()), Misfits.Reason.CANT_BECOME, block + " " + mob, block + " " + mob);
+
+            write(dir, "spawners.json", """
+                    {"template": "%s", "pos": %s, "block": "%s", "original": "minecraft:zombie", "mob": "minecraft:husk"}
+                    """.formatted(BASIN, pos(spawner.pos()), block));
+            StructureTemplate changed = copy(basin);
+            SpawnerPatches.apply(BASIN, changed, server.getResourceManager());
+            Misfits.Misfit kept = only(helper, changed, Misfits.Kind.SPAWNER, spawner.pos());
+            expect(helper, kept, Misfits.Reason.CHANGED, block + " minecraft:zombie", block + " " + mob);
+            helper.assertTrue(kept.used(), "a spawner change used over the mod's was recorded as not used");
+            helper.assertTrue("minecraft:husk".equals(SpawnerPatches.mobOf(firstBlock(changed, info -> info.pos().equals(spawner.pos())).nbt())),
+                    "the spawner change wasn't used over the mod's");
+        } catch (IOException e) {
+            throw new AssertionError("couldn't write the test's files", e);
+        } finally {
+            leaveFolder();
+        }
+        helper.succeed();
+    }
+
+    /**
+     * Checking every changed piece finds each change to a piece that's gone, as after its mod renamed
+     * it, and loads a changed piece nothing has loaded yet to find its misfits. Once the changes are
+     * taken away, the gone piece isn't reported any more.
+     */
+    public static void checkingFindsGoneAndUnusedPieces(GameTestHelper helper) {
+        MinecraftServer server = helper.getLevel().getServer();
+        StructureTemplate wreck = loaded(helper, WRECK);
+        StructureTemplate.StructureBlockInfo stale = ((StructureTemplateAccessor) wreck).justenoughstructures$palettes().get(PALETTE).blocks().stream()
+                .filter(info -> info.nbt() == null && !info.state().isAir()).findFirst().orElse(null);
+        helper.assertTrue(stale != null, "the shipwreck piece has no plain block in palette " + PALETTE);
+        Path dir = freshFolder();
+        try {
+            Files.writeString(dir.resolve("containers.json"), """
+                    {"patches": [{"template": "%s", "pos": [1, 2, 3], "block": "minecraft:chest", "original": "minecraft:chests/simple_dungeon", "table": "minecraft:chests/igloo_chest"}]}
+                    """.formatted(GONE));
+            Files.writeString(dir.resolve("spawners.json"), """
+                    {"patches": [{"template": "%s", "pos": [4, 5, 6], "block": "minecraft:spawner", "original": "minecraft:zombie", "mob": "minecraft:husk"}]}
+                    """.formatted(GONE));
+            Files.writeString(dir.resolve("mobs.json"), """
+                    {"patches": [{"template": "%s", "pos": [7, 8, 9], "type": "minecraft:zombie", "at": [7.5, 8.0, 9.5]}]}
+                    """.formatted(GONE));
+            write(dir, "blocks.json", """
+                    {"template": "%1$s", "palette": 0, "pos": [0, 1, 2], "original": {"Name": "minecraft:stone"}, "block": {"Name": "minecraft:gold_block"}},
+                    {"template": "%2$s", "palette": %3$d, "pos": %4$s, "original": {"Name": "minecraft:emerald_block"}, "block": {"Name": "minecraft:gold_block"}}
+                    """.formatted(GONE, WRECK, PALETTE, pos(stale.pos())));
+            // As if nothing had loaded the shipwreck piece since the change was saved.
+            ((StructureTemplateManagerAccessor) server.getStructureManager()).justenoughstructures$loaded().remove(WRECK);
+            List<Misfits.Misfit> found = Misfits.check(server.getStructureManager());
+
+            List<Misfits.Misfit> gone = found.stream().filter(misfit -> misfit.template().equals(GONE)).toList();
+            helper.assertTrue(gone.size() == 4 && gone.stream().allMatch(misfit -> misfit.reason() == Misfits.Reason.NO_PIECE && misfit.now().isEmpty()),
+                    "expected the gone piece's four changes, got " + gone);
+            for (Misfits.Kind kind : Misfits.Kind.values()) {
+                helper.assertTrue(gone.stream().anyMatch(misfit -> misfit.kind() == kind), "the gone piece's " + kind + " change wasn't found: " + gone);
+            }
+            helper.assertTrue(gone.stream().anyMatch(misfit -> misfit.kind() == Misfits.Kind.BLOCK && misfit.palette() == 0
+                            && misfit.made().equals(Blocks.STONE.defaultBlockState().toString())),
+                    "the gone piece's block change wasn't recorded with its palette and block: " + gone);
+            helper.assertTrue(gone.stream().anyMatch(misfit -> misfit.kind() == Misfits.Kind.CONTAINER && misfit.made().equals("minecraft:chest minecraft:chests/simple_dungeon")),
+                    "the gone piece's container change wasn't recorded with what it was made against: " + gone);
+
+            List<Misfits.Misfit> unused = found.stream().filter(misfit -> misfit.template().equals(WRECK)).toList();
+            helper.assertTrue(unused.size() == 1 && unused.get(0).reason() == Misfits.Reason.OTHER_BLOCK && unused.get(0).pos().equals(stale.pos()),
+                    "the piece nothing had loaded wasn't checked: " + unused);
+
+            for (String file : List.of("blocks.json", "containers.json", "spawners.json", "mobs.json")) {
+                Files.delete(dir.resolve(file));
+            }
+            reloadAll();
+            helper.assertTrue(Misfits.check(server.getStructureManager()).stream().noneMatch(misfit -> misfit.template().equals(GONE)),
+                    "the gone piece was still reported after its changes were taken away");
+        } catch (IOException e) {
+            throw new AssertionError("couldn't write the test's files", e);
+        } finally {
+            leaveFolder();
+            // Loaded again without the test's changes when next used.
+            ((StructureTemplateManagerAccessor) server.getStructureManager()).justenoughstructures$loaded().remove(WRECK);
+        }
+        helper.succeed();
+    }
+}

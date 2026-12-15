@@ -19,6 +19,7 @@ import java.util.function.Function;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate;
 
 /**
  * Stores one kind of patch (containers, spawners or blocks) in its file. The file is read once, then again
@@ -39,11 +40,15 @@ final class PatchStore<P extends PatchStore.Spot> {
         default TemplateSpot spot() {
             return new TemplateSpot(template(), palette(), pos());
         }
+
+        /** What the piece had at the spot when the change was made, as {@link Misfits.Misfit#made} gives it. */
+        String against();
     }
 
     private final PatchFile file;
-    /** "container", "spawner" or "block", for the log and the lang file. */
-    private final String kind;
+    final Misfits.Kind kind;
+    /** "container", "spawner", "block" or "mob", for the log and the lang file. */
+    private final String name;
     private final Function<JsonElement, P> parse;
     private final Function<P, JsonObject> toJson;
     /** What Pack tools lists a changed spot under while it waits for a /reload; null for a kind whose saves note that themselves. */
@@ -59,12 +64,13 @@ final class PatchStore<P extends PatchStore.Spot> {
      * {@code parse} returns null for an invalid entry, which is then skipped. Each spot saved or taken
      * back is noted as waiting for a /reload under {@code waitingKey}, unless that's null.
      */
-    PatchStore(String fileName, String kind, Function<JsonElement, P> parse, Function<P, JsonObject> toJson, Function<TemplateSpot, String> waitingKey) {
+    PatchStore(String fileName, Misfits.Kind kind, Function<JsonElement, P> parse, Function<P, JsonObject> toJson, Function<TemplateSpot, String> waitingKey) {
         if (!TemplatePatches.fileNames().contains(fileName)) {
             throw new IllegalArgumentException(fileName + " isn't one of TemplatePatches' files, so changes to it wouldn't refresh pictures");
         }
         this.file = new PatchFile(fileName);
         this.kind = kind;
+        this.name = kind.id();
         this.parse = parse;
         this.toJson = toJson;
         this.waitingKey = waitingKey;
@@ -117,9 +123,9 @@ final class PatchStore<P extends PatchStore.Spot> {
         } catch (IOException | RuntimeException e) {
             // Logged once per problem, since the file is read on every /reload.
             Path path = file.path();
-            JesLog.warnOnce(kind + "-patches:" + path + "|" + e.getMessage(), "Couldn't read the " + kind + " patches in {}, leaving " + kind + "s as they are: {}",
+            JesLog.warnOnce(name + "-patches:" + path + "|" + e.getMessage(), "Couldn't read the " + name + " patches in {}, leaving " + name + "s as they are: {}",
                     path, e.toString());
-            JesLog.debug("Couldn't read the " + kind + " patches in {}", path, e);
+            JesLog.debug("Couldn't read the " + name + " patches in {}", path, e);
         }
         byTemplate = out;
     }
@@ -135,7 +141,7 @@ final class PatchStore<P extends PatchStore.Spot> {
                 }
             }
         } catch (IOException | RuntimeException e) {
-            JesLog.debug("Couldn't read the " + kind + " patches in {}", file.path(), e);
+            JesLog.debug("Couldn't read the " + name + " patches in {}", file.path(), e);
         }
         return out;
     }
@@ -161,7 +167,7 @@ final class PatchStore<P extends PatchStore.Spot> {
     /** Saves patches all at once, each replacing any for the same spot. They apply from the next /reload. */
     synchronized Outcome save(List<P> patches) {
         if (patches.isEmpty()) {
-            return new Outcome(false, Component.translatable("screen.justenoughstructures." + kind + ".nothing"));
+            return new Outcome(false, Component.translatable("screen.justenoughstructures." + name + ".nothing"));
         }
         Set<TemplateSpot> spots = new HashSet<>();
         patches.forEach(patch -> spots.add(patch.spot()));
@@ -172,14 +178,14 @@ final class PatchStore<P extends PatchStore.Spot> {
             P first = patches.isEmpty() ? null : patches.get(0);
             Object where = first == null ? "" : first.pos();
             Object template = first == null ? "" : first.template();
-            JustEnoughStructures.LOGGER.warn("Couldn't save the " + kind + " patch for {} in {}: {}", where, template, e.toString());
-            JesLog.debug("Couldn't save the " + kind + " patch for {} in {}", where, template, e);
+            JustEnoughStructures.LOGGER.warn("Couldn't save the " + name + " patch for {} in {}: {}", where, template, e.toString());
+            JesLog.debug("Couldn't save the " + name + " patch for {} in {}", where, template, e);
             return new Outcome(false, Component.translatable("screen.justenoughstructures.override.save_failed", String.valueOf(e.getMessage())));
         }
         replaced.forEach(this::displaced);
         load();
         patches.forEach(patch -> waiting(patch.spot()));
-        return new Outcome(true, Component.translatable("screen.justenoughstructures." + kind + ".saved"));
+        return new Outcome(true, Component.translatable("screen.justenoughstructures." + name + ".saved"));
     }
 
     /** Stops patching a spot. The patch moves to the file's removed list instead of being deleted. */
@@ -202,7 +208,7 @@ final class PatchStore<P extends PatchStore.Spot> {
         }
         try {
             if (!file.remove(wanted)) {
-                return new Outcome(false, Component.translatable("screen.justenoughstructures." + kind + ".none"));
+                return new Outcome(false, Component.translatable("screen.justenoughstructures." + name + ".none"));
             }
         } catch (IOException | RuntimeException e) {
             return new Outcome(false, Component.translatable("screen.justenoughstructures.override.save_failed", String.valueOf(e.getMessage())));
@@ -210,7 +216,7 @@ final class PatchStore<P extends PatchStore.Spot> {
         removing.forEach(this::displaced);
         load();
         wanted.forEach(this::waiting);
-        return new Outcome(true, Component.translatable("screen.justenoughstructures." + kind + ".removed"));
+        return new Outcome(true, Component.translatable("screen.justenoughstructures." + name + ".removed"));
     }
 
     /** The last patch undone or replaced at a spot since the last /reload, or null. */
@@ -233,6 +239,11 @@ final class PatchStore<P extends PatchStore.Spot> {
     /** Every patch undone or replaced at a spot since the last /reload, oldest first. */
     List<P> undone(ResourceLocation template, int palette, BlockPos pos) {
         return undone.getOrDefault(new TemplateSpot(template, palette, pos), List.of());
+    }
+
+    /** Notes that {@code patch} doesn't fit {@code template}, which is loading; {@code now} is what the template has there. */
+    void misfit(StructureTemplate template, P patch, String now, Misfits.Reason reason) {
+        Misfits.found(template, kind, patch, now, reason);
     }
 
     private void waiting(TemplateSpot spot) {
