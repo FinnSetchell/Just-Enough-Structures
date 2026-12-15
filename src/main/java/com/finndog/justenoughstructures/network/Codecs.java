@@ -1,6 +1,7 @@
 package com.finndog.justenoughstructures.network;
 
 import com.finndog.justenoughstructures.Nbt;
+import com.finndog.justenoughstructures.Regs;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import java.util.ArrayList;
@@ -13,12 +14,15 @@ import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.function.BiConsumer;
 import java.util.function.Function;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.NbtUtils;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.block.state.BlockState;
 //? if >=1.21 {
 /*import net.minecraft.nbt.NbtAccounter;
 import net.minecraft.network.RegistryFriendlyByteBuf;
@@ -73,6 +77,29 @@ public final class Codecs {
         *///?} else {
         return buf.readAnySizeNbt();
         //?}
+    }
+
+    /** A block, or none. */
+    static void writeState(FriendlyByteBuf buf, BlockState state) {
+        buf.writeBoolean(state != null);
+        if (state != null) {
+            buf.writeNbt(NbtUtils.writeBlockState(state));
+        }
+    }
+
+    static BlockState readState(FriendlyByteBuf buf) {
+        return buf.readBoolean() ? NbtUtils.readBlockState(Regs.getter(BuiltInRegistries.BLOCK), readAnySizeNbt(buf)) : null;
+    }
+
+    static void writeNullableNbt(FriendlyByteBuf buf, CompoundTag tag) {
+        buf.writeBoolean(tag != null);
+        if (tag != null) {
+            buf.writeNbt(tag);
+        }
+    }
+
+    static CompoundTag readNullableNbt(FriendlyByteBuf buf) {
+        return buf.readBoolean() ? readAnySizeNbt(buf) : null;
     }
 
     public static void writeIdMap(FriendlyByteBuf buf, Map<ResourceLocation, Set<ResourceLocation>> map) {

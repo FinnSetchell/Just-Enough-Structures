@@ -80,6 +80,8 @@ public final class PlacedStructure {
     private final List<Piece> pieces;
     private final List<BoundingBox> codeBuilt;
     private final BoundingBox area;
+    /** Where the structure stands, without the grid beside it. */
+    private final BoundingBox shown;
     /** What was placed outside the templates (ground, code-built pieces), to tell changes there. */
     private final Long2ObjectOpenHashMap<BlockState> outside = new Long2ObjectOpenHashMap<>();
     /** What the blocks in {@link #outside} that hold data were placed with. */
@@ -162,6 +164,7 @@ public final class PlacedStructure {
         for (Piece piece : out) {
             all.encapsulate(piece.box());
         }
+        this.shown = new BoundingBox(all.minX(), all.minY(), all.minZ(), all.maxX(), all.maxY(), all.maxZ());
         int[] left = {0};
         this.grid = layOutGrid(all, left);
         this.leftOut = left[0];
@@ -298,6 +301,11 @@ public final class PlacedStructure {
     /** Everything placed, ground included. */
     public BoundingBox area() {
         return area;
+    }
+
+    /** Where the structure stands in the plot: its pieces and what its code built, without the grid beside it or the ground. */
+    public BoundingBox shown() {
+        return shown;
     }
 
     /**

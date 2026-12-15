@@ -18,6 +18,7 @@ import com.finndog.justenoughstructures.SafeFiles;
 import com.finndog.justenoughstructures.Servers;
 import com.finndog.justenoughstructures.mixin.PlayerListAccessor;
 import com.finndog.justenoughstructures.network.Blobs;
+import com.finndog.justenoughstructures.network.EditCodecs;
 import com.finndog.justenoughstructures.network.JesNetwork;
 import com.finndog.justenoughstructures.network.Messages;
 import java.io.ByteArrayOutputStream;
@@ -229,6 +230,30 @@ public final class EditSessions {
         ServerLevel level = EditPlots.level(Players.server(player));
         copyChanges(level, Integer.MAX_VALUE);
         return plot.placed.changes(level, plot.jigsawsUnlocked).listed();
+    }
+
+    /**
+     * {@code /jes edit changes}: sends the player the list of their changes, for their game to show
+     * before they save. A game without JES can't show it, so its player is told what {@code status} says.
+     */
+    public static Result sendChanges(ServerPlayer player) {
+        if (!PackToolsAccess.allowed(player)) {
+            return failed("denied", "Only those who can use Pack tools can edit structures");
+        }
+        Plot plot = plotOf(player);
+        if (plot == null) {
+            return notEditing();
+        }
+        if (plot.placed == null) {
+            return notPlacedYet();
+        }
+        if (!JesNetwork.canSend(player, JesNetwork.TRANSFER)) {
+            return status(player);
+        }
+        EditCodecs.Changes changes = new EditCodecs.Changes(structure(player), plot.placed.shown(), changes(player));
+        JesServer.sendBlob(player, JesNetwork.KIND_EDIT_CHANGES, 0,
+                Blobs.deflate(Blobs.toBytes(player.level().registryAccess(), buf -> EditCodecs.write(buf, changes))));
+        return new Result(true, null);
     }
 
     /** The result of a save: whether anything was saved, what to say, and the warnings about changes left out. */

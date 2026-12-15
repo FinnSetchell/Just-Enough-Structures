@@ -3,8 +3,12 @@ package com.finndog.justenoughstructures.gametest;
 import static com.finndog.justenoughstructures.gametest.EditDataTests.check;
 
 import com.finndog.justenoughstructures.Ids;
+import com.finndog.justenoughstructures.network.Blobs;
+import com.finndog.justenoughstructures.network.EditCodecs;
+import com.finndog.justenoughstructures.network.JesNetwork;
 import com.finndog.justenoughstructures.overrides.BlockPatches;
 import com.finndog.justenoughstructures.server.BlockData;
+import com.finndog.justenoughstructures.server.EditHelp;
 import com.finndog.justenoughstructures.server.EditPlots;
 import com.finndog.justenoughstructures.server.EditSessions;
 import com.finndog.justenoughstructures.server.PlacedStructure;
@@ -12,8 +16,13 @@ import com.finndog.justenoughstructures.server.ServerConfig;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.function.BiPredicate;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.network.chat.contents.TranslatableContents;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -21,6 +30,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.StairBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructurePlaceSettings;
@@ -152,6 +162,94 @@ public final class EditChangesListTests {
 
     private static PlacedStructure.Listed at(List<PlacedStructure.Listed> listed, BlockPos pos) {
         return listed.stream().filter(change -> change.world().equals(pos)).findFirst().orElse(null);
+    }
+
+    /** The list of changes comes through being sent as it went in, every kind of change, a missing block and data, and data of any size. */
+    public static void editChangesListSurvivesBeingSent(GameTestHelper helper) {
+        CompoundTag big = new CompoundTag();
+        big.putString("LootTable", "minecraft:chests/simple_dungeon");
+        big.putString("CustomName", "x".repeat(40000));
+        // Past the 2 MiB a packet's NBT may hold, which a chest full of books can be.
+        for (int i = 0; i < 40; i++) {
+            big.putString("Page" + i, "x".repeat(60000));
+        }
+        CompoundTag sign = new CompoundTag();
+        sign.putString("id", "minecraft:sign");
+        PlacedStructure.Spot spot = new PlacedStructure.Spot(Ids.parse("pillager_outpost/watchtower"), 2, new BlockPos(3, 4, 5));
+        List<PlacedStructure.Listed> listed = List.of(
+                new PlacedStructure.Listed(new BlockPos(1000, 70, -3), spot, PlacedStructure.Kind.IN_PIECE, Blocks.CHEST.defaultBlockState(), big,
+                        Blocks.OAK_STAIRS.defaultBlockState().setValue(StairBlock.FACING, Direction.EAST), sign),
+                new PlacedStructure.Listed(new BlockPos(-1, -64, 9), spot, PlacedStructure.Kind.LOCKED_JIGSAW, Blocks.JIGSAW.defaultBlockState(), null,
+                        Blocks.STRUCTURE_VOID.defaultBlockState(), null),
+                new PlacedStructure.Listed(new BlockPos(2, 3, 4), null, PlacedStructure.Kind.OUTSIDE, Blocks.AIR.defaultBlockState(), null, null, null),
+                new PlacedStructure.Listed(new BlockPos(5, 6, 7), null, PlacedStructure.Kind.CODE_BUILT, Blocks.SANDSTONE.defaultBlockState(), null,
+                        Blocks.AIR.defaultBlockState(), null));
+        EditCodecs.Changes sent = new EditCodecs.Changes(Ids.parse("pillager_outpost"), new BoundingBox(-10, -64, 3, 400, 320, 512), listed);
+        byte[] written = Blobs.toBytes(helper.getLevel().registryAccess(), buf -> EditCodecs.write(buf, sent));
+        FriendlyByteBuf buf = Blobs.fromBytes(helper.getLevel().registryAccess(), written);
+        EditCodecs.Changes read = EditCodecs.read(buf);
+        helper.assertTrue(!buf.isReadable(), buf.readableBytes() + " bytes of the list were left unread");
+        helper.assertTrue(read.structure().equals(sent.structure()) && read.shown().equals(sent.shown()),
+                "the list came back for " + read.structure() + " in " + read.shown());
+        helper.assertTrue(read.listed().equals(listed), "the changes came back as " + names(read.listed()));
+        helper.succeed();
+    }
+
+    /**
+     * {@code /jes edit changes} sends the list to a game with JES that may use Pack tools, as {@link EditSessions#changes}
+     * has it, and offers a button for it in the help. A game without JES is told the status instead and has no
+     * button, and a player who can't use Pack tools is sent nothing.
+     */
+    public static void editChangesListIsSentToPackToolsPlayers(GameTestHelper helper) {
+        BiPredicate<ServerPlayer, ResourceLocation> canSendBefore = JesNetwork.serverCanSend();
+        boolean[] modded = {false};
+        List<EditDataTests.Target> spots = new ArrayList<>();
+        EditDataTests.play(helper, List.of(
+                plot -> {
+                    ServerPlayer player = plot.player();
+                    JesNetwork.setServerCanSend((target, channel) -> target == player ? modded[0] : canSendBefore.test(target, channel));
+                    spots.add(EditDataTests.solid(plot, 1).get(0));
+                    plot.level().setBlock(plot.first(spots.get(0)), Blocks.GOLD_BLOCK.defaultBlockState(), EditDataTests.FLAGS);
+                    return true;
+                },
+                plot -> {
+                    ServerPlayer player = plot.player();
+                    EditSessions.Result[] result = {null};
+                    List<byte[]> plain = MessageTests.sent(player, JesNetwork.TRANSFER, () -> result[0] = EditSessions.sendChanges(player));
+                    check(plain.isEmpty() && result[0].done() && result[0].message() != null
+                                    && "commands.justenoughstructures.edit.status".equals(((TranslatableContents) result[0].message().getContents()).getKey()),
+                            "a game without JES was sent " + plain.size() + " messages and told " + result[0].message());
+                    check(!helpCommands(player).contains("/jes edit changes"), "the help offers a game without JES the list of changes");
+
+                    modded[0] = true;
+                    check(helpCommands(player).contains("/jes edit changes"), "the help doesn't offer the list of changes: " + helpCommands(player));
+                    List<byte[]> sent = MessageTests.sent(player, JesNetwork.TRANSFER, () -> result[0] = EditSessions.sendChanges(player));
+                    check(result[0].done() && result[0].message() == null, "sending the list said " + result[0].message());
+                    check(sent.size() == 1, "the list went in " + sent.size() + " messages");
+                    Blobs.Part part = Blobs.Part.read(Blobs.fromBytes(plot.level().registryAccess(), sent.get(0)));
+                    check(part.kind() == JesNetwork.KIND_EDIT_CHANGES && part.count() == 1, "the list went as kind " + part.kind() + " in " + part.count() + " parts");
+                    EditCodecs.Changes changes = EditCodecs.read(Blobs.fromBytes(plot.level().registryAccess(), Blobs.inflate(part.data())));
+                    List<PlacedStructure.Listed> listed = EditSessions.changes(player);
+                    check(changes.structure().equals(EditDataTests.OUTPOST) && changes.shown().equals(plot.placed().shown()) && changes.listed().equals(listed)
+                            && listed.size() == 1, "the list sent was " + changes.structure() + " " + names(changes.listed()) + ", not " + names(listed));
+                    BoundingBox shown = plot.placed().shown();
+                    List<PlacedStructure.Piece> grid = plot.placed().grid();
+                    check(!grid.isEmpty() && grid.stream().noneMatch(cell -> shown.intersects(cell.box()))
+                                    && plot.placed().pieces().stream().filter(piece -> !grid.contains(piece))
+                                    .allMatch(piece -> shown.isInside(new BlockPos(piece.box().minX(), piece.box().minY(), piece.box().minZ()))
+                                            && shown.isInside(new BlockPos(piece.box().maxX(), piece.box().maxY(), piece.box().maxZ()))),
+                            "the structure's bounds " + shown + " take in the grid or miss some of its pieces");
+
+                    ServerConfig.set(TestSupport.packToolsFor(4));
+                    List<byte[]> denied = MessageTests.sent(player, JesNetwork.TRANSFER, () -> result[0] = EditSessions.sendChanges(player));
+                    check(denied.isEmpty() && !result[0].done(), "a player who can't use Pack tools was sent " + denied.size() + " messages");
+                    ServerConfig.set(TestSupport.packToolsFor(0));
+                    return true;
+                }), () -> JesNetwork.setServerCanSend(canSendBefore));
+    }
+
+    private static List<String> helpCommands(ServerPlayer player) {
+        return EditControlsTests.clicks(EditHelp.lines(player)).stream().map(EditControlsTests.Click::command).toList();
     }
 
     /** The one listed change at the first place in the plot that shows a template spot, which must be one the save keeps. */

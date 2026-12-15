@@ -7,13 +7,16 @@ import static com.finndog.justenoughstructures.network.CatalogCodecs.writeInfo;
 import static com.finndog.justenoughstructures.network.Codecs.readComponent;
 import static com.finndog.justenoughstructures.network.Codecs.readList;
 import static com.finndog.justenoughstructures.network.Codecs.readMap;
+import static com.finndog.justenoughstructures.network.Codecs.readNullableNbt;
+import static com.finndog.justenoughstructures.network.Codecs.readState;
 import static com.finndog.justenoughstructures.network.Codecs.writeComponent;
 import static com.finndog.justenoughstructures.network.Codecs.writeList;
 import static com.finndog.justenoughstructures.network.Codecs.writeMap;
+import static com.finndog.justenoughstructures.network.Codecs.writeNullableNbt;
+import static com.finndog.justenoughstructures.network.Codecs.writeState;
 
 import com.finndog.justenoughstructures.catalog.StructureCatalog;
 import com.finndog.justenoughstructures.catalog.StructureInfo;
-import com.finndog.justenoughstructures.Regs;
 import com.finndog.justenoughstructures.overrides.BlockPatches;
 import com.finndog.justenoughstructures.overrides.ContainerPatches;
 import com.finndog.justenoughstructures.overrides.LootOverrides;
@@ -28,13 +31,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
-import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.NbtUtils;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
-import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
 
 /** Pack tools as it's sent: the server's rules, everything Pack tools shows, and loot tables being edited. */
@@ -192,29 +191,6 @@ public final class PackToolsCodecs {
     private static Misfits.Misfit readMisfit(FriendlyByteBuf buf) {
         return new Misfits.Misfit(buf.readResourceLocation(), buf.readEnum(Misfits.Kind.class), buf.readVarInt() - 1, buf.readBlockPos(), readText(buf), readText(buf),
                 buf.readEnum(Misfits.Reason.class));
-    }
-
-    /** A block, or none. */
-    private static void writeState(FriendlyByteBuf buf, BlockState state) {
-        buf.writeBoolean(state != null);
-        if (state != null) {
-            buf.writeNbt(NbtUtils.writeBlockState(state));
-        }
-    }
-
-    private static BlockState readState(FriendlyByteBuf buf) {
-        return buf.readBoolean() ? NbtUtils.readBlockState(Regs.getter(BuiltInRegistries.BLOCK), Codecs.readAnySizeNbt(buf)) : null;
-    }
-
-    private static void writeNullableNbt(FriendlyByteBuf buf, CompoundTag tag) {
-        buf.writeBoolean(tag != null);
-        if (tag != null) {
-            buf.writeNbt(tag);
-        }
-    }
-
-    private static CompoundTag readNullableNbt(FriendlyByteBuf buf) {
-        return buf.readBoolean() ? Codecs.readAnySizeNbt(buf) : null;
     }
 
     /** A loot table for the editor, or the reason it can't be shown. */

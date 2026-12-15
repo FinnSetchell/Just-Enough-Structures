@@ -72,6 +72,7 @@ public final class JesCommands {
                         .then(Commands.literal("status")
                                 .executes(context -> reply(context.getSource(), EditSessions.status(context.getSource().getPlayerOrException()))))
                         .then(editLiteral("save", context -> save(context.getSource())))
+                        .then(editLiteral("changes", context -> reply(context.getSource(), EditSessions.sendChanges(context.getSource().getPlayerOrException()))))
                         .then(editLiteral("discard", context -> reply(context.getSource(), EditSessions.discard(context.getSource().getPlayerOrException()))))
                         .then(editLiteral("help", context -> help(context.getSource())))
                         .then(editLiteral("reroll", context -> reply(context.getSource(), EditSessions.reroll(context.getSource().getPlayerOrException(), null)))

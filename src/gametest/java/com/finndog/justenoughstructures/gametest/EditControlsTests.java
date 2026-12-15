@@ -122,7 +122,7 @@ public final class EditControlsTests {
         collect(dispatcher.getRoot().getChild("jes").getChild("edit"), "jes edit", commands);
         List<String> open = List.of("jes edit leave", "jes edit status");
         try {
-            helper.assertTrue(commands.containsAll(open) && commands.containsAll(List.of("jes edit save", "jes edit reroll 1",
+            helper.assertTrue(commands.containsAll(open) && commands.containsAll(List.of("jes edit save", "jes edit changes", "jes edit reroll 1",
                     "jes edit voids hitbox on", "jes edit load " + OUTPOST)), "commands are missing from /jes edit: " + commands);
             for (String command : commands) {
                 ServerConfig.set(packToolsFor(4));
@@ -390,11 +390,11 @@ public final class EditControlsTests {
     }
 
     /** A chat button: what it runs, or puts in the chat box, and the lang keys of its label and hover text. */
-    private record Click(String command, boolean suggest, String label, String hover) {
+    record Click(String command, boolean suggest, String label, String hover) {
     }
 
     /** Every button in these lines, looking inside translated text's values too. */
-    private static List<Click> clicks(List<Component> lines) {
+    static List<Click> clicks(List<Component> lines) {
         List<Click> clicks = new ArrayList<>();
         for (Component line : lines) {
             collect(line, clicks);

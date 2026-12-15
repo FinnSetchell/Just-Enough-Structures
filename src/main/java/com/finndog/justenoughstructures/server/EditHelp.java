@@ -1,5 +1,6 @@
 package com.finndog.justenoughstructures.server;
 
+import com.finndog.justenoughstructures.network.JesNetwork;
 import com.finndog.justenoughstructures.network.Messages;
 import java.util.List;
 import net.minecraft.ChatFormatting;
@@ -35,7 +36,8 @@ public final class EditHelp {
         return List.of(
                 Component.translatableWithFallback(KEYS + "title", "Editing %s. Click a button, or hover over one to see what it does:",
                         structure.toString()),
-                row(button("save", "Save", "save_hover", "Keeps the changed blocks, to use from the next /reload", "/jes edit save", false),
+                row(changes(player),
+                        button("save", "Save", "save_hover", "Keeps the changed blocks, to use from the next /reload", "/jes edit save", false),
                         button("discard", "Discard", "discard_hover", "Throws away the changes not saved and places the structure again", "/jes edit discard", false),
                         button("status", "Status", "status_hover", "Says how many changed blocks a save would keep and leave out", "/jes edit status", false),
                         button("reroll", "Reroll", "reroll_hover", "Places the structure again with another layout", "/jes edit reroll", false),
@@ -55,19 +57,32 @@ public final class EditHelp {
                         button("leave", "Leave", "leave_hover", "Takes you back to where you were before editing", "/jes edit leave", false)));
     }
 
+    /** The button that shows the list of changes, for a game with JES to show it, or null. */
+    private static Component changes(ServerPlayer player) {
+        return JesNetwork.canSend(player, JesNetwork.TRANSFER)
+                ? button("changes", "Changes", "changes_hover", "Lists each change with a preview of it, to look over before saving", "/jes edit changes", false)
+                : null;
+    }
+
     /** The line sent as a player starts editing: the help is there, with the command itself to click. */
     public static Component hint() {
         return Component.translatableWithFallback(KEYS + "hint", "Type %s for buttons to save, reroll, leave and more",
                 button("hint_command", "/jes edit help", "hint_hover", "Shows the buttons", "/jes edit help", false));
     }
 
+    /** Buttons side by side, leaving out any that's null. */
     private static Component row(Component... buttons) {
         MutableComponent row = Component.empty();
-        for (int i = 0; i < buttons.length; i++) {
-            if (i > 0) {
+        boolean first = true;
+        for (Component button : buttons) {
+            if (button == null) {
+                continue;
+            }
+            if (!first) {
                 row.append(" ");
             }
-            row.append(buttons[i]);
+            row.append(button);
+            first = false;
         }
         return row;
     }

@@ -993,6 +993,8 @@
   "commands.justenoughstructures.edit.help.not_editing": "You're not editing a structure. Type /jes edit load <structure>, or pick Edit in world on a structure in Pack tools",
   "commands.justenoughstructures.edit.help.title": "Editing %s. Click a button, or hover over one to see what it does:",
   "commands.justenoughstructures.edit.help.button": "[%s]",
+  "commands.justenoughstructures.edit.help.changes": "Changes",
+  "commands.justenoughstructures.edit.help.changes_hover": "Lists each change with a preview of it, to look over before saving",
   "commands.justenoughstructures.edit.help.save": "Save",
   "commands.justenoughstructures.edit.help.save_hover": "Keeps the changed blocks, to use from the next /reload",
   "commands.justenoughstructures.edit.help.discard": "Discard",

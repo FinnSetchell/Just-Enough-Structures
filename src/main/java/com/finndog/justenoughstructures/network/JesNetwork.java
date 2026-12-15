@@ -84,6 +84,8 @@ public final class JesNetwork {
     public static final int KIND_DRAFT_ROLL = 7;
     /** Reply to a capture request when the client's kept copy is still current. */
     public static final int KIND_SAME = 8;
+    /** The changes in the edit plot a player is in, for the list they look over before saving. */
+    public static final int KIND_EDIT_CHANGES = 9;
 
     /** Actions for {@link #TABLE_ACTION}. */
     public static final int ACTION_KEEP = 0;
