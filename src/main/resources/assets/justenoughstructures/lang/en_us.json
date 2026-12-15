@@ -940,7 +940,7 @@
   "config.justenoughstructures.permission.3": "Level 3",
   "config.justenoughstructures.permission.4": "Level 4 (operators)",
 
-  "_comment.commands": "The /jes open command",
+  "_comment.commands": "The /jes open and /jes reload commands",
   "commands.justenoughstructures.open.unknown": "There's no structure %s to show",
   "commands.justenoughstructures.open.no_mod": "To open the structure browser, install the same version of Just Enough Structures as the server",
   "commands.justenoughstructures.reload.all": "Building everything Just Enough Structures keeps again, starting with the loot index",
@@ -948,11 +948,15 @@
   "commands.justenoughstructures.reload.done": "The loot index is built again",
   "commands.justenoughstructures.reload.failed": "The loot index couldn't be built again. The log says why",
   "commands.justenoughstructures.reload.waiting": "Pack tools has changes waiting for /reload. Run /reload first, which brings the loot index up to date too",
+
+  "_comment.emi_hold": "Holding EMI reloads: the chat line, the Pack tools switch and the Found in tag",
   "chat.justenoughstructures.emi_held": "Just Enough Structures is holding EMI reloads, so EMI can show loot from before your latest changes. Turn it off in Pack tools",
   "screen.justenoughstructures.tools.emi_hold": "Hold EMI reloads",
   "screen.justenoughstructures.tools.emi_hold.tooltip": "EMI keeps the loot it has instead of reloading for each change. It still reloads by itself after /reload, and takes the newest loot then. Stays on until you turn it off, also after restarting",
   "screen.justenoughstructures.tools.emi_hold.behind": "New loot waits for EMI",
   "viewer.justenoughstructures.found_in.held": "%s (held)",
+
+  "_comment.edit_dimension": "Editing a structure in its own dimension: /jes edit and Edit in world in Pack tools",
   "commands.justenoughstructures.edit.entered": "Editing %s in creative, in a separate dimension. Type /jes edit leave to go back as you were",
   "commands.justenoughstructures.edit.experimental": "This is experimental, so you may run into bugs",
   "commands.justenoughstructures.edit.placed": "%s is placed. Its pieces are as their templates are, with structure voids where a piece leaves the ground as it is",
@@ -990,6 +994,11 @@
   "commands.justenoughstructures.edit.container_no_mod": "Install Just Enough Structures to see this container's loot",
   "commands.justenoughstructures.edit.boxes_shown": "The pieces' outlines are shown",
   "commands.justenoughstructures.edit.boxes_hidden": "The pieces' outlines are hidden. Type /jes edit boxes on to show them",
+  "screen.justenoughstructures.tools.edit_in_world": "Edit in world",
+  "screen.justenoughstructures.tools.edit_in_world_tip": "Places this structure in a separate creative dimension to change its blocks. Runs /jes edit load",
+  "screen.justenoughstructures.tools.edit_in_world_missing": "The server's Just Enough Structures can't edit structures in the world",
+
+  "_comment.edit_help": "The buttons /jes edit help shows in chat",
   "commands.justenoughstructures.edit.help.not_editing": "You're not editing a structure. Type /jes edit load <structure>, or pick Edit in world on a structure in Pack tools",
   "commands.justenoughstructures.edit.help.title": "Editing %s. Click a button, or hover over one to see what it does:",
   "commands.justenoughstructures.edit.help.button": "[%s]",
@@ -1026,6 +1035,8 @@
   "commands.justenoughstructures.edit.help.hint": "Type %s for buttons to save, reroll, leave and more",
   "commands.justenoughstructures.edit.help.hint_command": "/jes edit help",
   "commands.justenoughstructures.edit.help.hint_hover": "Shows the buttons",
+
+  "_comment.edit_bar": "The bar shown at the top while editing a structure",
   "screen.justenoughstructures.edit_bar.structure": "Editing %s",
   "screen.justenoughstructures.edit_bar.placing": "Placing...",
   "screen.justenoughstructures.edit_bar.piece": "Piece: %s",
@@ -1035,9 +1046,6 @@
   "screen.justenoughstructures.edit_bar.all_saved": "Nothing unsaved",
   "screen.justenoughstructures.edit_bar.seed": "Seed %s",
   "screen.justenoughstructures.edit_bar.separator": "  |  ",
-  "screen.justenoughstructures.tools.edit_in_world": "Edit in world",
-  "screen.justenoughstructures.tools.edit_in_world_tip": "Places this structure in a separate creative dimension to change its blocks. Runs /jes edit load",
-  "screen.justenoughstructures.tools.edit_in_world_missing": "The server's Just Enough Structures can't edit structures in the world",
 
   "_comment.preview_errors": "Why a preview couldn't be built",
   "screen.justenoughstructures.error.hidden": "This server keeps this structure hidden",
