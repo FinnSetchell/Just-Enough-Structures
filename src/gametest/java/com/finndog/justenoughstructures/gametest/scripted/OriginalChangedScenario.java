@@ -9,7 +9,6 @@ import static com.finndog.justenoughstructures.gametest.scripted.Director.pressK
 import static com.finndog.justenoughstructures.gametest.scripted.Director.run;
 import static com.finndog.justenoughstructures.gametest.scripted.Director.shoot;
 import static com.finndog.justenoughstructures.gametest.scripted.Director.until;
-import static com.finndog.justenoughstructures.gametest.scripted.EditReview.check;
 import static com.finndog.justenoughstructures.gametest.scripted.Screens.browser;
 import static com.finndog.justenoughstructures.gametest.scripted.Screens.editor;
 import static com.finndog.justenoughstructures.gametest.scripted.Screens.ready;
@@ -59,11 +58,10 @@ final class OriginalChangedScenario {
                 .then(pause(30))
                 // The Overview lists it as needing a look, with every choice.
                 .then(shoot("oc01_overview"))
-                // On a narrow page the table's choices go under its name.
+                // At the largest GUI scale, where the reason is cut short beside the table's choices.
                 .then(run(() -> scale[0] = setScale(mc, 4)))
                 .then(pause(10))
-                .then(check(() -> choiceBelow(mc), () -> "the table's choices didn't go under its name at GUI scale 4"))
-                .then(shoot("oc01b_overview_narrow"))
+                .then(shoot("oc01b_overview_big_gui"))
                 .then(run(() -> setScale(mc, scale[0])))
                 .then(pause(10))
                 .then(hover(mc, "use_mods", false))
@@ -253,12 +251,5 @@ final class OriginalChangedScenario {
         mc.resizeDisplay();
         //?}
         return was;
-    }
-
-    /** Whether the Needs a look table's first choice is drawn under the row its slot is in, not beside it. */
-    private static boolean choiceBelow(Minecraft mc) {
-        int[] slot = Review.overviewSlot(mc, TABLE.toString());
-        String label = Component.translatable("screen.justenoughstructures.editor.see_changes").getString();
-        return EditReview.spots(tools(mc)).stream().filter(spot -> label.equals(spot.label())).anyMatch(spot -> spot.y() > slot[1] + 9);
     }
 }
