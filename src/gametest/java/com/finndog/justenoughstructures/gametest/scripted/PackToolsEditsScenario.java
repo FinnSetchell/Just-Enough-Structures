@@ -15,15 +15,21 @@ import static com.finndog.justenoughstructures.gametest.scripted.Screens.tools;
 
 import com.finndog.justenoughstructures.Ids;
 import com.finndog.justenoughstructures.client.screen.JesScreen;
+import com.finndog.justenoughstructures.client.screen.StructureNames;
+import com.finndog.justenoughstructures.server.ServerConfig;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import net.minecraft.client.Minecraft;
+import net.minecraft.resources.ResourceLocation;
 
 /**
  * Saving from Pack tools: notes for players on the igloo, its loot kept a secret, then the igloo
- * hidden from the browser, each seen as players would. Everything is put back at the end.
+ * hidden from the browser, each seen as players would, and the server's settings checked for each hide,
+ * the whole of Minecraft too by its header. Everything is put back at the end.
  */
 final class PackToolsEditsScenario {
+    private static final ResourceLocation IGLOO = Ids.parse("igloo");
+
     private PackToolsEditsScenario() {
     }
 
@@ -61,6 +67,8 @@ final class PackToolsEditsScenario {
                 .then(pause(10))
                 .then(moveTo(() -> at(mc, "Shown in the browser"), 10))
                 .then(click())
+                .then(until(() -> ServerConfig.get().hides(IGLOO), 100))
+                .then(run(() -> expect(ServerConfig.get().hiddenStructures().contains(IGLOO), "the igloo's hide didn't reach the server's settings")))
                 .then(pause(30))
                 .then(shoot("e04_hidden"))
                 .then(pressKey(InputConstants.KEY_ESCAPE))
@@ -75,6 +83,19 @@ final class PackToolsEditsScenario {
                 .then(pause(10))
                 .then(moveTo(() -> at(mc, "Shown in the browser"), 10))
                 .then(click())
+                .then(until(() -> !ServerConfig.get().hides(IGLOO), 100))
+                .then(run(() -> expect(!ServerConfig.get().hides(IGLOO), "showing the igloo again didn't reach the server's settings")))
+                // The whole of Minecraft hidden by its header's toggle, then shown again.
+                .then(moveTo(() -> at(mc, StructureNames.mod("minecraft")), 10))
+                .then(click())
+                .then(until(() -> ServerConfig.get().hiddenMods().contains("minecraft"), 100))
+                .then(run(() -> expect(ServerConfig.get().hiddenMods().contains("minecraft"), "hiding Minecraft by its header didn't reach the server's settings")))
+                .then(pause(20))
+                .then(shoot("e05b_mod_hidden"))
+                .then(moveTo(() -> at(mc, StructureNames.mod("minecraft")), 10))
+                .then(click())
+                .then(until(() -> !ServerConfig.get().hiddenMods().contains("minecraft"), 100))
+                .then(run(() -> expect(!ServerConfig.get().hiddenMods().contains("minecraft"), "showing Minecraft again didn't reach the server's settings")))
                 .then(pause(30))
                 .then(moveTo(() -> at(mc, "Keep where its loot is a secret"), 10))
                 .then(click())
@@ -107,6 +128,12 @@ final class PackToolsEditsScenario {
         JsonObject copy = JsonParser.parseString(editor(mc).draftText()).getAsJsonObject();
         if (copy.has("random_sequence") || !copy.toString().contains("minecraft:golden_apple")) {
             throw new IllegalStateException("The copy doesn't start as the igloo chest's table without its sequence: " + copy);
+        }
+    }
+
+    private static void expect(boolean ok, String problem) {
+        if (!ok) {
+            throw new IllegalStateException(problem);
         }
     }
 
