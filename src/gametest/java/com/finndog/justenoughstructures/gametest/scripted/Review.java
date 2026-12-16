@@ -197,6 +197,35 @@ final class Review {
         return lines == null ? List.of() : lines.stream().map(Component::getString).toList();
     }
 
+    /**
+     * How many blocks each tint colour covers in the preview now, by the tint's name, such as YOURS and
+     * MODS: every highlight the preview keeps, however many that is.
+     */
+    static Map<String, Integer> tints(Object screen) {
+        Object preview = Reflect.get(screen, "preview");
+        Map<String, Integer> out = new java.util.TreeMap<>();
+        for (java.lang.reflect.Field field : preview.getClass().getDeclaredFields()) {
+            if (field.getType() == com.finndog.justenoughstructures.client.render.Highlight.class) {
+                try {
+                    field.setAccessible(true);
+                    var highlight = (com.finndog.justenoughstructures.client.render.Highlight) field.get(preview);
+                    if (highlight != null && highlight.tint() != null) {
+                        out.merge(highlight.tint().name(), highlight.positions().size(), Integer::sum);
+                    }
+                } catch (IllegalAccessException e) {
+                    throw new IllegalStateException(e);
+                }
+            }
+        }
+        return out;
+    }
+
+    /** What the narrator reads for the list's control at a point, as text. */
+    static String narration(Object screen, int[] at) {
+        Object said = Reflect.invoke(Reflect.get(screen, "ui"), "narrationAt", (double) at[0], (double) at[1]);
+        return said == null ? "" : String.valueOf(((net.minecraft.network.chat.Component) Review.part(said, "title")).getString());
+    }
+
     static String label(String key) {
         return Component.translatable(key).getString();
     }

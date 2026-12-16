@@ -83,6 +83,7 @@ final class ChangesListScenario {
         String gold = Blocks.GOLD_BLOCK.getName().getString();
         Director d = new Director(mc);
         d.then(run(MADE::clear))
+                .then(run(FAILED::clear))
                 .then(command(mc, "jes edit load " + OUTPOST))
                 .then(serverUntil(mc, server -> EditSessions.placed(OUTPOST) != null
                         && EditPlots.level(server) == EditReview.player(mc, server).level(), 2400, "the outpost to be placed in its plot"))
@@ -128,6 +129,17 @@ final class ChangesListScenario {
                 .then(wheel(2))
                 .then(dragTo(() -> offset(Review.previewMiddle(list(mc)), 30, 10), 10, InputConstants.MOUSE_BUTTON_RIGHT))
                 .then(pause(10))
+                // A piece still on its way when the changes in no piece are shown: they keep their tint.
+                .then(skipIf(() -> !MADE.containsKey("glass"), chain(
+                        run(() -> lateThenLoose(mc)),
+                        pause(60),
+                        // Tinted again, as any choice or view does, after the piece's reply.
+                        moveTo(() -> Review.viewButton(list(mc), 0), 10),
+                        click(),
+                        pause(10),
+                        soft(() -> looseTinted(mc) == looseCount(mc), () -> "after a piece came late, " + looseTinted(mc) + " of the "
+                                + looseCount(mc) + " changes in no piece are tinted"),
+                        shoot("cl03b_loose_tinted"))))
                 // The gold row's tour: its first block, then on and back.
                 .then(moveTo(() -> Review.rowSpot(list(mc), goldRow(mc)), 10))
                 .then(click())
@@ -163,6 +175,15 @@ final class ChangesListScenario {
                 .then(rowClick(mc, discard))
                 .then(check(() -> Review.decided(list(mc), goldGroup(mc), false) == GOLD, () -> "the row's Discard left " + describe(mc)))
                 .then(shoot("cl07_row_discarded"))
+                // The discarded ones tinted orange beside the rest, and Discard shown and read as the picked side.
+                .then(soft(() -> Review.tints(list(mc)).getOrDefault("MODS", 0) == GOLD, () -> "with the gold row discarded the tints are "
+                        + Review.tints(list(mc))))
+                .then(soft(() -> Review.narration(list(mc), Review.rowButton(list(mc), goldRow(mc), discard).centre()).startsWith(selected())
+                                && !Review.narration(list(mc), Review.rowButton(list(mc), goldRow(mc), keep).centre()).startsWith(selected()),
+                        () -> "the picked Discard is read as " + Review.narration(list(mc), Review.rowButton(list(mc), goldRow(mc), discard).centre())))
+                .then(moveTo(() -> Review.rowButton(list(mc), goldRow(mc), keep).centre(), 10))
+                .then(pause(10))
+                .then(shoot("cl07b_picked_and_hovered"))
                 .then(rowClick(mc, keep))
                 .then(check(() -> Review.decided(list(mc), goldGroup(mc), true) == GOLD, () -> "the row's Keep left " + describe(mc)))
                 .then(rowClick(mc, discard))
@@ -247,20 +268,80 @@ final class ChangesListScenario {
                 .then(serverUntil(mc, server -> EditSessions.changes(EditReview.player(mc, server)).stream()
                         .noneMatch(change -> change.after() != null && change.after().is(Blocks.GOLD_BLOCK)), 400, "the discarded gold to be put back"))
                 .then(check(() -> Files.exists(folder.resolve("blocks.json")), () -> "Save wrote nothing to " + folder))
-                // Discard all: everything thrown away and the outpost placed again.
+                // Discard all only marks every block as discarded, like Keep all.
                 .then(command(mc, "jes edit changes"))
                 .then(until(() -> list(mc) != null, 400))
                 .then(pause(20))
                 .then(moveTo(() -> Review.centre(Review.button(list(mc), label("screen.justenoughstructures.changes.discard_all"))), 10))
                 .then(click())
+                .then(pause(10))
+                .then(soft(() -> list(mc) != null && blocksNotDiscarded(mc) == 0, () -> "Discard all " + (list(mc) == null ? "closed the list"
+                        : "left " + describe(mc))))
+                .then(skipIf(() -> list(mc) == null, shoot("cl14_discard_all")))
+                // Start over, once confirmed: everything thrown away, mobs too, and the outpost placed again.
+                .then(skipIf(() -> list(mc) == null, chain(
+                        moveTo(() -> Review.centre(Review.button(list(mc), label("screen.justenoughstructures.changes.start_over"))), 10),
+                        click(),
+                        until(() -> mc.screen instanceof net.minecraft.client.gui.screens.ConfirmScreen, 40),
+                        pause(10),
+                        shoot("cl15_start_over_confirm"),
+                        moveTo(() -> Review.centre(Review.button(mc.screen, label("gui.yes"))), 10),
+                        click())))
                 .then(until(() -> mc.screen == null, 100))
-                .then(check(() -> mc.screen == null, () -> "Discard all left " + mc.screen + " open"))
+                .then(check(() -> mc.screen == null, () -> "Starting over left " + mc.screen + " open"))
                 .then(serverUntil(mc, server -> EditSessions.changes(EditReview.player(mc, server)).isEmpty(), 400, "the discard to put the outpost back"))
                 .then(command(mc, "jes edit leave"))
                 .then(serverUntil(mc, server -> EditPlots.level(server) != EditReview.player(mc, server).level(), 400, "the player to leave the plot"))
                 .then(onServer(mc, server -> leaveFolder()))
+                .then(check(() -> FAILED.isEmpty(), () -> "failed: " + FAILED))
                 .then(run(() -> JustEnoughStructures.LOGGER.info("CHANGES_LIST done: {}", MADE.keySet())));
         return d;
+    }
+
+    /** Checks that don't stop the run, so one run shows each that fails; the run fails at the end if any did. */
+    private static final List<String> FAILED = new ArrayList<>();
+
+    private static Director.Action soft(java.util.function.BooleanSupplier ok, java.util.function.Supplier<String> problem) {
+        return run(() -> {
+            if (!ok.getAsBoolean()) {
+                String said = problem.get();
+                FAILED.add(said);
+                JustEnoughStructures.LOGGER.error("CHANGES_LIST check failed: {}", said);
+            }
+        });
+    }
+
+    private static String selected() {
+        return label("narrator.select").replace("%s", "").trim();
+    }
+
+    /**
+     * Shows another piece, asked for again, and before it comes the changes in no piece: the piece's
+     * reply comes after they're shown.
+     */
+    @SuppressWarnings("unchecked")
+    private static void lateThenLoose(Minecraft mc) {
+        ChangesScreen screen = list(mc);
+        String first = (String) Reflect.get(screen, "shownPiece");
+        Reflect.invoke(screen, "showWholePiece", "loose");
+        ((Map<String, ?>) Reflect.get(screen, "pieces")).remove(first);
+        Reflect.invoke(screen, "showWholePiece", first);
+        Reflect.invoke(screen, "showWholePiece", "loose");
+    }
+
+    private static int looseTinted(Minecraft mc) {
+        return Review.tints(list(mc)).values().stream().mapToInt(Integer::intValue).sum();
+    }
+
+    /** The changes in no piece, in the open tab. */
+    private static int looseCount(Minecraft mc) {
+        return Review.shown(list(mc)).stream().filter(group -> "loose".equals(Review.part(group, "piece"))).mapToInt(group -> Review.items(group).size()).sum();
+    }
+
+    /** Blocks kept or undecided, over the Blocks tab. */
+    private static long blocksNotDiscarded(Minecraft mc) {
+        return Review.groups(list(mc)).stream().filter(group -> String.valueOf(Review.part(group, "tab")).equals("BLOCKS"))
+                .mapToLong(group -> Review.items(group).size() - Review.decided(list(mc), group, false)).sum();
     }
 
     /** Clicks a button on the gold row and waits a moment. */

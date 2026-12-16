@@ -68,6 +68,23 @@ final class Reflect {
         return ((Number) get(target, name)).intValue();
     }
 
+    /** Calls a method by name with these arguments, declared on {@code target}'s class or one it extends, and returns the result. */
+    static Object invoke(Object target, String name, Object... args) {
+        for (Class<?> c = target.getClass(); c != null; c = c.getSuperclass()) {
+            for (Method m : c.getDeclaredMethods()) {
+                if (m.getName().equals(name) && m.getParameterCount() == args.length) {
+                    try {
+                        m.setAccessible(true);
+                        return m.invoke(target, args);
+                    } catch (ReflectiveOperationException e) {
+                        throw new IllegalStateException(e);
+                    }
+                }
+            }
+        }
+        throw new IllegalStateException("No " + name + " on " + target.getClass());
+    }
+
     /** Calls a no-argument method declared on {@code target}'s class and returns the result. */
     static Object call(Object target, String name) {
         try {
