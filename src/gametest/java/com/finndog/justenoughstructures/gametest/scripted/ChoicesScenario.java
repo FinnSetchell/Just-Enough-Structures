@@ -56,6 +56,7 @@ import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemp
  */
 final class ChoicesScenario {
     private static final ResourceLocation WRECK = Ids.parse("minecraft:shipwreck/upsidedown_backhalf");
+    /** The palette the changes are made against, or the piece's last if it has fewer (Lithostitched's copy has one). */
     private static final int PALETTE = 2;
     private static final ResourceLocation FRONT = Ids.parse("minecraft:shipwreck/upsidedown_fronthalf");
     private static final ResourceLocation GONE = Ids.of("justenoughstructures", "test/renamed_piece");
@@ -212,10 +213,12 @@ final class ChoicesScenario {
     private static void misfit(MinecraftServer server) {
         StructureTemplate wreck = server.getStructureManager().get(WRECK)
                 .orElseThrow(() -> new IllegalStateException(WRECK + " didn't load"));
-        List<StructureTemplate.StructureBlockInfo> plain = ((StructureTemplateAccessor) wreck).justenoughstructures$palettes().get(PALETTE).blocks().stream()
+        List<StructureTemplate.Palette> palettes = ((StructureTemplateAccessor) wreck).justenoughstructures$palettes();
+        int palette = Math.min(PALETTE, palettes.size() - 1);
+        List<StructureTemplate.StructureBlockInfo> plain = palettes.get(palette).blocks().stream()
                 .filter(info -> info.nbt() == null && !info.state().isAir() && info.state() == info.state().getBlock().defaultBlockState()).toList();
         if (plain.size() < 2) {
-            throw new IllegalStateException(WRECK + " has " + plain.size() + " plain blocks in palette " + PALETTE);
+            throw new IllegalStateException(WRECK + " has " + plain.size() + " plain blocks in palette " + palette);
         }
         StructureTemplate front = server.getStructureManager().get(FRONT).orElseThrow(() -> new IllegalStateException(FRONT + " didn't load"));
         StructureTemplate.StructureBlockInfo frontBlock = ((StructureTemplateAccessor) front).justenoughstructures$palettes().get(0).blocks().stream()
@@ -230,7 +233,7 @@ final class ChoicesScenario {
                     {"template": "%6$s", "palette": 0, "pos": %7$s, "original": {"Name": "minecraft:emerald_block"}, "block": {"Name": "minecraft:gold_block"}},
                     {"template": "%5$s", "palette": 0, "pos": [0, 1, 2], "original": {"Name": "minecraft:stone"}, "block": {"Name": "minecraft:gold_block"}},
                     {"template": "%5$s", "palette": 0, "pos": [1, 1, 2], "original": {"Name": "minecraft:stone"}, "block": {"Name": "minecraft:glass"}}
-                    """.formatted(WRECK, PALETTE, pos(plain.get(0).pos()), pos(plain.get(plain.size() - 1).pos()), GONE, FRONT, pos(frontBlock.pos())) + "]}");
+                    """.formatted(WRECK, palette, pos(plain.get(0).pos()), pos(plain.get(plain.size() - 1).pos()), GONE, FRONT, pos(frontBlock.pos())) + "]}");
             Files.writeString(dir.resolve("mobs.json"), "{\"patches\": [" + """
                     {"template": "%s", "pos": [1, 1, 1], "type": "minecraft:zombie", "at": [1.5, 1.0, 1.5]}
                     """.formatted(WRECK) + "]}");
