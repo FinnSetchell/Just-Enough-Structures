@@ -11,6 +11,7 @@ import it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Set;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Vec3i;
 import net.minecraft.nbt.CompoundTag;
@@ -40,6 +41,8 @@ public final class StructureSnapshot {
     private final List<CompoundTag> blockEntities;
     private final List<CompoundTag> entities;
     private final int pieceCount;
+    /** The templates its pieces place, as far as the server knows them; never sent to players. */
+    private final Set<ResourceLocation> templates;
     private volatile Int2IntOpenHashMap lookup;
     private volatile List<Container> containers;
     private volatile List<Spawner> spawners;
@@ -47,6 +50,12 @@ public final class StructureSnapshot {
     public StructureSnapshot(ResourceLocation structureId, long seed, SandboxTerrain terrain, BlockPos origin, Vec3i size,
                              List<BlockState> palette, int[] positions, int[] states,
                              List<CompoundTag> blockEntities, List<CompoundTag> entities, int pieceCount) {
+        this(structureId, seed, terrain, origin, size, palette, positions, states, blockEntities, entities, pieceCount, Set.of());
+    }
+
+    public StructureSnapshot(ResourceLocation structureId, long seed, SandboxTerrain terrain, BlockPos origin, Vec3i size,
+                             List<BlockState> palette, int[] positions, int[] states,
+                             List<CompoundTag> blockEntities, List<CompoundTag> entities, int pieceCount, Set<ResourceLocation> templates) {
         if (positions.length != states.length) {
             throw new IllegalArgumentException("positions and states differ in length");
         }
@@ -61,6 +70,7 @@ public final class StructureSnapshot {
         this.blockEntities = Collections.unmodifiableList(blockEntities);
         this.entities = Collections.unmodifiableList(entities);
         this.pieceCount = pieceCount;
+        this.templates = Set.copyOf(templates);
     }
 
     public static int pack(int x, int y, int z) {
@@ -164,12 +174,20 @@ public final class StructureSnapshot {
     }
 
     /**
+     * The templates the structure's pieces place, as generating it found them, code-built pieces' too;
+     * empty in a snapshot a player was sent.
+     */
+    public Set<ResourceLocation> templates() {
+        return templates;
+    }
+
+    /**
      * The same snapshot with nothing that says where its loot is: no loot tables and no items saved
      * in containers. The blocks are all still there.
      */
     public StructureSnapshot withoutLoot() {
         return new StructureSnapshot(structureId, seed, terrain, origin, size, palette, positions, states,
-                withoutLoot(blockEntities), withoutLoot(entities), pieceCount);
+                withoutLoot(blockEntities), withoutLoot(entities), pieceCount, templates);
     }
 
     /**
@@ -218,7 +236,7 @@ public final class StructureSnapshot {
             cellStates[i] = remap.get(state);
         }
         Vec3i smaller = new Vec3i((size.getX() + step - 1) / step, (size.getY() + step - 1) / step, (size.getZ() + step - 1) / step);
-        return new StructureSnapshot(structureId, seed, terrain, origin, smaller, used, cells, cellStates, List.of(), List.of(), pieceCount);
+        return new StructureSnapshot(structureId, seed, terrain, origin, smaller, used, cells, cellStates, List.of(), List.of(), pieceCount, templates);
     }
 
     private static List<CompoundTag> withoutLoot(List<CompoundTag> tags) {

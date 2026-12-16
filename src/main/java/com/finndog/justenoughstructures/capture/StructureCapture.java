@@ -71,7 +71,9 @@ import net.minecraft.world.level.levelgen.WorldgenRandom;
 import net.minecraft.world.level.levelgen.XoroshiroRandomSource;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
 import net.minecraft.world.level.levelgen.structure.Structure;
+import net.minecraft.world.level.levelgen.structure.StructurePiece;
 import net.minecraft.world.level.levelgen.structure.StructureStart;
+import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplateManager;
 import net.minecraft.world.ticks.ProtoChunkTicks;
 //? if >=26.1 {
 /*import net.minecraft.world.level.chunk.PalettedContainerFactory;
@@ -714,7 +716,7 @@ public final class StructureCapture {
         ContainerSources.Found sources = ContainerSources.find(start, level.getStructureManager(), region.filledBy(), level.getServer().getResourceManager());
         Map<Long, ListTag> spawnerPools = SpawnerPools.resolve(recorded.pools(), level.getServer().getResourceManager());
         StructureSnapshot snapshot = snapshot(structureId, seed, terrain, region, chunks, start.getPieces().size(), sources, spawnerPools,
-                recorded.touched());
+                recorded.touched(), templates(start, level.getStructureManager()));
         if (snapshot == null) {
             attempts.add(Component.translatable("screen.justenoughstructures.attempt.placed_nothing", terrain.name()));
             return null;
@@ -891,9 +893,25 @@ public final class StructureCapture {
         return changed;
     }
 
+    /**
+     * The templates a structure's pieces place, those its code places too, as the scan only sees the
+     * pools of a structure with pools. A piece that can't be read is left out.
+     */
+    private static Set<ResourceLocation> templates(StructureStart start, StructureTemplateManager manager) {
+        Set<ResourceLocation> out = new HashSet<>();
+        for (StructurePiece piece : start.getPieces()) {
+            try {
+                PieceTemplates.each(piece, manager, (id, template) -> out.add(id));
+            } catch (RuntimeException e) {
+                JesLog.debug("Couldn't read the templates of a piece", e);
+            }
+        }
+        return out;
+    }
+
     private static StructureSnapshot snapshot(ResourceLocation structureId, long seed, SandboxTerrain terrain,
                                               CaptureRegion region, List<ChunkAccess> chunks, int pieces, ContainerSources.Found sources,
-                                              Map<Long, ListTag> spawnerPools, LongSet touched) {
+                                              Map<Long, ListTag> spawnerPools, LongSet touched, Set<ResourceLocation> templates) {
         LongArrayList solid = new LongArrayList();
         int minX = Integer.MAX_VALUE, minY = Integer.MAX_VALUE, minZ = Integer.MAX_VALUE;
         int maxX = Integer.MIN_VALUE, maxY = Integer.MIN_VALUE, maxZ = Integer.MIN_VALUE;
@@ -991,7 +1009,7 @@ public final class StructureCapture {
             }
         }
 
-        return new StructureSnapshot(structureId, seed, terrain, origin, size, palette, positions, states, blockEntities, entities, pieces);
+        return new StructureSnapshot(structureId, seed, terrain, origin, size, palette, positions, states, blockEntities, entities, pieces, templates);
     }
 
     private static long elapsed(long started) {

@@ -367,13 +367,15 @@ public final class StructureScanner {
                 if (i == 0) {
                     firstViews.accept(id, result);
                 }
+                // Every piece's template, those code places too, for what Pack tools lists under the structure.
+                placed.addAll(result.snapshot().templates());
                 int before = found.size() + items.size();
                 for (StructureSnapshot.Container c : result.snapshot().containers()) {
                     ResourceLocation table = c.lootTable() == null ? null : ResourceLocation.tryParse(c.lootTable());
                     if (table != null) {
                         found.add(table);
                     }
-                    // The template a container came from, for structures placed without pools.
+                    // The template a container came from, which may have been placed outside the pieces.
                     if (c.source() != null) {
                         placed.add(c.source().template());
                     }

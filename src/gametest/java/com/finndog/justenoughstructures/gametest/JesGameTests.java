@@ -621,6 +621,11 @@ public final class JesGameTests {
         ScanTests.partsPlacedNowAndThenAreIndexed(helper);
     }
 
+    @GameTest(template = EMPTY_STRUCTURE, timeoutTicks = 800)
+    public void piecesPlacedByCodeBelongToTheirStructure(GameTestHelper helper) {
+        ScanTests.piecesPlacedByCodeBelongToTheirStructure(helper);
+    }
+
     @GameTest(template = EMPTY_STRUCTURE)
     public void layoutsStartTheirRandomsApart(GameTestHelper helper) {
         ScanTests.layoutsStartTheirRandomsApart(helper);

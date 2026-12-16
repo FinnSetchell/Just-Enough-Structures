@@ -8,6 +8,7 @@ import com.finndog.justenoughstructures.loot.StructureScan;
 import com.finndog.justenoughstructures.loot.StructureScanner;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -147,6 +148,26 @@ public final class ScanTests {
         }, () -> false);
         helper.assertTrue(again != null && again.tablesByStructure().equals(index.tablesByStructure()),
                 "the igloo's loot came out different the second time: " + index.tablesByStructure() + " then " + (again == null ? null : again.tablesByStructure()));
+        helper.succeed();
+    }
+
+    /**
+     * The scan knows which structure each piece belongs to, for Pack tools to list a piece's changes
+     * under it. The igloo has no pools: its code places its pieces, and its basement, with the chest,
+     * now and then. All three are the igloo's, though its chest is put there by code.
+     */
+    public static void piecesPlacedByCodeBelongToTheirStructure(GameTestHelper helper) {
+        MinecraftServer server = helper.getLevel().getServer();
+        ResourceLocation igloo = Ids.parse("igloo");
+        StructureScan scan = StructureScanner.scan(server, List.of(igloo), done -> {
+        }, () -> false, new AtomicInteger(), (id, firstView) -> {
+        }, early -> {
+        }, sofar -> {
+        });
+        helper.assertTrue(scan != null, "the scan was cancelled");
+        List<ResourceLocation> pieces = List.of(Ids.parse("igloo/top"), Ids.parse("igloo/middle"), Ids.parse("igloo/bottom"));
+        Map<ResourceLocation, List<ResourceLocation>> using = scan.structuresUsing(pieces);
+        helper.assertTrue(pieces.stream().allMatch(piece -> using.get(piece).equals(List.of(igloo))), "the structures using the igloo's pieces came out as " + using);
         helper.succeed();
     }
 
