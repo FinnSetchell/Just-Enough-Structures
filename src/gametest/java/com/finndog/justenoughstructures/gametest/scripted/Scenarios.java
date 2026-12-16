@@ -118,6 +118,8 @@ public final class Scenarios {
             case "ui_clicks" -> UiClicksScenario.build(mc);
             case "edit_screens" -> EditScreensScenario.build(mc);
             case "original_changed" -> OriginalChangedScenario.build(mc);
+            case "changes_list" -> ChangesListScenario.build(mc);
+            case "choices" -> ChoicesScenario.build(mc);
             case "form_controls" -> FormControlsScenario.build(mc);
             //? if ftbquests {
             case "ftb_quests" -> FtbQuestsScenario.build(mc);
