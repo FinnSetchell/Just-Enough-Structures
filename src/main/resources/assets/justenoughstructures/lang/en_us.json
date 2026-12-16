@@ -294,7 +294,7 @@
   "screen.justenoughstructures.tools.title": "Pack tools",
   "screen.justenoughstructures.tools.loading": "Loading...",
   "screen.justenoughstructures.tools.browser": "Browser",
-  "screen.justenoughstructures.tools.section.overview": "Overview",
+  "screen.justenoughstructures.tools.section.overview": "Your edits",
   "screen.justenoughstructures.tools.section.loot": "Loot tables",
   "screen.justenoughstructures.tools.section.chests": "Chests",
   "screen.justenoughstructures.tools.section.spawners": "Spawners",
@@ -304,7 +304,7 @@
   "screen.justenoughstructures.tools.reload": "Reload now",
   "screen.justenoughstructures.tools.needs_look_count": "%s need looking at",
 
-  "_comment.pack_tools_overview": "Pack tools: Overview",
+  "_comment.pack_tools_overview": "Pack tools: Your edits",
   "screen.justenoughstructures.tools.needs_look": "Needs a look",
   "screen.justenoughstructures.tools.needs_choice": "An update changed it. %s of your changes need a choice, %s still fit",
   "screen.justenoughstructures.tools.look": "Look",
