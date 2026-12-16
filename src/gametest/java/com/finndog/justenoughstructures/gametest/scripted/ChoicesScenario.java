@@ -96,6 +96,12 @@ final class ChoicesScenario {
                 .then(moveTo(() -> tab(mc, "screen.justenoughstructures.tools.section.chests"), 10))
                 .then(pause(10))
                 .then(shoot("ch00_loot_tab"))
+                // Clicking a tab opens its section.
+                .then(moveTo(() -> tab(mc, "screen.justenoughstructures.tools.section.overview"), 10))
+                .then(click())
+                .then(pause(20))
+                .then(check(() -> "OVERVIEW".equals(String.valueOf(Reflect.get(tools(mc), "section"))),
+                        () -> "The Overview tab opened " + Reflect.get(tools(mc), "section")))
                 .then(skipIf(() -> topBarCount(mc) == null, Director.chain(moveTo(() -> topBarCount(mc), 10), click(), pause(20))))
                 .then(run(() -> tools(mc).showSection("overview")))
                 .then(pause(30))
