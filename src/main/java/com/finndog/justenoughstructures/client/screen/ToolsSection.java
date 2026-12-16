@@ -176,25 +176,9 @@ abstract class ToolsSection {
             String detail, List<RowButton> buttons, Runnable click, int background, boolean selected) {
         int textX = x + 22;
         int markW = mark == null ? 0 : badgeWidth(font, mark) + 4;
-        int buttonsW = 0;
-        for (RowButton b : buttons) {
-            buttonsW += b.width(ui) + 2;
-        }
-        boolean below = !buttons.isEmpty() && x + w - buttonsW - 2 - textX < Math.min(70, font.width(name) + markW);
-        int h = ROW;
-        if (below) {
-            int lines = 1;
-            int bx = textX;
-            for (RowButton b : buttons) {
-                int bw = b.width(ui);
-                if (bx > textX && bx + bw > x + w - 2) {
-                    lines++;
-                    bx = textX;
-                }
-                bx += bw + 2;
-            }
-            h = ROW + lines * (ToolsUi.BUTTON + 2) + 1;
-        }
+        int lines = buttonLines(ui, x, w, textX, font.width(name) + markW, buttons);
+        boolean below = lines > 0;
+        int h = below ? ROW + lines * (ToolsUi.BUTTON + 2) + 1 : ROW;
         if (selected) {
             g.fill(x, y, x + w, y + h - 1, Gui.ink(0xFF9D9D9D, ToolsUi.PICKED_ON_DARK));
         } else if (background != 0) {
@@ -203,28 +187,7 @@ abstract class ToolsSection {
             g.fill(x, y, x + w, y + h - 1, 0x50FFFFFF);
         }
         ui.row(x, y, w, h - 1, click, Component.literal(name));
-        int right = x + w - 2;
-        if (below) {
-            int bx = textX;
-            int by = y + ROW;
-            for (RowButton b : buttons) {
-                int bw = b.width(ui);
-                if (bx > textX && bx + bw > x + w - 2) {
-                    bx = textX;
-                    by += ToolsUi.BUTTON + 2;
-                }
-                b.draw(g, ui, bx, by, Math.min(bw, x + w - 2 - bx));
-                bx += bw + 2;
-            }
-        } else {
-            for (int i = buttons.size() - 1; i >= 0; i--) {
-                RowButton b = buttons.get(i);
-                int bw = b.width(ui);
-                right -= bw;
-                b.draw(g, ui, right, y + 4, bw);
-                right -= 2;
-            }
-        }
+        int right = drawButtons(g, ui, x, y, w, textX, below, buttons);
         int room = right - 2 - textX;
         if (icon != null) {
             icon.draw(g, x + 3, y + 3);
@@ -241,6 +204,61 @@ abstract class ToolsSection {
         }
         g.fill(x, y + h - 1, x + w, y + h, Gui.ink(0xFFB0B0B0, ToolsUi.LINE_ON_DARK));
         return h;
+    }
+
+    /**
+     * How many lines of buttons a row puts under its name, starting at {@code textX}, or 0 when they fit
+     * on its right and leave the name, {@code nameW} wide, enough room.
+     */
+    static int buttonLines(ToolsUi ui, int x, int w, int textX, int nameW, List<RowButton> buttons) {
+        int buttonsW = 0;
+        for (RowButton b : buttons) {
+            buttonsW += b.width(ui) + 2;
+        }
+        if (buttons.isEmpty() || x + w - buttonsW - 2 - textX >= Math.min(70, nameW)) {
+            return 0;
+        }
+        int lines = 1;
+        int bx = textX;
+        for (RowButton b : buttons) {
+            int bw = b.width(ui);
+            if (bx > textX && bx + bw > x + w - 2) {
+                lines++;
+                bx = textX;
+            }
+            bx += bw + 2;
+        }
+        return lines;
+    }
+
+    /**
+     * Draws a row's buttons on its right, or, when {@code below}, in lines under its name from
+     * {@code textX}. Returns how far right the row's text may go.
+     */
+    static int drawButtons(GuiGraphics g, ToolsUi ui, int x, int y, int w, int textX, boolean below, List<RowButton> buttons) {
+        int right = x + w - 2;
+        if (below) {
+            int bx = textX;
+            int by = y + ROW;
+            for (RowButton b : buttons) {
+                int bw = b.width(ui);
+                if (bx > textX && bx + bw > x + w - 2) {
+                    bx = textX;
+                    by += ToolsUi.BUTTON + 2;
+                }
+                b.draw(g, ui, bx, by, Math.min(bw, x + w - 2 - bx));
+                bx += bw + 2;
+            }
+            return right;
+        }
+        for (int i = buttons.size() - 1; i >= 0; i--) {
+            RowButton b = buttons.get(i);
+            int bw = b.width(ui);
+            right -= bw;
+            b.draw(g, ui, right, y + 4, bw);
+            right -= 2;
+        }
+        return right;
     }
 
     /** A readable template name: the last path part, with the one before it when the last is a single word. */

@@ -238,6 +238,21 @@ final class ToolsUi {
         return w;
     }
 
+    /** How wide {@link #itemButton} is with this label. */
+    int itemButtonWidth(Component label) {
+        return font.width(label) + 24;
+    }
+
+    /** A vanilla button with a small item before its label. Returns its width. */
+    int itemButton(GuiGraphics g, ItemStack icon, Component label, int x, int y, int h, Runnable action) {
+        int w = itemButtonWidth(label);
+        Gui.buttonBackground(g, x, y, w, h, hovered(x, y, w, h) ? 2 : 1);
+        Gui.smallItem(g, icon, x + 3, y + (h - 12) / 2f);
+        g.drawString(font, label, x + 18, y + (h - 8) / 2, 0xFFFFFFFF, true);
+        add(x, y, w, h, action, label.getString(), Narration.button(label, true), true);
+        return w;
+    }
+
     int backButtonWidth(Component label) {
         return font.width(label) + 19;
     }
@@ -256,20 +271,11 @@ final class ToolsUi {
     }
 
     /**
-     * A button highlighted while it's chosen, like the current section, with a small item before its
-     * label. It works like a tab, so it only clicks when it isn't chosen already.
+     * A button in vanilla's highlighted look while it's chosen, like the current section, with a small
+     * item before its label. It works like a tab, so it only clicks when it isn't chosen already.
      */
     void choice(GuiGraphics g, ItemStack icon, Component label, String count, int x, int y, int w, int h, boolean chosen, Runnable action) {
-        if (chosen) {
-            g.fill(x, y, x + w, y + h, 0xFF000000);
-            g.fill(x + 1, y + 1, x + w - 1, y + h - 1, SELECTED);
-            g.fill(x + 1, y + 1, x + w - 1, y + 2, 0xFF8F96C8);
-            g.fill(x + 1, y + 1, x + 2, y + h - 1, 0xFF8F96C8);
-            g.fill(x + 1, y + h - 2, x + w - 1, y + h - 1, 0xFF2B3060);
-        } else {
-            boolean over = hovered(x, y, w, h);
-            Gui.buttonBackground(g, x, y, w, h, over ? 2 : 1);
-        }
+        Gui.buttonBackground(g, x, y, w, h, chosen || hovered(x, y, w, h) ? 2 : 1);
         int countWidth = count.isEmpty() ? 0 : Gui.fineWidth(font, count) + 4;
         Gui.smallItem(g, icon, x + 3, y + (h - 12) / 2f);
         Gui.drawClipped(g, font, label.getString(), x + 18, y + (h - 8) / 2, w - 23 - countWidth, 0xFFFFFFFF, true);

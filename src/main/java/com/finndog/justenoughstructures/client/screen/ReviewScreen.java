@@ -43,9 +43,10 @@ abstract class ReviewScreen<T> extends BackdropScreen {
     static final int HEADER = 12;
     private static final int TAB = 25;
     private static final int PICTURE = 16;
-    private static final int WHITE = 0xFFFFFFFF;
-    private static final int GREY = 0xFFAAAAAA;
-    private static final int ORANGE = 0xFFFFB060;
+    // The text colours on the slot well, shared with Pack tools' Overview.
+    static final int WHITE = 0xFFFFFFFF;
+    static final int GREY = 0xFFAAAAAA;
+    static final int ORANGE = 0xFFFFB060;
 
     /** The kinds of change, each a tab. */
     enum Tab {
@@ -84,6 +85,17 @@ abstract class ReviewScreen<T> extends BackdropScreen {
                 Gui.smallItem(g, badge, x + 8, y + 8);
                 Gui.pop(g);
             }
+        }
+
+        /** Draws it in a slot with its top left at x, y, lit under the mouse, with its tooltip alone. Returns the x after the slot. */
+        int drawSlot(GuiGraphics g, ToolsUi ui, int x, int y) {
+            Gui.slot(g, x, y);
+            draw(g, x + 1, y + 1);
+            if (ui.hovered(x, y, 18, 18)) {
+                g.fill(x + 1, y + 1, x + 17, y + 17, 0x80FFFFFF);
+            }
+            ui.tooltip(x, y, 18, 18, tip.toArray(Component[]::new));
+            return x + 18;
         }
     }
 
@@ -820,11 +832,11 @@ abstract class ReviewScreen<T> extends BackdropScreen {
         ui.row(x, y, w, ROW, () -> startTour(group), group.name());
         rowSpots.add(new int[]{x + w / 3, y + ROW / 2});
         T first = group.items().get(0);
-        int sx = slot(g, side(first, false), x + 2, y + 2);
+        int sx = side(first, false).drawSlot(g, ui, x + 2, y + 2);
         String between = between();
         int bw = font.width(between) + 4;
         g.drawString(font, between, sx + 2, y + 7, WHITE, true);
-        int textX = slot(g, side(first, true), sx + bw, y + 2) + 2;
+        int textX = side(first, true).drawSlot(g, ui, sx + bw, y + 2) + 2;
         // The two sides' buttons, on the right.
         Component a = sideName(true);
         Component b = sideName(false);
@@ -840,17 +852,6 @@ abstract class ReviewScreen<T> extends BackdropScreen {
         Component under = reason != null ? reason : group.tab().count(group.items().size());
         Gui.drawClipped(g, font, under.getString(), textX, y + 12, textW, reason != null ? ORANGE : GREY, true);
         return ROW;
-    }
-
-    /** A slot with a side in it, whose tooltip is that side's alone. Returns the x after it. */
-    private int slot(GuiGraphics g, Side side, int x, int y) {
-        Gui.slot(g, x, y);
-        side.draw(g, x + 1, y + 1);
-        if (ui.hovered(x, y, 18, 18)) {
-            g.fill(x + 1, y + 1, x + 17, y + 17, 0x80FFFFFF);
-        }
-        ui.tooltip(x, y, 18, 18, side.tip().toArray(Component[]::new));
-        return x + 18;
     }
 
     private void sideButton(GuiGraphics g, Group<T> group, boolean first, Component label, int x, int y, int w) {

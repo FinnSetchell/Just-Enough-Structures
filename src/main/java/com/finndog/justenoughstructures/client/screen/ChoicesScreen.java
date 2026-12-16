@@ -261,28 +261,46 @@ public final class ChoicesScreen extends ReviewScreen<Misfits.Misfit> {
     }
 
     private Side modsSide(Misfits.Misfit misfit) {
-        String now = misfit.now();
         if (misfit.kind() == Misfits.Kind.MOB) {
             MobPatches.Patch patch = mobPatch(misfit);
-            String type = patch != null ? patch.type().toString() : id(now);
-            if (type.isEmpty()) {
-                return Side.of(nothing(), nothingTip());
+            if (patch != null) {
+                return mob(patch.type().toString());
             }
-            return Side.of(ToolsSpawners.mobIcon(type), List.of(StructureNames.mob(type), Component.literal(type).withStyle(ChatFormatting.DARK_GRAY)));
         }
-        if (now.isEmpty()) {
-            return Side.of(nothing(), nothingTip());
-        }
-        Block block = blockOf(now);
-        String rest = rest(now);
-        if (misfit.kind() == Misfits.Kind.SPAWNER && !rest.isEmpty() && !rest.startsWith("{")) {
-            return spawner(id(now), rest);
-        }
-        String loot = misfit.kind() == Misfits.Kind.CONTAINER && !rest.isEmpty() && !rest.startsWith("{") ? rest : null;
-        return Side.of(icon(block, Items.BARRIER), blockTip(block.getName(), id(now), now, loot, null));
+        return described(misfit.kind(), misfit.now());
     }
 
-    private static Side spawner(String block, String mob) {
+    /**
+     * A spot as the server described it, as {@link Misfits.Misfit#made} and {@link Misfits.Misfit#now} do:
+     * "minecraft:oak_stairs[facing=east] {...}", then a chest's loot table or a spawner's mob, or a mob's
+     * type and where it stands. "" is nothing.
+     */
+    static Side described(Misfits.Kind kind, String described) {
+        if (described.isEmpty()) {
+            return Side.of(nothing(), nothingTip());
+        }
+        if (kind == Misfits.Kind.MOB) {
+            return mob(id(described));
+        }
+        Block block = blockOf(described);
+        String rest = rest(described);
+        if (kind == Misfits.Kind.SPAWNER && !rest.isEmpty() && !rest.startsWith("{")) {
+            return spawner(id(described), rest);
+        }
+        String loot = kind == Misfits.Kind.CONTAINER && !rest.isEmpty() && !rest.startsWith("{") ? rest : null;
+        return Side.of(icon(block, Items.BARRIER), blockTip(block.getName(), id(described), described, loot, null));
+    }
+
+    /** A mob of this type: its egg, its name and its id. */
+    static Side mob(String type) {
+        if (type.isEmpty()) {
+            return Side.of(nothing(), nothingTip());
+        }
+        return Side.of(ToolsSpawners.mobIcon(type), List.of(StructureNames.mob(type), Component.literal(type).withStyle(ChatFormatting.DARK_GRAY)));
+    }
+
+    /** A spawner block making this mob, its egg over the spawner's corner. */
+    static Side spawner(String block, String mob) {
         ItemStack egg = ToolsSpawners.mobIcon(mob);
         return new Side(new ItemStack(Items.SPAWNER), egg.is(Items.SPAWNER) ? ItemStack.EMPTY : egg, blockTip(Blocks.SPAWNER.getName(), block, null, null,
                 Component.translatable("screen.justenoughstructures.review.spawns", StructureNames.mob(mob))));

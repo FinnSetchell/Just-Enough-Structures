@@ -583,10 +583,14 @@ public final class Gui {
     }
 
     static void scaled(GuiGraphics g, Font font, String text, int x, int y, int color, float scale) {
+        scaled(g, font, text, x, y, color, scale, false);
+    }
+
+    static void scaled(GuiGraphics g, Font font, String text, int x, int y, int color, float scale, boolean shadow) {
         push(g);
         translate(g, x, y);
         scale(g, scale);
-        g.drawString(font, text, 0, 0, readable(color, scale), false);
+        g.drawString(font, text, 0, 0, readable(color, scale), shadow);
         pop(g);
     }
 
@@ -740,8 +744,13 @@ public final class Gui {
 
     /** Secondary text cut short to fit {@code maxWidth}, shown in full when hovered. */
     static void fineClipped(GuiGraphics g, Font font, String text, int x, int y, int maxWidth, int color) {
+        fineClipped(g, font, text, x, y, maxWidth, color, false);
+    }
+
+    /** The same, with a shadow, as light text on a slot well has. */
+    static void fineClipped(GuiGraphics g, Font font, String text, int x, int y, int maxWidth, int color, boolean shadow) {
         String shown = fineClip(font, text, maxWidth);
-        fine(g, font, shown, x, y, color);
+        scaled(g, font, shown, x, y, color, fineScale(), shadow);
         if (!shown.equals(text)) {
             noteClipped(x, y - 1, Math.max(6, fineWidth(font, shown)), fineLine(font) + 1, text);
         }

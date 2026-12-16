@@ -13,29 +13,38 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
+import net.minecraft.ChatFormatting;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
 
 /**
  * Pack tools' first page: anything that needs looking at, changes that no longer fit their piece, ways
- * to start, and everything changed so far.
+ * to start, and everything changed so far. It's drawn as the review screens' lists are, in a slot well
+ * with white text, each thing in a slot with its own tooltip, and a change's two sides in two slots.
  */
 final class ToolsOverview extends ToolsSection {
     /** The widest the page gets, so its rows don't stretch across a wide screen. */
     private static final int WIDEST = 640;
-    /**
-     * How big a structure's picture is in Needs a look: the browser list's size, as it can't be drawn
-     * bigger. How tall the structure's line is, and how far its changes are set in under it.
-     */
-    private static final int PICTURE = 16;
-    private static final int ENTRY = 30;
+    /** How tall a structure's line is in Needs a look, and how far its changes are set in under it. */
+    private static final int ENTRY = 26;
     private static final int INDENT = 12;
+    /** Secondary text on the well: lighter than the review screen's grey, which is hard to read this small. */
+    private static final int DETAIL = 0xFFE0E0E0;
+    /** How strongly a structure's line in Needs a look is lit, out of 255. */
+    private static final int LIT = 64;
     private final Scroller scroller = new Scroller();
+    /** Each slot drawn last frame, top to bottom: its middle and its tooltip. Test hook for the scripted scenarios. */
+    private final List<Slot> slots = new ArrayList<>();
+
+    private record Slot(int x, int y, List<Component> tip) {
+    }
 
     ToolsOverview(PackToolsScreen screen) {
         super(screen);
@@ -55,14 +64,18 @@ final class ToolsOverview extends ToolsSection {
     @Override
     void render(GuiGraphics g, ToolsUi ui, int x, int y, int w, int h, int mouseX, int mouseY) {
         PackToolsState state = screen.state();
-        int top = scroller.begin(g, ui, x, y, Math.min(w, WIDEST), h);
+        slots.clear();
+        int ww = Math.min(w, WIDEST);
+        Gui.inset(g, x, y, ww, h, Gui.Tone.SLOT);
+        int top = scroller.begin(g, ui, x + 1, y + 1, ww - 2, h - 2);
+        x += 1;
         int cw = scroller.width();
         int cy = top;
 
         List<NeedsLook.Entry> structures = NeedsLook.structures(state);
         List<ResourceLocation> tables = NeedsLook.tables(state);
         if (!structures.isEmpty() || !tables.isEmpty()) {
-            cy = ui.heading(g, Component.translatable("screen.justenoughstructures.tools.needs_look"), x, cy, cw);
+            cy = heading(g, Component.translatable("screen.justenoughstructures.tools.needs_look"), x, cy);
             for (NeedsLook.Entry entry : structures) {
                 cy += structureEntry(g, ui, x, cy, cw, entry);
             }
@@ -76,40 +89,40 @@ final class ToolsOverview extends ToolsSection {
                     // Only Use the mod's has its hint here.
                     buttons.add(new RowButton(choice.label(), screen.choose(choice, table), choice == OverrideChoices.USE_MODS ? choice.hint() : null));
                 }
-                cy += row(g, ui, x, cy, cw, Icon.item(CHEST), StructureNames.lootTable(table.toString()), null, 0, statusText(status).getString(),
-                        buttons, null, ToolsUi.statusColours(ToolsUi.STATUS_CHANGED)[0], false);
+                cy += change(g, ui, x, cy, cw, List.of(tableSide(table)), StructureNames.lootTable(table.toString()), null, 0,
+                        statusText(status).getString(), ReviewScreen.ORANGE, buttons);
             }
             cy += 4;
         }
 
-        int bx = x;
-        String[][] starts = {{"edit", "LOOT"}, {"chest", "CHESTS"}, {"spawner", "SPAWNERS"}, {"new", null}, {"hide", "STRUCTURES"}, {"notes", "STRUCTURES"}};
-        for (String[] start : starts) {
-            Component label = Component.translatable("screen.justenoughstructures.tools.start." + start[0]);
-            int bw = ui.buttonWidth(label) + 6;
-            if (bx > x && bx + bw > x + cw) {
-                bx = x;
-                cy += ToolsUi.BUTTON + 3;
+        int bx = x + 2;
+        cy += 2;
+        Object[][] starts = {{"edit", "LOOT", Items.WRITABLE_BOOK}, {"chest", "CHESTS", Items.CHEST}, {"spawner", "SPAWNERS", Items.SPAWNER},
+                {"new", null, Items.PAPER}, {"hide", "STRUCTURES", Items.FILLED_MAP}, {"notes", "STRUCTURES", Items.WRITTEN_BOOK}};
+        for (Object[] start : starts) {
+            String key = (String) start[0];
+            Component label = Component.translatable("screen.justenoughstructures.tools.start." + key);
+            if (bx > x + 2 && bx + ui.itemButtonWidth(label) > x + cw - 2) {
+                bx = x + 2;
+                cy += ToolsUi.BUTTON + 4;
             }
             Runnable action = start[1] == null ? screen::newTable
-                    : start[0].equals("chest") ? screen::pickChest
-                    : start[0].equals("spawner") ? screen::pickSpawner
-                    : () -> screen.go(PackToolsScreen.Section.valueOf(start[1]), null);
-            bx += ui.button(g, label, bx, cy, bw, ToolsUi.BUTTON + 2, true, action) + 3;
+                    : key.equals("chest") ? screen::pickChest
+                    : key.equals("spawner") ? screen::pickSpawner
+                    : () -> screen.go(PackToolsScreen.Section.valueOf((String) start[1]), null);
+            bx += ui.itemButton(g, new ItemStack((Item) start[2]), label, bx, cy, ToolsUi.BUTTON + 2, action) + 3;
         }
         cy += ToolsUi.BUTTON + 8;
 
-        cy = ui.heading(g, Component.translatable("screen.justenoughstructures.tools.recent"), x, cy, cw);
+        cy = heading(g, Component.translatable("screen.justenoughstructures.tools.recent"), x, cy);
         if (state.overrides().isEmpty()) {
-            Gui.fine(g, font, Component.translatable("screen.justenoughstructures.tools.no_tables").getString(), x + 2, cy, Gui.labelSoft());
-            cy += Gui.fineLine(font) + 4;
+            cy = empty(g, Component.translatable("screen.justenoughstructures.tools.no_tables"), x, cy, cw);
         }
         for (Map.Entry<ResourceLocation, LootOverrides.Status> e : state.overrides().entrySet()) {
             cy += tableRow(g, ui, x, cy, cw, e.getKey(), e.getValue());
         }
         if (state.patches().isEmpty()) {
-            Gui.fine(g, font, Component.translatable("screen.justenoughstructures.tools.no_chests").getString(), x + 2, cy, Gui.labelSoft());
-            cy += Gui.fineLine(font) + 4;
+            cy = empty(g, Component.translatable("screen.justenoughstructures.tools.no_chests"), x, cy, cw);
         }
         for (ContainerPatches.Patch patch : state.patches()) {
             cy += chestRow(g, ui, x, cy, cw, patch);
@@ -130,6 +143,18 @@ final class ToolsOverview extends ToolsSection {
         scroller.end(g, ui, cy - top + 2);
     }
 
+    /** A heading on the well, as the review screens head a piece's rows. Returns the y below it. */
+    private int heading(GuiGraphics g, Component title, int x, int y) {
+        g.drawString(font, title, x + 3, y + 3, ReviewScreen.GREY, true);
+        return y + 14;
+    }
+
+    /** A line saying a list is empty. Returns the y below it. */
+    private int empty(GuiGraphics g, Component text, int x, int y, int w) {
+        Gui.fineClipped(g, font, text.getString(), x + 3, y, w - 6, DETAIL, true);
+        return y + Gui.fineLine(font) + 4;
+    }
+
     /** An edited table: what it is, where it's used, and what can be done with it. */
     int tableRow(GuiGraphics g, ToolsUi ui, int x, int y, int w, ResourceLocation table, LootOverrides.Status status) {
         List<RowButton> buttons = new ArrayList<>();
@@ -142,19 +167,32 @@ final class ToolsOverview extends ToolsSection {
         }
         buttons.add(new RowButton(Component.translatable("screen.justenoughstructures.editor.remove"), () -> screen.removeEdit(table),
                 Component.translatable("screen.justenoughstructures.editor.remove_hint")));
-        Component mark = editedMark(status);
-        if (screen.waiting(PackToolsState.tableKey(table))) {
-            mark = Component.translatable("screen.justenoughstructures.tools.after_reload");
-        }
-        return row(g, ui, x, y, w, Icon.item(CHEST), StructureNames.lootTable(table.toString()), mark,
-                screen.waiting(PackToolsState.tableKey(table)) ? ToolsUi.changed() : markColour(status),
-                table + " · " + usedBy(table), buttons, null, 0, false);
+        boolean waiting = screen.waiting(PackToolsState.tableKey(table));
+        Component mark = waiting ? Component.translatable("screen.justenoughstructures.tools.after_reload") : editedMark(status);
+        // The table's id is in its slot's tooltip, so the line under it says only where it's used.
+        return change(g, ui, x, y, w, List.of(tableSide(table)), StructureNames.lootTable(table.toString()), mark,
+                waiting ? ReviewScreen.ORANGE : wellMarkColour(status), usedBy(table), DETAIL, buttons);
     }
 
-    /** A changed container: where it is, what it was and is now, and a way to open or undo it. */
+    /** A loot table, as its slot shows it: a chest, and its name and id. */
+    private static ReviewScreen.Side tableSide(ResourceLocation table) {
+        return ReviewScreen.Side.of(CHEST, List.of(Component.literal(StructureNames.lootTable(table.toString())),
+                Component.literal(table.toString()).withStyle(ChatFormatting.DARK_GRAY)));
+    }
+
+    /** A mark's colour on the well, by how a table's edit stands. */
+    private static int wellMarkColour(LootOverrides.Status status) {
+        return switch (status) {
+            case ORIGINAL_CHANGED, ORIGINAL_MISSING -> ReviewScreen.ORANGE;
+            case BROKEN -> Gui.BAD_ON_DARK;
+            default -> Gui.GOOD_ON_DARK;
+        };
+    }
+
+    /** A changed container: where it is, what it held and holds now, and a way to open or undo it. */
     int chestRow(GuiGraphics g, ToolsUi ui, int x, int y, int w, ContainerPatches.Patch patch) {
-        String name = Component.translatable("screen.justenoughstructures.tools.chest_name", templateName(patch.template()),
-                Regs.value(BuiltInRegistries.BLOCK, patch.block()).getName()).getString();
+        Block block = Regs.value(BuiltInRegistries.BLOCK, patch.block());
+        String name = Component.translatable("screen.justenoughstructures.tools.chest_name", templateName(patch.template()), block.getName()).getString();
         boolean waiting = screen.waiting(PackToolsState.chestKey(patch.template(), patch.pos()));
         String detail = Component.translatable("screen.justenoughstructures.tools.changed", tableName(patch.original()),
                 StructureNames.lootTable(patch.table().toString())).getString();
@@ -162,8 +200,12 @@ final class ToolsOverview extends ToolsSection {
                 RowButton.of("tools.open", () -> screen.go(PackToolsScreen.Section.CHESTS, ToolsChests.ChestRef.of(patch))),
                 new RowButton(Component.translatable("screen.justenoughstructures.container.undo"), () -> screen.undoChest(patch.template(), patch.pos()),
                         Component.translatable("screen.justenoughstructures.container.undo_hint")));
-        return row(g, ui, x, y, w, Icon.item(new net.minecraft.world.item.ItemStack(Regs.value(BuiltInRegistries.BLOCK, patch.block()))), name,
-                waiting ? Component.translatable("screen.justenoughstructures.tools.after_reload") : null, ToolsUi.changed(), detail, buttons, null, 0, false);
+        ItemStack icon = InfoPanel.blockIcon(block);
+        List<ReviewScreen.Side> sides = List.of(
+                ReviewScreen.Side.of(icon, ReviewScreen.blockTip(block.getName(), patch.block().toString(), null, patch.original(), null)),
+                ReviewScreen.Side.of(icon, ReviewScreen.blockTip(block.getName(), patch.block().toString(), null, patch.table().toString(), null)));
+        return change(g, ui, x, y, w, sides, name, waiting ? Component.translatable("screen.justenoughstructures.tools.after_reload") : null,
+                ReviewScreen.ORANGE, detail, DETAIL, buttons);
     }
 
     /** A changed spawner: where it is, what it made and makes now, and a way to open or undo it. */
@@ -175,26 +217,27 @@ final class ToolsOverview extends ToolsSection {
                 RowButton.of("tools.open", () -> screen.go(PackToolsScreen.Section.SPAWNERS, ToolsSpawners.SpawnerRef.of(patch))),
                 new RowButton(Component.translatable("screen.justenoughstructures.container.undo"), () -> screen.undoSpawner(patch.template(), patch.pos()),
                         Component.translatable("screen.justenoughstructures.container.undo_hint")));
-        return row(g, ui, x, y, w, Icon.item(ToolsSpawners.mobIcon(patch.mob())), name,
-                waiting ? Component.translatable("screen.justenoughstructures.tools.after_reload") : null, ToolsUi.changed(),
-                ToolsSpawners.changed(patch), buttons, null, 0, false);
+        List<ReviewScreen.Side> sides = List.of(ChoicesScreen.spawner(patch.block().toString(), patch.original()),
+                ChoicesScreen.spawner(patch.target().toString(), patch.mob()));
+        return change(g, ui, x, y, w, sides, name, waiting ? Component.translatable("screen.justenoughstructures.tools.after_reload") : null,
+                ReviewScreen.ORANGE, ToolsSpawners.changed(patch), DETAIL, buttons);
     }
 
     /** A piece's changed blocks: the piece and how many. */
     private int blocksRow(GuiGraphics g, ToolsUi ui, int x, int y, int w, ResourceLocation template, List<BlockPatches.Patch> patches) {
         boolean waiting = patches.stream().anyMatch(patch -> screen.waiting(PackToolsState.blockKey(template, patch.palette(), patch.pos())));
         BlockState shown = patches.stream().map(BlockPatches.Patch::block).filter(state -> state != null && !state.isAir()).findFirst().orElse(null);
-        return row(g, ui, x, y, w, Icon.item(shown == null ? ItemStack.EMPTY : new ItemStack(shown.getBlock())), templateName(template),
-                waiting ? Component.translatable("screen.justenoughstructures.tools.after_reload") : null, ToolsUi.changed(),
-                Component.translatable("screen.justenoughstructures.tools.blocks_changed", patches.size()).getString(), List.of(), null, 0, false);
+        return change(g, ui, x, y, w, List.of(ChangesScreen.block(shown, null)), templateName(template),
+                waiting ? Component.translatable("screen.justenoughstructures.tools.after_reload") : null, ReviewScreen.ORANGE,
+                Component.translatable("screen.justenoughstructures.tools.blocks_changed", patches.size()).getString(), DETAIL, List.of());
     }
 
     /** A piece's added and taken out mobs: the piece and how many. */
     private int mobsRow(GuiGraphics g, ToolsUi ui, int x, int y, int w, ResourceLocation template, List<MobPatches.Patch> patches) {
         boolean waiting = patches.stream().anyMatch(patch -> screen.waiting(PackToolsState.mobKey(template, patch.type(), patch.at().x, patch.at().y, patch.at().z)));
-        return row(g, ui, x, y, w, Icon.item(ToolsSpawners.mobIcon(patches.get(0).type().toString())), templateName(template),
-                waiting ? Component.translatable("screen.justenoughstructures.tools.after_reload") : null, ToolsUi.changed(),
-                Component.translatable("screen.justenoughstructures.tools.mobs_changed", patches.size()).getString(), List.of(), null, 0, false);
+        return change(g, ui, x, y, w, List.of(ChoicesScreen.mob(patches.get(0).type().toString())), templateName(template),
+                waiting ? Component.translatable("screen.justenoughstructures.tools.after_reload") : null, ReviewScreen.ORANGE,
+                Component.translatable("screen.justenoughstructures.tools.mobs_changed", patches.size()).getString(), DETAIL, List.of());
     }
 
     /**
@@ -203,21 +246,28 @@ final class ToolsOverview extends ToolsSection {
      */
     private int structureEntry(GuiGraphics g, ToolsUi ui, int x, int y, int w, NeedsLook.Entry entry) {
         int top = y;
-        g.fill(x, y, x + w, y + ENTRY, ToolsUi.statusColours(ToolsUi.STATUS_CHANGED)[0]);
-        // Nothing in its place while it's loading, or for a piece no structure uses.
+        Gui.toneFaint(g, x, y, x + w, y + ENTRY, Gui.Tone.LIGHT, LIT);
+        String name = entry.structure() != null ? StructureNames.structure(entry.structure()) : templateName(entry.piece());
+        int sx = x + 2;
+        int sy = y + (ENTRY - 18) / 2;
+        Gui.slot(g, sx, sy);
+        // Nothing in the slot while it's loading, or for a piece no structure uses.
         if (entry.structure() != null) {
             screen.wantThumbnail(entry.structure());
-            Thumbnails.draw(g, entry.structure(), x + 4, y + (ENTRY - PICTURE) / 2, PICTURE);
+            Thumbnails.draw(g, entry.structure(), sx + 1, sy + 1, 16);
         }
-        int textX = x + PICTURE + 10;
+        ResourceLocation id = entry.structure() != null ? entry.structure() : entry.piece();
+        List<Component> tip = List.of(Component.literal(name), Component.literal(id.toString()).withStyle(ChatFormatting.DARK_GRAY));
+        slots.add(new Slot(sx + 9, sy + 9, tip));
+        ui.tooltip(sx, sy, 18, 18, tip.toArray(Component[]::new));
+        int textX = sx + 18 + 4;
         Component look = Component.translatable("screen.justenoughstructures.tools.look");
         int lookX = x + w - 4 - ui.buttonWidth(look);
         ui.button(g, look, lookX, y + (ENTRY - ToolsUi.BUTTON) / 2, true,
                 () -> net.minecraft.client.Minecraft.getInstance().setScreen(new ChoicesScreen(screen, screen.state(), entry)));
-        String name = entry.structure() != null ? StructureNames.structure(entry.structure()) : templateName(entry.piece());
-        Gui.drawClipped(g, font, name, textX, y + 5, lookX - 4 - textX, ToolsUi.TEXT, false);
+        Gui.drawClipped(g, font, name, textX, y + 4, lookX - 4 - textX, ReviewScreen.WHITE, true);
         Gui.fineClipped(g, font, Component.translatable("screen.justenoughstructures.tools.needs_choice", entry.misfits().size(), entry.fit()).getString(),
-                textX, y + 17, lookX - 4 - textX, Gui.labelSoft());
+                textX, y + 15, lookX - 4 - textX, DETAIL, true);
         y += ENTRY;
         for (Misfits.Misfit misfit : entry.misfits()) {
             y += misfitRow(g, ui, x + INDENT, y, w - INDENT, misfit);
@@ -225,20 +275,52 @@ final class ToolsOverview extends ToolsSection {
         return y - top;
     }
 
-    /** A change that no longer fits its piece: where it is, why, and what it was made against and the piece has there now. */
+    /**
+     * A change that no longer fits its piece: where it is and why, with what it was made against and
+     * what the piece has there now in two slots, their ids in the slots' tooltips.
+     */
     private int misfitRow(GuiGraphics g, ToolsUi ui, int x, int y, int w, Misfits.Misfit misfit) {
         String name = Component.translatable("screen.justenoughstructures.tools.chest_name", templateName(misfit.template()),
                 Component.translatable(kindKey(misfit.kind()), misfit.pos().toShortString())).getString();
-        String detail = Component.translatable(reasonKey(misfit.reason())).getString();
-        if (!misfit.made().isEmpty() || !misfit.now().isEmpty()) {
-            detail = Component.translatable("screen.justenoughstructures.tools.misfit.detail", detail, orNothing(misfit.made()), orNothing(misfit.now())).getString();
-        }
-        return row(g, ui, x, y, w, Icon.item(new ItemStack(Items.BARRIER)), name,
-                misfit.used() ? Component.translatable("screen.justenoughstructures.tools.misfit.used") : null, ToolsUi.changed(), detail, List.of(), null, 0, false);
+        List<ReviewScreen.Side> sides = List.of(ChoicesScreen.described(misfit.kind(), misfit.made()), ChoicesScreen.described(misfit.kind(), misfit.now()));
+        return change(g, ui, x, y, w, sides, name, misfit.used() ? Component.translatable("screen.justenoughstructures.tools.misfit.used") : null,
+                ReviewScreen.ORANGE, Component.translatable(reasonKey(misfit.reason())).getString(), ReviewScreen.ORANGE, List.of());
     }
 
-    private static String orNothing(String text) {
-        return text.isEmpty() ? Component.translatable("screen.justenoughstructures.tools.misfit.nothing").getString() : text;
+    /**
+     * A row on the well, as the review screens draw one: one slot, or a change's two with an arrow
+     * between, then its name with a mark after it, a line under it in {@code detailColour}, and buttons
+     * on the right, or under the name when beside it they'd leave it too little room. Returns its height.
+     */
+    private int change(GuiGraphics g, ToolsUi ui, int x, int y, int w, List<ReviewScreen.Side> sides, String name, Component mark, int markColour,
+                       String detail, int detailColour, List<RowButton> buttons) {
+        int sx = x + 2;
+        for (int i = 0; i < sides.size(); i++) {
+            if (i > 0) {
+                g.drawString(font, "→", sx + 2, y + 7, ReviewScreen.WHITE, true);
+                sx += font.width("→") + 4;
+            }
+            slots.add(new Slot(sx + 9, y + 2 + 9, sides.get(i).tip()));
+            sx = sides.get(i).drawSlot(g, ui, sx, y + 2);
+        }
+        int textX = sx + 3;
+        int markW = mark == null ? 0 : badgeWidth(font, mark) + 4;
+        int lines = buttonLines(ui, x, w, textX, font.width(name) + markW, buttons);
+        int right = drawButtons(g, ui, x, y, w, textX, lines > 0, buttons);
+        int room = Math.max(0, right - 2 - textX);
+        String shown = Gui.clip(font, name, Math.max(0, room - markW));
+        Gui.drawClipped(g, font, name, textX, y + 3, Math.max(0, room - markW), ReviewScreen.WHITE, true);
+        if (mark != null) {
+            int markX = textX + font.width(shown) + 4;
+            if (markIcon(mark) != null) {
+                Gui.icon(g, markIcon(mark), markX, y + 3, Icons.SMALL, Icons.SMALL, markColour, true);
+            } else {
+                Gui.fineClipped(g, font, mark.getString(), markX, y + 4, Gui.fineWidth(font, mark.getString()), markColour, true);
+            }
+            ui.tooltip(markX, y + 3, badgeWidth(font, mark), Icons.SMALL, mark);
+        }
+        Gui.fineClipped(g, font, detail, textX, y + 13, room, detailColour, true);
+        return lines > 0 ? ROW + lines * (ToolsUi.BUTTON + 2) + 1 : ROW;
     }
 
     private static String kindKey(Misfits.Kind kind) {

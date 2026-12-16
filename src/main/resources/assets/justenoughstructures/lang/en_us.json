@@ -356,8 +356,6 @@
   "screen.justenoughstructures.tools.misfit.container": "Container at %s",
   "screen.justenoughstructures.tools.misfit.spawner": "Spawner at %s",
   "screen.justenoughstructures.tools.misfit.mob": "Mob at %s",
-  "screen.justenoughstructures.tools.misfit.detail": "%s · %s > %s",
-  "screen.justenoughstructures.tools.misfit.nothing": "nothing",
   "screen.justenoughstructures.tools.misfit.used": "Yours used",
   "screen.justenoughstructures.tools.misfit.no_piece": "The piece is gone",
   "screen.justenoughstructures.tools.misfit.no_palette": "The piece has no such palette",
