@@ -101,7 +101,7 @@ public final class EditContainers {
     /**
      * The spawner or trial spawner at {@code pos} in an edit plot, as the browser describes the
      * template's, or null if the spot's template has none there or the block there isn't the
-     * template's any more.
+     * template's any more. A switch saved since the last /reload shows at once, as it will be after it.
      */
     public static Messages.EditSpawner spawnerAt(ServerLevel level, BlockPos pos) {
         PlacedStructure placed = EditSessions.placedAt(pos);
@@ -116,8 +116,13 @@ public final class EditContainers {
         }
         ResourceLocation template = piece.template().id();
         ResourceManager resources = level.getServer().getResourceManager();
-        CompoundTag tag = spawnerTag(info, resources);
         SpawnerPatches.Patch patch = SpawnerPatches.find(template, spot.local());
+        // As the next /reload applies it: to a spawner that's still the block the patch was made for.
+        if (patch != null && SpawnerPatches.blockOf(info).equals(patch.block())) {
+            info = SpawnerPatches.withPatch(new StructureTemplate.StructureBlockInfo(info.pos(), info.state(), info.nbt() == null ? null : info.nbt().copy()),
+                    patch, resources);
+        }
+        CompoundTag tag = spawnerTag(info, resources);
         return new Messages.EditSpawner(pos.immutable(), template, spot.local(), SpawnerPatches.blockOf(info), tag,
                 SpawnerPatches.mobOf(info, resources), SpawnerPatches.othersOf(info, resources), patch != null ? patch.original() : null);
     }

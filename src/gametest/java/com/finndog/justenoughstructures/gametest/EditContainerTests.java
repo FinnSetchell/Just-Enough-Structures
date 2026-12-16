@@ -307,6 +307,11 @@ public final class EditContainerTests {
                 use(player, level, world, ItemStack.EMPTY);
                 helper.assertTrue(sent.size() == 2 && shown.mob().equals(sent.get(1).patchedFrom()),
                         "the changed spawner was sent as " + (sent.size() == 2 ? sent.get(1) : "nothing"));
+                // The switch shows at once, before any /reload, as chests' do.
+                Messages.EditSpawner switched = sent.get(1);
+                helper.assertTrue("minecraft:husk".equals(switched.mob()) && "minecraft:husk".equals(SpawnerPatches.mobOf(switched.tag()))
+                                && switched.others() == 0 && switched.block().equals(shown.block()),
+                        "a switch waiting for /reload was sent as " + switched.mob() + " with " + switched.tag());
                 done[0] = true;
                 after.run();
             } catch (RuntimeException e) {

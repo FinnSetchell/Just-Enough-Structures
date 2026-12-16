@@ -207,24 +207,31 @@ public final class SpawnerPatches {
                             "The spawner at {} in {} had its mob changed by its mod, from {} to {}; using {} as set in the browser",
                             patch.pos(), patch.template(), patch.original(), now, patch.mob());
                 }
-                if (!patch.target().equals(patch.block())) {
-                    // Replace it with a new spawner of the other kind, with just the mob.
-                    boolean trial = patch.target().equals(TrialSpawners.BLOCK);
-                    blocks.set(i, new StructureTemplate.StructureBlockInfo(info.pos(), trial ? TrialSpawners.waiting() : Blocks.SPAWNER.defaultBlockState(),
-                            trial ? TrialSpawners.fresh(patch.mob()) : freshSpawner(patch.mob())));
-                } else if (TrialSpawners.is(info.state())) {
-                    CompoundTag nbt = info.nbt() == null ? new CompoundTag() : info.nbt();
-                    TrialSpawners.setMob(nbt, patch.mob(), resources);
-                    if (info.nbt() == null) {
-                        blocks.set(i, new StructureTemplate.StructureBlockInfo(info.pos(), info.state(), nbt));
-                    }
-                } else {
-                    setMob(info.nbt(), patch.mob());
-                }
+                blocks.set(i, withPatch(info, patch, resources));
                 applied = true;
             }
         }
         return applied;
+    }
+
+    /**
+     * A template's spawner with a patch for its spot applied, as the template has it after the next
+     * /reload. Its data may be changed in place, so give it a copy to leave the template as it is.
+     */
+    public static StructureTemplate.StructureBlockInfo withPatch(StructureTemplate.StructureBlockInfo info, Patch patch, ResourceManager resources) {
+        if (!patch.target().equals(patch.block())) {
+            // Replace it with a new spawner of the other kind, with just the mob.
+            boolean trial = patch.target().equals(TrialSpawners.BLOCK);
+            return new StructureTemplate.StructureBlockInfo(info.pos(), trial ? TrialSpawners.waiting() : Blocks.SPAWNER.defaultBlockState(),
+                    trial ? TrialSpawners.fresh(patch.mob()) : freshSpawner(patch.mob()));
+        }
+        if (TrialSpawners.is(info.state())) {
+            CompoundTag nbt = info.nbt() == null ? new CompoundTag() : info.nbt();
+            TrialSpawners.setMob(nbt, patch.mob(), resources);
+            return info.nbt() == null ? new StructureTemplate.StructureBlockInfo(info.pos(), info.state(), nbt) : info;
+        }
+        setMob(info.nbt(), patch.mob());
+        return info;
     }
 
     /** A template's block and, for a spawner, its mob, as {@link Misfits.Misfit} gives them: "" for no block. */
