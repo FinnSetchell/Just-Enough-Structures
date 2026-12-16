@@ -58,6 +58,11 @@ final class OriginalChangedScenario {
                 .then(pause(30))
                 // The Overview lists it as needing a look, with every choice.
                 .then(shoot("oc01_overview"))
+                .then(run(() -> tools(mc).typeSearch("jungle")))
+                .then(pause(10))
+                .then(shoot("oc01d_edits_search"))
+                .then(run(() -> tools(mc).typeSearch("")))
+                .then(pause(5))
                 // A closed tab under the mouse, lit like a vanilla button.
                 .then(moveTo(() -> tools(mc).buttonAt(Component.translatable("screen.justenoughstructures.tools.section.chests").getString()), 20))
                 .then(pause(10))

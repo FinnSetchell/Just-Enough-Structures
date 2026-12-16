@@ -111,7 +111,7 @@ final class ToolsLoot extends ToolsSection {
         if (single && selected != null) {
             return;
         }
-        int listW = listWidth(w);
+        int listW = idListWidth(w);
         search.add(screen, font, x + 1, y + 1, listW - 2 - (newBesideSearch(listW) ? Gui.fineWidth(font, newLink().getString()) + 6 : 0));
     }
 
@@ -155,11 +155,6 @@ final class ToolsLoot extends ToolsSection {
             return true;
         }
         return (!single || selected != null) && detail.scroll(mouseX, mouseY, delta);
-    }
-
-    /** The list's width: the full width when it's shown alone, and wider on a wide screen so ids aren't cut short. */
-    private static int listWidth(int w) {
-        return oneAtATime(w) ? w : Math.max(130, Math.min(340, w * 38 / 100));
     }
 
     private boolean matches(ResourceLocation table, Filter f) {
@@ -215,7 +210,7 @@ final class ToolsLoot extends ToolsSection {
             detail(g, ui, x, cy, w, y + h - cy, state);
             return;
         }
-        int leftW = listWidth(w);
+        int leftW = idListWidth(w);
         // The filters, and a new table, under the search box, or beside it when there's no room after the filters.
         int fy = y + 19;
         int fx = x;
@@ -246,9 +241,7 @@ final class ToolsLoot extends ToolsSection {
             if (!search.blank() && !Boolean.valueOf(state.overrides().containsKey(table)).equals(edited)) {
                 edited = state.overrides().containsKey(table);
                 String heading = edited ? "screen.justenoughstructures.tools.filter.edited" : "screen.justenoughstructures.tools.not_edited";
-                Gui.fine(g, font, Component.translatable(heading).getString(), x + 4, ry + 3, Gui.labelSoft());
-                headings.add(Component.translatable(heading).getString());
-                ry += Gui.fineLine(font) + 5;
+                ry += listHeading(g, x, ry, Component.translatable(heading).getString(), Gui.labelSoft());
                 namespace = null;
                 mod = null;
             }
@@ -279,8 +272,8 @@ final class ToolsLoot extends ToolsSection {
             return;
         }
 
-        int dx = x + leftW + 6;
-        int dw = Math.min(w - leftW - 6, READABLE);
+        int dx = x + leftW + DETAIL_GAP;
+        int dw = detailWidth(w, leftW);
         if (selected != null) {
             detail(g, ui, dx, y, dw, h, state);
         }
@@ -319,13 +312,7 @@ final class ToolsLoot extends ToolsSection {
         }
         int cy = y + row(g, ui, x, y, w, Icon.item(CHEST), StructureNames.lootTable(table.toString()), null, 0, table.toString(), buttons, null, 0, false) + 2;
 
-        boolean waiting = screen.waiting(PackToolsState.tableKey(table));
-        Component text = statusText(status);
-        if (waiting) {
-            // Some statuses end a sentence and some don't.
-            text = text.copy().append(text.getString().endsWith(".") ? " " : ". ")
-                    .append(Component.translatable("screen.justenoughstructures.tools.waiting_this"));
-        }
+        Component text = withWaiting(statusText(status), screen.waiting(PackToolsState.tableKey(table)));
         cy += ui.status(g, text, x, cy, w, statusKind(status)) + 2;
         List<OverrideChoices> choices = OverrideChoices.of(status);
         if (!choices.isEmpty()) {

@@ -115,6 +115,51 @@ abstract class ToolsSection {
         return w < TWO_COLUMNS;
     }
 
+    /** The gap between a list and the selected item beside it. */
+    static final int DETAIL_GAP = 6;
+
+    /** A list's width beside its selected item: the full width when they're shown one at a time, and wider on a wide screen so ids aren't cut short. */
+    static int idListWidth(int w) {
+        return oneAtATime(w) ? w : Math.max(130, Math.min(340, w * 38 / 100));
+    }
+
+    /** How wide the selected item is beside a list {@code listW} wide, in a section {@code w} wide. */
+    static int detailWidth(int w, int listW) {
+        return Math.min(w - listW - DETAIL_GAP, READABLE);
+    }
+
+    /** A heading over part of a list, like Edited or Needs a look. Returns its height. It isn't a spot, so the arrow keys pass it by. */
+    int listHeading(GuiGraphics g, int x, int y, String text, int colour) {
+        headings.add(text);
+        Gui.fine(g, font, text, x + 4, y + 3, colour);
+        return Gui.fineLine(font) + 5;
+    }
+
+    /** Buttons with their labels in a row, onto a new line when the next one doesn't fit. Returns the y below them. */
+    static int buttonRow(GuiGraphics g, ToolsUi ui, int x, int y, int w, List<RowButton> buttons) {
+        int bx = x;
+        for (RowButton b : buttons) {
+            int bw = Math.min(ui.buttonWidth(b.label()), w);
+            if (bx > x && bx + bw > x + w) {
+                bx = x;
+                y += ToolsUi.BUTTON + 2;
+            }
+            ui.button(g, b.label(), bx, y, bw, ToolsUi.BUTTON, b.action() != null, b.action(), b.tip() == null ? new Component[0] : new Component[]{b.tip()});
+            bx += bw + 2;
+        }
+        return y + ToolsUi.BUTTON;
+    }
+
+    /** A status, saying after it when its change waits for a /reload. */
+    static Component withWaiting(Component text, boolean waiting) {
+        if (!waiting) {
+            return text;
+        }
+        // Some statuses end a sentence and some don't.
+        return text.copy().append(text.getString().endsWith(".") ? " " : ". ")
+                .append(Component.translatable("screen.justenoughstructures.tools.waiting_this"));
+    }
+
     /** Draws a button back to the list, above the selected item when it's shown alone. Returns the y below it. */
     int backToList(GuiGraphics g, ToolsUi ui, int x, int y) {
         ui.backButton(g, screen.section().label(), x, y, true, () -> screen.pick(null));

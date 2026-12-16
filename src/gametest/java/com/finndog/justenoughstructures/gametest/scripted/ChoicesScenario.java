@@ -114,6 +114,12 @@ final class ChoicesScenario {
                 .then(pause(30))
                 .then(check(() -> entries(mc).size() >= 2, () -> "Needs a look lists " + entries(mc)))
                 .then(shoot("ch01_needs_look"))
+                // A search for a piece finds the structure that needs a look by its changes, and its edits in Recent.
+                .then(run(() -> tools(mc).typeSearch("backhalf")))
+                .then(pause(10))
+                .then(shoot("ch01b_edits_search"))
+                .then(run(() -> tools(mc).typeSearch("")))
+                .then(pause(5))
                 // A change's two sides each in a slot, each with its own tooltip: what the change was made against, with its id.
                 .then(moveTo(() -> Review.overviewSlot(mc, "minecraft:emerald_block"), 10))
                 .then(pause(10))
