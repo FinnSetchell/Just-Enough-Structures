@@ -74,6 +74,7 @@ final class ChoicesScenario {
         String mine = label("screen.justenoughstructures.choices.mine");
         String mods = label("screen.justenoughstructures.choices.theirs");
         Director d = new Director(mc);
+        int[] scale = new int[1];
         // A piece notes what doesn't fit as it loads, so the game reloads, as after an update.
         d.then(onServer(mc, ChoicesScenario::misfit))
                 .then(command(mc, "reload"))
@@ -96,6 +97,12 @@ final class ChoicesScenario {
                 .then(moveTo(() -> tab(mc, "screen.justenoughstructures.tools.section.chests"), 10))
                 .then(pause(10))
                 .then(shoot("ch00_loot_tab"))
+                // The open tab's join with the page at the largest GUI scale.
+                .then(run(() -> scale[0] = Review.guiScale(mc, 4)))
+                .then(pause(10))
+                .then(shoot("ch00b_loot_tab_big_gui"))
+                .then(run(() -> Review.guiScale(mc, scale[0])))
+                .then(pause(10))
                 // Clicking a tab opens its section.
                 .then(moveTo(() -> tab(mc, "screen.justenoughstructures.tools.section.overview"), 10))
                 .then(click())

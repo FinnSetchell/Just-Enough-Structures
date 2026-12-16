@@ -276,21 +276,23 @@ final class ToolsUi {
     /**
      * One of the tabs down a page's left side, like a ledger's, its visible part from {@code x} to the
      * page's left edge at {@code pageX}: a small item, its label and a count. The open one is drawn after
-     * the page and joins it. It works like a tab, so it only clicks when it isn't open already.
+     * the page and joins it, in the page's fill {@code page}. It works like a tab, so it only clicks when
+     * it isn't open already.
      */
-    void ledgerTab(GuiGraphics g, ItemStack icon, Component label, String count, int x, int y, int pageX, boolean open, Runnable action) {
+    void ledgerTab(GuiGraphics g, ItemStack icon, Component label, String count, int x, int y, int pageX, boolean open, Gui.Tone page, Runnable action) {
         int h = LEDGER_TAB;
         int w = pageX - x;
-        // The others run on under the page's frame, the open one over it into the page.
-        Gui.sideTab(g, x, y, w + (open ? 6 : 3), h, open);
+        // The others run on under the page's frame, the open one through it into the page.
+        Gui.sideTab(g, x, y, w + 3, h, open ? page : null);
         if (!open && hovered(x, y, w, h)) {
             Gui.toneFaint(g, x + 3, y + 3, pageX, y + h - 3, Gui.Tone.LIGHT, 64);
         }
+        boolean light = open && page == Gui.Tone.PANEL;
         int countWidth = count.isEmpty() ? 0 : Gui.fineWidth(font, count) + 4;
         Gui.smallItem(g, icon, x + 5, y + (h - 12) / 2f);
-        Gui.drawClipped(g, font, label.getString(), x + 21, y + (h - 8) / 2, w - 25 - countWidth, open ? TEXT : 0xFFFFFFFF, !open);
+        Gui.drawClipped(g, font, label.getString(), x + 21, y + (h - 8) / 2, w - 25 - countWidth, light ? TEXT : 0xFFFFFFFF, !light);
         if (!count.isEmpty()) {
-            Gui.fine(g, font, count, x + w - 4 - Gui.fineWidth(font, count), y + (h - Gui.fineLine(font)) / 2 + 1, open ? changed() : 0xFFFFD27A);
+            Gui.fine(g, font, count, x + w - 4 - Gui.fineWidth(font, count), y + (h - Gui.fineLine(font)) / 2 + 1, light ? changed() : 0xFFFFD27A);
         }
         add(x, y, w, h, action, label.getString(), Narration.tab(label, open), !open);
     }

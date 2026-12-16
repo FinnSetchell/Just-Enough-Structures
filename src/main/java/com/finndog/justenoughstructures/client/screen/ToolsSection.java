@@ -32,6 +32,11 @@ abstract class ToolsSection {
 
     abstract void render(GuiGraphics g, ToolsUi ui, int x, int y, int w, int h, int mouseX, int mouseY);
 
+    /** The fill of the page this is drawn on, which its open tab shares. */
+    Gui.Tone page() {
+        return Gui.Tone.PANEL;
+    }
+
     /** Drawn over everything else, like a list of suggestions under a text box. */
     void renderOver(GuiGraphics g, ToolsUi ui, int mouseX, int mouseY) {
     }

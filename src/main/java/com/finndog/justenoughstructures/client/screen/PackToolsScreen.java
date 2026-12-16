@@ -384,7 +384,8 @@ public final class PackToolsScreen extends BackdropScreen implements Nav.Page {
         int menuW = Math.max(Math.min(110, width / 6), Math.min(84, menuNeeds()));
         int menuX = PAD + 5;
         contentX = menuX + menuW + 9;
-        contentY = TOP + 24;
+        // The page's outline is as far below the top row's buttons as the screen's is above them.
+        contentY = TOP + 28;
         // Inside the page's frame, which ends four pixels in from the screen's panel.
         contentW = width - PAD - 9 - contentX;
         contentH = height - PAD - 8 - contentY;
@@ -403,7 +404,7 @@ public final class PackToolsScreen extends BackdropScreen implements Nav.Page {
 
     private void ledgerTab(GuiGraphics g, Section s, int x, int y, int pageX) {
         String count = state == null ? "" : sections.get(s).count();
-        ui.ledgerTab(g, s.icon(), s.label(), count, x, y, pageX, s == section, () -> {
+        ui.ledgerTab(g, s.icon(), s.label(), count, x, y, pageX, s == section, current().page(), () -> {
             if (s != section) {
                 go(s, null);
             }
@@ -493,7 +494,7 @@ public final class PackToolsScreen extends BackdropScreen implements Nav.Page {
         int menuX = PAD + 5;
         int menuW = contentX - 9 - menuX;
         int pageX = contentX - 6;
-        int y = TOP + 22;
+        int y = contentY - 2;
         int openY = y;
         for (Section s : Section.values()) {
             if (s == section) {
@@ -503,7 +504,14 @@ public final class PackToolsScreen extends BackdropScreen implements Nav.Page {
             }
             y += ToolsUi.LEDGER_TAB + 2;
         }
-        Gui.panel(g, pageX, contentY - 6, width - PAD - 4 - pageX, height - PAD - 4 - (contentY - 6));
+        int pageY = contentY - 6;
+        int pageR = width - PAD - 4;
+        int pageB = height - PAD - 4;
+        Gui.panel(g, pageX, pageY, pageR - pageX, pageB - pageY);
+        if (current().page() != Gui.Tone.PANEL) {
+            // Inside the frame's outline and lit and shaded sides.
+            Gui.tone(g, pageX + 3, pageY + 3, pageR - 3, pageB - 3, current().page());
+        }
         ledgerTab(g, section, menuX, openY, pageX);
         // Below the menu, as it holds for every section: for pack makers tired of EMI reloading for each change.
         if (EmiHold.available()) {

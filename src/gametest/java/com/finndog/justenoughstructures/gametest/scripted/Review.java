@@ -223,4 +223,16 @@ final class Review {
         List<Component> lines = (List<Component>) Reflect.call(Reflect.get(Screens.tools(mc), "ui"), "tooltip");
         return lines == null ? List.of() : lines.stream().map(Component::getString).toList();
     }
+
+    /** Sets the GUI scale and lays the screen out again. Returns the scale it had. */
+    static int guiScale(net.minecraft.client.Minecraft mc, int scale) {
+        int was = mc.options.guiScale().get();
+        mc.options.guiScale().set(scale);
+        //? if >=26.1 {
+        /*mc.resizeGui();
+        *///?} else {
+        mc.resizeDisplay();
+        //?}
+        return was;
+    }
 }

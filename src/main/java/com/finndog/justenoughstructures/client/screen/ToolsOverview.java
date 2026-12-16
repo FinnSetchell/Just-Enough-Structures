@@ -61,15 +61,18 @@ final class ToolsOverview extends ToolsSection {
         return scroller.scroll(mouseX, mouseY, delta);
     }
 
+    /** The page itself is the slot well, so the open tab is too. */
+    @Override
+    Gui.Tone page() {
+        return Gui.Tone.SLOT;
+    }
+
     @Override
     void render(GuiGraphics g, ToolsUi ui, int x, int y, int w, int h, int mouseX, int mouseY) {
         PackToolsState state = screen.state();
         slots.clear();
-        int ww = Math.min(w, WIDEST);
-        Gui.inset(g, x, y, ww, h, Gui.Tone.SLOT);
-        int top = scroller.begin(g, ui, x + 1, y + 1, ww - 2, h - 2);
-        x += 1;
-        int cw = scroller.width();
+        int top = scroller.begin(g, ui, x, y, w, h);
+        int cw = Math.min(scroller.width(), WIDEST);
         int cy = top;
 
         List<NeedsLook.Entry> structures = NeedsLook.structures(state);

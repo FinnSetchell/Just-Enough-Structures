@@ -59,10 +59,10 @@ final class OriginalChangedScenario {
                 // The Overview lists it as needing a look, with every choice.
                 .then(shoot("oc01_overview"))
                 // At the largest GUI scale, where the reason is cut short beside the table's choices.
-                .then(run(() -> scale[0] = setScale(mc, 4)))
+                .then(run(() -> scale[0] = Review.guiScale(mc, 4)))
                 .then(pause(10))
                 .then(shoot("oc01b_overview_big_gui"))
-                .then(run(() -> setScale(mc, scale[0])))
+                .then(run(() -> Review.guiScale(mc, scale[0])))
                 .then(pause(10))
                 .then(hover(mc, "use_mods", false))
                 .then(pause(40))
@@ -239,17 +239,5 @@ final class OriginalChangedScenario {
 
     private static boolean isDiff(Minecraft mc) {
         return mc.screen != null && mc.screen.getClass().getSimpleName().equals("DiffScreen");
-    }
-
-    /** Sets the GUI scale and lays the screen out again. Returns the scale it had. */
-    private static int setScale(Minecraft mc, int scale) {
-        int was = mc.options.guiScale().get();
-        mc.options.guiScale().set(scale);
-        //? if >=26.1 {
-        /*mc.resizeGui();
-        *///?} else {
-        mc.resizeDisplay();
-        //?}
-        return was;
     }
 }
