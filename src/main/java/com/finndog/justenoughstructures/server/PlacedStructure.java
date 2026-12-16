@@ -1096,8 +1096,8 @@ public final class PlacedStructure {
             default -> 0;
         };
         yaw = switch (settings.getMirror()) {
-            case LEFT_RIGHT -> -yaw;
-            case FRONT_BACK -> 180 - yaw;
+            case LEFT_RIGHT -> 180 - yaw;
+            case FRONT_BACK -> -yaw;
             default -> yaw;
         };
         ListTag rotation = new ListTag();
