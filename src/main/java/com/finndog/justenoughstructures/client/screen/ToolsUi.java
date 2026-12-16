@@ -223,8 +223,13 @@ final class ToolsUi {
     }
 
     int button(GuiGraphics g, Component label, int x, int y, int w, int h, boolean active, Runnable action, Component... tip) {
+        return button(g, label, x, y, w, h, active, false, action, tip);
+    }
+
+    /** The same, drawn highlighted while {@code chosen}, as one side of a choice that's picked. */
+    int button(GuiGraphics g, Component label, int x, int y, int w, int h, boolean active, boolean chosen, Runnable action, Component... tip) {
         boolean over = hovered(x, y, w, h);
-        int state = !active ? 0 : over ? 2 : 1;
+        int state = !active ? 0 : over || chosen ? 2 : 1;
         Gui.buttonBackground(g, x, y, w, h, state);
         String text = Gui.clip(font, label.getString(), w - 6);
         Gui.drawClipped(g, font, label.getString(), x + (w - font.width(text) + 1) / 2, y + (h - 8) / 2, w - 6, active ? 0xFFFFFFFF : 0xFFA0A0A0, true);
@@ -392,16 +397,21 @@ final class ToolsUi {
      * given, and the name the scripted scenarios find it by. Returns its width.
      */
     int iconOnlyButton(GuiGraphics g, ResourceLocation icon, Component label, int x, int y, boolean active, Runnable action, Component tip) {
-        boolean over = hovered(x, y, ICON_BUTTON, BUTTON);
-        Gui.buttonBackground(g, x, y, ICON_BUTTON, BUTTON, !active ? 0 : over ? 2 : 1);
-        Gui.icon(g, icon, x + 3, y + (BUTTON - Icons.SMALL) / 2, Icons.SMALL, Icons.SMALL, active ? 0xFFFFFFFF : 0xFFA0A0A0, true);
-        add(x, y, ICON_BUTTON, BUTTON, active ? action : null, label.getString(), Narration.button(label, active).withHint(tip), true);
+        return iconOnlyButton(g, icon, label, x, y, ICON_BUTTON, BUTTON, active, action, tip);
+    }
+
+    /** The same, {@code w} by {@code h}, with the icon in the middle. */
+    int iconOnlyButton(GuiGraphics g, ResourceLocation icon, Component label, int x, int y, int w, int h, boolean active, Runnable action, Component tip) {
+        boolean over = hovered(x, y, w, h);
+        Gui.buttonBackground(g, x, y, w, h, !active ? 0 : over ? 2 : 1);
+        Gui.icon(g, icon, x + (w - Icons.SMALL) / 2, y + (h - Icons.SMALL) / 2, Icons.SMALL, Icons.SMALL, active ? 0xFFFFFFFF : 0xFFA0A0A0, true);
+        add(x, y, w, h, active ? action : null, label.getString(), Narration.button(label, active).withHint(tip), true);
         if (tip == null) {
-            tooltip(x, y, ICON_BUTTON, BUTTON, label);
+            tooltip(x, y, w, h, label);
         } else {
-            tooltip(x, y, ICON_BUTTON, BUTTON, label, tip);
+            tooltip(x, y, w, h, label, tip);
         }
-        return ICON_BUTTON;
+        return w;
     }
 
     /** How wide {@link #removableChip} is with this label. */
