@@ -264,7 +264,10 @@ public final class EditChangesListTests {
                         updated(plot, mine, "the player who undid", 0);
                         updated(plot, theirs, "the other player, after the undo", 0);
                         plot.level().setBlock(plot.first(spots.get(0)), Blocks.GOLD_BLOCK.defaultBlockState(), EditDataTests.FLAGS);
-                        theirs = MessageTests.sent(other[0], JesNetwork.TRANSFER, () -> plot.save(1, "the gold block put back"));
+                        mine.clear();
+                        theirs = MessageTests.sent(other[0], JesNetwork.TRANSFER, () -> mine.addAll(MessageTests.sent(plot.player(), JesNetwork.TRANSFER,
+                                () -> plot.save(1, "the gold block put back"))));
+                        updated(plot, mine, "the player who saved", 0);
                         updated(plot, theirs, "the other player, after the save", 0);
                         return true;
                     } finally {
