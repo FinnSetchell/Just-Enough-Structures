@@ -34,8 +34,7 @@ import net.minecraft.world.item.Items;
 /**
  * Pack tools: everything a pack maker or server owner changes, in one place. Loot tables, the
  * containers pointed at other tables and spawners given other mobs, which structures players see
- * and what they're told about them, and the server's rules. Opened from the browser, which it goes
- * back to.
+ * and what they're told about them. Opened from the browser, which it goes back to.
  */
 public final class PackToolsScreen extends BackdropScreen implements Nav.Page {
     private static final int PAD = 6;
@@ -46,7 +45,7 @@ public final class PackToolsScreen extends BackdropScreen implements Nav.Page {
 
     /** The parts of Pack tools, down the left. */
     enum Section {
-        OVERVIEW, LOOT, CHESTS, SPAWNERS, STRUCTURES, RULES;
+        OVERVIEW, LOOT, CHESTS, SPAWNERS, STRUCTURES;
 
         Component label() {
             return Component.translatable("screen.justenoughstructures.tools.section." + name().toLowerCase(Locale.ROOT));
@@ -60,7 +59,6 @@ public final class PackToolsScreen extends BackdropScreen implements Nav.Page {
                 case CHESTS -> Items.CHEST;
                 case SPAWNERS -> Items.SPAWNER;
                 case STRUCTURES -> Items.FILLED_MAP;
-                case RULES -> Items.COMMAND_BLOCK;
             });
         }
     }
@@ -104,7 +102,6 @@ public final class PackToolsScreen extends BackdropScreen implements Nav.Page {
         sections.put(Section.CHESTS, new ToolsChests(this));
         sections.put(Section.SPAWNERS, new ToolsSpawners(this));
         sections.put(Section.STRUCTURES, new ToolsStructures(this));
-        sections.put(Section.RULES, new ToolsRules(this));
         this.section = section;
         if (selection != null) {
             sections.get(section).select(selection);

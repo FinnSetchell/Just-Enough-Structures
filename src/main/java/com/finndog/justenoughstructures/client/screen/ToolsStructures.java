@@ -10,10 +10,12 @@ import com.google.gson.JsonElement;
 import com.mojang.brigadier.tree.CommandNode;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
@@ -332,7 +334,7 @@ final class ToolsStructures extends ToolsSection {
             boolean modHidden = settings.hiddenMods().contains(namespace);
             g.fill(x + 1, cy, x + 1 + rw, cy + HEADER - 1, Gui.BAND);
             Gui.drawClipped(g, font, mod.getKey(), x + 4, cy + 3, rw - 30, 0xFFFFFFFF, true);
-            ui.toggle(g, x + rw - 19, cy + 2, !modHidden, Component.literal(mod.getKey()), () -> save(ToolsRules.hideMod(settings, namespace, !modHidden)),
+            ui.toggle(g, x + rw - 19, cy + 2, !modHidden, Component.literal(mod.getKey()), () -> save(hideMod(settings, namespace, !modHidden)),
                     Component.translatable(modHidden ? "screen.justenoughstructures.tools.show_mod" : "screen.justenoughstructures.tools.hide_mod"));
             cy += HEADER;
             mod.getValue().sort(Comparator.comparing(e -> StructureNames.structure(e.id())));
@@ -403,7 +405,7 @@ final class ToolsStructures extends ToolsSection {
         int colour = isSelected ? 0xFFFFFFFF : hidden ? 0xFF8A8A8A : ToolsUi.TEXT;
         Gui.drawClipped(g, font, hidden ? "§o" + name : name, x + 21, y + 6, right - x - 22, colour, isSelected);
         boolean modHidden = settings.hiddenMods().contains(e.id().getNamespace());
-        ui.toggle(g, x + w - 19, y + 5, !hidden, Component.literal(name), modHidden ? null : () -> save(ToolsRules.hideStructure(settings, e.id(), !hidden)),
+        ui.toggle(g, x + w - 19, y + 5, !hidden, Component.literal(name), modHidden ? null : () -> save(hideStructure(settings, e.id(), !hidden)),
                 Component.translatable(modHidden ? "screen.justenoughstructures.tools.hidden_by_mod"
                         : hidden ? "screen.justenoughstructures.tools.shown_off" : "screen.justenoughstructures.tools.shown_on"));
         g.fill(x, y + LIST_ROW - 1, x + w, y + LIST_ROW, Gui.ink(0xFFB8B8B8, ToolsUi.LINE_ON_DARK));
@@ -498,7 +500,7 @@ final class ToolsStructures extends ToolsSection {
             placeName(g, x + 5, nameY, w - 10, viewTop, viewBottom);
         }
         ui.wrappedCheck(g, shownLabel, x + 5, shownY, checkW, !hidden,
-                modHidden ? null : () -> save(ToolsRules.hideStructure(settings, id, !hidden)),
+                modHidden ? null : () -> save(hideStructure(settings, id, !hidden)),
                 Component.translatable(modHidden ? "screen.justenoughstructures.tools.hidden_by_mod" : "screen.justenoughstructures.tools.shown_hint"));
         ui.wrappedCheck(g, secretLabel, x + 5, secretY, checkW, info.hideLootLocations(), () -> {
             String text = id.equals(notesFor) ? notes : info.notes() == null ? "" : info.notes().getString();
@@ -590,6 +592,26 @@ final class ToolsStructures extends ToolsSection {
             return "?";
         }
         return e.isJsonPrimitive() ? e.getAsString() : e.toString();
+    }
+
+    static ServerConfig.Settings hideMod(ServerConfig.Settings s, String namespace, boolean hide) {
+        Set<String> mods = new HashSet<>(s.hiddenMods());
+        if (hide) {
+            mods.add(namespace);
+        } else {
+            mods.remove(namespace);
+        }
+        return s.withHidden(s.hiddenStructures(), mods);
+    }
+
+    static ServerConfig.Settings hideStructure(ServerConfig.Settings s, ResourceLocation id, boolean hide) {
+        Set<ResourceLocation> structures = new HashSet<>(s.hiddenStructures());
+        if (hide) {
+            structures.add(id);
+        } else {
+            structures.remove(id);
+        }
+        return s.withHidden(structures, s.hiddenMods());
     }
 
     private void save(ServerConfig.Settings settings) {

@@ -54,13 +54,11 @@ public final class ServerConfig {
               // own datapack file can hide just its loot instead.
               "show_loot_locations": %s,
 
-              // Who can use Pack tools on this server: editing loot tables and chests, hiding
-              // structures and these settings. Anyone a permissions mod gives the
-              // justenoughstructures.pack_tools permission can, and so can these. In singleplayer,
-              // having cheats on is enough.
-              "pack_tools": {
-                // By name. Matched by UUID once they have joined, so a rename doesn't lock anyone out.
-                "players": %s,
+              // Who can use Pack tools on this server: editing loot tables, chests and spawners and
+              // hiding structures. Anyone a permissions mod gives the justenoughstructures.pack_tools
+              // permission can, and so can anyone with the level below. In singleplayer, having
+              // cheats on is enough.
+              "pack_tools": {%s
                 // A permission level that also gets it: -1 for none, or 0 to 4. /op gives level 4
                 // unless op-permission-level in server.properties says otherwise, so any level here
                 // lets every operator in.
@@ -126,8 +124,9 @@ public final class ServerConfig {
     }
 
     /**
-     * Who can use Pack tools besides anyone a permissions mod allows: players by name, and anyone
-     * with {@code permissionLevel}, or nobody else at -1.
+     * Who can use Pack tools besides anyone a permissions mod allows: anyone with
+     * {@code permissionLevel}, or nobody else at -1. {@code players} are names a file written before
+     * 1.4.0 lists, still let in so nobody loses access; nothing offers the list any more.
      */
     public record PackTools(List<String> players, int permissionLevel) {
         public static final PackTools NONE = new PackTools(List.of(), -1);
@@ -252,20 +251,24 @@ public final class ServerConfig {
         }
     }
 
-    /** Writes these settings to the file, comments and all. The server picks them up on /reload. */
+    /**
+     * Writes these settings to the file, comments and all. The server picks them up on /reload. The
+     * names in pack_tools.players are the file's own, whatever these settings have: nothing offers
+     * that list any more, so only its owner changes it, by hand.
+     */
     public static void save(Path file, Settings settings) throws IOException {
+        List<String> listed = List.of();
         if (Files.exists(file)) {
             try {
-                JsonElement existing = JsonParser.parseString(TrailingCommas.strip(Files.readString(file)));
-                if (existing.isJsonObject()) {
-                    FileFormat.check(existing.getAsJsonObject(), file);
-                }
+                JsonObject existing = object(Files.readString(file));
+                FileFormat.check(existing, file);
+                listed = settings(existing, file.toString(), false).packTools().players();
             } catch (JsonParseException e) {
                 // A file that doesn't read is written over, as the owner asked for these settings.
             }
         }
         Files.createDirectories(file.getParent());
-        SafeFiles.write(file, render(settings));
+        SafeFiles.write(file, render(settings.withPackTools(new PackTools(listed, settings.packTools().permissionLevel()))));
     }
 
     /** The settings file with these values in it. */
@@ -273,8 +276,13 @@ public final class ServerConfig {
         List<String> hidden = new ArrayList<>();
         settings.hiddenMods().stream().sorted().forEach(mod -> hidden.add(mod + ":*"));
         settings.hiddenStructures().stream().map(ResourceLocation::toString).sorted().forEach(hidden::add);
+        List<String> players = settings.packTools().players();
+        // Only a file that already lists names keeps them, with a note on what to use instead.
+        String listed = players.isEmpty() ? "" : "\n    // No longer offered. These players keep Pack tools, but give them a permission"
+                + "\n    // level below or the permission from a permissions mod instead."
+                + "\n    \"players\": " + GSON.toJson(players) + ",";
         return TEMPLATE.formatted(GSON.toJson(hidden), settings.locatePermission(), settings.teleportPermission(), settings.showLootLocations(),
-                GSON.toJson(settings.packTools().players()), settings.packTools().permissionLevel(), settings.containerChanges());
+                listed, settings.packTools().permissionLevel(), settings.containerChanges());
     }
 
     /** Reads the settings without reporting their mistakes in the game's log. */
@@ -330,12 +338,22 @@ public final class ServerConfig {
             problem(report, source, "{}: hidden should be a list, like [\"minecraft:ancient_city\"]", source);
         }
 
+        PackTools packTools = packTools(json.get("pack_tools"), source, report);
+        if (report && !packTools.players().isEmpty()) {
+            JesLog.warnOnce(listedKey(source), "{}: pack_tools.players is no longer offered. The players listed there keep Pack tools, but give them "
+                    + "pack_tools.permission_level or the {} permission from a permissions mod instead", source, PackToolsAccess.NODE);
+        }
         return new Settings(Set.copyOf(structures), Set.copyOf(mods),
                 level(json, "locate_permission", DEFAULTS.locatePermission(), source, report),
                 level(json, "teleport_permission", DEFAULTS.teleportPermission(), source, report),
                 flag(json, "show_loot_locations", DEFAULTS.showLootLocations(), source, report),
-                packTools(json.get("pack_tools"), source, report),
+                packTools,
                 flag(json, "container_changes", DEFAULTS.containerChanges(), source, report));
+    }
+
+    /** The log key of the warning that a file still lists players by name, for the game tests. */
+    public static String listedKey(String source) {
+        return "pack-tools-players|" + source;
     }
 
     /**

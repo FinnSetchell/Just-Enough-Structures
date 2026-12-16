@@ -35,7 +35,7 @@ public final class JesConfigScreen {
         server.hiddenStructures().stream().map(ResourceLocation::toString).sorted().forEach(hidden::add);
         // Filled in by the entries as they save, then written out together.
         ServerEdit edit = new ServerEdit(new ArrayList<>(hidden), server.locatePermission(), server.teleportPermission(), server.showLootLocations(),
-                new ArrayList<>(server.packTools().players()), server.packTools().permissionLevel(), server.containerChanges());
+                server.packTools().permissionLevel(), server.containerChanges());
 
         ConfigBuilder builder = ConfigBuilder.create().setParentScreen(parent).setTitle(text("title"));
         ConfigEntryBuilder entries = builder.entryBuilder();
@@ -83,10 +83,6 @@ public final class JesConfigScreen {
         serverSettings.addEntry(entries.startBooleanToggle(text("show_loot"), server.showLootLocations()).setDefaultValue(true)
                 .setTooltip(text("show_loot.tooltip"))
                 .setSaveConsumer(value -> edit.showLoot = value).build());
-        serverSettings.addEntry(entries.startStrList(text("pack_tools_players"), new ArrayList<>(server.packTools().players())).setDefaultValue(List.of())
-                .setTooltip(text("pack_tools_players.tooltip"))
-                .setCellErrorSupplier(name -> ServerConfig.isPlayerName(name.trim()) ? Optional.empty() : Optional.of(text("pack_tools_players.invalid")))
-                .setSaveConsumer(value -> edit.packToolsPlayers = value).build());
         serverSettings.addEntry(entries.startIntSlider(text("pack_tools_level"), server.packTools().permissionLevel(), -1, 4).setDefaultValue(-1)
                 .setTextGetter(level -> level < 0 ? text("pack_tools_level.none") : permission(level)).setTooltip(text("pack_tools_level.tooltip"))
                 .setSaveConsumer(value -> edit.packToolsLevel = value).build());
@@ -107,16 +103,14 @@ public final class JesConfigScreen {
         int locate;
         int teleport;
         boolean showLoot;
-        List<String> packToolsPlayers;
         int packToolsLevel;
         boolean containers;
 
-        ServerEdit(List<String> hidden, int locate, int teleport, boolean showLoot, List<String> packToolsPlayers, int packToolsLevel, boolean containers) {
+        ServerEdit(List<String> hidden, int locate, int teleport, boolean showLoot, int packToolsLevel, boolean containers) {
             this.hidden = hidden;
             this.locate = locate;
             this.teleport = teleport;
             this.showLoot = showLoot;
-            this.packToolsPlayers = packToolsPlayers;
             this.packToolsLevel = packToolsLevel;
             this.containers = containers;
         }
@@ -132,10 +126,8 @@ public final class JesConfigScreen {
         json.addProperty("locate_permission", edit.locate);
         json.addProperty("teleport_permission", edit.teleport);
         json.addProperty("show_loot_locations", edit.showLoot);
+        // No players: saving keeps whatever names the file itself still lists.
         JsonObject packTools = new JsonObject();
-        JsonArray players = new JsonArray();
-        edit.packToolsPlayers.stream().map(String::trim).filter(name -> !name.isEmpty()).forEach(players::add);
-        packTools.add("players", players);
         packTools.addProperty("permission_level", edit.packToolsLevel);
         json.add("pack_tools", packTools);
         json.addProperty("container_changes", edit.containers);

@@ -4,6 +4,8 @@ import static com.finndog.justenoughstructures.gametest.TestSupport.key;
 import static com.finndog.justenoughstructures.gametest.TestSupport.packToolsFor;
 
 import com.finndog.justenoughstructures.Ids;
+import com.finndog.justenoughstructures.JesLog;
+import com.finndog.justenoughstructures.JustEnoughStructures;
 import com.finndog.justenoughstructures.capture.CaptureResult;
 import com.finndog.justenoughstructures.capture.StructureCapture;
 import com.finndog.justenoughstructures.capture.TrialSpawners;
@@ -16,6 +18,7 @@ import com.finndog.justenoughstructures.server.Captures;
 import com.finndog.justenoughstructures.server.JesServer;
 import com.finndog.justenoughstructures.server.Locating;
 import com.finndog.justenoughstructures.server.PackToolsAccess;
+import com.finndog.justenoughstructures.server.PackToolsServer;
 import com.finndog.justenoughstructures.server.ServerConfig;
 import com.google.gson.JsonParseException;
 import com.google.gson.JsonParser;
@@ -335,6 +338,73 @@ public final class SettingsTests {
             PackToolsAccess.setPermissions(permissions);
             PackToolsAccess.forget();
             ServerConfig.set(before);
+        }
+        helper.succeed();
+    }
+
+    /**
+     * Pack tools no longer offers a list of players by name, but a server.json5 written before 1.4.0
+     * can still have one. Those players keep access, the log says once what to use instead, and saving
+     * the settings from Pack tools or the settings screen keeps the file's names, whatever was sent.
+     * A new file doesn't offer the list.
+     */
+    public static void oldFileWithNamesKeepsAccess(GameTestHelper helper) {
+        MinecraftServer server = helper.getLevel().getServer();
+        Path configRoot = JustEnoughStructures.configDir().getParent();
+        ServerConfig.Settings before = ServerConfig.get();
+        PackToolsAccess.PermissionCheck permissions = PackToolsAccess.permissions();
+        UUID steve = UUID.randomUUID();
+        try {
+            Path folder = Files.createTempDirectory("jes-old-names");
+            JustEnoughStructures.setConfigDir(folder);
+            PackToolsAccess.forget();
+            PackToolsAccess.setPermissions(null);
+            Path file = ServerConfig.file();
+            Files.createDirectories(file.getParent());
+            // As 1.3 wrote it, with a name added by its owner.
+            Files.writeString(file, """
+                    {
+                      "format": 1,
+                      "hidden": [],
+                      "locate_permission": 2,
+                      "teleport_permission": 2,
+                      "show_loot_locations": true,
+                      "pack_tools": {
+                        // By name. Matched by UUID once they have joined, so a rename doesn't lock anyone out.
+                        "players": ["Steve"],
+                        "permission_level": -1
+                      },
+                      "container_changes": true
+                    }
+                    """);
+            ServerConfig.Settings loaded = ServerConfig.start(file);
+            helper.assertTrue(loaded.packTools().players().equals(List.of("Steve")), "the old file's names weren't read: " + loaded);
+            helper.assertTrue(PackToolsAccess.allowed(player(helper, steve, "Steve")), "Steve, listed in the old file, lost Pack tools");
+            helper.assertFalse(PackToolsAccess.allowed(player(helper, UUID.randomUUID(), "Alex")), "a player who isn't listed was let in");
+            helper.assertTrue(JesLog.reportedToGameLog(ServerConfig.listedKey(file.toString())), "the log didn't say to use a permission level instead");
+
+            // A new client sends the names it was given back; an older one could send others. Neither changes the file's.
+            PackToolsServer.saveRules(server, loaded.withShowLootLocations(false).withPackTools(new ServerConfig.PackTools(List.of("Alex"), 3)));
+            ServerConfig.Settings saved = ServerConfig.read(file);
+            helper.assertTrue(saved.packTools().equals(new ServerConfig.PackTools(List.of("Steve"), 3)) && !saved.showLootLocations(),
+                    "saving the rules changed the listed names or lost the rest: " + saved);
+            helper.assertTrue(Files.readString(file).contains("No longer offered"), "the kept names have no note on what to use instead");
+            PackToolsServer.saveFromSettingsScreen(null, ServerConfig.parse("{\"pack_tools\": {\"permission_level\": 2}}", "test"));
+            helper.assertTrue(ServerConfig.read(file).packTools().equals(new ServerConfig.PackTools(List.of("Steve"), 2)),
+                    "the settings screen took the names out of the file: " + ServerConfig.read(file));
+            helper.assertTrue(PackToolsAccess.allowed(player(helper, steve, "Steve_Renamed")), "Steve lost access after a rename");
+
+            Path fresh = folder.resolve("fresh").resolve(ServerConfig.FILE_NAME);
+            ServerConfig.load(fresh);
+            helper.assertFalse(Files.readString(fresh).contains("\"players\""), "a new file still offers the list of names");
+        } catch (IOException e) {
+            throw new AssertionError("couldn't use a temporary config folder", e);
+        } finally {
+            JustEnoughStructures.setConfigDir(configRoot);
+            PackToolsAccess.setPermissions(permissions);
+            PackToolsAccess.forget();
+            ServerConfig.set(before);
+            JesServer.structuresChanged(server);
         }
         helper.succeed();
     }

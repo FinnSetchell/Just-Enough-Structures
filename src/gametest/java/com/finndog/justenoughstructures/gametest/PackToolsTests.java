@@ -133,7 +133,7 @@ public final class PackToolsTests {
             helper.assertTrue(now.hiddenMods().equals(Set.of("examplemod")), "a mod name that can't be one was kept: " + now.hiddenMods());
             helper.assertTrue(now.locatePermission() == 0 && now.teleportPermission() == 4, "levels weren't kept from 0 to 4: "
                     + now.locatePermission() + ", " + now.teleportPermission());
-            helper.assertTrue(now.packTools().players().equals(List.of("Steve")), "names weren't checked: " + now.packTools().players());
+            helper.assertTrue(now.packTools().players().isEmpty(), "names sent with the rules were saved: " + now.packTools().players());
             helper.assertTrue(now.packTools().permissionLevel() == 4 && !now.showLootLocations(), "the rest wasn't kept: " + now);
             helper.assertTrue(ServerConfig.read(ServerConfig.file()).equals(now), "server.json5 doesn't read back as what's in use");
             helper.assertTrue(PackToolsServer.state(server).pending().contains(PackToolsState.RULES),

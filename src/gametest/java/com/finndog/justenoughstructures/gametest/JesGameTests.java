@@ -1079,6 +1079,12 @@ public final class JesGameTests {
         SettingsTests.packToolsFollowTheRules(helper);
     }
 
+    // Points the config folder somewhere else, so it runs with the other tests that do.
+    @GameTest(template = EMPTY_STRUCTURE, batch = "pack_tools")
+    public void oldFileWithNamesKeepsAccess(GameTestHelper helper) {
+        SettingsTests.oldFileWithNamesKeepsAccess(helper);
+    }
+
     // Points Pack tools' files at a folder of its own, so it runs on its own.
     @GameTest(template = EMPTY_STRUCTURE, batch = "patch_fingerprint")
     public void patchFilesChangeTheFingerprint(GameTestHelper helper) {

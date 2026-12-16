@@ -21,14 +21,15 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 
 /**
- * Who can use Pack tools: editing loot tables and chests, hiding structures and the server's
- * settings. In singleplayer, having cheats on. On a server, anyone a permissions mod gives
- * {@link #NODE}, anyone listed by name in server.json5, and anyone with the permission level it
- * sets, if it sets one.
+ * Who can use Pack tools: editing loot tables, chests and spawners and hiding structures. In
+ * singleplayer, having cheats on. On a server, anyone a permissions mod gives {@link #NODE}, and
+ * anyone with the permission level server.json5 sets, if it sets one.
  *
- * <p>A listed name is tied to the first player to join with it, by UUID, the way whitelist.json
- * works: that player keeps access after a rename, and whoever takes the old name later doesn't get
- * it. Who's been tied to which name is kept in {@code pack_tools_players.json} beside server.json5.
+ * <p>A server.json5 written before 1.4.0 can still list players by name, and they're still let in so
+ * nobody loses access on updating; loading such a file warns to use the above instead. A listed name
+ * is tied to the first player to join with it, by UUID, the way whitelist.json works: that player
+ * keeps access after a rename, and whoever takes the old name later doesn't get it. Who's been tied
+ * to which name is kept in {@code pack_tools_players.json} beside server.json5.
  */
 public final class PackToolsAccess {
     public static final String NODE = JustEnoughStructures.MOD_ID + ".pack_tools";
