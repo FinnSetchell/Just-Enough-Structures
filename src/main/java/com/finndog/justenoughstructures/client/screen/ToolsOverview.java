@@ -441,7 +441,7 @@ final class ToolsOverview extends ToolsSection {
 
     /**
      * A row as the review screens draw one: one slot, or a change's two with an arrow
-     * between, then its name with a mark after it, a line under it in {@code detailColour}, and buttons
+     * between, then its name with a mark after it in words, a line under it in {@code detailColour}, and buttons
      * on the right, or under the name when beside it they'd leave it too little room. Returns its height.
      */
     private int change(GuiGraphics g, ToolsUi ui, int x, int y, int w, List<ReviewScreen.Side> sides, String name, Component mark, int markColour,
@@ -464,11 +464,7 @@ final class ToolsOverview extends ToolsSection {
         Gui.drawClipped(g, font, name, textX, y + 3, Math.max(0, room - markW), ToolsUi.TEXT, false);
         if (mark != null) {
             int markX = textX + font.width(shown) + 4;
-            if (markIcon(mark) != null) {
-                Gui.icon(g, markIcon(mark), markX, y + 3, Icons.SMALL, Icons.SMALL, markColour, false);
-            } else {
-                Gui.fineClipped(g, font, mark.getString(), markX, y + 4, Gui.fineWidth(font, mark.getString()), markColour, false);
-            }
+            Gui.fineClipped(g, font, mark.getString(), markX, y + 4, Gui.fineWidth(font, mark.getString()), markColour, false);
             ui.tooltip(markX, y + 3, badgeWidth(font, mark), Icons.SMALL, mark);
         }
         Gui.fineClipped(g, font, detail, textX, y + 13, room, detailColour, false);

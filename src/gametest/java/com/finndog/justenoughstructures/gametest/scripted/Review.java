@@ -295,6 +295,25 @@ final class Review {
         return ((List<?>) Reflect.get(overview(mc), "slots")).size();
     }
 
+    /** How far Your edits' list is scrolled. */
+    static double overviewListScroll(net.minecraft.client.Minecraft mc) {
+        return (Double) Reflect.call(Reflect.get(overview(mc), "list"), "offset");
+    }
+
+    /**
+     * Lays the screen out about {@code width} wide, a GUI scale past the largest the options allow, as on
+     * a small window. {@link #guiScale} puts it back.
+     */
+    static void narrowGui(net.minecraft.client.Minecraft mc, int width) {
+        com.mojang.blaze3d.platform.Window window = mc.getWindow();
+        window.setGuiScale(Math.max(1, (int) Math.ceil((double) window.getWidth() / width)));
+        //? if >=26.1 {
+        /*mc.screen.resize(window.getGuiScaledWidth(), window.getGuiScaledHeight());
+        *///?} else {
+        mc.screen.resize(mc, window.getGuiScaledWidth(), window.getGuiScaledHeight());
+        //?}
+    }
+
     /** The key of the edit Your edits has selected, or null. */
     static String overviewSelected(net.minecraft.client.Minecraft mc) {
         return (String) Reflect.get(overview(mc), "selected");

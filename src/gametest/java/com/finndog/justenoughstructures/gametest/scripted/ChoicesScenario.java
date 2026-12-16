@@ -63,6 +63,9 @@ final class ChoicesScenario {
     private static final ResourceLocation FRONT = Ids.parse("minecraft:shipwreck/upsidedown_fronthalf");
     /** The loot table the chest that no longer fits was given. */
     private static final String LOOT = "minecraft:chests/simple_dungeon";
+    /** A piece whose chest keeps its loot table in the piece, unlike the igloo's, set as it generates. */
+    private static final ResourceLocation TOWER = Ids.parse("minecraft:pillager_outpost/watchtower");
+    private static final String SECTION = Component.translatable("screen.justenoughstructures.tools.section.overview").getString();
     private static final String NEEDS_LOOK = Component.translatable("screen.justenoughstructures.tools.needs_look").getString();
     private static final String RECENT = Component.translatable("screen.justenoughstructures.tools.recent").getString();
     private static final ResourceLocation GONE = Ids.of("justenoughstructures", "test/renamed_piece");
@@ -178,12 +181,36 @@ final class ChoicesScenario {
                 .then(pause(10))
                 .then(check(() -> String.valueOf(Review.overviewSelected(mc)).startsWith("structure:"),
                         () -> "clicking the first row selected " + Review.overviewSelected(mc)))
-                // At the largest GUI scale, the list and the selected edit one at a time where they don't fit side by side.
+                // At the largest GUI scale the list is longer than its room, and the wheel scrolls it.
                 .then(run(() -> scale[0] = Review.guiScale(mc, 4)))
                 .then(pause(10))
                 .then(shoot("ch01e_edits_big_gui"))
+                .then(moveTo(() -> firstRow(mc), 10))
+                .then(wheel(-3))
+                .then(pause(10))
+                .then(check(() -> Review.overviewListScroll(mc) > 0, () -> "the wheel left Your edits' list at " + Review.overviewListScroll(mc)))
+                .then(shoot("ch01f_edits_wheel"))
+                // On a page too narrow for both, the selected edit shows alone with a way back to the list.
+                .then(run(() -> Review.narrowGui(mc, 260)))
+                .then(pause(10))
+                .then(check(() -> backToList(mc) != null, () -> "the narrow page shows no way back to the list"))
+                .then(shoot("ch01g_edits_narrow_one"))
+                .then(moveTo(() -> backToList(mc), 10))
+                .then(click())
+                .then(pause(10))
+                // Then the list alone, its kind chips on more than one line.
+                .then(check(() -> Review.overviewSelected(mc) == null && tools(mc).listed() > 0, () -> "Back left " + Review.overviewSelected(mc) + " selected"))
+                .then(check(() -> chipY(mc, "screen.justenoughstructures.tools.kind.pieces") > chipY(mc, "screen.justenoughstructures.tools.filter.all"),
+                        () -> "the kind chips stayed on one line on the narrow page"))
+                .then(shoot("ch01h_edits_narrow_list"))
                 .then(run(() -> Review.guiScale(mc, scale[0])))
                 .then(pause(10))
+                // A change the mod's update changed under it, still used: the watchtower's chest, marked Yours used.
+                .then(run(() -> pickEntry(mc, TOWER)))
+                .then(pause(10))
+                .then(check(() -> entry(mc, TOWER).misfits().stream().anyMatch(Misfits.Misfit::used),
+                        () -> "the watchtower's chest change isn't marked used: " + entry(mc, TOWER)))
+                .then(shoot("ch01i_edits_used"))
                 // The shipwreck's changes: blocks and mobs, nothing decided.
                 .then(run(() -> pickEntry(mc, WRECK)))
                 .then(pause(10))
@@ -372,6 +399,9 @@ final class ChoicesScenario {
         StructureTemplate front = server.getStructureManager().get(FRONT).orElseThrow(() -> new IllegalStateException(FRONT + " didn't load"));
         StructureTemplate.StructureBlockInfo frontBlock = ((StructureTemplateAccessor) front).justenoughstructures$palettes().get(0).blocks().stream()
                 .filter(info -> info.nbt() == null && !info.state().isAir()).findFirst().orElseThrow(() -> new IllegalStateException(FRONT + " has no plain block"));
+        StructureTemplate tower = server.getStructureManager().get(TOWER).orElseThrow(() -> new IllegalStateException(TOWER + " didn't load"));
+        StructureTemplate.StructureBlockInfo towerChest = ((StructureTemplateAccessor) tower).justenoughstructures$palettes().get(0).blocks().stream()
+                .filter(info -> !ContainerPatches.tableOf(info).isEmpty()).findFirst().orElseThrow(() -> new IllegalStateException(TOWER + " has no chest with a table"));
         try {
             Path dir = Files.createTempDirectory("jes-choices-scenario");
             Files.writeString(dir.resolve("blocks.json"), "{\"patches\": [" + """
@@ -383,10 +413,12 @@ final class ChoicesScenario {
                     {"template": "%5$s", "palette": 0, "pos": [0, 1, 2], "original": {"Name": "minecraft:stone"}, "block": {"Name": "minecraft:gold_block"}},
                     {"template": "%5$s", "palette": 0, "pos": [1, 1, 2], "original": {"Name": "minecraft:stone"}, "block": {"Name": "minecraft:glass"}}
                     """.formatted(WRECK, palette, pos(plain.get(0).pos()), pos(plain.get(plain.size() - 1).pos()), GONE, FRONT, pos(frontBlock.pos())) + "]}");
-            // A chest and a spawner where the piece has neither now.
+            // A chest and a spawner where the piece has neither now, and the watchtower's chest, made against
+            // another table than the one it has now, so the mod changed it under the change.
             Files.writeString(dir.resolve("containers.json"), "{\"patches\": [" + """
-                    {"template": "%s", "pos": %s, "block": "minecraft:chest", "original": "minecraft:chests/shipwreck_supply", "table": "%s"}
-                    """.formatted(WRECK, pos(plain.get(0).pos()), LOOT) + "]}");
+                    {"template": "%s", "pos": %s, "block": "minecraft:chest", "original": "minecraft:chests/shipwreck_supply", "table": "%s"},
+                    {"template": "%s", "pos": %s, "block": "%s", "original": "minecraft:chests/simple_dungeon", "table": "%s"}
+                    """.formatted(WRECK, pos(plain.get(0).pos()), LOOT, TOWER, pos(towerChest.pos()), SpawnerPatches.blockOf(towerChest), LOOT) + "]}");
             Files.writeString(dir.resolve("spawners.json"), "{\"patches\": [" + """
                     {"template": "%s", "pos": %s, "block": "minecraft:spawner", "original": "", "mob": "minecraft:skeleton"}
                     """.formatted(WRECK, pos(plain.get(0).pos())) + "]}");
@@ -471,6 +503,19 @@ final class ChoicesScenario {
             past |= last.equals(spot.label());
         }
         throw new IllegalStateException("No row after the kind chips in " + spots);
+    }
+
+    /** The middle of the button back to Your edits' list, or null. The open tab has the same label, but doesn't click. */
+    private static int[] backToList(Minecraft mc) {
+        return EditReview.spots(tools(mc)).stream().filter(spot -> spot.clicks() && SECTION.equals(spot.label())).map(EditReview.Spot::centre)
+                .findFirst().orElse(null);
+    }
+
+    /** The y of the kind chip with this label's key. */
+    private static int chipY(Minecraft mc, String key) {
+        String label = label(key);
+        return EditReview.spots(tools(mc)).stream().filter(spot -> label.equals(spot.label())).mapToInt(EditReview.Spot::y)
+                .findFirst().orElseThrow(() -> new IllegalStateException("No chip " + label));
     }
 
     /** The Look button beside the list, for the selected structure. */
