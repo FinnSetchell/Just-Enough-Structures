@@ -343,7 +343,7 @@ final class ToolsUi {
             g.fill(x - 1, y - 1, x + 18, y, 0xFFFFFFFF);
             g.fill(x - 1, y + 10, x + 18, y + 11, 0xFFFFFFFF);
         }
-        add(x - 1, y - 1, 19, 12, action, null, Narration.check(name, on, action != null).withHint(tip), true);
+        add(x - 1, y - 1, 19, 12, action, name.getString(), Narration.check(name, on, action != null).withHint(tip), true);
         tooltip(x - 1, y - 1, 19, 12, tip);
     }
 
