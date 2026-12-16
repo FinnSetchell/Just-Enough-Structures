@@ -13,7 +13,6 @@ import java.util.Comparator;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
@@ -37,8 +36,12 @@ final class ToolsStructures extends ToolsSection {
 
     private final Scroller list = new Scroller();
     private final Scroller detail = new Scroller();
-    private EditBox search;
-    private String query = "";
+    private final ToolsSearch search = new ToolsSearch("screen.justenoughstructures.tools.search_structures", () -> {
+        revealSelected = false;
+        list.reset();
+    });
+    /** How many structures the list showed when last drawn. */
+    private int listed;
     private ResourceLocation selected;
     /**
      * Whether the list still scrolls to the structure shown. It keeps doing so, as structures arrive
@@ -119,18 +122,9 @@ final class ToolsStructures extends ToolsSection {
     void init(int x, int y, int w, int h) {
         single = oneAtATime(w);
         revealSelected = true;
-        search = null;
+        search.hide();
         if (!single || selected == null) {
-            search = screen.add(new EditBox(font, x + 1, y + 1, listWidth(w) - 2, 14,
-                    Component.translatable("screen.justenoughstructures.tools.search_structures")));
-            search.setMaxLength(256);
-            search.setHint(Component.translatable("screen.justenoughstructures.tools.search_structures").withStyle(ChatFormatting.DARK_GRAY));
-            search.setValue(query);
-            search.setResponder(text -> {
-                query = text;
-                revealSelected = false;
-                list.reset();
-            });
+            search.add(screen, font, x + 1, y + 1, listWidth(w) - 2);
         }
         // When shown alone, a structure appears only once it's selected.
         ResourceLocation shown = single ? selected : shownStructure();
@@ -237,12 +231,18 @@ final class ToolsStructures extends ToolsSection {
     }
 
     @Override
+    ToolsSearch search() {
+        return search;
+    }
+
+    @Override
+    int listed() {
+        return listed;
+    }
+
+    @Override
     void tick() {
-        if (search != null) {
-            //? if <1.21 {
-            search.tick();
-            //?}
-        }
+        search.tick();
         if (notesBox != null) {
             //? if <1.21 {
             notesBox.tick();
@@ -318,10 +318,10 @@ final class ToolsStructures extends ToolsSection {
 
         // Grouped by mod, each mod's name with a switch for all of it.
         TreeMap<String, List<StructureCatalog.Entry>> byMod = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
-        String q = query.trim().toLowerCase(Locale.ROOT);
+        listed = 0;
         for (StructureCatalog.Entry e : all.values()) {
-            String name = StructureNames.structure(e.id());
-            if (q.isEmpty() || name.toLowerCase(Locale.ROOT).contains(q) || e.id().toString().contains(q)) {
+            if (search.matches(StructureNames.structure(e.id()), e.id().toString())) {
+                listed++;
                 byMod.computeIfAbsent(StructureNames.mod(e.id().getNamespace()), m -> new ArrayList<>()).add(e);
             }
         }

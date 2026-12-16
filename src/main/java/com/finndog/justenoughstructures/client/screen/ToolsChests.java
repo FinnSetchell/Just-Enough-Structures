@@ -84,7 +84,19 @@ final class ToolsChests extends ToolsPatches<ContainerPatches.Patch, ToolsChests
     private ItemStack hovered = ItemStack.EMPTY;
 
     ToolsChests(PackToolsScreen screen) {
-        super(screen, ChestRef.class);
+        super(screen, ChestRef.class, "screen.justenoughstructures.tools.search_chests");
+    }
+
+    @Override
+    List<String> searchIds(ChestRef ref, ContainerPatches.Patch patch) {
+        List<String> ids = new ArrayList<>();
+        ids.add(ref.block());
+        ids.add(ref.table());
+        if (patch != null) {
+            ids.add(patch.table().toString());
+            ids.add(patch.original());
+        }
+        return ids;
     }
 
     @Override

@@ -15,7 +15,6 @@ import java.util.Map;
 import java.util.Set;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 
@@ -34,8 +33,11 @@ final class ToolsLoot extends ToolsSection {
 
     private final Scroller list = new Scroller();
     private final Scroller detail = new Scroller();
-    private EditBox search;
-    private String query = "";
+    private final ToolsSearch search = new ToolsSearch("screen.justenoughstructures.tools.search_tables", () -> {
+        shownFor = null;
+        revealSelected = false;
+        list.reset();
+    });
     private Filter filter = Filter.USED;
     private ResourceLocation selected;
     private List<ResourceLocation> shown = List.of();
@@ -105,24 +107,22 @@ final class ToolsLoot extends ToolsSection {
     void init(int x, int y, int w, int h) {
         revealSelected = selected != null;
         single = oneAtATime(w);
-        search = null;
+        search.hide();
         if (single && selected != null) {
             return;
         }
         int listW = listWidth(w);
-        int searchW = listW - 2 - (newBesideSearch(listW) ? Gui.fineWidth(font, newLink().getString()) + 6 : 0);
-        search = screen.add(new EditBox(font, x + 1, y + 1, searchW, 14, Component.translatable("screen.justenoughstructures.tools.search_tables")));
-        search.setMaxLength(256);
-        search.setHint(Component.translatable("screen.justenoughstructures.tools.search_tables").withStyle(ChatFormatting.DARK_GRAY));
-        search.setValue(query);
-        search.setResponder(text -> {
-            if (!text.equals(query)) {
-                query = text;
-                shownFor = null;
-                revealSelected = false;
-                list.reset();
-            }
-        });
+        search.add(screen, font, x + 1, y + 1, listW - 2 - (newBesideSearch(listW) ? Gui.fineWidth(font, newLink().getString()) + 6 : 0));
+    }
+
+    @Override
+    ToolsSearch search() {
+        return search;
+    }
+
+    @Override
+    int listed() {
+        return shown.size();
     }
 
     private static Component newLink() {
@@ -144,11 +144,7 @@ final class ToolsLoot extends ToolsSection {
 
     @Override
     void tick() {
-        if (search != null) {
-            //? if <1.21 {
-            search.tick();
-            //?}
-        }
+        search.tick();
     }
 
     @Override
@@ -185,7 +181,7 @@ final class ToolsLoot extends ToolsSection {
 
     /** The tables the filter and search leave, found again only when either of them or the loot index changes. */
     private List<ResourceLocation> shown() {
-        String key = filter + "|" + query + "|" + FoundIn.changes();
+        String key = filter + "|" + search.query() + "|" + FoundIn.changes();
         if (key.equals(shownFor)) {
             return shown;
         }
@@ -193,11 +189,9 @@ final class ToolsLoot extends ToolsSection {
         Set<ResourceLocation> all = new LinkedHashSet<>(state.tables());
         all.addAll(state.overrides().keySet());
         all.addAll(FoundIn.allTables());
-        String q = query.trim().toLowerCase(Locale.ROOT);
         List<ResourceLocation> out = new ArrayList<>();
         for (ResourceLocation table : all) {
-            if (matches(table, filter) && (q.isEmpty() || table.toString().contains(q)
-                    || StructureNames.lootTable(table.toString()).toLowerCase(Locale.ROOT).contains(q))) {
+            if (matches(table, filter) && search.matches(table.toString(), StructureNames.lootTable(table.toString()))) {
                 out.add(table);
             }
         }

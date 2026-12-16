@@ -669,6 +669,25 @@ public final class PackToolsScreen extends BackdropScreen implements Nav.Page {
         pickChest();
     }
 
+    /** Types into the shown section's search box. */
+    public void typeSearch(String text) {
+        ToolsSearch search = current().search();
+        if (search == null || !search.type(text)) {
+            throw new IllegalStateException("The " + section + " section shows no search box");
+        }
+    }
+
+    /** What the shown section's search box holds, or null without one. */
+    public String searchText() {
+        ToolsSearch search = current().search();
+        return search == null ? null : search.query();
+    }
+
+    /** How many rows the shown section's list showed when last drawn, or -1 without a list. */
+    public int listed() {
+        return current().listed();
+    }
+
     public void typeNotes(String text) {
         ((ToolsStructures) sections.get(Section.STRUCTURES)).typeNotes(text);
     }

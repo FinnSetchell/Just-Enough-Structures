@@ -65,6 +65,16 @@ abstract class ToolsSection {
         return null;
     }
 
+    /** The search box over its list, or null for a section without one. */
+    ToolsSearch search() {
+        return null;
+    }
+
+    /** How many rows its list showed when last drawn, or -1 for a section without a list. Test hook for the scripted scenarios. */
+    int listed() {
+        return -1;
+    }
+
     /** Called when new state arrives from the server. */
     void stateChanged() {
     }

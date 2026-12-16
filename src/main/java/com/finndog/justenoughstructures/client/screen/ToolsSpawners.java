@@ -70,7 +70,18 @@ final class ToolsSpawners extends ToolsPatches<SpawnerPatches.Patch, ToolsSpawne
     }
 
     ToolsSpawners(PackToolsScreen screen) {
-        super(screen, SpawnerRef.class);
+        super(screen, SpawnerRef.class, "screen.justenoughstructures.tools.search_spawners");
+    }
+
+    @Override
+    List<String> searchIds(SpawnerRef ref, SpawnerPatches.Patch patch) {
+        List<String> ids = new ArrayList<>();
+        ids.add(ref.mobNow(patch));
+        ids.add(ref.blockNow(patch).toString());
+        if (patch != null) {
+            ids.add(patch.original());
+        }
+        return ids;
     }
 
     @Override

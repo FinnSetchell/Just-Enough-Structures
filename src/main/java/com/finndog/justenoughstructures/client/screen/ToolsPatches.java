@@ -1,6 +1,7 @@
 package com.finndog.justenoughstructures.client.screen;
 
 import com.finndog.justenoughstructures.server.PackToolsState;
+import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.core.BlockPos;
@@ -45,13 +46,17 @@ abstract class ToolsPatches<P, R extends ToolsPatches.Ref<P>> extends ToolsSecti
     private final Class<R> refs;
     private final Scroller list = new Scroller();
     private final Scroller detail = new Scroller();
+    private final ToolsSearch search;
+    /** How many rows the list showed when last drawn. */
+    private int listed;
     /** Whether the list and the selected one were last shown one at a time instead of side by side. */
     private boolean single;
     protected R selected;
 
-    ToolsPatches(PackToolsScreen screen, Class<R> refs) {
+    ToolsPatches(PackToolsScreen screen, Class<R> refs, String searchHint) {
         super(screen);
         this.refs = refs;
+        this.search = new ToolsSearch(searchHint, list::reset);
     }
 
     /** The patches saved so far. */
@@ -81,6 +86,9 @@ abstract class ToolsPatches<P, R extends ToolsPatches.Ref<P>> extends ToolsSecti
     /** The row for a changed one. */
     abstract Line patchLine(P patch);
 
+    /** Ids a row is also found by, besides its structure, piece and what its row says: like its loot table or mob, now and before a change. */
+    abstract List<String> searchIds(R ref, P patch);
+
     /** What a change here does, while nothing is selected. Returns the y below it. */
     abstract int intro(GuiGraphics g, int x, int y, int w);
 
@@ -102,6 +110,53 @@ abstract class ToolsPatches<P, R extends ToolsPatches.Ref<P>> extends ToolsSecti
     void select(Object selection) {
         selected = refs.isInstance(selection) ? refs.cast(selection) : null;
         detail.reset();
+    }
+
+    @Override
+    void init(int x, int y, int w, int h) {
+        search.hide();
+        if (!oneAtATime(w) || selected == null) {
+            search.add(screen, font, x + 1, y + 1, listWidth(w) - 2);
+        }
+    }
+
+    @Override
+    void tick() {
+        search.tick();
+    }
+
+    @Override
+    ToolsSearch search() {
+        return search;
+    }
+
+    @Override
+    int listed() {
+        return listed;
+    }
+
+    /** The list's width: the full width when it's shown alone. */
+    private static int listWidth(int w) {
+        return oneAtATime(w) ? w : Math.max(130, Math.min(300, w * 38 / 100));
+    }
+
+    /** Whether a row matches the search: by its structure's name or id, its piece's name or id, what its row says, or {@link #searchIds}. */
+    private boolean found(R ref, P patch, Line line) {
+        if (search.blank()) {
+            return true;
+        }
+        List<String> texts = new ArrayList<>(searchIds(ref, patch));
+        texts.add(line.what().getString());
+        texts.add(line.detail());
+        if (ref.structure() != null) {
+            texts.add(StructureNames.structure(ref.structure()));
+            texts.add(ref.structure().toString());
+        }
+        if (ref.template() != null) {
+            texts.add(templateName(ref.template()));
+            texts.add(ref.template().toString());
+        }
+        return search.matches(texts.toArray(String[]::new));
     }
 
     @Override
@@ -148,13 +203,13 @@ abstract class ToolsPatches<P, R extends ToolsPatches.Ref<P>> extends ToolsSecti
             detail.end(g, ui, end - dTop);
             return;
         }
-        int leftW = single ? w : Math.max(130, Math.min(300, w * 38 / 100));
-        // As wide as the list, or as its label where that's wider, reaching over the column beside it.
+        int leftW = listWidth(w);
+        // Under the search box, as wide as the list, or as its label where that's wider, reaching over the column beside it.
         Component pick = Component.translatable("screen.justenoughstructures.tools.pick_" + kind());
         int pickW = Math.min(w, Math.max(leftW, ui.buttonWidth(pick)));
-        ui.button(g, pick, x, y, pickW, 18, screen.browser() != null, this::pickInBrowser,
+        ui.button(g, pick, x, y + 19, pickW, 18, screen.browser() != null, this::pickInBrowser,
                 Component.translatable("screen.justenoughstructures.tools.pick_" + kind() + "_hint"));
-        int listTop = y + 22;
+        int listTop = y + 41;
         Gui.inset(g, x, listTop, leftW, y + h - listTop, Gui.Tone.PANEL);
         int top = list.begin(g, ui, x + 1, listTop + 1, leftW - 2, y + h - listTop - 2);
         int rw = list.width();
@@ -164,7 +219,21 @@ abstract class ToolsPatches<P, R extends ToolsPatches.Ref<P>> extends ToolsSecti
             cy = intro(g, x + 4, cy, rw - 8) + 6;
         }
         PackToolsState state = screen.state();
-        List<R> offered = screen.focus() == null ? List.of() : inFocus(screen.focus());
+        List<R> focused = screen.focus() == null ? List.of() : inFocus(screen.focus());
+        List<R> offered = new ArrayList<>();
+        for (R ref : focused) {
+            P patch = patchOf(ref);
+            if (found(ref, patch, patch == null ? browserLine(ref) : patchLine(patch))) {
+                offered.add(ref);
+            }
+        }
+        List<P> changed = new ArrayList<>();
+        for (P patch : patches(state)) {
+            if (found(refOf(patch), patch, patchLine(patch))) {
+                changed.add(patch);
+            }
+        }
+        listed = offered.size() + changed.size();
         if (!offered.isEmpty()) {
             // The structure Pack tools was opened for, so one of its own can be picked here.
             Gui.fineClipped(g, font, StructureNames.structure(screen.focus().structure()), x + 4, cy, rw - 8, Gui.labelSoft());
@@ -177,7 +246,7 @@ abstract class ToolsPatches<P, R extends ToolsPatches.Ref<P>> extends ToolsSecti
             }
             cy += 4;
         }
-        if (selected != null && selected.structure() != null && patchOf(selected) == null && offered.stream().noneMatch(selected::sameSpot)) {
+        if (selected != null && selected.structure() != null && patchOf(selected) == null && focused.stream().noneMatch(selected::sameSpot)) {
             Gui.fine(g, font, Component.translatable("screen.justenoughstructures.tools.from_browser").getString(), x + 4, cy, Gui.labelSoft());
             cy += Gui.fineLine(font) + 2;
             Line line = browserLine(selected);
@@ -187,11 +256,13 @@ abstract class ToolsPatches<P, R extends ToolsPatches.Ref<P>> extends ToolsSecti
         }
         Gui.fine(g, font, Component.translatable("screen.justenoughstructures.tools.changed_" + kind() + "s").getString(), x + 4, cy, Gui.labelSoft());
         cy += Gui.fineLine(font) + 2;
-        if (patches(state).isEmpty()) {
-            Gui.fine(g, font, Component.translatable("screen.justenoughstructures.tools.none_yet").getString(), x + 4, cy, Gui.labelSoft());
+        if (changed.isEmpty()) {
+            // The search hid them, or hid everything in the list; otherwise there are none yet.
+            String none = !patches(state).isEmpty() || offered.isEmpty() && !search.blank() ? "no_match" : "none_yet";
+            Gui.fine(g, font, Component.translatable("screen.justenoughstructures.tools." + none).getString(), x + 4, cy, Gui.labelSoft());
             cy += Gui.fineLine(font) + 4;
         }
-        for (P patch : patches(state)) {
+        for (P patch : changed) {
             R ref = refOf(patch);
             boolean isSelected = selected != null && selected.same(patch);
             Line line = patchLine(patch);

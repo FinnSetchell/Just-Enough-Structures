@@ -340,6 +340,7 @@
   "screen.justenoughstructures.tools.open_in_browser": "Open in browser",
 
   "_comment.pack_tools_chests": "Pack tools: Chests",
+  "screen.justenoughstructures.tools.search_chests": "Search chests",
   "screen.justenoughstructures.tools.pick_chest": "Pick a chest in the browser",
   "screen.justenoughstructures.tools.pick_chest_hint": "Go to the browser and click the chest to change",
   "screen.justenoughstructures.tools.picking": "Click a chest to change",
@@ -392,6 +393,7 @@
   "screen.justenoughstructures.tools.one_roll": "One possible roll",
 
   "_comment.pack_tools_spawners": "Pack tools: Spawners",
+  "screen.justenoughstructures.tools.search_spawners": "Search spawners",
   "screen.justenoughstructures.tools.pick_spawner": "Pick a spawner in the browser",
   "screen.justenoughstructures.tools.pick_spawner_hint": "Go to the browser and click the spawner to change",
   "screen.justenoughstructures.tools.picking_spawner": "Click a spawner to change",
