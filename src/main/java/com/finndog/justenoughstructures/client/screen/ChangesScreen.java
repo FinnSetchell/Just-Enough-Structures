@@ -19,6 +19,7 @@ import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Consumer;
 import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.screens.ConfirmScreen;
 import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Vec3i;
@@ -456,7 +457,22 @@ public final class ChangesScreen extends ReviewScreen<ChangesScreen.Item> {
         int w = font.width(label) + 16;
         // On with nothing listed too, as a save is still what ends the editing.
         save = addRenderableWidget(Button.builder(label, b -> save()).bounds(right - w, y, w, 20).build());
-        return right - w;
+        Component startOver = Component.translatable("screen.justenoughstructures.changes.start_over");
+        int sw = font.width(startOver) + 12;
+        int sx = right - w - 2 - sw;
+        addRenderableWidget(Button.builder(startOver, b -> startOver()).bounds(sx, y, sw, 20).build());
+        return sx;
+    }
+
+    /** The edit's own discard, once confirmed: every change thrown away, mobs too, and the structure placed again. */
+    private void startOver() {
+        minecraft.setScreen(new ConfirmScreen(yes -> {
+            minecraft.setScreen(this);
+            if (yes) {
+                run("jes edit discard");
+            }
+        }, Component.translatable("screen.justenoughstructures.changes.start_over_title"),
+                Component.translatable("screen.justenoughstructures.changes.start_over_text")));
     }
 
     @Override
@@ -467,16 +483,6 @@ public final class ChangesScreen extends ReviewScreen<ChangesScreen.Item> {
             save.setMessage(label);
             save.setWidth(font.width(label) + 16);
             save.setX(right - save.getWidth());
-        }
-    }
-
-    /** Discard all is the edit's own discard: every change thrown away, mobs too, and the structure placed again. */
-    @Override
-    protected void pickAll(boolean first) {
-        if (first) {
-            super.pickAll(true);
-        } else {
-            run("jes edit discard");
         }
     }
 

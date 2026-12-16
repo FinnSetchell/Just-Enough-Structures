@@ -1064,7 +1064,10 @@
   "screen.justenoughstructures.changes.discard": "Discard",
   "screen.justenoughstructures.changes.keep_all": "Keep all",
   "screen.justenoughstructures.changes.discard_all": "Discard all",
-  "screen.justenoughstructures.changes.mob_discard": "Only Discard all puts mobs back",
+  "screen.justenoughstructures.changes.mob_discard": "Only Start over puts mobs back",
+  "screen.justenoughstructures.changes.start_over": "Start over",
+  "screen.justenoughstructures.changes.start_over_title": "Throw away every change you haven't saved?",
+  "screen.justenoughstructures.changes.start_over_text": "Mobs too. The structure is placed again as it was.",
   "screen.justenoughstructures.changes.save": "Save %s",
 
   "_comment.choices": "After an update: choosing yours or the mod's for each change that no longer fits, from Needs a look in Pack tools",
