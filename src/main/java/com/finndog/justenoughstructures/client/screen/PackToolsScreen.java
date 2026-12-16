@@ -404,7 +404,7 @@ public final class PackToolsScreen extends BackdropScreen implements Nav.Page {
 
     private void ledgerTab(GuiGraphics g, Section s, int x, int y, int pageX) {
         String count = state == null ? "" : sections.get(s).count();
-        ui.ledgerTab(g, s.icon(), s.label(), count, x, y, pageX, s == section, current().page(), () -> {
+        ui.ledgerTab(g, s.icon(), s.label(), count, x, y, pageX, s == section, () -> {
             if (s != section) {
                 go(s, null);
             }
@@ -508,10 +508,6 @@ public final class PackToolsScreen extends BackdropScreen implements Nav.Page {
         int pageR = width - PAD - 4;
         int pageB = height - PAD - 4;
         Gui.panel(g, pageX, pageY, pageR - pageX, pageB - pageY);
-        if (current().page() != Gui.Tone.PANEL) {
-            // Inside the frame's outline and lit and shaded sides.
-            Gui.tone(g, pageX + 3, pageY + 3, pageR - 3, pageB - 3, current().page());
-        }
         ledgerTab(g, section, menuX, openY, pageX);
         // Below the menu, as it holds for every section: for pack makers tired of EMI reloading for each change.
         if (EmiHold.available()) {

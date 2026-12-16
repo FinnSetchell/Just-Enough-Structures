@@ -43,10 +43,9 @@ abstract class ReviewScreen<T> extends BackdropScreen {
     static final int HEADER = 12;
     private static final int TAB = 25;
     private static final int PICTURE = 16;
-    // The text colours on the slot well, shared with Pack tools' Overview.
-    static final int WHITE = 0xFFFFFFFF;
-    static final int GREY = 0xFFAAAAAA;
-    static final int ORANGE = 0xFFFFB060;
+    private static final int WHITE = 0xFFFFFFFF;
+    private static final int GREY = 0xFFAAAAAA;
+    private static final int ORANGE = 0xFFFFB060;
 
     /** The kinds of change, each a tab. */
     enum Tab {
