@@ -82,12 +82,19 @@ public final class SettingsTests {
 
             // A file with a mistake isn't used: every setting has its default, the mistake is named,
             // and the file is never written over.
-            for (String broken : List.of("{ this isn't json", "{\"spin\": false, \"markers\": \"no\"}")) {
+            Map<String, String> mistakes = new LinkedHashMap<>();
+            mistakes.put("{ this isn't json", "isn't valid JSON");
+            mistakes.put("{\"spin\": false, \"markers\": \"no\"}", "markers");
+            mistakes.put("[1, 2]", "one { } section");
+            mistakes.put("{\"favourites\": [\"minecraft:igloo\", 5]}", "5 in favourites");
+            mistakes.put("{\"favourites\": \"minecraft:igloo\"}", "favourites should be a list");
+            for (Map.Entry<String, String> mistake : mistakes.entrySet()) {
+                String broken = mistake.getKey();
                 Files.writeString(file, broken);
                 ClientState.read(file);
                 helper.assertTrue(ClientState.spin && !ClientState.maximised && ClientState.favourites.isEmpty(),
                         "a file with a mistake wasn't left for the defaults: " + broken);
-                helper.assertTrue(ClientState.broken() != null && (broken.startsWith("{ this") || ClientState.broken().contains("markers")),
+                helper.assertTrue(ClientState.broken() != null && ClientState.broken().contains(mistake.getValue()),
                         "what's wrong with " + broken + " wasn't said: " + ClientState.broken());
                 ClientState.write(file);
                 helper.assertTrue(Files.readString(file).equals(broken), "a file with a mistake was written over: " + broken);
@@ -201,6 +208,20 @@ public final class SettingsTests {
                 helper.assertTrue(problems.size() == 5 && problems.stream().anyMatch(p -> p.startsWith("\"Not an id!\" in hidden"))
                         && problems.stream().anyMatch(p -> p.startsWith("teleport_permission")) && problems.stream().anyMatch(p -> p.startsWith("pack_tools.permission_level"))
                         && problems.stream().anyMatch(p -> p.startsWith("show_loot_locations")), "the mistakes weren't each named: " + problems);
+            }
+            Map<String, String> others = new LinkedHashMap<>();
+            others.put("{\"hidden\": \"minecraft:igloo\", \"pack_tools\": 3}", "hidden should be a list|pack_tools should be a section");
+            others.put("{\"pack_tools\": {\"players\": [\"Steve\", \"not a name!\"]}}", "in pack_tools.players isn't a player's name");
+            others.put("{\"pack_tools\": {\"players\": \"Steve\"}}", "pack_tools.players should be a list");
+            for (Map.Entry<String, String> other : others.entrySet()) {
+                try {
+                    ServerConfig.parse(other.getKey(), "test");
+                    throw new AssertionError("a file with mistakes was read: " + other.getKey());
+                } catch (ServerConfig.Invalid e) {
+                    for (String expected : other.getValue().split("\\|")) {
+                        helper.assertTrue(e.problems().stream().anyMatch(p -> p.contains(expected)), "\"" + expected + "\" wasn't said: " + e.problems());
+                    }
+                }
             }
             try {
                 ServerConfig.parse("[1, 2]", "test");
