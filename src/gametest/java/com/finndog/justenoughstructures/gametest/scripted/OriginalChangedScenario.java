@@ -58,6 +58,10 @@ final class OriginalChangedScenario {
                 .then(pause(30))
                 // The Overview lists it as needing a look, with every choice.
                 .then(shoot("oc01_overview"))
+                // A closed tab under the mouse, lit like a vanilla button.
+                .then(moveTo(() -> tools(mc).buttonAt(Component.translatable("screen.justenoughstructures.tools.section.chests").getString()), 20))
+                .then(pause(10))
+                .then(shoot("oc01a_tab_hovered"))
                 // At the largest GUI scale, where the reason is cut short beside the table's choices.
                 .then(run(() -> scale[0] = Review.guiScale(mc, 4)))
                 .then(pause(10))

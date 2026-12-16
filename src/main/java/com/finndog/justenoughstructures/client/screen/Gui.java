@@ -320,13 +320,12 @@ public final class Gui {
     }
 
     /**
-     * A tab on the left side of a panel, like a ledger's, {@code w} by {@code h}, cut from the chest
-     * texture as {@link #tab} is, running from {@code x} to the inside of the panel's left frame at
-     * {@code x + w}. The others are darker and go under the panel. The open one is panel coloured, drawn
-     * after the panel and opens its frame: its outline meets the panel's outline and its lit top turns
-     * into the panel's lit side, so the two read as one piece.
+     * The open tab on the left side of a panel, like a ledger's, {@code w} by {@code h}, cut from the
+     * chest texture as {@link #tab} is, running from {@code x} to the inside of the panel's left frame at
+     * {@code x + w}. It is panel coloured, drawn after the panel and opens its frame: its outline meets
+     * the panel's outline and its lit top turns into the panel's lit side, so the two read as one piece.
      */
-    static void sideTab(GuiGraphics g, int x, int y, int w, int h, boolean open) {
+    static void sideTab(GuiGraphics g, int x, int y, int w, int h) {
         int r = x + w;
         int b = y + h;
         tone(g, x, y + 2, x + 1, b - 2, Tone.EDGE);
@@ -334,17 +333,11 @@ public final class Gui {
         tone(g, x + 1, b - 2, x + 2, b - 1, Tone.EDGE);
         tone(g, x + 1, y + 2, x + 3, b - 2, Tone.LIGHT);
         // The panel's frame is its outline at r - 3 and its lit side at r - 2 and r - 1.
-        tone(g, x + 2, y, open ? r - 2 : r, y + 1, Tone.EDGE);
+        tone(g, x + 2, y, r - 2, y + 1, Tone.EDGE);
         tone(g, x + 2, y + 1, r, y + 3, Tone.LIGHT);
-        tone(g, x + 3, y + 3, r, b - 3, open ? Tone.PANEL : Tone.SLOT);
-        tone(g, x + 3, b - 3, r, b - 1, open ? Tone.PANEL : Tone.DARK);
-        tone(g, x + 2, b - 1, open ? r - 2 : r, b, Tone.EDGE);
-        if (open) {
-            tone(g, x + 2, b - 2, x + 3, b - 1, Tone.LIGHT);
-        } else {
-            // A little darker than a slot, so they read as behind the page.
-            toneFaint(g, x + 3, y + 3, r, b - 3, Tone.EDGE, 40);
-        }
+        tone(g, x + 3, y + 3, r, b - 1, Tone.PANEL);
+        tone(g, x + 2, b - 1, r - 2, b, Tone.EDGE);
+        tone(g, x + 2, b - 2, x + 3, b - 1, Tone.LIGHT);
     }
 
     /** JEI's lighter "card" that each recipe sits on: a thin grey outline with a soft bevel. */

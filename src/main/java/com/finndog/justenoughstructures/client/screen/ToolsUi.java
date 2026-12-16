@@ -270,10 +270,11 @@ final class ToolsUi {
     void ledgerTab(GuiGraphics g, ItemStack icon, Component label, String count, int x, int y, int pageX, boolean open, Runnable action) {
         int h = LEDGER_TAB;
         int w = pageX - x;
-        // The others run on under the page's frame, the open one through it into the page.
-        Gui.sideTab(g, x, y, w + 3, h, open);
-        if (!open && hovered(x, y, w, h)) {
-            Gui.toneFaint(g, x + 3, y + 3, pageX, y + h - 3, Gui.Tone.LIGHT, 64);
+        // The others are vanilla buttons running on under the page's frame, the open one runs through it into the page.
+        if (open) {
+            Gui.sideTab(g, x, y, w + 3, h);
+        } else {
+            Gui.buttonBackground(g, x, y, w + 3, h, hovered(x, y, w, h) ? 2 : 1);
         }
         int countWidth = count.isEmpty() ? 0 : Gui.fineWidth(font, count) + 4;
         Gui.smallItem(g, icon, x + 5, y + (h - 12) / 2f);
