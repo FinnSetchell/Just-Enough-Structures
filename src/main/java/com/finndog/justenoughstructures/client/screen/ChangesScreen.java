@@ -51,8 +51,8 @@ public final class ChangesScreen extends ReviewScreen<ChangesScreen.Item> {
 
     private EditCodecs.Changes changes;
     private final Map<String, CompletableFuture<PackToolsCodecs.Piece>> pieces = new HashMap<>();
-    /** Where the loose blocks' preview starts in the plot. */
-    private BlockPos origin = BlockPos.ZERO;
+    /** Where the loose blocks' preview starts in the plot. Set only as they're shown: a piece arriving late leaves it be. */
+    private BlockPos looseOrigin = BlockPos.ZERO;
     private Button save;
 
     public ChangesScreen(EditCodecs.Changes changes) {
@@ -342,7 +342,6 @@ public final class ChangesScreen extends ReviewScreen<ChangesScreen.Item> {
         for (PlacedStructure.ListedMob mob : mobs) {
             (mob.added() ? added : gone).add(mobTag(mob));
         }
-        origin = BlockPos.ZERO;
         return List.of(PreviewBlocks.view(piece.template(), minecraft.level, BlockPos.ZERO, size, states, data, gone),
                 PreviewBlocks.view(piece.template(), minecraft.level, BlockPos.ZERO, size, changed, changedData, added));
     }
@@ -384,14 +383,14 @@ public final class ChangesScreen extends ReviewScreen<ChangesScreen.Item> {
                 shown.add(change);
             }
         }
-        origin = new BlockPos(minX, minY, minZ);
+        looseOrigin = new BlockPos(minX, minY, minZ);
         Vec3i size = new Vec3i(maxX - minX + 1, maxY - minY + 1, maxZ - minZ + 1);
         Long2ObjectMap<BlockState> was = new Long2ObjectLinkedOpenHashMap<>();
         Long2ObjectMap<CompoundTag> wasData = new Long2ObjectLinkedOpenHashMap<>();
         Long2ObjectMap<BlockState> now = new Long2ObjectLinkedOpenHashMap<>();
         Long2ObjectMap<CompoundTag> nowData = new Long2ObjectLinkedOpenHashMap<>();
         for (PlacedStructure.Listed change : shown) {
-            long key = change.world().subtract(origin).asLong();
+            long key = change.world().subtract(looseOrigin).asLong();
             put(was, wasData, key, change.before(), change.beforeData());
             put(now, nowData, key, change.after(), change.afterData());
         }
@@ -423,7 +422,7 @@ public final class ChangesScreen extends ReviewScreen<ChangesScreen.Item> {
             at = BlockPos.containing(item.mob().local());
         } else {
             PlacedStructure.Listed change = item.change();
-            at = change.spot() != null ? change.spot().local() : change.world().subtract(origin);
+            at = change.spot() != null ? change.spot().local() : change.world().subtract(looseOrigin);
         }
         return inside(at, view.size()) ? at : null;
     }
