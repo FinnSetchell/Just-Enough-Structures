@@ -13,11 +13,15 @@ import static com.finndog.justenoughstructures.gametest.scripted.Screens.tools;
 import com.finndog.justenoughstructures.Ids;
 import com.finndog.justenoughstructures.capture.CaptureResult;
 import com.finndog.justenoughstructures.capture.StructureSnapshot;
+import com.finndog.justenoughstructures.client.PackToolsRequests;
 import com.finndog.justenoughstructures.client.screen.JesScreen;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
 import net.minecraft.client.Minecraft;
 import net.minecraft.resources.ResourceLocation;
 
@@ -25,11 +29,15 @@ import net.minecraft.resources.ResourceLocation;
  * The search boxes of Pack tools' lists: Loot tables, Chests, Spawners and Structures, each narrowed by
  * a query, the query still there after a visit to another section and a resize, and a query that
  * matches nothing. Opened for a bastion layout that has a spawner and chests with two or more loot
- * tables, so a query can leave some chests out. Nothing is saved.
+ * tables, so a query can leave some chests out. One chest and one spawner are changed for the
+ * search to find among the changed ones too, and put back at the end, and first in case an
+ * earlier run stopped before that.
  */
 final class ToolsSearchScenario {
     private static final int TRIES = 40;
     private static final String NOTHING = "zzz_matches_nothing";
+    private static final ResourceLocation IGLOO_TABLE = ResourceLocation.tryParse("minecraft:chests/igloo_chest");
+    private static final int WAIT = 400;
 
     private ToolsSearchScenario() {
     }
@@ -45,6 +53,9 @@ final class ToolsSearchScenario {
         Map<StructureSnapshot.Source, String> spawners = new LinkedHashMap<>();
         String[] table = new String[1];
         int[] all = new int[1];
+        StructureSnapshot.Source[] changedChest = new StructureSnapshot.Source[1];
+        StructureSnapshot.Source[] changedSpawner = new StructureSnapshot.Source[1];
+        List<CompletableFuture<?>> asked = new ArrayList<>();
         d.then(pressBrowserKey())
                 .then(until(() -> browser(mc) != null, 40))
                 .then(until(() -> {
@@ -84,9 +95,23 @@ final class ToolsSearchScenario {
                             spawners.putIfAbsent(s.source(), s.mob() + " " + s.source().template());
                         }
                     }
-                    table[0] = chests.values().iterator().next();
+                    changedChest[0] = chests.keySet().iterator().next();
+                    table[0] = chests.get(changedChest[0]);
+                    changedSpawner[0] = spawners.keySet().iterator().next();
                     browser(mc).setSpin(false);
+                    // Put back first, in case an earlier run stopped with them changed.
+                    asked.add(PackToolsRequests.containerAction(changedChest[0].template(), changedChest[0].pos(), null));
+                    asked.add(PackToolsRequests.undoSpawner(changedSpawner[0].template(), changedSpawner[0].pos()));
                 }))
+                .then(until(() -> asked.stream().allMatch(CompletableFuture::isDone), WAIT))
+                .then(run(() -> {
+                    asked.clear();
+                    asked.add(PackToolsRequests.containerAction(changedChest[0].template(), changedChest[0].pos(), IGLOO_TABLE));
+                    asked.add(PackToolsRequests.spawnerAction(changedSpawner[0].template(), changedSpawner[0].pos(), "minecraft:zombie",
+                            changedSpawner[0].block()));
+                }))
+                .then(until(() -> asked.stream().allMatch(CompletableFuture::isDone), WAIT))
+                .then(run(() -> answered(asked, "changing a chest and a spawner")))
                 // Through the menu beside Pack tools, so it opens for this bastion and lists its own chests and spawners.
                 .then(moveTo(() -> browser(mc).button("tools_arrow"), 10))
                 .then(click())
@@ -109,18 +134,19 @@ final class ToolsSearchScenario {
                 // Chests: every one of the layout's, then only those with that table.
                 .then(run(() -> tools(mc).showSection("chests")))
                 .then(pause(10))
-                .then(run(() -> expect(mc, "Chests, nothing typed", chests.size())))
+                .then(run(() -> expect(mc, "Chests, nothing typed", chests.size() + 1)))
                 .then(shoot("ts02_chests_all"))
                 .then(run(() -> tools(mc).typeSearch(table[0])))
                 .then(pause(10))
-                .then(run(() -> expect(mc, "Chests, searched for " + table[0], count(chests, table[0]))))
+                // The changed one is found by its table from before as well, in the bastion's list and among the changed.
+                .then(run(() -> expect(mc, "Chests, searched for " + table[0], count(chests, table[0]) + 1)))
                 .then(shoot("ts03_chests_table"))
                 // Still there after a visit to another section, and after the screen is laid out again.
                 .then(run(() -> tools(mc).showSection("spawners")))
                 .then(pause(5))
                 .then(run(() -> tools(mc).showSection("chests")))
                 .then(pause(5))
-                .then(run(() -> kept(mc, "Chests, back from Spawners", table[0], count(chests, table[0]))))
+                .then(run(() -> kept(mc, "Chests, back from Spawners", table[0], count(chests, table[0]) + 1)))
                 // As when the window changes size.
                 .then(run(() -> {
                     //? if >=26.1 {
@@ -130,23 +156,32 @@ final class ToolsSearchScenario {
                     //?}
                 }))
                 .then(pause(5))
-                .then(run(() -> kept(mc, "Chests, after a resize", table[0], count(chests, table[0]))))
+                .then(run(() -> kept(mc, "Chests, after a resize", table[0], count(chests, table[0]) + 1)))
+                .then(run(() -> tools(mc).typeSearch(IGLOO_TABLE.getPath())))
+                .then(pause(10))
+                .then(run(() -> expect(mc, "Chests, searched for the table it was changed to", 2)))
+                .then(shoot("ts03b_chests_changed"))
                 .then(run(() -> tools(mc).typeSearch(NOTHING)))
                 .then(pause(10))
                 .then(run(() -> expect(mc, "Chests, searched for nothing there is", 0)))
                 .then(shoot("ts04_chests_none"))
                 .then(run(() -> tools(mc).typeSearch("")))
                 .then(pause(5))
-                .then(run(() -> expect(mc, "Chests, the search cleared", chests.size())))
+                .then(run(() -> expect(mc, "Chests, the search cleared", chests.size() + 1)))
 
                 // Spawners: by mob, then nothing.
                 .then(run(() -> tools(mc).showSection("spawners")))
                 .then(pause(10))
-                .then(run(() -> expect(mc, "Spawners, nothing typed", spawners.size())))
+                .then(run(() -> expect(mc, "Spawners, nothing typed", spawners.size() + 1)))
+                // The changed one still matches its mob from before.
                 .then(run(() -> tools(mc).typeSearch("Magma")))
                 .then(pause(10))
-                .then(run(() -> expect(mc, "Spawners, searched for Magma", count(spawners, "magma"))))
+                .then(run(() -> expect(mc, "Spawners, searched for Magma", count(spawners, "magma") + 1)))
                 .then(shoot("ts05_spawners_mob"))
+                .then(run(() -> tools(mc).typeSearch("zombie")))
+                .then(pause(10))
+                .then(run(() -> expect(mc, "Spawners, searched for the mob it was changed to", 2)))
+                .then(shoot("ts05b_spawners_changed"))
                 .then(run(() -> tools(mc).typeSearch(NOTHING)))
                 .then(pause(10))
                 .then(run(() -> expect(mc, "Spawners, searched for nothing there is", 0)))
@@ -160,7 +195,23 @@ final class ToolsSearchScenario {
                 .then(pause(10))
                 .then(run(() -> expect(mc, "Structures, searched for bastion", 1)))
                 .then(run(() -> atMost(mc, "Structures", all[0], "bastion")))
-                .then(shoot("ts07_structures"));
+                .then(shoot("ts07_structures"))
+                // A section with no list has no search.
+                .then(run(() -> tools(mc).showSection("overview")))
+                .then(pause(5))
+                .then(run(() -> {
+                    if (tools(mc).searchText() != null || tools(mc).listed() != -1) {
+                        throw new IllegalStateException("The Overview has a search or a list");
+                    }
+                }))
+                // Put back.
+                .then(run(() -> {
+                    asked.clear();
+                    asked.add(PackToolsRequests.containerAction(changedChest[0].template(), changedChest[0].pos(), null));
+                    asked.add(PackToolsRequests.undoSpawner(changedSpawner[0].template(), changedSpawner[0].pos()));
+                }))
+                .then(until(() -> asked.stream().allMatch(CompletableFuture::isDone), WAIT))
+                .then(run(() -> answered(asked, "putting the chest and spawner back")));
         return d;
     }
 
@@ -177,6 +228,14 @@ final class ToolsSearchScenario {
             }
         }
         return tables.size() >= 2 && snapshot.spawners().stream().anyMatch(s -> s.source() != null);
+    }
+
+    private static void answered(List<CompletableFuture<?>> asked, String what) {
+        for (CompletableFuture<?> f : asked) {
+            if (!f.isDone() || f.isCompletedExceptionally()) {
+                throw new IllegalStateException("The server didn't answer " + what);
+            }
+        }
     }
 
     private static int count(Map<StructureSnapshot.Source, String> spots, String text) {
