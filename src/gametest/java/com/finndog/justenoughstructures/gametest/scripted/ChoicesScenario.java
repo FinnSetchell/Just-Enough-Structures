@@ -50,8 +50,8 @@ import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemp
 /**
  * Choosing between yours and the mod's after an update, with changes that no longer fit made on the
  * server in a folder of their own and reloaded: two shipwreck blocks made against other blocks, one for
- * a palette it doesn't have and one outside it, a zombie taken out that it doesn't have, a block of the
- * shipwreck's front made against another block, and two blocks of a piece no structure has now. Pack
+ * a palette it doesn't have and one outside it, a zombie taken out that it doesn't have, a chest and a
+ * spawner where it has neither, a block of the shipwreck's front made against another block, and two blocks of a piece no structure has now. Pack
  * tools' Overview lists them under Needs a look; the shipwreck's choices are looked at every way, picked
  * one by one and all at once, then cancelled; the gone piece's are removed and sent, which reloads. The
  * folder is let go and the game reloaded again at the end, so later scenarios see the mod's own pieces.
@@ -61,6 +61,8 @@ final class ChoicesScenario {
     /** The palette the changes are made against, or the piece's last if it has fewer (Lithostitched's copy has one). */
     private static final int PALETTE = 2;
     private static final ResourceLocation FRONT = Ids.parse("minecraft:shipwreck/upsidedown_fronthalf");
+    /** The loot table the chest that no longer fits was given. */
+    private static final String LOOT = "minecraft:chests/simple_dungeon";
     private static final ResourceLocation GONE = Ids.of("justenoughstructures", "test/renamed_piece");
     /** A change row's height: three lines and the gaps. */
     private static final int ROW = 36;
@@ -171,6 +173,30 @@ final class ChoicesScenario {
                 .then(moveTo(() -> Review.popupButton(choices(mc), label("gui.done")), 10))
                 .then(click())
                 .then(pause(6))
+                // The chest and the spawner the piece has no place for: their own tabs, yours in full in the tooltip.
+                .then(run(() -> mc.options.advancedItemTooltips = true))
+                .then(moveTo(() -> Review.tabSpot(choices(mc), "CONTAINERS"), 10))
+                .then(click())
+                .then(pause(10))
+                .then(moveTo(() -> Review.slot(choices(mc), 0, false), 10))
+                .then(pause(10))
+                .then(check(() -> Review.tab(choices(mc)).equals("CONTAINERS") && Review.tooltip(choices(mc)).contains(LOOT)
+                        && Review.tooltip(choices(mc)).stream().anyMatch(line -> line.startsWith("Loot: ")),
+                        () -> "the Containers tab has " + describe(mc) + ", your chest's tooltip " + Review.tooltip(choices(mc))))
+                .then(moveTo(() -> Review.slot(choices(mc), 0, true), 10))
+                .then(pause(10))
+                .then(check(() -> !Review.tooltip(choices(mc)).isEmpty() && !Review.tooltip(choices(mc)).contains(LOOT),
+                        () -> "the mod's side of the chest says " + Review.tooltip(choices(mc))))
+                .then(shoot("ch13_container"))
+                .then(moveTo(() -> Review.tabSpot(choices(mc), "SPAWNERS"), 10))
+                .then(click())
+                .then(pause(10))
+                .then(moveTo(() -> Review.slot(choices(mc), 0, false), 10))
+                .then(pause(10))
+                .then(check(() -> Review.tab(choices(mc)).equals("SPAWNERS") && Review.tooltip(choices(mc)).contains("minecraft:spawner"),
+                        () -> "the Spawners tab has " + describe(mc) + ", your spawner's tooltip " + Review.tooltip(choices(mc))))
+                .then(shoot("ch14_spawner"))
+                .then(run(() -> mc.options.advancedItemTooltips = false))
                 // The shipwreck's other piece, under the same structure where a pack doesn't replace it.
                 .then(moveTo(() -> Review.tabSpot(choices(mc), "BLOCKS"), 10))
                 .then(click())
@@ -259,6 +285,13 @@ final class ChoicesScenario {
                     {"template": "%5$s", "palette": 0, "pos": [0, 1, 2], "original": {"Name": "minecraft:stone"}, "block": {"Name": "minecraft:gold_block"}},
                     {"template": "%5$s", "palette": 0, "pos": [1, 1, 2], "original": {"Name": "minecraft:stone"}, "block": {"Name": "minecraft:glass"}}
                     """.formatted(WRECK, palette, pos(plain.get(0).pos()), pos(plain.get(plain.size() - 1).pos()), GONE, FRONT, pos(frontBlock.pos())) + "]}");
+            // A chest and a spawner where the piece has neither now.
+            Files.writeString(dir.resolve("containers.json"), "{\"patches\": [" + """
+                    {"template": "%s", "pos": %s, "block": "minecraft:chest", "original": "minecraft:chests/shipwreck_supply", "table": "%s"}
+                    """.formatted(WRECK, pos(plain.get(0).pos()), LOOT) + "]}");
+            Files.writeString(dir.resolve("spawners.json"), "{\"patches\": [" + """
+                    {"template": "%s", "pos": %s, "block": "minecraft:spawner", "original": "", "mob": "minecraft:skeleton"}
+                    """.formatted(WRECK, pos(plain.get(0).pos())) + "]}");
             Files.writeString(dir.resolve("mobs.json"), "{\"patches\": [" + """
                     {"template": "%s", "pos": [1, 1, 1], "type": "minecraft:zombie", "at": [1.5, 1.0, 1.5]}
                     """.formatted(WRECK) + "]}");

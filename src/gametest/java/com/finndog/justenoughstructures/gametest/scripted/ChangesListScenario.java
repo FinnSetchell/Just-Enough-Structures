@@ -65,6 +65,8 @@ final class ChangesListScenario {
     private static final ResourceLocation OUTPOST = Ids.parse("minecraft:pillager_outpost");
     private static final int FLAGS = Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE;
     private static final int GOLD = 3;
+    /** The loot table the chest put in is given. */
+    private static final String LOOT = "minecraft:chests/simple_dungeon";
 
     /** What the server changed, for the checks: each kind of change's block before. */
     private static final Map<String, Block> MADE = new LinkedHashMap<>();
@@ -174,6 +176,28 @@ final class ChangesListScenario {
                         pause(10),
                         check(() -> Review.tooltip(list(mc)).contains(label("screen.justenoughstructures.changes.jigsaw")), () -> "Keep says " + Review.tooltip(list(mc))),
                         shoot("cl08_jigsaw"))))
+                // The chest: its own tab, its loot table named on the row and given in full in the tooltip.
+                .then(run(() -> mc.options.advancedItemTooltips = true))
+                .then(moveTo(() -> Review.tabSpot(list(mc), "CONTAINERS"), 10))
+                .then(click())
+                .then(pause(10))
+                .then(moveTo(() -> Review.slot(list(mc), 0, true), 10))
+                .then(pause(10))
+                .then(check(() -> Review.tab(list(mc)).equals("CONTAINERS") && Review.name(Review.shown(list(mc)).get(0)).startsWith("Loot: ")
+                        && Review.tooltip(list(mc)).contains(LOOT) && Review.tooltip(list(mc)).stream().anyMatch(line -> line.startsWith("Loot: ")),
+                        () -> "the Containers tab has " + describe(mc) + ", its chest's tooltip " + Review.tooltip(list(mc))))
+                .then(shoot("cl12_loot_tooltip"))
+                // The spawner: its own tab, the mob it spawns in the tooltip.
+                .then(moveTo(() -> Review.tabSpot(list(mc), "SPAWNERS"), 10))
+                .then(click())
+                .then(pause(10))
+                .then(moveTo(() -> Review.slot(list(mc), 0, true), 10))
+                .then(pause(10))
+                .then(check(() -> Review.tab(list(mc)).equals("SPAWNERS") && Review.tooltip(list(mc)).contains("minecraft:spawner")
+                        && Review.tooltip(list(mc)).stream().anyMatch(line -> line.contains(label("entity.minecraft.zombie"))),
+                        () -> "the Spawners tab has " + describe(mc) + ", its spawner's tooltip " + Review.tooltip(list(mc))))
+                .then(shoot("cl13_spawner_tooltip"))
+                .then(run(() -> mc.options.advancedItemTooltips = advanced))
                 // The zombie: its tab, Discard refused, and its tour in the piece as it is now.
                 .then(moveTo(() -> Review.tabSpot(list(mc), "MOBS"), 10))
                 .then(click())
@@ -191,14 +215,21 @@ final class ChangesListScenario {
                 .then(moveTo(() -> Review.tabSpot(list(mc), "BLOCKS"), 10))
                 .then(click())
                 .then(pause(10))
-                // Someone changes the plot meanwhile: the list comes again where it is, the choices kept.
+                // Someone changes the plot meanwhile, with the gold row's tour open: the list comes again where
+                // it is, the tour and the choices kept.
+                .then(moveTo(() -> Review.rowSpot(list(mc), goldRow(mc)), 10))
+                .then(click())
+                .then(pause(10))
                 .then(onServer(mc, ChangesListScenario::changeMore))
                 .then(command(mc, "jes edit changes"))
                 .then(until(() -> list(mc) != null && rowWith(mc, Blocks.DIAMOND_BLOCK.getName().getString()) >= 0, 200))
                 .then(pause(20))
                 .then(check(() -> rowWith(mc, Blocks.DIAMOND_BLOCK.getName().getString()) >= 0 && Review.decided(list(mc), goldGroup(mc), false) == GOLD,
                         () -> "the update left " + describe(mc)))
+                .then(check(() -> Review.popup(list(mc)) != null && Review.tourIndex(list(mc)) == 0, () -> "the update closed the gold row's tour"))
                 .then(shoot("cl10_update"))
+                .then(pressKey(InputConstants.KEY_ESCAPE))
+                .then(pause(6))
                 // Keep all, then the gold row discarded again for the save.
                 .then(moveTo(() -> Review.centre(Review.button(list(mc), label("screen.justenoughstructures.changes.keep_all"))), 10))
                 .then(click())
@@ -243,7 +274,8 @@ final class ChangesListScenario {
     /**
      * Makes the changes: three spots of the most common plain block in one piece made gold, a spot of
      * another kind there taken out, one spot in another piece made emerald where there is one, and glass
-     * in the air outside every piece, and a zombie where the block was taken out.
+     * in the air outside every piece, a chest with a loot table and a zombie spawner, and a zombie where the
+     * block was taken out.
      */
     private static void change(MinecraftServer server) {
         PlacedStructure placed = EditSessions.placed(OUTPOST);
@@ -293,6 +325,15 @@ final class ChangesListScenario {
         zombie.setNoAi(true);
         zombie.setPersistenceRequired();
         level.addFreshEntity(zombie);
+        // A chest with a loot table and a zombie spawner in place of two more of its spots.
+        List<BlockPos> spots = new ArrayList<>(byPiece.get(main).get(common).values());
+        if (spots.size() < GOLD + 4) {
+            throw new IllegalStateException(main + " has too few spots of " + common + " for a chest and a spawner too");
+        }
+        setblock(server, level, spots.get(GOLD + 1), "minecraft:chest{LootTable:\"" + LOOT + "\"}");
+        setblock(server, level, spots.get(GOLD + 2), "minecraft:spawner{SpawnData:{entity:{id:\"minecraft:zombie\"}}}");
+        MADE.put("chest", common);
+        MADE.put("spawner", common);
         String mainPiece = main;
         byPiece.entrySet().stream().filter(piece -> !piece.getKey().equals(mainPiece)).findFirst().ifPresent(other -> {
             Map.Entry<Block, Map<PlacedStructure.Spot, BlockPos>> block = other.getValue().entrySet().iterator().next();
@@ -322,6 +363,15 @@ final class ChangesListScenario {
         level.setBlock(outside, Blocks.GLASS.defaultBlockState(), FLAGS);
         MADE.put("glass", Blocks.AIR);
         JustEnoughStructures.LOGGER.info("CHANGES_LIST made {} in {}, glass at {}", MADE, main, outside);
+    }
+
+    /** Places a block with its data by the game's own command, which reads the data the same on every version. */
+    private static void setblock(MinecraftServer server, ServerLevel level, BlockPos pos, String block) {
+        server.getCommands().performPrefixedCommand(server.createCommandSourceStack().withLevel(level).withSuppressedOutput(),
+                "setblock " + pos.getX() + " " + pos.getY() + " " + pos.getZ() + " " + block);
+        if (!level.getBlockState(pos).hasBlockEntity()) {
+            throw new IllegalStateException("setblock left " + level.getBlockState(pos) + " at " + pos);
+        }
     }
 
     /** One more change, as another player in the plot might make: a spot of the main block made diamond. */
