@@ -29,11 +29,15 @@ public final class ChangeRows {
         }
     }
 
+    /** Mobs of one type added to a piece, or taken out of it. A save keeps them all. */
+    public record MobRow(ResourceLocation type, boolean added, List<PlacedStructure.ListedMob> mobs) {
+    }
+
     /**
      * The changes in one piece, by template and palette, or in none ({@code template} null): those
-     * outside every piece or in a piece the structure's code built.
+     * outside every piece or in a piece the structure's code built. Mobs are only ever in a piece.
      */
-    public record Group(ResourceLocation template, int palette, List<Row> rows) {
+    public record Group(ResourceLocation template, int palette, List<Row> rows, List<MobRow> mobs) {
         /** Whether these are in a piece, whose template the preview can show. */
         public boolean inPiece() {
             return template != null;
@@ -42,24 +46,49 @@ public final class ChangeRows {
 
     /** The rows grouped by the piece they're in, the pieces in id and palette order, then the changes in no piece. */
     public static List<Group> groups(List<PlacedStructure.Listed> listed) {
+        return groups(listed, List.of());
+    }
+
+    /** The same, with the mobs added or taken out under the piece they're in, after its blocks. */
+    public static List<Group> groups(List<PlacedStructure.Listed> listed, List<PlacedStructure.ListedMob> mobs) {
         record Piece(ResourceLocation template, int palette) {
         }
-        Map<Piece, List<PlacedStructure.Listed>> byPiece = new TreeMap<>(Comparator.comparing((Piece piece) -> piece.template().toString())
+        record InPiece(List<PlacedStructure.Listed> blocks, List<PlacedStructure.ListedMob> mobs) {
+        }
+        Map<Piece, InPiece> byPiece = new TreeMap<>(Comparator.comparing((Piece piece) -> piece.template().toString())
                 .thenComparingInt(Piece::palette));
         List<PlacedStructure.Listed> loose = new ArrayList<>();
         for (PlacedStructure.Listed change : listed) {
             if (change.spot() == null) {
                 loose.add(change);
             } else {
-                byPiece.computeIfAbsent(new Piece(change.spot().template(), change.spot().palette()), piece -> new ArrayList<>()).add(change);
+                byPiece.computeIfAbsent(new Piece(change.spot().template(), change.spot().palette()), piece -> new InPiece(new ArrayList<>(), new ArrayList<>()))
+                        .blocks().add(change);
             }
         }
+        for (PlacedStructure.ListedMob mob : mobs) {
+            byPiece.computeIfAbsent(new Piece(mob.template(), mob.palette()), piece -> new InPiece(new ArrayList<>(), new ArrayList<>())).mobs().add(mob);
+        }
         List<Group> groups = new ArrayList<>();
-        byPiece.forEach((piece, changes) -> groups.add(new Group(piece.template(), piece.palette(), of(changes))));
+        byPiece.forEach((piece, changes) -> groups.add(new Group(piece.template(), piece.palette(), of(changes.blocks()), mobRows(changes.mobs()))));
         if (!loose.isEmpty()) {
-            groups.add(new Group(null, -1, of(loose)));
+            groups.add(new Group(null, -1, of(loose), List.of()));
         }
         return groups;
+    }
+
+    /** Mobs by type, those added first, then the most first. */
+    public static List<MobRow> mobRows(List<PlacedStructure.ListedMob> mobs) {
+        record Key(ResourceLocation type, boolean added) {
+        }
+        Map<Key, List<PlacedStructure.ListedMob>> grouped = new LinkedHashMap<>();
+        for (PlacedStructure.ListedMob mob : mobs) {
+            grouped.computeIfAbsent(new Key(mob.type(), mob.added()), k -> new ArrayList<>()).add(mob);
+        }
+        List<MobRow> rows = new ArrayList<>();
+        grouped.forEach((key, kept) -> rows.add(new MobRow(key.type(), key.added(), List.copyOf(kept))));
+        rows.sort(Comparator.comparing((MobRow row) -> !row.added()).thenComparing(row -> -row.mobs().size()));
+        return rows;
     }
 
     /** Kept rows first, then those a save leaves out, each with the most changes first. */
@@ -85,8 +114,8 @@ public final class ChangeRows {
         return rows.stream().filter(Row::kept).mapToInt(row -> row.changes().size()).sum();
     }
 
-    /** How many changes a save keeps, of all the groups'. */
+    /** How many changes a save keeps, of all the groups', mobs too. */
     public static int keptInGroups(List<Group> groups) {
-        return groups.stream().mapToInt(group -> kept(group.rows())).sum();
+        return groups.stream().mapToInt(group -> kept(group.rows()) + group.mobs().stream().mapToInt(row -> row.mobs().size()).sum()).sum();
     }
 }

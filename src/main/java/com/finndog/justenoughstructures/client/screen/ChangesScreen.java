@@ -28,6 +28,8 @@ import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Vec3i;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.DoubleTag;
+import net.minecraft.nbt.ListTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.level.block.Block;
@@ -58,6 +60,13 @@ public final class ChangesScreen extends BackdropScreen {
         }
     }
 
+    /** A row of mobs, said by what it's for. */
+    private record MobKey(ResourceLocation template, int palette, ResourceLocation type, boolean added) {
+        static MobKey of(ChangeRows.Group group, ChangeRows.MobRow row) {
+            return new MobKey(group.template(), group.palette(), row.type(), row.added());
+        }
+    }
+
     private EditCodecs.Changes changes;
     private List<ChangeRows.Group> groups;
     private final StructurePreview preview = new StructurePreview();
@@ -76,6 +85,8 @@ public final class ChangesScreen extends BackdropScreen {
     private boolean showingBefore;
     /** The row whose changes are tinted, or null for every change in the piece. */
     private RowKey shownRow;
+    /** The row of mobs whose mobs are tinted, or null. */
+    private MobKey shownMobs;
     /** The popup going through a row's blocks, or null. */
     private ChangePopup popup;
     private RowKey popupRow;
@@ -98,7 +109,7 @@ public final class ChangesScreen extends BackdropScreen {
         super(Component.translatable("screen.justenoughstructures.changes.title", StructureNames.structure(changes.structure())));
         this.ui = new ToolsUi(net.minecraft.client.Minecraft.getInstance().font);
         this.changes = changes;
-        this.groups = ChangeRows.groups(changes.listed());
+        this.groups = ChangeRows.groups(changes.listed(), changes.mobs());
     }
 
     @Override
@@ -133,7 +144,7 @@ public final class ChangesScreen extends BackdropScreen {
         }
         Component save = Component.translatable("screen.justenoughstructures.changes.save", ChangeRows.keptInGroups(groups));
         int saveW = font.width(save) + 16;
-        // Both stay on with nothing listed: mobs changed aren't listed yet, and a save or discard takes them too.
+        // Both stay on with nothing listed, as a save or discard is still what ends the editing.
         addRenderableWidget(Button.builder(save, b -> run("jes edit save")).bounds(right() - saveW, y, saveW, 20).build());
         int discardW = buttonWidth("screen.justenoughstructures.changes.discard");
         addRenderableWidget(Button.builder(Component.translatable("screen.justenoughstructures.changes.discard"), b -> run("jes edit discard"))
@@ -176,7 +187,7 @@ public final class ChangesScreen extends BackdropScreen {
     public void update(EditCodecs.Changes fresh) {
         ChangeRows.Group was = shownGroup >= 0 && shownGroup < groups.size() ? groups.get(shownGroup) : null;
         changes = fresh;
-        groups = ChangeRows.groups(fresh.listed());
+        groups = ChangeRows.groups(fresh.listed(), fresh.mobs());
         int index = was == null ? -1 : groupOf(was.template(), was.palette());
         shownGroup = index;
         if (popup != null) {
@@ -188,6 +199,9 @@ public final class ChangesScreen extends BackdropScreen {
                 // camera turns to once the preview's built again.
                 openStep(row, Math.min(Math.max(0, popup.index), row.changes().size() - 1));
             }
+        }
+        if (shownMobs != null && mobRow(shownMobs) == null) {
+            shownMobs = null;
         }
         if (shownRow != null && row(shownRow) == null) {
             shownRow = null;
@@ -221,6 +235,7 @@ public final class ChangesScreen extends BackdropScreen {
         tour.forget();
         shownGroup = index;
         shownRow = null;
+        shownMobs = null;
         after = before = null;
         preview.setView(null);
         build(false);
@@ -281,9 +296,29 @@ public final class ChangesScreen extends BackdropScreen {
                 }
             }
         }
+        // Mobs taken out stand in the piece as it was, those added in the piece as it is now.
+        List<CompoundTag> gone = new ArrayList<>();
+        List<CompoundTag> added = new ArrayList<>();
+        for (ChangeRows.MobRow row : group.mobs()) {
+            for (PlacedStructure.ListedMob mob : row.mobs()) {
+                (mob.added() ? added : gone).add(mobTag(mob));
+            }
+        }
         origin = BlockPos.ZERO;
-        setViews(PreviewBlocks.view(piece.template(), minecraft.level, BlockPos.ZERO, size, states, data),
-                PreviewBlocks.view(piece.template(), minecraft.level, BlockPos.ZERO, size, changed, changedData), keepCamera);
+        setViews(PreviewBlocks.view(piece.template(), minecraft.level, BlockPos.ZERO, size, states, data, gone),
+                PreviewBlocks.view(piece.template(), minecraft.level, BlockPos.ZERO, size, changed, changedData, added), keepCamera);
+    }
+
+    /** A mob as the preview loads it: its data, with its type and its place in the piece's template. */
+    private static CompoundTag mobTag(PlacedStructure.ListedMob mob) {
+        CompoundTag tag = mob.data() == null ? new CompoundTag() : mob.data().copy();
+        tag.putString("id", mob.type().toString());
+        ListTag pos = new ListTag();
+        pos.add(DoubleTag.valueOf(mob.local().x()));
+        pos.add(DoubleTag.valueOf(mob.local().y()));
+        pos.add(DoubleTag.valueOf(mob.local().z()));
+        tag.put("Pos", pos);
+        return tag;
     }
 
     /** The changes in no piece, each block by itself, as it was and as it is now. */
@@ -363,6 +398,8 @@ public final class ChangesScreen extends BackdropScreen {
             lookAtStep();
         } else if (!keepCamera && row(shownRow) != null) {
             lookAtRow(row(shownRow));
+        } else if (!keepCamera && mobRow(shownMobs) != null) {
+            lookAtMobs(mobRow(shownMobs));
         }
     }
 
@@ -387,6 +424,13 @@ public final class ChangesScreen extends BackdropScreen {
         }
     }
 
+    /** Where a mob stands in the preview: the block its feet are in, or null where that isn't shown. */
+    private BlockPos shownAt(PlacedStructure.ListedMob mob) {
+        BlockPos at = BlockPos.containing(mob.local());
+        SnapshotView view = preview.view();
+        return view == null || !inside(at, view.size()) ? null : at;
+    }
+
     /** Where a change is in the preview, or null where it isn't shown. */
     private BlockPos shownAt(PlacedStructure.Listed change) {
         BlockPos at = change.spot() != null ? change.spot().local() : change.world().subtract(origin);
@@ -404,23 +448,35 @@ public final class ChangesScreen extends BackdropScreen {
             return;
         }
         List<PlacedStructure.Listed> tinted = new ArrayList<>();
+        List<PlacedStructure.ListedMob> tintedMobs = new ArrayList<>();
         boolean kept;
         ChangeRows.Row shown = row(shownRow);
+        ChangeRows.MobRow mobsShown = mobRow(shownMobs);
         if (popup != null) {
             tinted.add(popup.change);
             kept = popup.change.kind() == PlacedStructure.Kind.IN_PIECE;
         } else if (shown != null) {
             tinted.addAll(shown.changes());
             kept = shown.kept();
+        } else if (mobsShown != null) {
+            tintedMobs.addAll(mobsShown.mobs());
+            kept = true;
         } else {
-            // Those a save keeps, or the others where it keeps none here.
+            // Those a save keeps, mobs too, or the others where it keeps none here.
             ChangeRows.Group group = groups.get(shownGroup);
-            kept = group.rows().stream().anyMatch(ChangeRows.Row::kept);
+            kept = !group.mobs().isEmpty() || group.rows().stream().anyMatch(ChangeRows.Row::kept);
             group.rows().stream().filter(row -> row.kept() == kept).forEach(row -> tinted.addAll(row.changes()));
+            group.mobs().forEach(row -> tintedMobs.addAll(row.mobs()));
         }
         LongSet positions = new LongOpenHashSet();
         for (PlacedStructure.Listed change : tinted) {
             BlockPos at = shownAt(change);
+            if (at != null) {
+                positions.add(at.asLong());
+            }
+        }
+        for (PlacedStructure.ListedMob mob : tintedMobs) {
+            BlockPos at = shownAt(mob);
             if (at != null) {
                 positions.add(at.asLong());
             }
@@ -438,6 +494,21 @@ public final class ChangesScreen extends BackdropScreen {
         for (ChangeRows.Group group : groups) {
             for (ChangeRows.Row row : group.rows()) {
                 if (RowKey.of(group, row).equals(key)) {
+                    return row;
+                }
+            }
+        }
+        return null;
+    }
+
+    /** The row of mobs the list has for this key now, or null if it's gone. */
+    private ChangeRows.MobRow mobRow(MobKey key) {
+        if (key == null) {
+            return null;
+        }
+        for (ChangeRows.Group group : groups) {
+            for (ChangeRows.MobRow row : group.mobs()) {
+                if (MobKey.of(group, row).equals(key)) {
                     return row;
                 }
             }
@@ -490,10 +561,53 @@ public final class ChangesScreen extends BackdropScreen {
         dropPopup();
         showGroup(group);
         shownRow = key;
+        shownMobs = null;
         tint();
         ChangeRows.Row row = row(key);
         if (row != null && preview.view() != null) {
             lookAtRow(row);
+        }
+    }
+
+    /**
+     * Tints only this row's mobs and turns the camera to them, in the piece as it was for mobs taken out
+     * and as it is now for mobs added, as each stands only in that one.
+     */
+    private void showMobs(MobKey key) {
+        int group = groupOf(key.template(), key.palette());
+        if (group < 0) {
+            return;
+        }
+        dropPopup();
+        showGroup(group);
+        shownRow = null;
+        shownMobs = key;
+        show(!key.added());
+        tint();
+        ChangeRows.MobRow row = mobRow(key);
+        if (row != null && preview.view() != null) {
+            lookAtMobs(row);
+        }
+    }
+
+    /** Turns the camera to the middle of a row's mobs. */
+    private void lookAtMobs(ChangeRows.MobRow row) {
+        double x = 0, y = 0, z = 0;
+        int count = 0, top = 0;
+        BlockPos only = null;
+        for (PlacedStructure.ListedMob mob : row.mobs()) {
+            BlockPos at = shownAt(mob);
+            if (at != null) {
+                x += mob.local().x();
+                y += mob.local().y() + 1;
+                z += mob.local().z();
+                top = Math.max(top, at.getY() + 2);
+                only = at;
+                count++;
+            }
+        }
+        if (count > 0) {
+            tour.lookAt(preview, x / count, y / count, z / count, count == 1 ? only : null, top);
         }
     }
 
@@ -528,6 +642,7 @@ public final class ChangesScreen extends BackdropScreen {
         }
         showGroup(group);
         shownRow = key;
+        shownMobs = null;
         popupRow = key;
         openStep(row, 0);
         lookAtStep();
@@ -585,6 +700,7 @@ public final class ChangesScreen extends BackdropScreen {
         }
         closePopup();
         shownRow = null;
+        shownMobs = null;
         tour.end(preview);
         tint();
     }
@@ -835,6 +951,9 @@ public final class ChangesScreen extends BackdropScreen {
             for (ChangeRows.Row row : group.rows()) {
                 y += row(g, x + 1, y, cw, group, row);
             }
+            for (ChangeRows.MobRow row : group.mobs()) {
+                y += mobRow(g, x + 1, y, cw, group, row);
+            }
         }
         scroller.end(g, ui, y - top);
     }
@@ -885,6 +1004,35 @@ public final class ChangesScreen extends BackdropScreen {
             notes.add(reason(row.kind()));
         }
         ui.tooltip(x, y, bx - 2 - x, ROW, InfoPanel.blockTooltip(name(row), notes, row.before(), row.after()).toArray(Component[]::new));
+        return ROW;
+    }
+
+    /**
+     * Mobs of one type added or taken out: an empty slot then the mob's egg for those added, the other way
+     * round for those taken out. Discard puts them back; they have no Undo of their own.
+     */
+    private int mobRow(GuiGraphics g, int x, int y, int w, ChangeRows.Group group, ChangeRows.MobRow row) {
+        MobKey key = MobKey.of(group, row);
+        if (key.equals(shownMobs)) {
+            g.fill(x, y, x + w, y + ROW, Gui.rowSelected());
+        } else if (ui.hovered(x, y, w, ROW)) {
+            g.fill(x, y, x + w, y + ROW, Gui.rowHover());
+        }
+        ItemStack mob = ToolsSpawners.mobIcon(row.type().toString());
+        Gui.slot(g, x + 2, y + 1);
+        g.renderItem(row.added() ? ItemStack.EMPTY : mob, x + 3, y + 2);
+        g.drawString(font, "→", x + 22, y + 6, Gui.labelSoft(), false);
+        Gui.slot(g, x + 30, y + 1);
+        g.renderItem(row.added() ? mob : ItemStack.EMPTY, x + 31, y + 2);
+        Component name = StructureNames.mob(row.type().toString());
+        ui.row(x, y, w, ROW, () -> showMobs(key), name);
+        rowSpots.add(new int[]{x + w / 3, y + ROW / 2});
+        int bx = x + w - 2 - ToolsUi.ICON_BUTTON;
+        int by = y + (ROW - ToolsUi.BUTTON) / 2;
+        ui.iconOnlyButton(g, Icons.OPEN, Component.translatable("screen.justenoughstructures.changes.show"), bx, by, true, () -> showMobs(key), null);
+        int count = row.mobs().size();
+        Component[] tip = count == 1 ? new Component[]{name} : new Component[]{name, Component.translatable("screen.justenoughstructures.changes.mobs", count)};
+        ui.tooltip(x, y, bx - 2 - x, ROW, tip);
         return ROW;
     }
 

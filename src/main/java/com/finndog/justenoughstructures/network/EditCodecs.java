@@ -12,6 +12,7 @@ import java.util.List;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
+import net.minecraft.world.phys.Vec3;
 
 /** The changes in an edit plot as they're sent, for the list a player looks over before saving. */
 public final class EditCodecs {
@@ -21,10 +22,10 @@ public final class EditCodecs {
     /**
      * The changes to {@code structure}: where the structure stands in the plot, without the grid of
      * pieces beside it, each change, those a save leaves out too, and each place in {@code shown}
-     * that a kept change shows, for the preview.
+     * that a kept change shows, for the preview, then the mobs added or taken out.
      */
     public record Changes(ResourceLocation structure, BoundingBox shown, List<PlacedStructure.Listed> listed,
-                          List<PlacedStructure.Listed> copies) {
+                          List<PlacedStructure.Listed> copies, List<PlacedStructure.ListedMob> mobs) {
     }
 
     public static void write(FriendlyByteBuf buf, Changes changes) {
@@ -38,13 +39,32 @@ public final class EditCodecs {
         buf.writeVarInt(box.maxZ());
         writeList(buf, changes.listed(), EditCodecs::writeChange);
         writeList(buf, changes.copies(), EditCodecs::writeChange);
+        writeList(buf, changes.mobs(), EditCodecs::writeMob);
     }
 
     public static Changes read(FriendlyByteBuf buf) {
         ResourceLocation structure = buf.readResourceLocation();
         BoundingBox shown = new BoundingBox(buf.readVarInt(), buf.readVarInt(), buf.readVarInt(), buf.readVarInt(), buf.readVarInt(), buf.readVarInt());
         List<PlacedStructure.Listed> listed = readList(buf, EditCodecs::readChange);
-        return new Changes(structure, shown, listed, readList(buf, EditCodecs::readChange));
+        List<PlacedStructure.Listed> copies = readList(buf, EditCodecs::readChange);
+        return new Changes(structure, shown, listed, copies, readList(buf, EditCodecs::readMob));
+    }
+
+    /** A mob added or taken out; its data can be long, so it goes with no size limit. */
+    private static void writeMob(FriendlyByteBuf buf, PlacedStructure.ListedMob mob) {
+        buf.writeResourceLocation(mob.template());
+        buf.writeVarInt(mob.palette());
+        buf.writeResourceLocation(mob.type());
+        buf.writeDouble(mob.local().x());
+        buf.writeDouble(mob.local().y());
+        buf.writeDouble(mob.local().z());
+        writeNullableNbt(buf, mob.data());
+        buf.writeBoolean(mob.added());
+    }
+
+    private static PlacedStructure.ListedMob readMob(FriendlyByteBuf buf) {
+        return new PlacedStructure.ListedMob(buf.readResourceLocation(), buf.readVarInt(), buf.readResourceLocation(),
+                new Vec3(buf.readDouble(), buf.readDouble(), buf.readDouble()), readNullableNbt(buf), buf.readBoolean());
     }
 
     /** A change; its block entity data can be long, so it goes with no size limit. */

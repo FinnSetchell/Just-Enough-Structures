@@ -228,6 +228,12 @@ public final class EditSessions {
         return changes == null ? List.of() : changes.listed();
     }
 
+    /** The mobs added to the plot of the structure the player is editing or taken out of it, for the same list. Empty when nothing's placed. */
+    public static List<PlacedStructure.ListedMob> mobChanges(ServerPlayer player) {
+        Plot plot = plotOf(player);
+        return plot == null || plot.placed == null ? List.of() : plot.placed.listedMobs(EditPlots.level(Players.server(player)));
+    }
+
     /** The changes in the player's plot, with every copy of each brought up to date first, or null if nothing's placed. */
     private static PlacedStructure.Changes allChanges(ServerPlayer player) {
         Plot plot = plotOf(player);
@@ -261,7 +267,7 @@ public final class EditSessions {
         BoundingBox shown = plot.placed.shown();
         // The copies in the grid beside the structure aren't shown, so they aren't sent.
         EditCodecs.Changes changes = new EditCodecs.Changes(structure(player), shown, all.listed(),
-                all.copies().stream().filter(copy -> shown.isInside(copy.world())).toList());
+                all.copies().stream().filter(copy -> shown.isInside(copy.world())).toList(), mobChanges(player));
         JesServer.sendBlob(player, JesNetwork.KIND_EDIT_CHANGES, 0,
                 Blobs.deflate(Blobs.toBytes(player.level().registryAccess(), buf -> EditCodecs.write(buf, changes))));
         return new Result(true, null);

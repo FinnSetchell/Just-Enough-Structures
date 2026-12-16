@@ -1062,6 +1062,7 @@
   "screen.justenoughstructures.changes.row": "%s → %s",
   "screen.justenoughstructures.changes.one_block": "1 block",
   "screen.justenoughstructures.changes.blocks": "%s blocks",
+  "screen.justenoughstructures.changes.mobs": "%s mobs",
   "screen.justenoughstructures.changes.outside": "Outside, won't be saved",
   "screen.justenoughstructures.changes.code_built": "Built by code, won't be saved",
   "screen.justenoughstructures.changes.jigsaw": "Locked jigsaw, won't be saved",

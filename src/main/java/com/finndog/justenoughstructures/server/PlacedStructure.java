@@ -477,6 +477,20 @@ public final class PlacedStructure {
     public record MobChange(Piece piece, ResourceLocation type, Vec3 local, CompoundTag nbt, boolean added) {
     }
 
+    /**
+     * A mob added to a piece or taken out of it, as the list of changes shows it: its piece's template and
+     * palette, its type, where it stands in the template, the data it has or was added with (null for one
+     * of the template's own taken out), and whether it was added.
+     */
+    public record ListedMob(ResourceLocation template, int palette, ResourceLocation type, Vec3 local, CompoundTag data, boolean added) {
+    }
+
+    /** The mobs added to the pieces or taken out of them, as the list of changes shows them: each as a save keeps it. */
+    public List<ListedMob> listedMobs(ServerLevel level) {
+        return mobChanges(level).stream().map(change -> new ListedMob(change.piece().template().id(), change.piece().palette(), change.type(),
+                change.local(), change.nbt(), change.added())).toList();
+    }
+
     /** Where a change in the plot is, which says whether a save keeps it: only those in a piece are kept. */
     public enum Kind {
         IN_PIECE, OUTSIDE, CODE_BUILT, LOCKED_JIGSAW

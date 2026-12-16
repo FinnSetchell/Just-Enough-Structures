@@ -36,6 +36,7 @@ import net.minecraft.world.level.block.StairBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructurePlaceSettings;
+import net.minecraft.world.phys.Vec3;
 
 /**
  * The list of a player's changes in an edit plot, as the screen before a save shows it: each change once,
@@ -257,7 +258,9 @@ public final class EditChangesListTests {
                         Blocks.AIR.defaultBlockState(), null));
         EditCodecs.Changes sent = new EditCodecs.Changes(Ids.parse("pillager_outpost"), new BoundingBox(-10, -64, 3, 400, 320, 512), listed,
                 List.of(listed.get(0), new PlacedStructure.Listed(new BlockPos(1010, 70, -3), spot, PlacedStructure.Kind.IN_PIECE,
-                        Blocks.CHEST.defaultBlockState(), null, Blocks.OAK_STAIRS.defaultBlockState(), sign)));
+                        Blocks.CHEST.defaultBlockState(), null, Blocks.OAK_STAIRS.defaultBlockState(), sign)),
+                List.of(new PlacedStructure.ListedMob(spot.template(), 2, Ids.parse("zombie"), new Vec3(3.5, 4, -0.25), sign, true),
+                        new PlacedStructure.ListedMob(spot.template(), 0, Ids.parse("iron_golem"), new Vec3(0, 0, 0), null, false)));
         byte[] written = Blobs.toBytes(helper.getLevel().registryAccess(), buf -> EditCodecs.write(buf, sent));
         FriendlyByteBuf buf = Blobs.fromBytes(helper.getLevel().registryAccess(), written);
         EditCodecs.Changes read = EditCodecs.read(buf);
@@ -266,6 +269,7 @@ public final class EditChangesListTests {
                 "the list came back for " + read.structure() + " in " + read.shown());
         helper.assertTrue(read.listed().equals(listed), "the changes came back as " + names(read.listed()));
         helper.assertTrue(read.copies().equals(sent.copies()), "the copies came back as " + names(read.copies()));
+        helper.assertTrue(read.mobs().equals(sent.mobs()), "the mobs came back as " + read.mobs());
 
         // The places the list's Undo uploads.
         List<BlockPos> places = List.of(new BlockPos(1000, 70, -3), new BlockPos(-30000000, -64, 29999999), BlockPos.ZERO);

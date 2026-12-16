@@ -25,6 +25,12 @@ final class PreviewBlocks {
      */
     static SnapshotView view(ResourceLocation id, ClientLevel level, BlockPos origin, Vec3i size, Long2ObjectMap<BlockState> states,
                              Long2ObjectMap<CompoundTag> data) {
+        return view(id, level, origin, size, states, data, List.of());
+    }
+
+    /** The same, with these mobs in it, each with its id and its place from {@code origin} as Pos. */
+    static SnapshotView view(ResourceLocation id, ClientLevel level, BlockPos origin, Vec3i size, Long2ObjectMap<BlockState> states,
+                             Long2ObjectMap<CompoundTag> data, List<CompoundTag> mobs) {
         List<BlockState> palette = new ArrayList<>();
         Object2IntOpenHashMap<BlockState> paletteIndex = new Object2IntOpenHashMap<>();
         int[] positions = new int[states.size()];
@@ -52,7 +58,7 @@ final class PreviewBlocks {
                 blockEntities.add(local);
             }
         }
-        StructureSnapshot snapshot = new StructureSnapshot(id, 0, SandboxTerrain.LAND, origin, size, palette, positions, indices, blockEntities, List.of(), 1);
+        StructureSnapshot snapshot = new StructureSnapshot(id, 0, SandboxTerrain.LAND, origin, size, palette, positions, indices, blockEntities, mobs, 1);
         SnapshotView view = new SnapshotView(snapshot);
         view.createRenderables(level);
         return view;

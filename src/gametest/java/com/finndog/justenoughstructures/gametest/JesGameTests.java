@@ -1942,6 +1942,11 @@ public final class JesGameTests {
         EditUseTests.editCopiedBlocksSpillNothing(helper);
     }
 
+    @GameTest(template = EMPTY_STRUCTURE, batch = "edit_list_mobs", timeoutTicks = 1800)
+    public void editMobChangesAreListed(GameTestHelper helper) {
+        EditMobSaveTests.editMobChangesAreListed(helper);
+    }
+
     @GameTest(template = EMPTY_STRUCTURE, batch = "edit_mob_replaced", timeoutTicks = 1800)
     public void editMobsPutInPlaceOfAnotherAreKept(GameTestHelper helper) {
         EditMobSaveTests.editMobsPutInPlaceOfAnotherAreKept(helper);

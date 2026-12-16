@@ -9,7 +9,9 @@ import com.finndog.justenoughstructures.gametest.EditDataTests.Target;
 import com.finndog.justenoughstructures.mixin.StructureTemplateAccessor;
 import com.finndog.justenoughstructures.mixin.StructureTemplateManagerAccessor;
 import com.finndog.justenoughstructures.overrides.MobPatches;
+import com.finndog.justenoughstructures.client.screen.ChangeRows;
 import com.finndog.justenoughstructures.server.EditSessions;
+import com.finndog.justenoughstructures.server.PlacedStructure;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Predicate;
@@ -83,6 +85,41 @@ public final class EditMobSaveTests {
                     MobPatches.save(spot[0].template(), List.of(new MobPatches.Edit(ZOMBIE, at(spot[0]), null, false), new MobPatches.Edit(ZOMBIE, at(spot[0]), named("New"), true)));
                     check(changes(spot[0]) == 3, "the file has " + changes(spot[0]) + " changes, not two removals and one zombie");
                     check(afterReload(spot[0]).equals(List.of("New")), "with a spare removal in the file, the template gets " + afterReload(spot[0]));
+                    return true;
+                }));
+    }
+
+    /**
+     * The list of changes shows mobs as well as blocks: the template's zombie killed in every copy of its
+     * piece is listed once as taken out, and a zombie added is listed as added with its data, both under
+     * their piece, each counted in what a save keeps. After the save neither is listed.
+     */
+    public static void editMobChangesAreListed(GameTestHelper helper) {
+        Target[] spot = {null};
+        play(helper, spot, List.of(
+                plot -> {
+                    check(EditSessions.mobChanges(plot.player()).isEmpty(), "the plot as placed lists mobs: " + EditSessions.mobChanges(plot.player()));
+                    zombies(plot, spot[0], "Own").forEach(Zombie::discard);
+                    add(plot, spot[0], "New");
+                    List<PlacedStructure.ListedMob> listed = EditSessions.mobChanges(plot.player());
+                    check(listed.size() == 2, "a zombie killed in every copy and one added are listed as " + listed);
+                    PlacedStructure.ListedMob gone = listed.stream().filter(mob -> !mob.added()).findFirst().orElseThrow(
+                            () -> new IllegalStateException("the zombie killed isn't listed: " + listed));
+                    PlacedStructure.ListedMob added = listed.stream().filter(PlacedStructure.ListedMob::added).findFirst().orElseThrow(
+                            () -> new IllegalStateException("the zombie added isn't listed: " + listed));
+                    for (PlacedStructure.ListedMob mob : listed) {
+                        check(mob.template().equals(spot[0].template()) && mob.type().equals(ZOMBIE) && mob.local().distanceTo(at(spot[0])) <= MobPatches.NEAR,
+                                "a zombie is listed in " + mob.template() + " at " + mob.local() + ", not in " + spot[0].template() + " at " + at(spot[0]));
+                    }
+                    check(gone.data() == null, "the template's own zombie is listed with data " + gone.data());
+                    check(added.data() != null && added.data().toString().contains("New"), "the zombie added is listed with data " + added.data());
+                    List<ChangeRows.Group> groups = ChangeRows.groups(EditSessions.changes(plot.player()), listed);
+                    check(groups.size() == 1 && groups.get(0).template().equals(spot[0].template()) && groups.get(0).mobs().size() == 2
+                                    && groups.get(0).mobs().get(0).added() && !groups.get(0).mobs().get(1).added(),
+                            "the mobs are shown in the groups " + groups);
+                    check(ChangeRows.keptInGroups(groups) == 2, "the list says a save keeps " + ChangeRows.keptInGroups(groups) + " changes, not 2");
+                    plot.save(2, "a zombie killed in every copy and one added");
+                    check(EditSessions.mobChanges(plot.player()).isEmpty(), "after the save, the list holds " + EditSessions.mobChanges(plot.player()));
                     return true;
                 }));
     }
