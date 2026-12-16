@@ -2149,4 +2149,64 @@ public final class JesGameTests {
     public void editDimensionStaysAtMidday(GameTestHelper helper) {
         EditTests.editDimensionStaysAtMidday(helper);
     }
+
+    @GameTest(template = EMPTY_STRUCTURE, batch = "edit_refusals")
+    public void editRefusalsChangeNothing(GameTestHelper helper) {
+        EditRefusalTests.editRefusalsChangeNothing(helper);
+    }
+
+    @GameTest(template = EMPTY_STRUCTURE, batch = "edit_stopping_stuck")
+    public void editStoppingLetsGoOfStuckPlayersPlots(GameTestHelper helper) {
+        EditRefusalTests.editStoppingLetsGoOfStuckPlayersPlots(helper);
+    }
+
+    @GameTest(template = EMPTY_STRUCTURE, batch = "edit_restore_unseen", timeoutTicks = 1200)
+    public void editRestoresPlayersWhoLeftUnseen(GameTestHelper helper) {
+        EditRefusalTests.editRestoresPlayersWhoLeftUnseen(helper);
+    }
+
+    @GameTest(template = EMPTY_STRUCTURE, batch = "edit_leftover_players", timeoutTicks = 400)
+    public void editChecksSendBackLeftoverPlayers(GameTestHelper helper) {
+        EditRefusalTests.editChecksSendBackLeftoverPlayers(helper);
+    }
+
+    @GameTest(template = EMPTY_STRUCTURE, batch = "edit_broken_file")
+    public void editSessionFilesWithGoneHomesAndBrokenEntries(GameTestHelper helper) {
+        EditRefusalTests.editSessionFilesWithGoneHomesAndBrokenEntries(helper);
+    }
+
+    @GameTest(template = EMPTY_STRUCTURE, batch = "edit_not_placed", timeoutTicks = 400)
+    public void editTellsWhenAStructureCantBePlaced(GameTestHelper helper) {
+        EditRefusalTests.editTellsWhenAStructureCantBePlaced(helper);
+    }
+
+    @GameTest(template = EMPTY_STRUCTURE, batch = "edit_plot_edges", timeoutTicks = 1800)
+    public void editPlacedPlotEdges(GameTestHelper helper) {
+        EditPlotEdgeTests.editPlacedPlotEdges(helper);
+    }
+
+    @GameTest(template = EMPTY_STRUCTURE, batch = "edit_code_built", timeoutTicks = 1800)
+    public void editCodeBuiltChestsComeBack(GameTestHelper helper) {
+        EditPlotEdgeTests.editCodeBuiltChestsComeBack(helper);
+    }
+
+    @GameTest(template = EMPTY_STRUCTURE, batch = "edit_grid_palettes", timeoutTicks = 1800)
+    public void editGridShowsEveryPalette(GameTestHelper helper) {
+        EditPlotEdgeTests.editGridShowsEveryPalette(helper);
+    }
+
+    @GameTest(template = EMPTY_STRUCTURE, batch = "edit_mob_facing", timeoutTicks = 1800)
+    public void editMobsFaceTheWayTheyStood(GameTestHelper helper) {
+        EditPlotEdgeTests.editMobsFaceTheWayTheyStood(helper);
+    }
+
+    @GameTest(template = EMPTY_STRUCTURE, batch = "choices_reload", timeoutTicks = 1200)
+    public void madeChoicesReload(GameTestHelper helper) {
+        MisfitTests.madeChoicesReload(helper);
+    }
+
+    @GameTest(template = EMPTY_STRUCTURE)
+    public void neverRolledItemsLeaveTheirKinds(GameTestHelper helper) {
+        LootIntegrationsTests.neverRolledItemsLeaveTheirKinds(helper);
+    }
 }

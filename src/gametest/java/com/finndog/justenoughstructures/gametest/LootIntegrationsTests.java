@@ -104,4 +104,21 @@ public final class LootIntegrationsTests {
         helper.assertTrue(own.equals(LootIndex.of(server, scan).itemsByTable().get(ruin)), "the ruin's chest still lists more once nothing is added to it");
         helper.succeed();
     }
+
+    /**
+     * Items that rolls never gave are taken out of what a table lists, and out of its kinds; a table
+     * whose only named kinds were for those items has none left.
+     */
+    public static void neverRolledItemsLeaveTheirKinds(GameTestHelper helper) {
+        ResourceLocation table = Ids.of("justenoughstructures_gametest", "chests/kinds");
+        ResourceLocation book = Ids.parse("enchanted_book");
+        ResourceLocation map = Ids.parse("map");
+        Map<ResourceLocation, Map<ResourceLocation, Set<String>>> kinds = Map.of(table, Map.of(book, Set.of("minecraft:mending")));
+        LootIndex index = new LootIndex(Map.of(), Map.of(table, Set.of(book, map)), Map.of(), kinds);
+        LootIndex rolled = index.withItems(Map.of(), Map.of(table, Set.of(book)), LootIntegrations.Listing.NONE);
+        helper.assertTrue(rolled.itemsByTable().get(table).equals(Set.of(map)), "the table lists " + rolled.itemsByTable().get(table));
+        helper.assertTrue(!rolled.kindsByTable().containsKey(table), "the table kept kinds for items rolls never gave: " + rolled.kindsByTable());
+        helper.assertTrue(index.kindsByTable().containsKey(table), "the index rolls started from lost its kinds");
+        helper.succeed();
+    }
 }

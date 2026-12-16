@@ -15,12 +15,15 @@ import com.finndog.justenoughstructures.network.Blobs;
 import com.finndog.justenoughstructures.network.JesNetwork;
 import com.finndog.justenoughstructures.network.Messages;
 import com.finndog.justenoughstructures.network.PackToolsCodecs;
+import com.finndog.justenoughstructures.network.Requests;
+import com.finndog.justenoughstructures.network.ServerPackets;
 import com.finndog.justenoughstructures.overrides.BlockPatches;
 import com.finndog.justenoughstructures.overrides.Choices;
 import com.finndog.justenoughstructures.overrides.ContainerPatches;
 import com.finndog.justenoughstructures.overrides.LootOverrides;
 import com.finndog.justenoughstructures.overrides.Misfits;
 import com.finndog.justenoughstructures.overrides.MobPatches;
+import com.finndog.justenoughstructures.overrides.Outcome;
 import com.finndog.justenoughstructures.overrides.SpawnerPatches;
 import com.finndog.justenoughstructures.server.EditSessions;
 import com.finndog.justenoughstructures.server.PackToolsServer;
@@ -192,6 +195,32 @@ public final class MisfitTests {
             Misfits.Misfit misfit = only(helper, mods, Misfits.Kind.BLOCK, spot);
             helper.assertTrue(misfit.reason() == Misfits.Reason.OTHER_DATA && misfit.made().contains("simple_dungeon") && misfit.now().contains("igloo_chest")
                     && misfit.made().startsWith(BlockStateParser.serialize(barrel.state())), "the changed data was recorded as " + misfit);
+
+            // A change made against data at a block that holds none, as a hand-edited file can say.
+            StructureTemplate.StructureBlockInfo plain = palette.blocks().stream()
+                    .filter(info -> info.nbt() == null && !info.state().isAir() && !info.state().hasBlockEntity()
+                            && info.state() == info.state().getBlock().defaultBlockState()).findFirst().orElse(null);
+            helper.assertTrue(plain != null, "the shipwreck piece has no block without data in palette " + PALETTE);
+            write(dir, "blocks.json", """
+                    {"template": "%s", "palette": %d, "pos": %s, "original": {"Name": "%s"}, "original_nbt": "{Lock:\\"key\\"}", "block": {"Name": "minecraft:gold_block"}}
+                    """.formatted(WRECK, PALETTE, pos(plain.pos()), BuiltInRegistries.BLOCK.getKey(plain.state().getBlock())));
+            StructureTemplate dataless = copy(wreck);
+            BlockPatches.apply(WRECK, dataless);
+            Misfits.Misfit dataMisfit = only(helper, dataless, Misfits.Kind.BLOCK, plain.pos());
+            helper.assertTrue(dataMisfit.reason() == Misfits.Reason.OTHER_DATA, "a change made against data at a block without any was recorded as " + dataMisfit);
+            helper.assertTrue(at(((StructureTemplateAccessor) dataless).justenoughstructures$palettes().get(PALETTE), plain.pos()).state() == plain.state(),
+                    "a change made against data the block can't hold was made");
+
+            // Saving no changes at all is turned down.
+            ServerConfig.Settings settings = ServerConfig.get();
+            try {
+                ServerConfig.set(settings.withContainerChanges(true));
+                Outcome none = BlockPatches.save(helper.getLevel().getServer().getStructureManager(), WRECK, PALETTE, List.of());
+                helper.assertTrue(!none.done() && none.message().getContents() instanceof TranslatableContents said && said.getKey().endsWith("block.nothing"),
+                        "saving no block changes was answered with " + none);
+            } finally {
+                ServerConfig.set(settings);
+            }
         } catch (IOException e) {
             throw new AssertionError("couldn't write the test's files", e);
         } finally {
@@ -547,6 +576,50 @@ public final class MisfitTests {
         helper.succeed();
     }
 
+    /** Choices that change a file are used at once: the server reloads, so the piece loads again without the change. */
+    public static void madeChoicesReload(GameTestHelper helper) {
+        MinecraftServer server = helper.getLevel().getServer();
+        StructureTemplate wreck = loaded(helper, WRECK);
+        StructureTemplate.StructureBlockInfo stale = ((StructureTemplateAccessor) wreck).justenoughstructures$palettes().get(PALETTE).blocks().stream()
+                .filter(info -> info.nbt() == null && !info.state().isAir() && info.state() == info.state().getBlock().defaultBlockState()).findFirst().orElse(null);
+        helper.assertTrue(stale != null, "the shipwreck piece has no plain block in palette " + PALETTE);
+        ServerConfig.Settings settings = ServerConfig.get();
+        Map<ResourceLocation, ?> pieces = ((StructureTemplateManagerAccessor) server.getStructureManager()).justenoughstructures$loaded();
+        Runnable tidy = () -> {
+            ServerConfig.set(settings);
+            PackToolsServer.reloaded();
+            leaveFolder();
+            pieces.remove(WRECK);
+        };
+        Object before;
+        try {
+            Path dir = freshFolder();
+            ServerConfig.set(settings.withContainerChanges(true));
+            PackToolsServer.reloaded();
+            write(dir, "blocks.json", """
+                    {"template": "%s", "palette": %d, "pos": %s, "original": {"Name": "minecraft:emerald_block"}, "block": {"Name": "minecraft:gold_block"}}
+                    """.formatted(WRECK, PALETTE, pos(stale.pos())));
+            Misfits.Misfit block = checked(helper, WRECK, Misfits.Kind.BLOCK, stale.pos());
+            helper.assertTrue(block != null, "the block change wasn't found not fitting");
+            // The reload can be over before choosing returns.
+            loaded(helper, WRECK);
+            before = pieces.get(WRECK);
+            Component made = PackToolsServer.choose(server, List.of(pick(block, Choices.Choice.MODS)));
+            helper.assertTrue(made.getContents() instanceof TranslatableContents said && said.getKey().endsWith("choices.done"),
+                    "Pack tools was told " + made.getString() + " for a choice that was made");
+        } catch (RuntimeException e) {
+            tidy.run();
+            throw e;
+        } catch (IOException e) {
+            tidy.run();
+            throw new AssertionError("couldn't write the test's files", e);
+        }
+        helper.succeedWhen(() -> {
+            helper.assertTrue(pieces.get(WRECK) != before, "the server didn't reload after the choice was made");
+            tidy.run();
+        });
+    }
+
     /**
      * The mod's on a mob change or a spawner change that no longer fits moves it to its file's removed
      * list, so it isn't made any more and doesn't need a look. Mine on a mob the piece hasn't got is left
@@ -670,6 +743,12 @@ public final class MisfitTests {
             helper.assertTrue(sent.template().equals(WRECK) && sent.palette() == PALETTE && sent.size().equals(wreck.getSize())
                     && sent.blocks().size() == ((StructureTemplateAccessor) wreck).justenoughstructures$palettes().get(PALETTE).blocks().size(),
                     "the piece sent has " + sent.blocks().size() + " blocks, " + sent.size() + " big");
+            // The same request as Pack tools' message reads.
+            byte[] asked = Blobs.toBytes(server.registryAccess(), new Requests.Piece(54, WRECK, PALETTE)::write);
+            List<byte[]> handled = MessageTests.sent(player, JesNetwork.TRANSFER,
+                    () -> ServerPackets.handlers().get(JesNetwork.TOOLS_ACTION).handle(server, player, Blobs.fromBytes(server.registryAccess(), asked)));
+            helper.assertTrue(handled.size() == 1 && Blobs.Part.read(Blobs.fromBytes(server.registryAccess(), handled.get(0))).kind() == JesNetwork.KIND_PIECE,
+                    "a message asking for the piece was answered with " + handled.size() + " messages");
             ServerConfig.set(packToolsFor(4));
             PackToolsCodecs.Piece refused = pieceSent(helper, player, 53);
             helper.assertTrue(refused.blocks().isEmpty(), "a player who can't use Pack tools was sent " + refused.blocks().size() + " blocks of a piece");
