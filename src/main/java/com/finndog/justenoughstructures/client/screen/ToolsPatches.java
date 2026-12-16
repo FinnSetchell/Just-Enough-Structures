@@ -2,6 +2,7 @@ package com.finndog.justenoughstructures.client.screen;
 
 import com.finndog.justenoughstructures.server.PackToolsState;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.core.BlockPos;
@@ -180,6 +181,13 @@ abstract class ToolsPatches<P, R extends ToolsPatches.Ref<P>> extends ToolsSecti
                 || (!single || selected != null) && detail.scroll(mouseX, mouseY, delta);
     }
 
+    /** The mod of the structure whose piece {@code patch} changes, or of the piece itself when no structure is known to use it. */
+    private String modOf(P patch, PackToolsState state) {
+        ResourceLocation template = templateOf(patch);
+        List<ResourceLocation> users = state.pieceStructures().getOrDefault(template, List.of());
+        return StructureNames.mod((users.isEmpty() ? template : users.get(0)).getNamespace());
+    }
+
     /** The patch for {@code ref}, or null if it has none. */
     P patchOf(R ref) {
         if (ref == null || screen.state() == null) {
@@ -262,7 +270,14 @@ abstract class ToolsPatches<P, R extends ToolsPatches.Ref<P>> extends ToolsSecti
             Gui.fine(g, font, Component.translatable("screen.justenoughstructures.tools." + none).getString(), x + 4, cy, Gui.labelSoft());
             cy += Gui.fineLine(font) + 4;
         }
+        // Grouped by their structure's mod, as the Structures tab groups structures.
+        changed.sort(Comparator.comparing((P patch) -> modOf(patch, state), String.CASE_INSENSITIVE_ORDER));
+        String mod = null;
         for (P patch : changed) {
+            if (!modOf(patch, state).equals(mod)) {
+                mod = modOf(patch, state);
+                cy += modHeader(g, x + 1, cy, rw, mod, rw - 6);
+            }
             R ref = refOf(patch);
             boolean isSelected = selected != null && selected.same(patch);
             Line line = patchLine(patch);

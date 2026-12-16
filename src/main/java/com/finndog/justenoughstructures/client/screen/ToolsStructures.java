@@ -32,7 +32,6 @@ import net.minecraft.util.FormattedCharSequence;
  */
 final class ToolsStructures extends ToolsSection {
     private static final int LIST_ROW = 20;
-    private static final int HEADER = 14;
 
     private final Scroller list = new Scroller();
     private final Scroller detail = new Scroller();
@@ -332,11 +331,10 @@ final class ToolsStructures extends ToolsSection {
         for (Map.Entry<String, List<StructureCatalog.Entry>> mod : byMod.entrySet()) {
             String namespace = mod.getValue().get(0).id().getNamespace();
             boolean modHidden = settings.hiddenMods().contains(namespace);
-            g.fill(x + 1, cy, x + 1 + rw, cy + HEADER - 1, Gui.BAND);
-            Gui.drawClipped(g, font, mod.getKey(), x + 4, cy + 3, rw - 30, 0xFFFFFFFF, true);
+            modHeader(g, x + 1, cy, rw, mod.getKey(), rw - 30);
             ui.toggle(g, x + rw - 19, cy + 2, !modHidden, Component.literal(mod.getKey()), () -> save(hideMod(settings, namespace, !modHidden)),
                     Component.translatable(modHidden ? "screen.justenoughstructures.tools.show_mod" : "screen.justenoughstructures.tools.hide_mod"));
-            cy += HEADER;
+            cy += MOD_HEADER;
             mod.getValue().sort(Comparator.comparing(e -> StructureNames.structure(e.id())));
             for (StructureCatalog.Entry e : mod.getValue()) {
                 if (revealSelected && e.id().equals(shown)) {

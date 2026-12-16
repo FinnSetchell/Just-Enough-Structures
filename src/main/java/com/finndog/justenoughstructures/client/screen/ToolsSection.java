@@ -32,6 +32,16 @@ abstract class ToolsSection {
 
     abstract void render(GuiGraphics g, ToolsUi ui, int x, int y, int w, int h, int mouseX, int mouseY);
 
+    /**
+     * A mod's name over its rows in a list, on the dark band the Structures tab heads each mod with, its
+     * name taking up to {@code room}. Returns its height. It isn't a spot, so the arrow keys pass it by.
+     */
+    int modHeader(GuiGraphics g, int x, int y, int w, String mod, int room) {
+        g.fill(x, y, x + w, y + MOD_HEADER - 1, Gui.BAND);
+        Gui.drawClipped(g, font, mod, x + 3, y + 3, room, 0xFFFFFFFF, true);
+        return MOD_HEADER;
+    }
+
     /** Drawn over everything else, like a list of suggestions under a text box. */
     void renderOver(GuiGraphics g, ToolsUi ui, int mouseX, int mouseY) {
     }
@@ -126,6 +136,8 @@ abstract class ToolsSection {
     }
 
     private static final ItemStack MAP = new ItemStack(Items.FILLED_MAP);
+    /** How tall a mod's name over its rows is. */
+    static final int MOD_HEADER = 14;
     static final ItemStack CHEST = new ItemStack(Items.CHEST);
 
     /** Row buttons drawn as an icon only, keyed by their label's lang key. The label becomes the tooltip. */

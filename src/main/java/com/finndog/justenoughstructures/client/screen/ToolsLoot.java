@@ -195,7 +195,9 @@ final class ToolsLoot extends ToolsSection {
                 out.add(table);
             }
         }
-        out.sort(Comparator.comparing((ResourceLocation t) -> StructureNames.lootTable(t.toString())).thenComparing(ResourceLocation::toString));
+        // Grouped by the mod of the table's namespace, as the Structures tab groups structures.
+        out.sort(Comparator.comparing((ResourceLocation t) -> StructureNames.mod(t.getNamespace()), String.CASE_INSENSITIVE_ORDER)
+                .thenComparing(t -> StructureNames.lootTable(t.toString())).thenComparing(ResourceLocation::toString));
         shown = out;
         shownFor = key;
         return out;
@@ -234,7 +236,17 @@ final class ToolsLoot extends ToolsSection {
         int top = list.begin(g, ui, x + 1, listTop + 1, leftW - 2, y + h - listTop - 2);
         int rw = list.width();
         int ry = top;
+        String namespace = null;
+        String mod = null;
         for (ResourceLocation table : tables) {
+            if (!table.getNamespace().equals(namespace)) {
+                namespace = table.getNamespace();
+                String now = StructureNames.mod(namespace);
+                if (!now.equals(mod)) {
+                    mod = now;
+                    ry += modHeader(g, x + 1, ry, rw, mod, rw - 6);
+                }
+            }
             if (revealSelected && table.equals(selected)) {
                 list.reveal(ry - top, ry - top + LIST_ROW);
             }
