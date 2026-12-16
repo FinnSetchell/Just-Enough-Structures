@@ -197,20 +197,17 @@ final class Review {
         return lines == null ? List.of() : lines.stream().map(Component::getString).toList();
     }
 
-    /**
-     * How many blocks each tint colour covers in the preview now, by the tint's name, such as YOURS and
-     * MODS: every highlight the preview keeps, however many that is.
-     */
-    static Map<String, Integer> tints(Object screen) {
+    /** Every highlight the preview keeps now, however many that is. */
+    private static List<com.finndog.justenoughstructures.client.render.Highlight> highlights(Object screen) {
         Object preview = Reflect.get(screen, "preview");
-        Map<String, Integer> out = new java.util.TreeMap<>();
+        List<com.finndog.justenoughstructures.client.render.Highlight> out = new java.util.ArrayList<>();
         for (java.lang.reflect.Field field : preview.getClass().getDeclaredFields()) {
             if (field.getType() == com.finndog.justenoughstructures.client.render.Highlight.class) {
                 try {
                     field.setAccessible(true);
                     var highlight = (com.finndog.justenoughstructures.client.render.Highlight) field.get(preview);
                     if (highlight != null && highlight.tint() != null) {
-                        out.merge(highlight.tint().name(), highlight.positions().size(), Integer::sum);
+                        out.add(highlight);
                     }
                 } catch (IllegalAccessException e) {
                     throw new IllegalStateException(e);
@@ -218,6 +215,63 @@ final class Review {
             }
         }
         return out;
+    }
+
+    /** How many blocks each tint colour covers in the preview now, by the tint's name, such as YOURS and MODS. */
+    static Map<String, Integer> tints(Object screen) {
+        Map<String, Integer> out = new java.util.TreeMap<>();
+        highlights(screen).forEach(highlight -> out.merge(highlight.tint().name(), highlight.positions().size(), Integer::sum));
+        return out;
+    }
+
+    /** The tint's name over a block of the preview, or null. */
+    static String tintAt(Object screen, net.minecraft.core.BlockPos pos) {
+        return highlights(screen).stream().filter(highlight -> highlight.positions().contains(pos.asLong())).map(highlight -> highlight.tint().name())
+                .findFirst().orElse(null);
+    }
+
+    /** Where the tour's thing is in the preview, or null. */
+    @SuppressWarnings("unchecked")
+    static net.minecraft.core.BlockPos tourSpot(Object screen) {
+        Object group = Reflect.get(screen, "tourGroup");
+        if (group == null) {
+            return null;
+        }
+        Object item = ((List<?>) part(group, "items")).get(Reflect.getInt(screen, "tourIndex"));
+        Object preview = Reflect.get(screen, "preview");
+        return (net.minecraft.core.BlockPos) Reflect.invoke(screen, "at", item, Reflect.call(preview, "view"));
+    }
+
+    /**
+     * What's wrong with the tour's step, or null: its thing alone tinted, blue while it's on the first
+     * side or not decided and orange on the second, and the camera turned to it.
+     */
+    static String tourProblem(Object screen) {
+        net.minecraft.core.BlockPos at = tourSpot(screen);
+        if (at == null) {
+            return "the tour's thing has no spot in the preview";
+        }
+        Object group = Reflect.get(screen, "tourGroup");
+        Object item = ((List<?>) part(group, "items")).get(Reflect.getInt(screen, "tourIndex"));
+        String want = Boolean.FALSE.equals(choice(screen, item)) ? "MODS" : "YOURS";
+        int tinted = tints(screen).values().stream().mapToInt(Integer::intValue).sum();
+        if (!want.equals(tintAt(screen, at)) || tinted != 1) {
+            return "the tour's thing at " + at.toShortString() + " is tinted " + tintAt(screen, at) + ", not " + want + ", with " + tinted + " tinted";
+        }
+        var viewport = (com.finndog.justenoughstructures.client.render.StructureViewport) Reflect.call(Reflect.get(screen, "preview"), "viewport");
+        var camera = viewport.camera();
+        double off = Math.abs(camera.focusX() - at.getX() - 0.5) + Math.abs(camera.focusY() - at.getY() - 0.5) + Math.abs(camera.focusZ() - at.getZ() - 0.5);
+        if (off > 0.6) {
+            return "the camera looks at " + camera.focusX() + ", " + camera.focusY() + ", " + camera.focusZ() + ", not the tour's thing at " + at.toShortString();
+        }
+        return null;
+    }
+
+    /** The middle of the list's name over a piece's rows, such as "In no piece". */
+    static int[] header(Object screen, String name) {
+        return EditReview.spots(screen).stream().filter(spot -> !spot.clicks() && spot.acts() && spot.h() < ROW)
+                .filter(spot -> name.equals(narration(screen, spot.centre()))).findFirst().map(EditReview.Spot::centre)
+                .orElseThrow(() -> new IllegalStateException("No piece name " + name + " in the list"));
     }
 
     /** What the narrator reads for the list's control at a point, as text. */

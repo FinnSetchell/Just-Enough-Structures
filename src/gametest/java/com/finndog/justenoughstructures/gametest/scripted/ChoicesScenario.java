@@ -161,6 +161,7 @@ final class ChoicesScenario {
                 .then(click())
                 .then(pause(30))
                 .then(check(() -> Review.popup(choices(mc)) != null, () -> "clicking the first block row didn't start its tour"))
+                .then(check(() -> Review.tourProblem(choices(mc)) == null, () -> "at the first block row's tour, " + Review.tourProblem(choices(mc))))
                 .then(run(() -> mc.options.advancedItemTooltips = true))
                 .then(moveTo(() -> popupSlot(mc, true), 10))
                 .then(pause(10))
@@ -174,6 +175,7 @@ final class ChoicesScenario {
                 .then(click())
                 .then(pause(6))
                 .then(check(() -> Review.decidedAll(choices(mc), true) == 1 && doneActive(mc), () -> "Mine in the tour left " + describe(mc)))
+                .then(check(() -> Review.tourProblem(choices(mc)) == null, () -> "with Mine picked in the tour, " + Review.tourProblem(choices(mc))))
                 .then(shoot("ch06_tour_mine"))
                 .then(pressKey(InputConstants.KEY_ESCAPE))
                 .then(pause(6))
@@ -184,6 +186,11 @@ final class ChoicesScenario {
                 .then(pause(4))
                 .then(check(() -> Review.decided(choices(mc), Review.shown(choices(mc)).get(blockRow(mc, 1)), false) > 0,
                         () -> "the row's The mod's left " + describe(mc)))
+                // The row picked as the mod's is tinted orange, where its piece is the one shown.
+                .then(check(() -> !Review.part(Review.shown(choices(mc)).get(blockRow(mc, 1)), "piece").equals(Reflect.get(choices(mc), "shownPiece"))
+                                || Review.tints(choices(mc)).getOrDefault("MODS", 0) > 0,
+                        () -> "with a row picked as the mod's the tints are " + Review.tints(choices(mc))))
+                .then(shoot("ch06b_mods_tinted"))
                 .then(click())
                 .then(pause(4))
                 .then(check(() -> Review.decidedAll(choices(mc), false) == 0, () -> "The mod's again left " + describe(mc)))

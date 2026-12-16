@@ -129,6 +129,23 @@ final class ChangesListScenario {
                 .then(wheel(2))
                 .then(dragTo(() -> offset(Review.previewMiddle(list(mc)), 30, 10), 10, InputConstants.MOUSE_BUTTON_RIGHT))
                 .then(pause(10))
+                // The list's piece names: In no piece shows the changes outside every piece, all tinted, and the
+                // gold row's piece name shows that piece with all its changes tinted.
+                .then(skipIf(() -> !MADE.containsKey("glass"), chain(
+                        moveTo(() -> Review.header(list(mc), label("screen.justenoughstructures.changes.no_piece_group")), 10),
+                        click(),
+                        pause(20),
+                        soft(() -> "loose".equals(Reflect.get(list(mc), "shownPiece")) && looseTinted(mc) == looseCount(mc),
+                                () -> "In no piece shows " + Reflect.get(list(mc), "shownPiece") + " with tints " + Review.tints(list(mc))),
+                        shoot("cl03c_in_no_piece"))))
+                .then(moveTo(() -> Review.header(list(mc), pieceName(goldGroup(mc))), 10))
+                .then(click())
+                .then(until(() -> Review.previewShown(list(mc)), 200))
+                .then(pause(20))
+                .then(soft(() -> Review.part(goldGroup(mc), "piece").equals(Reflect.get(list(mc), "shownPiece"))
+                                && Review.tints(list(mc)).getOrDefault("YOURS", 0) >= GOLD,
+                        () -> "the gold row's piece name shows " + Reflect.get(list(mc), "shownPiece") + " with tints " + Review.tints(list(mc))))
+                .then(shoot("cl03d_piece_name"))
                 // A piece still on its way when the changes in no piece are shown: they keep their tint.
                 .then(skipIf(() -> !MADE.containsKey("glass"), chain(
                         run(() -> lateThenLoose(mc)),
@@ -146,11 +163,13 @@ final class ChangesListScenario {
                 .then(pause(30))
                 .then(check(() -> Review.popup(list(mc)) != null && Review.tourIndex(list(mc)) == 0 && Reflect.getInt(Review.popup(list(mc)), "count") == GOLD,
                         () -> "the gold row's tour isn't at its first of " + GOLD + " blocks"))
+                .then(tourChecked(mc, "first gold block"))
                 .then(shoot("cl04_tour"))
                 .then(moveTo(() -> Review.popupButton(list(mc), label("screen.justenoughstructures.popup_next")), 10))
                 .then(click())
                 .then(pause(30))
                 .then(check(() -> Review.tourIndex(list(mc)) == 1, () -> "the next arrow went to block " + Review.tourIndex(list(mc))))
+                .then(tourChecked(mc, "second gold block"))
                 .then(shoot("cl05_tour_next"))
                 // Discard for this block alone.
                 .then(moveTo(() -> Review.popupButton(list(mc), discard), 10))
@@ -158,10 +177,13 @@ final class ChangesListScenario {
                 .then(pause(10))
                 .then(check(() -> Review.decided(list(mc), goldGroup(mc), false) == 1 && Review.decided(list(mc), goldGroup(mc), true) == GOLD - 1,
                         () -> "Discard in the tour decided " + Review.decided(list(mc), goldGroup(mc), false) + " gold blocks"))
+                .then(tourChecked(mc, "discarded gold block"))
                 .then(moveTo(() -> Review.popupButton(list(mc), label("screen.justenoughstructures.popup_previous")), 10))
                 .then(click())
                 .then(pause(10))
                 .then(check(() -> Review.tourIndex(list(mc)) == 0, () -> "the back arrow went to block " + Review.tourIndex(list(mc))))
+                .then(pause(20))
+                .then(tourChecked(mc, "first gold block again"))
                 .then(moveTo(() -> Review.slot(list(mc), goldRow(mc), true), 4))
                 .then(moveTo(() -> popupSlot(mc, true), 10))
                 .then(pause(6))
@@ -224,11 +246,17 @@ final class ChangesListScenario {
                 .then(click())
                 .then(pause(10))
                 .then(check(() -> Review.tab(list(mc)).equals("MOBS") && !Review.rowButton(list(mc), 0, discard).acts(), () -> "the Mobs tab has " + describe(mc)))
+                // From Before, so the tour has to turn to After to show the zombie.
+                .then(moveTo(() -> Review.viewButton(list(mc), 0), 10))
+                .then(click())
+                .then(pause(10))
+                .then(check(() -> Review.view(list(mc)) == 0, () -> "Before didn't show before the zombie's tour"))
                 .then(moveTo(() -> Review.rowSpot(list(mc), 0), 10))
                 .then(click())
                 .then(until(() -> Review.previewShown(list(mc)), 200))
                 .then(pause(30))
                 .then(check(() -> Review.popup(list(mc)) != null && Review.view(list(mc)) == 1, () -> "the zombie's tour isn't open in After"))
+                .then(tourChecked(mc, "zombie"))
                 .then(shoot("cl09_mob_tour"))
                 .then(moveTo(() -> Review.popupButton(list(mc), label("gui.done")), 10))
                 .then(click())
@@ -309,6 +337,15 @@ final class ChangesListScenario {
                 JustEnoughStructures.LOGGER.error("CHANGES_LIST check failed: {}", said);
             }
         });
+    }
+
+    /** The tour's step tinted by its side alone, and the camera turned to it. */
+    private static Director.Action tourChecked(Minecraft mc, String what) {
+        return soft(() -> Review.tourProblem(list(mc)) == null, () -> "at the " + what + ", " + Review.tourProblem(list(mc)));
+    }
+
+    private static String pieceName(Object group) {
+        return ((net.minecraft.network.chat.Component) Review.part(group, "pieceName")).getString();
     }
 
     private static String selected() {
