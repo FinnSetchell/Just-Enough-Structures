@@ -2448,9 +2448,24 @@ public class JesScreen extends BackdropScreen implements Nav.Page {
             case "next" -> chestNext;
             case "done" -> chestClose;
             case "tools" -> toolsButton;
+            case "tools_arrow" -> toolsArrow;
             default -> throw new IllegalArgumentException(name);
         };
         return new int[]{b.getX() + b.getWidth() / 2, b.getY() + b.getHeight() / 2};
+    }
+
+    /** The middle of the Pack tools menu's entry for a section, or null while the menu is shut or hasn't one. */
+    public int[] toolsMenuEntry(String section) {
+        if (toolsMenu == null) {
+            return null;
+        }
+        String label = PackToolsScreen.Section.valueOf(section.toUpperCase(Locale.ROOT)).label().getString();
+        for (Button entry : toolsMenu.entries) {
+            if (entry.getMessage().getString().equals(label)) {
+                return new int[]{entry.getX() + entry.getWidth() / 2, entry.getY() + entry.getHeight() / 2};
+            }
+        }
+        return null;
     }
 
     /** The block popup's index and count, the index -1 while it shows all of them, or null without one. */

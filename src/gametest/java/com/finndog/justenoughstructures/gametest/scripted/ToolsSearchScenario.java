@@ -87,12 +87,16 @@ final class ToolsSearchScenario {
                     table[0] = chests.values().iterator().next();
                     browser(mc).setSpin(false);
                 }))
-                .then(moveTo(() -> browser(mc).button("tools"), 10))
+                // Through the menu beside Pack tools, so it opens for this bastion and lists its own chests and spawners.
+                .then(moveTo(() -> browser(mc).button("tools_arrow"), 10))
+                .then(click())
+                .then(until(() -> browser(mc).toolsMenuEntry("loot") != null, 20))
+                .then(moveTo(() -> Screens.orZero(browser(mc).toolsMenuEntry("loot")), 6))
                 .then(click())
                 .then(until(() -> tools(mc) != null && tools(mc).loaded(), 200))
                 .then(pause(10))
 
-                // Loot tables, on the bastion's own: one table's id leaves that one.
+                // Loot tables, the bastion's own: one table's id leaves that one.
                 .then(run(() -> tools(mc).showSection("loot")))
                 .then(pause(10))
                 .then(run(() -> all[0] = tools(mc).listed()))
