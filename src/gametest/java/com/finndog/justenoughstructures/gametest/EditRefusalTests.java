@@ -257,7 +257,7 @@ public final class EditRefusalTests {
                     check(problems, told(leftover, "edit.sent_back") == 1 && Players.level(leftover) == helper.getLevel() && !EditSessions.editing(leftover)
                                     && leftover.gameMode.getGameModeForPlayer() == GameType.SURVIVAL,
                             "a player still written down from before a restart was told " + told(leftover, "edit.sent_back") + " times, is in "
-                                    + Players.level(leftover).dimension().location() + " in " + leftover.gameMode.getGameModeForPlayer());
+                                    + Ids.of(Players.level(leftover).dimension()) + " in " + leftover.gameMode.getGameModeForPlayer());
                 } finally {
                     forgetFile(server);
                     ServerConfig.set(before);
@@ -290,7 +290,7 @@ public final class EditRefusalTests {
             check(problems, left.done(), "leaving with a home that's gone was refused: " + left.message().getString());
             check(problems, Players.level(player) == server.overworld() && Math.abs(player.getX() - 12345) > 100 && !EditSessions.editing(player)
                             && player.gameMode.getGameModeForPlayer() == GameType.SURVIVAL,
-                    "a player whose home is gone is in " + Players.level(player).dimension().location() + " at " + player.blockPosition().toShortString()
+                    "a player whose home is gone is in " + Ids.of(Players.level(player).dimension()) + " at " + player.blockPosition().toShortString()
                             + " in " + player.gameMode.getGameModeForPlayer());
 
             // The player beside entries that can't be read.

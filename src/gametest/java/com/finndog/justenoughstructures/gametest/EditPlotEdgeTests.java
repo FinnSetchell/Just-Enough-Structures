@@ -25,6 +25,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.function.BiPredicate;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
@@ -35,7 +36,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.Mth;
-import net.minecraft.world.entity.animal.Cow;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.BlockEntity;
@@ -57,6 +58,7 @@ public final class EditPlotEdgeTests {
     private static final ResourceLocation PYRAMID = Ids.parse("desert_pyramid");
     private static final ResourceLocation SHIPWRECK = Ids.parse("shipwreck");
     private static final String TAG = "jes_plot_edges";
+    private static final ResourceLocation COW = Ids.parse("cow");
 
     private EditPlotEdgeTests() {
     }
@@ -73,8 +75,9 @@ public final class EditPlotEdgeTests {
         }
     }
 
-    private static List<Cow> tagged(ServerLevel level, BoundingBox area) {
-        return level.getEntitiesOfClass(Cow.class, AABB.of(area).inflate(2), cow -> cow.getTags().contains(TAG));
+    /** The test's cows: the plots hold no others. */
+    private static List<Entity> tagged(ServerLevel level, BoundingBox area) {
+        return level.getEntitiesOfClass(Entity.class, AABB.of(area).inflate(2), entity -> COW.equals(BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType())));
     }
 
     private static void summon(EditDataTests.Plot plot, Vec3 at, float yaw) {
@@ -82,7 +85,7 @@ public final class EditPlotEdgeTests {
     }
 
     private static void clear(EditDataTests.Plot plot) {
-        plot.command("kill @e[type=minecraft:cow,tag=" + TAG + "]");
+        plot.command("kill @e[type=minecraft:cow,distance=0..]");
     }
 
     /**
@@ -161,7 +164,8 @@ public final class EditPlotEdgeTests {
                     putBack(EditSessions.undo(plot.player(), List.of(plot.first(gold[0]))));
 
                     // A mob added to a piece.
-                    summon(plot, plot.placed().pieces().get(0).box().getCenter().getCenter(), 0.0F);
+                    BoundingBox first = plot.placed().pieces().get(0).box();
+                    summon(plot, new Vec3((first.minX() + first.maxX()) / 2 + 0.5, (first.minY() + first.maxY()) / 2, (first.minZ() + first.maxZ()) / 2 + 0.5), 0.0F);
                     return true;
                 },
                 plot -> {
@@ -187,7 +191,7 @@ public final class EditPlotEdgeTests {
                     JesNetwork.setServerCanSend(canSendBefore);
                     ServerLevel level = EditPlots.level(helper.getLevel().getServer());
                     level.getServer().getCommands().performPrefixedCommand(level.getServer().createCommandSourceStack().withLevel(level).withSuppressedOutput(),
-                            "kill @e[type=minecraft:cow,tag=" + TAG + "]");
+                            "kill @e[type=minecraft:cow,distance=0..]");
                     if (mobsFile[0] != null) {
                         deleteFolder(mobsFile[0]);
                     }
@@ -216,7 +220,7 @@ public final class EditPlotEdgeTests {
                     problem[0] = e.toString();
                 } finally {
                     level.getServer().getCommands().performPrefixedCommand(level.getServer().createCommandSourceStack().withLevel(level).withSuppressedOutput(),
-                            "kill @e[type=minecraft:cow,tag=" + TAG + "]");
+                            "kill @e[type=minecraft:cow,distance=0..]");
                     EditSessions.leave(player);
                     ServerConfig.set(before);
                 }
@@ -359,7 +363,7 @@ public final class EditPlotEdgeTests {
                         BoundingBox box = piece.box();
                         summon(plot, new Vec3(box.minX() + box.getXSpan() / 2.0 + 0.25, box.minY() + 0.5, box.minZ() + box.getZSpan() / 2.0 + 0.25), yaw);
                     }
-                    List<Cow> cows = tagged(plot.level(), turned.area());
+                    List<Entity> cows = tagged(plot.level(), turned.area());
                     check(cows.size() == rotations.length, cows.size() + " cows were summoned, not " + rotations.length);
 
                     List<String> problems = new ArrayList<>();
@@ -372,7 +376,7 @@ public final class EditPlotEdgeTests {
                         String turn = template.rotation() + " and " + template.mirror();
                         Vec3 back = StructureTemplate.transform(change.local(), template.mirror(), template.rotation(), template.pivot())
                                 .add(change.piece().offset().getX(), change.piece().offset().getY(), change.piece().offset().getZ());
-                        Cow cow = cows.stream().filter(one -> one.position().distanceTo(back) < 0.01).findFirst().orElse(null);
+                        Entity cow = cows.stream().filter(one -> one.position().distanceTo(back) < 0.01).findFirst().orElse(null);
                         if (cow == null) {
                             problems.add("a cow in the piece turned " + turn + " is saved at " + change.local() + ", which places it at " + back);
                             continue;
@@ -396,7 +400,7 @@ public final class EditPlotEdgeTests {
                 () -> {
                     ServerLevel level = EditPlots.level(helper.getLevel().getServer());
                     level.getServer().getCommands().performPrefixedCommand(level.getServer().createCommandSourceStack().withLevel(level).withSuppressedOutput(),
-                            "kill @e[type=minecraft:cow,tag=" + TAG + "]");
+                            "kill @e[type=minecraft:cow,distance=0..]");
                 });
     }
 
