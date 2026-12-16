@@ -305,6 +305,7 @@
   "screen.justenoughstructures.tools.filter.used": "被结构使用",
   "screen.justenoughstructures.tools.filter.edited": "已编辑",
   "screen.justenoughstructures.tools.filter.all": "全部",
+  "screen.justenoughstructures.tools.not_edited": "未编辑",
   "screen.justenoughstructures.tools.new_table": "+ 新建",
   "screen.justenoughstructures.tools.no_match": "没有匹配",
   "screen.justenoughstructures.tools.remove_edit": "移除编辑",

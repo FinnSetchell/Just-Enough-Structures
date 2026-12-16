@@ -181,11 +181,11 @@ final class ToolsLoot extends ToolsSection {
 
     /** The tables the filter and search leave, found again only when either of them or the loot index changes. */
     private List<ResourceLocation> shown() {
-        String key = filter + "|" + search.query() + "|" + FoundIn.changes();
+        PackToolsState state = screen.state();
+        String key = filter + "|" + search.query() + "|" + FoundIn.changes() + "|" + state.overrides().keySet().hashCode();
         if (key.equals(shownFor)) {
             return shown;
         }
-        PackToolsState state = screen.state();
         Set<ResourceLocation> all = new LinkedHashSet<>(state.tables());
         all.addAll(state.overrides().keySet());
         all.addAll(FoundIn.allTables());
@@ -195,8 +195,10 @@ final class ToolsLoot extends ToolsSection {
                 out.add(table);
             }
         }
-        // Grouped by the mod of the table's namespace, as the Structures tab groups structures.
-        out.sort(Comparator.comparing((ResourceLocation t) -> StructureNames.mod(t.getNamespace()), String.CASE_INSENSITIVE_ORDER)
+        // While searching, the edited ones first. Grouped by the mod of the table's namespace, as the Structures tab groups structures.
+        boolean split = !search.blank();
+        out.sort(Comparator.comparing((ResourceLocation t) -> split && !state.overrides().containsKey(t))
+                .thenComparing(t -> StructureNames.mod(t.getNamespace()), String.CASE_INSENSITIVE_ORDER)
                 .thenComparing(t -> StructureNames.lootTable(t.toString())).thenComparing(ResourceLocation::toString));
         shown = out;
         shownFor = key;
@@ -238,7 +240,17 @@ final class ToolsLoot extends ToolsSection {
         int ry = top;
         String namespace = null;
         String mod = null;
+        Boolean edited = null;
         for (ResourceLocation table : tables) {
+            // While searching, the edited ones under a heading of their own, above the rest.
+            if (!search.blank() && !Boolean.valueOf(state.overrides().containsKey(table)).equals(edited)) {
+                edited = state.overrides().containsKey(table);
+                String heading = edited ? "screen.justenoughstructures.tools.filter.edited" : "screen.justenoughstructures.tools.not_edited";
+                Gui.fine(g, font, Component.translatable(heading).getString(), x + 4, ry + 3, Gui.labelSoft());
+                ry += Gui.fineLine(font) + 5;
+                namespace = null;
+                mod = null;
+            }
             if (!table.getNamespace().equals(namespace)) {
                 namespace = table.getNamespace();
                 String now = StructureNames.mod(namespace);
