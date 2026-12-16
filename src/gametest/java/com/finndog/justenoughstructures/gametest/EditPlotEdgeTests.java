@@ -49,8 +49,8 @@ import net.minecraft.world.phys.Vec3;
 
 /**
  * The edges of editing a placed structure: a second player arrives beside it, outlines come back when
- * shown again, undo leaves alone what holds no change and puts back a locked jigsaw only where it's
- * named, saves that can't be made say why, a reroll waits for unsaved mobs, a code-built chest comes
+ * shown again, undo leaves alone what holds no change and puts back a locked jigsaw at every copy,
+ * as the list shows it once, saves that can't be made say why, a reroll waits for unsaved mobs, a code-built chest comes
  * back with its loot, the grid shows each palette of a piece, and a mob saved from a turned or mirrored
  * piece faces in its template the way that puts it back as it stood.
  */
@@ -91,7 +91,7 @@ public final class EditPlotEdgeTests {
     /**
      * In the outpost's plot: a second player arrives beside the placed structure; outlines shown again
      * are sent again; undo where nothing changed writes nothing, and undo of one copy of a locked jigsaw
-     * puts back only that copy; a block save refused as changes are turned off, and a mob save that
+     * puts back every copy, after which undo of the other has nothing left to do; a block save refused as changes are turned off, and a mob save that
      * can't be written, stop the save; a reroll waits while a mob added isn't saved.
      */
     public static void editPlacedPlotEdges(GameTestHelper helper) {
@@ -142,10 +142,10 @@ public final class EditPlotEdgeTests {
                     int written = putBack(EditSessions.undo(plot.player(), List.of(jigsaws.get(0))));
                     boolean first = plot.level().getBlockState(jigsaws.get(0)).is(Blocks.JIGSAW);
                     boolean second = plot.level().getBlockState(jigsaws.get(1)).is(Blocks.JIGSAW);
-                    putBack(EditSessions.undo(plot.player(), List.of(jigsaws.get(1))));
-                    note(problems, written == 1 && first && !second, "undo of one copy of a locked jigsaw put back " + written + " blocks, the named copy "
-                            + (first ? "back" : "not back") + " and the other " + (second ? "back too" : "not"));
-                    note(problems, plot.level().getBlockState(jigsaws.get(1)).is(Blocks.JIGSAW), "undo of the other copy of the jigsaw didn't put it back");
+                    int again = putBack(EditSessions.undo(plot.player(), List.of(jigsaws.get(1))));
+                    note(problems, written == 2 && first && second, "undo of one copy of a locked jigsaw put back " + written + " blocks, the named copy "
+                            + (first ? "back" : "not back") + " and the other " + (second ? "back" : "not"));
+                    note(problems, again == 0, "undo of the other copy of the jigsaw, already back, put back " + again + " blocks");
 
                     gold[0] = EditDataTests.solid(plot, 1).get(0);
                     plot.level().setBlock(plot.first(gold[0]), Blocks.GOLD_BLOCK.defaultBlockState(), EditDataTests.FLAGS);
