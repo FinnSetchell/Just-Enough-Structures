@@ -131,9 +131,9 @@ Good to know:
 
 ### Server settings
 
-`config/justenoughstructures/server.json5` is written the first time a world or server starts. Pack tools can change it in game.
+`config/justenoughstructures/server.json5` is written the first time a world or server starts. Edit it and run `/reload`. In singleplayer the settings screen can change it too. A file with a mistake in it isn't used: the log says what's wrong, and the default settings apply until it's fixed.
 
-- `pack_tools`: who can use Pack tools. On a server nobody can until they are named here, given a permission level, or given `justenoughstructures.pack_tools` by a permissions mod
+- `pack_tools`: who can use Pack tools. On a server nobody can until `permission_level` lets their level in, or a permissions mod gives them `justenoughstructures.pack_tools`
 - `locate_permission` and `teleport_permission`: who can locate and teleport to structures from the browser. Operators by default, like `/locate` and `/tp`
 - `hidden`: structures or whole mods to leave out of the browser
 - `show_loot_locations`: set to `false` to hide where loot is. The Loot tab still lists what it can be
