@@ -51,12 +51,13 @@ public final class ChestLootTabsTests {
             ClientState.read(file);
             helper.assertTrue(ClientState.chestLoot == ChestLoot.BOTH, "a file without the setting made it " + ClientState.chestLoot);
 
-            // A value this version doesn't know, or one that isn't text, changes nothing.
-            ClientState.chestLoot = ChestLoot.OTHER_MODS;
+            // A value this version doesn't know, or one that isn't text, is a mistake: the file isn't used, so it's the default.
             for (String odd : List.of("\"sideways\"", "\"BOTH\"", "[\"both\"]", "{}", "null", "3")) {
+                ClientState.chestLoot = ChestLoot.OTHER_MODS;
                 Files.writeString(file, "{\"format\": 1, \"chest_loot_in_viewers\": " + odd + "}");
                 ClientState.read(file);
-                helper.assertTrue(ClientState.chestLoot == ChestLoot.OTHER_MODS, odd + " in state.json made the setting " + ClientState.chestLoot);
+                helper.assertTrue(ClientState.chestLoot == ChestLoot.BOTH && ClientState.broken() != null
+                        && ClientState.broken().contains("chest_loot_in_viewers"), odd + " in state.json made the setting " + ClientState.chestLoot);
             }
         } catch (IOException e) {
             throw new AssertionError("couldn't use a temporary file", e);
