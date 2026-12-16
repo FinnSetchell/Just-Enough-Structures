@@ -151,8 +151,8 @@ final class ToolsOverview extends ToolsSection {
 
     /** A line saying a list is empty. Returns the y below it. */
     private int empty(GuiGraphics g, Component text, int x, int y, int w) {
-        Gui.fineClipped(g, font, text.getString(), x + 3, y, w - 6, DETAIL, true);
-        return y + Gui.fineLine(font) + 4;
+        Gui.fineClipped(g, font, text.getString(), x + 3, y + 2, w - 6, DETAIL, true);
+        return y + Gui.fineLine(font) + 6;
     }
 
     /** An edited table: what it is, where it's used, and what can be done with it. */
