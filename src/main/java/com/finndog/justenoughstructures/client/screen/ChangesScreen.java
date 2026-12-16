@@ -285,9 +285,22 @@ public final class ChangesScreen extends BackdropScreen {
                 data.put(block.pos().asLong(), block.nbt());
             }
         }
+        Vec3i size = piece.size();
+        // A spot saved since the piece was loaded was something else before the change: what Undo puts back.
+        Long2ObjectMap<BlockState> loaded = new Long2ObjectLinkedOpenHashMap<>();
+        piece.blocks().forEach(block -> loaded.put(block.pos().asLong(), block.state()));
+        for (ChangeRows.Row row : group.rows()) {
+            for (PlacedStructure.Listed change : row.changes()) {
+                BlockPos at = change.spot().local();
+                BlockState was = change.wasInPiece() == null ? Blocks.STRUCTURE_VOID.defaultBlockState() : change.wasInPiece();
+                BlockState had = loaded.getOrDefault(at.asLong(), Blocks.STRUCTURE_VOID.defaultBlockState());
+                if (inside(at, size) && !was.equals(had)) {
+                    put(states, data, at.asLong(), was, change.beforeData());
+                }
+            }
+        }
         Long2ObjectMap<BlockState> changed = new Long2ObjectLinkedOpenHashMap<>(states);
         Long2ObjectMap<CompoundTag> changedData = new Long2ObjectLinkedOpenHashMap<>(data);
-        Vec3i size = piece.size();
         for (ChangeRows.Row row : group.rows()) {
             for (PlacedStructure.Listed change : row.changes()) {
                 BlockPos at = change.spot().local();

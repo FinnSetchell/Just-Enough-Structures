@@ -498,20 +498,30 @@ public final class PlacedStructure {
 
     /**
      * One of the player's changes, as a list of them shows it: where it is, the template spot it's in
-     * (null outside every template piece), what the mod placed there and what's there now, both turned as
-     * the plot shows them, each with its data or null for none. A change a save keeps is listed once
-     * for its template spot, however many copies show it; the rest once for each block, as the save's
-     * warnings count them.
+     * (null outside every template piece), what was there before it and what's there now, both turned as
+     * the plot shows them, each with its data or null for none. Before is what Undo puts back: what the
+     * mod placed, or for a spot saved since, what was saved. A change a save keeps is listed once for its
+     * template spot, however many copies show it; the rest once for each block, as the save's warnings
+     * count them.
      */
     public record Listed(BlockPos world, Spot spot, Kind kind, BlockState before, CompoundTag beforeData, BlockState after, CompoundTag afterData,
-                         BlockState inPiece) {
-        /** {@code inPiece} is what's there now as the piece's template has it, unturned: null outside every piece, or for a structure void. */
+                         BlockState inPiece, BlockState wasInPiece) {
+        /**
+         * {@code inPiece} is what's there now as the piece's template has it, unturned, and {@code wasInPiece}
+         * what was there before: null outside every piece, or for a structure void.
+         */
         public Listed {
+        }
+
+        /** One with nothing said of how its piece's template had it before. */
+        public Listed(BlockPos world, Spot spot, Kind kind, BlockState before, CompoundTag beforeData, BlockState after, CompoundTag afterData,
+                      BlockState inPiece) {
+            this(world, spot, kind, before, beforeData, after, afterData, inPiece, null);
         }
 
         /** One with nothing said of how its piece's template has it. */
         public Listed(BlockPos world, Spot spot, Kind kind, BlockState before, CompoundTag beforeData, BlockState after, CompoundTag afterData) {
-            this(world, spot, kind, before, beforeData, after, afterData, null);
+            this(world, spot, kind, before, beforeData, after, afterData, null, null);
         }
     }
 
@@ -591,10 +601,11 @@ public final class PlacedStructure {
         return new Changes(out, listed, copies);
     }
 
-    /** A changed spot in a piece, now holding {@code now}, as the list of changes shows it. */
+    /** A changed spot in a piece, now holding {@code now}, as the list of changes shows it: before it, what Undo puts back. */
     private Listed listed(ServerLevel level, Change spot, Kind kind, BlockState now) {
-        return new Listed(spot.world(), Spot.of(spot), kind, spot.block(), BlockData.asPlaced(level, spot.world(), spot.block(), spot.nbt()),
-                now, data(level, spot.world()), inTemplate(spot.piece(), now));
+        BlockState before = expected(spot);
+        return new Listed(spot.world(), Spot.of(spot), kind, before, expectedData(level, spot), now, data(level, spot.world()),
+                inTemplate(spot.piece(), now), inTemplate(spot.piece(), before));
     }
 
     /**

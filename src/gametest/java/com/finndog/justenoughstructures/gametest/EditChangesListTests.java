@@ -170,6 +170,39 @@ public final class EditChangesListTests {
     }
 
     /**
+     * A spot changed and saved, then changed again before the next /reload, lists the saved block as what
+     * was there before, in the plot and in its piece's template, which is what Undo then puts back at
+     * every copy.
+     */
+    public static void editChangesListBeforeIsWhatWasSaved(GameTestHelper helper) {
+        List<EditDataTests.Target> spots = new ArrayList<>();
+        EditDataTests.play(helper, List.of(
+                plot -> {
+                    spots.add(EditDataTests.solid(plot, 1).get(0));
+                    plot.level().setBlock(plot.first(spots.get(0)), Blocks.GOLD_BLOCK.defaultBlockState(), EditDataTests.FLAGS);
+                    return true;
+                },
+                plot -> {
+                    plot.save(1, "the gold block");
+                    plot.level().setBlock(plot.first(spots.get(0)), Blocks.DIAMOND_BLOCK.defaultBlockState(), EditDataTests.FLAGS);
+                    return true;
+                },
+                plot -> {
+                    PlacedStructure.Listed diamond = inPiece(plot, EditSessions.changes(plot.player()), spots.get(0));
+                    check(diamond.before().is(Blocks.GOLD_BLOCK) && diamond.after().is(Blocks.DIAMOND_BLOCK)
+                                    && diamond.wasInPiece() != null && diamond.wasInPiece().is(Blocks.GOLD_BLOCK),
+                            "after the gold block's save, the diamond block put in its place is listed as " + name(diamond) + ", in the piece from " + diamond.wasInPiece());
+                    check(EditSessions.undo(plot.player(), List.of(diamond.world())).done(), "the undo was refused");
+                    for (BlockPos copy : plot.copies(spots.get(0))) {
+                        check(plot.level().getBlockState(copy).is(Blocks.GOLD_BLOCK), "undone, " + copy.toShortString() + " holds " + plot.level().getBlockState(copy));
+                    }
+                    check(EditSessions.changes(plot.player()).isEmpty(), "after the undo, the list holds " + names(EditSessions.changes(plot.player())));
+                    return true;
+                }), () -> {
+        });
+    }
+
+    /**
      * The desert pyramid is built by its code. A block of the pyramid taken away is listed as a change in
      * a code-built piece, and a chest of its hidden room, below the piece's box, as one outside the
      * pieces, with the chest and loot table the structure placed there. A save leaves both out.
@@ -250,7 +283,7 @@ public final class EditChangesListTests {
         List<PlacedStructure.Listed> listed = List.of(
                 new PlacedStructure.Listed(new BlockPos(1000, 70, -3), spot, PlacedStructure.Kind.IN_PIECE, Blocks.CHEST.defaultBlockState(), big,
                         Blocks.OAK_STAIRS.defaultBlockState().setValue(StairBlock.FACING, Direction.EAST), sign,
-                        Blocks.OAK_STAIRS.defaultBlockState().setValue(StairBlock.FACING, Direction.SOUTH)),
+                        Blocks.OAK_STAIRS.defaultBlockState().setValue(StairBlock.FACING, Direction.SOUTH), Blocks.CHEST.defaultBlockState()),
                 new PlacedStructure.Listed(new BlockPos(-1, -64, 9), spot, PlacedStructure.Kind.LOCKED_JIGSAW, Blocks.JIGSAW.defaultBlockState(), null,
                         Blocks.STRUCTURE_VOID.defaultBlockState(), null),
                 new PlacedStructure.Listed(new BlockPos(2, 3, 4), null, PlacedStructure.Kind.OUTSIDE, Blocks.AIR.defaultBlockState(), null, null, null),
