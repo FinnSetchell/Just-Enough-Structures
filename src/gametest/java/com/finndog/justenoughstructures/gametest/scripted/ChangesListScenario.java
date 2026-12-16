@@ -1,70 +1,80 @@
 package com.finndog.justenoughstructures.gametest.scripted;
 
-import static com.finndog.justenoughstructures.gametest.scripted.Director.click;
 import static com.finndog.justenoughstructures.gametest.scripted.Director.chain;
+import static com.finndog.justenoughstructures.gametest.scripted.Director.click;
 import static com.finndog.justenoughstructures.gametest.scripted.Director.dragBy;
 import static com.finndog.justenoughstructures.gametest.scripted.Director.dragTo;
-import static com.finndog.justenoughstructures.gametest.scripted.Director.skipIf;
 import static com.finndog.justenoughstructures.gametest.scripted.Director.moveTo;
 import static com.finndog.justenoughstructures.gametest.scripted.Director.pause;
 import static com.finndog.justenoughstructures.gametest.scripted.Director.pressKey;
 import static com.finndog.justenoughstructures.gametest.scripted.Director.run;
 import static com.finndog.justenoughstructures.gametest.scripted.Director.shoot;
+import static com.finndog.justenoughstructures.gametest.scripted.Director.skipIf;
 import static com.finndog.justenoughstructures.gametest.scripted.Director.until;
 import static com.finndog.justenoughstructures.gametest.scripted.Director.wheel;
 import static com.finndog.justenoughstructures.gametest.scripted.EditReview.check;
 import static com.finndog.justenoughstructures.gametest.scripted.EditReview.command;
 import static com.finndog.justenoughstructures.gametest.scripted.EditReview.onServer;
 import static com.finndog.justenoughstructures.gametest.scripted.EditReview.serverUntil;
-import static com.finndog.justenoughstructures.gametest.scripted.EditReview.widget;
+import static com.finndog.justenoughstructures.gametest.scripted.Review.label;
 import static com.finndog.justenoughstructures.gametest.scripted.Screens.offset;
 
 import com.finndog.justenoughstructures.Ids;
 import com.finndog.justenoughstructures.JustEnoughStructures;
-import com.finndog.justenoughstructures.client.screen.ChangeRows;
 import com.finndog.justenoughstructures.client.screen.ChangesScreen;
+import com.finndog.justenoughstructures.overrides.BlockPatches;
+import com.finndog.justenoughstructures.overrides.LootOverrides;
+import com.finndog.justenoughstructures.overrides.MobPatches;
 import com.finndog.justenoughstructures.server.EditPlots;
 import com.finndog.justenoughstructures.server.EditSessions;
 import com.finndog.justenoughstructures.server.PlacedStructure;
 import com.mojang.blaze3d.platform.InputConstants;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
-import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.entity.monster.Zombie;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
 
 /**
- * The Your changes list, opened in a real edit plot of the pillager outpost after changing it on the
+ * The Your changes screen, opened in a real edit plot of the pillager outpost after changing it on the
  * server: three blocks of one kind made gold, one of another taken out, one in another piece, a locked
- * jigsaw where there's one, and glass put outside every piece. Then its rows are hovered, shown and
- * clicked, the popup stepped through and one block undone from it, the preview turned, panned, zoomed
- * and shown as it was, the changes in no piece picked, a whole row undone, a piece's only change undone
- * from its popup, and the rest undone down to an empty list. The plot is discarded and left at the end.
+ * jigsaw where there's one, glass put outside every piece, and a zombie added. Its tabs, a tooltip, the
+ * views and the preview's camera are looked at; the gold row's tour is stepped through and one block
+ * discarded from it; the gold row discarded and kept as a whole; the jigsaw's Keep refused; the
+ * zombie's tour; a change made meanwhile comes in with the choices kept; Keep all; then Save puts the
+ * gold back and saves the rest, into a folder of the scenario's own. Discard all ends it, and the plot
+ * is left.
  */
 final class ChangesListScenario {
     private static final ResourceLocation OUTPOST = Ids.parse("minecraft:pillager_outpost");
     private static final int FLAGS = Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE;
-    private static final int ROW = 20;
-    private static final int HEADER = 13;
     private static final int GOLD = 3;
 
     /** What the server changed, for the checks: each kind of change's block before. */
     private static final Map<String, Block> MADE = new LinkedHashMap<>();
+    /** The folder saves go to while the scenario runs. */
+    private static Path folder;
 
     private ChangesListScenario() {
     }
 
     static Director build(Minecraft mc) {
         boolean advanced = mc.options.advancedItemTooltips;
+        String keep = label("screen.justenoughstructures.changes.keep");
+        String discard = label("screen.justenoughstructures.changes.discard");
+        String gold = Blocks.GOLD_BLOCK.getName().getString();
         Director d = new Director(mc);
         d.then(run(MADE::clear))
                 .then(command(mc, "jes edit load " + OUTPOST))
@@ -76,145 +86,160 @@ final class ChangesListScenario {
                 .then(command(mc, "jes edit changes"))
                 .then(until(() -> list(mc) != null, 400))
                 .then(check(() -> list(mc) != null, () -> "/jes edit changes didn't open the list, " + mc.screen + " is open"))
-                .then(until(() -> previewShown(mc), 600))
-                .then(check(() -> previewShown(mc), () -> "the first piece's preview never came"))
-                .then(check(() -> groups(mc).size() >= 2 && rowCount(mc) >= 3, () -> "the list has " + describe(mc)))
+                .then(until(() -> Review.previewShown(list(mc)), 600))
+                .then(check(() -> Review.previewShown(list(mc)), () -> "the first piece's preview never came"))
+                .then(check(() -> Review.tab(list(mc)).equals("BLOCKS") && Review.shown(list(mc)).size() >= 3, () -> "the Blocks tab has " + describe(mc)))
+                .then(check(() -> tabs(mc).contains("MOBS"), () -> "no Mobs tab for the zombie: " + describe(mc)))
+                .then(check(() -> goldGroup(mc) != null && Review.items(goldGroup(mc)).size() == GOLD && Review.decided(list(mc), goldGroup(mc), true) == GOLD,
+                        () -> "the gold row isn't " + GOLD + " blocks kept: " + describe(mc)))
                 .then(pause(30))
                 .then(shoot("cl01_list"))
-                // The gold row's tooltip, with the ids advanced tooltips add.
+                // The tooltip of the gold row's second slot: the gold block alone, with its id.
                 .then(run(() -> mc.options.advancedItemTooltips = true))
-                .then(moveTo(() -> rowSpot(mc, goldRow(mc)), 12))
+                .then(moveTo(() -> Review.slot(list(mc), goldRow(mc), true), 12))
                 .then(pause(10))
-                .then(shoot("cl02_row_tooltip"))
+                .then(check(() -> Review.tooltip(list(mc)).size() >= 2 && Review.tooltip(list(mc)).get(0).equals(gold)
+                                && Review.tooltip(list(mc)).contains("minecraft:gold_block") && Review.tooltip(list(mc)).stream().noneMatch(line -> line.equals(net.minecraft.core.registries.BuiltInRegistries.BLOCK.getKey(MADE.get("gold")).toString())),
+                        () -> "the gold slot's tooltip is " + Review.tooltip(list(mc))))
+                .then(shoot("cl02_tooltip"))
+                .then(moveTo(() -> Review.slot(list(mc), goldRow(mc), false), 6))
+                .then(pause(6))
+                .then(check(() -> !Review.tooltip(list(mc)).isEmpty() && !Review.tooltip(list(mc)).get(0).equals(gold),
+                        () -> "the first slot's tooltip is the gold one: " + Review.tooltip(list(mc))))
                 // Before and after.
-                .then(moveTo(() -> widget(list(mc), "beforeButton"), 10))
+                .then(moveTo(() -> Review.viewButton(list(mc), 0), 10))
                 .then(click())
                 .then(pause(10))
-                .then(check(() -> Reflect.get(list(mc), "showingBefore").equals(true), () -> "Before didn't show the piece as it was"))
+                .then(check(() -> Review.view(list(mc)) == 0, () -> "Before didn't show the piece as it was"))
                 .then(shoot("cl03_before"))
-                .then(moveTo(() -> widget(list(mc), "afterButton"), 10))
+                .then(moveTo(() -> Review.viewButton(list(mc), 1), 10))
                 .then(click())
                 .then(pause(6))
-                .then(check(() -> Reflect.get(list(mc), "showingBefore").equals(false), () -> "After didn't show the piece as it is"))
-                // Turned and zoomed by hand.
-                .then(moveTo(() -> previewMiddle(mc), 10))
+                .then(check(() -> Review.view(list(mc)) == 1, () -> "After didn't show the piece as it is"))
+                // Turned and zoomed by hand, and panned.
+                .then(moveTo(() -> Review.previewMiddle(list(mc)), 10))
                 .then(dragBy(-80, 20, 16))
                 .then(wheel(2))
+                .then(dragTo(() -> offset(Review.previewMiddle(list(mc)), 30, 10), 10, InputConstants.MOUSE_BUTTON_RIGHT))
                 .then(pause(10))
-                .then(shoot("cl04_turned"))
-                // Show on the gold row: only its blocks tinted, the camera turned to them.
-                .then(moveTo(() -> rowButton(mc, goldRow(mc), "screen.justenoughstructures.changes.show"), 12))
+                // The gold row's tour: its first block, then on and back.
+                .then(moveTo(() -> Review.rowSpot(list(mc), goldRow(mc)), 10))
                 .then(click())
                 .then(pause(30))
-                .then(check(() -> Reflect.get(list(mc), "shownRow") != null && popup(mc) == null, () -> "Show didn't pick the gold row alone"))
-                .then(shoot("cl05_show_row"))
-                // Clicking the row opens its first block, and the arrows go through the rest.
-                .then(moveTo(() -> rowSpot(mc, goldRow(mc)), 10))
+                .then(check(() -> Review.popup(list(mc)) != null && Review.tourIndex(list(mc)) == 0 && Reflect.getInt(Review.popup(list(mc)), "count") == GOLD,
+                        () -> "the gold row's tour isn't at its first of " + GOLD + " blocks"))
+                .then(shoot("cl04_tour"))
+                .then(moveTo(() -> Review.popupButton(list(mc), label("screen.justenoughstructures.popup_next")), 10))
                 .then(click())
                 .then(pause(30))
-                .then(check(() -> popup(mc) != null && popupIndex(mc) == 0 && Reflect.getInt(popup(mc), "count") == GOLD,
-                        () -> "the gold row's popup isn't at its first of " + GOLD + " blocks: " + popup(mc)))
-                .then(shoot("cl06_popup"))
-                .then(moveTo(() -> widget(list(mc), "popupNext"), 10))
-                .then(click())
-                .then(pause(30))
-                .then(check(() -> popupIndex(mc) == 1, () -> "the popup's next arrow went to block " + popupIndex(mc)))
-                .then(shoot("cl07_popup_next"))
-                .then(moveTo(() -> widget(list(mc), "popupPrev"), 10))
+                .then(check(() -> Review.tourIndex(list(mc)) == 1, () -> "the next arrow went to block " + Review.tourIndex(list(mc))))
+                .then(shoot("cl05_tour_next"))
+                // Discard for this block alone.
+                .then(moveTo(() -> Review.popupButton(list(mc), discard), 10))
                 .then(click())
                 .then(pause(10))
-                .then(check(() -> popupIndex(mc) == 0, () -> "the popup's back arrow went to block " + popupIndex(mc)))
-                .then(moveTo(() -> widget(list(mc), "popupShow"), 10))
+                .then(check(() -> Review.decided(list(mc), goldGroup(mc), false) == 1 && Review.decided(list(mc), goldGroup(mc), true) == GOLD - 1,
+                        () -> "Discard in the tour decided " + Review.decided(list(mc), goldGroup(mc), false) + " gold blocks"))
+                .then(moveTo(() -> Review.popupButton(list(mc), label("screen.justenoughstructures.popup_previous")), 10))
                 .then(click())
-                .then(pause(20))
-                // Undo from the popup: the block goes back, the list comes again, and the popup stays on the row.
-                .then(moveTo(() -> widget(list(mc), "popupUndo"), 10))
-                .then(click())
-                .then(until(() -> rowSize(mc, Blocks.GOLD_BLOCK) == GOLD - 1, 200))
-                .then(pause(30))
-                .then(check(() -> rowSize(mc, Blocks.GOLD_BLOCK) == GOLD - 1 && popup(mc) != null && Reflect.getInt(popup(mc), "count") == GOLD - 1,
-                        () -> "undoing one block left " + describe(mc) + ", popup " + popup(mc)))
-                .then(shoot("cl08_block_undone"))
+                .then(pause(10))
+                .then(check(() -> Review.tourIndex(list(mc)) == 0, () -> "the back arrow went to block " + Review.tourIndex(list(mc))))
+                .then(moveTo(() -> Review.slot(list(mc), goldRow(mc), true), 4))
+                .then(moveTo(() -> popupSlot(mc, true), 10))
+                .then(pause(6))
+                .then(check(() -> !Review.tooltip(list(mc)).isEmpty() && Review.tooltip(list(mc)).get(0).equals(gold), () -> "the popup's gold slot says " + Review.tooltip(list(mc))))
+                .then(shoot("cl06_tour_block_discarded"))
                 .then(pressKey(InputConstants.KEY_ESCAPE))
                 .then(pause(10))
-                .then(check(() -> list(mc) != null && popup(mc) == null, () -> "Escape didn't close only the popup: " + mc.screen))
+                .then(check(() -> list(mc) != null && Review.popup(list(mc)) == null, () -> "Escape didn't end only the tour: " + mc.screen))
                 .then(run(() -> mc.options.advancedItemTooltips = advanced))
-                // The changes in no piece, as loose blocks.
-                .then(moveTo(() -> header(mc, looseGroup(mc)), 10))
+                // The whole row: Discard, then Keep, then Discard again.
+                .then(rowClick(mc, discard))
+                .then(check(() -> Review.decided(list(mc), goldGroup(mc), false) == GOLD, () -> "the row's Discard left " + describe(mc)))
+                .then(shoot("cl07_row_discarded"))
+                .then(rowClick(mc, keep))
+                .then(check(() -> Review.decided(list(mc), goldGroup(mc), true) == GOLD, () -> "the row's Keep left " + describe(mc)))
+                .then(rowClick(mc, discard))
+                // The locked jigsaw: listed once, Keep refused with the reason.
+                .then(skipIf(() -> !MADE.containsKey("lapis"), chain(
+                        check(() -> Review.items(Review.shown(list(mc)).get(jigsawRow(mc))).size() == 1, () -> "the jigsaw is listed more than once: " + describe(mc)),
+                        check(() -> !Review.rowButton(list(mc), jigsawRow(mc), keep).acts() && Review.rowButton(list(mc), jigsawRow(mc), discard).acts(),
+                                () -> "the jigsaw's Keep can be pressed, or its Discard can't"),
+                        check(() -> Review.decided(list(mc), Review.shown(list(mc)).get(jigsawRow(mc)), null) == 1, () -> "the jigsaw starts decided"),
+                        moveTo(() -> Review.rowButton(list(mc), jigsawRow(mc), keep).centre(), 10),
+                        pause(10),
+                        check(() -> Review.tooltip(list(mc)).contains(label("screen.justenoughstructures.changes.jigsaw")), () -> "Keep says " + Review.tooltip(list(mc))),
+                        shoot("cl08_jigsaw"))))
+                // The zombie: its tab, Discard refused, and its tour in the piece as it is now.
+                .then(moveTo(() -> Review.tabSpot(list(mc), "MOBS"), 10))
                 .then(click())
-                .then(until(() -> previewShown(mc), 200))
-                .then(pause(20))
-                .then(check(() -> Reflect.getInt(list(mc), "shownGroup") == looseGroup(mc) && previewShown(mc),
-                        () -> "picking the changes in no piece showed group " + Reflect.getInt(list(mc), "shownGroup")))
-                .then(moveTo(() -> rowSpot(mc, firstRowOf(mc, looseGroup(mc))), 10))
                 .then(pause(10))
-                .then(shoot("cl09_no_piece"))
-                // Back to the gold row's piece, then its name again for every change in it.
-                .then(moveTo(() -> header(mc, groupOf(mc, Blocks.GOLD_BLOCK)), 10))
+                .then(check(() -> Review.tab(list(mc)).equals("MOBS") && !Review.rowButton(list(mc), 0, discard).acts(), () -> "the Mobs tab has " + describe(mc)))
+                .then(moveTo(() -> Review.rowSpot(list(mc), 0), 10))
                 .then(click())
-                .then(until(() -> previewShown(mc), 200))
-                .then(pause(10))
-                .then(moveTo(() -> rowSpot(mc, goldRow(mc)), 10))
-                .then(click())
-                .then(pause(10))
-                .then(moveTo(() -> header(mc, groupOf(mc, Blocks.GOLD_BLOCK)), 10))
-                .then(click())
-                .then(pause(10))
-                .then(check(() -> popup(mc) == null && Reflect.get(list(mc), "shownRow") == null, () -> "the piece's name didn't show all its changes again"))
-                // Undo a whole row: the gold row goes.
-                .then(moveTo(() -> rowButton(mc, goldRow(mc), "screen.justenoughstructures.changes.undo"), 10))
-                .then(click())
-                .then(until(() -> rowSize(mc, Blocks.GOLD_BLOCK) == 0, 200))
+                .then(until(() -> Review.previewShown(list(mc)), 200))
                 .then(pause(30))
-                .then(check(() -> rowSize(mc, Blocks.GOLD_BLOCK) == 0, () -> "Undo, every block left " + describe(mc)))
-                .then(moveTo(() -> previewMiddle(mc), 10))
-                .then(pause(6))
-                .then(shoot("cl10_row_undone"))
-                // Undo from the popup on the only change in its piece: the piece goes from the list.
-                .then(moveTo(() -> rowSpot(mc, rowTo(mc, Blocks.EMERALD_BLOCK)), 10))
+                .then(check(() -> Review.popup(list(mc)) != null && Review.view(list(mc)) == 1, () -> "the zombie's tour isn't open in After"))
+                .then(shoot("cl09_mob_tour"))
+                .then(moveTo(() -> Review.popupButton(list(mc), label("gui.done")), 10))
                 .then(click())
-                .then(pause(20))
-                .then(check(() -> popup(mc) != null, () -> "the emerald row's popup didn't open"))
-                .then(moveTo(() -> widget(list(mc), "popupUndo"), 10))
-                .then(click())
-                .then(until(() -> rowSize(mc, Blocks.EMERALD_BLOCK) == 0, 200))
-                .then(until(() -> previewShown(mc), 200))
-                .then(pause(20))
-                .then(check(() -> rowSize(mc, Blocks.EMERALD_BLOCK) == 0 && popup(mc) == null && Reflect.getInt(list(mc), "shownGroup") == 0,
-                        () -> "undoing the piece's last change left " + describe(mc) + ", popup " + popup(mc)))
-                .then(shoot("cl11_piece_gone"))
-                // Panned with the right button, and the wheel over the list.
-                .then(moveTo(() -> previewMiddle(mc), 10))
-                .then(dragTo(() -> offset(previewMiddle(mc), 50, 20), 12, InputConstants.MOUSE_BUTTON_RIGHT))
-                .then(moveTo(() -> rowSpot(mc, 0), 10))
-                .then(wheel(-1))
                 .then(pause(6))
-                // Every change left undone, one row at a time, down to an empty list.
-                .then(undoFirst(mc))
-                .then(undoFirst(mc))
-                .then(undoFirst(mc))
-                .then(undoFirst(mc))
+                .then(moveTo(() -> Review.tabSpot(list(mc), "BLOCKS"), 10))
+                .then(click())
+                .then(pause(10))
+                // Someone changes the plot meanwhile: the list comes again where it is, the choices kept.
+                .then(onServer(mc, ChangesListScenario::changeMore))
+                .then(command(mc, "jes edit changes"))
+                .then(until(() -> list(mc) != null && rowWith(mc, Blocks.DIAMOND_BLOCK.getName().getString()) >= 0, 200))
                 .then(pause(20))
-                .then(check(() -> groups(mc).isEmpty(), () -> "undoing every row left " + describe(mc)))
-                .then(shoot("cl12_nothing_left"))
-                // Discard throws the rest away and closes the list; then back out of the plot.
-                .then(moveTo(() -> buttonLabelled(mc, "screen.justenoughstructures.changes.discard"), 10))
+                .then(check(() -> rowWith(mc, Blocks.DIAMOND_BLOCK.getName().getString()) >= 0 && Review.decided(list(mc), goldGroup(mc), false) == GOLD,
+                        () -> "the update left " + describe(mc)))
+                .then(shoot("cl10_update"))
+                // Keep all, then the gold row discarded again for the save.
+                .then(moveTo(() -> Review.centre(Review.button(list(mc), label("screen.justenoughstructures.changes.keep_all"))), 10))
+                .then(click())
+                .then(pause(6))
+                .then(check(() -> Review.decidedAll(list(mc), false) == 0, () -> "Keep all left " + Review.decidedAll(list(mc), false) + " discarded"))
+                .then(rowClick(mc, discard))
+                .then(pause(10))
+                .then(shoot("cl11_before_save"))
+                // Save: the gold put back at every copy, the rest saved, the list closed.
+                .then(onServer(mc, server -> useFolder()))
+                .then(moveTo(() -> Review.centre(saveButton(mc)), 10))
+                .then(click())
+                .then(until(() -> mc.screen == null, 200))
+                .then(check(() -> mc.screen == null, () -> "Save left " + mc.screen + " open"))
+                .then(serverUntil(mc, server -> EditSessions.changes(EditReview.player(mc, server)).stream()
+                        .noneMatch(change -> change.after() != null && change.after().is(Blocks.GOLD_BLOCK)), 400, "the discarded gold to be put back"))
+                .then(check(() -> Files.exists(folder.resolve("blocks.json")), () -> "Save wrote nothing to " + folder))
+                // Discard all: everything thrown away and the outpost placed again.
+                .then(command(mc, "jes edit changes"))
+                .then(until(() -> list(mc) != null, 400))
+                .then(pause(20))
+                .then(moveTo(() -> Review.centre(Review.button(list(mc), label("screen.justenoughstructures.changes.discard_all"))), 10))
                 .then(click())
                 .then(until(() -> mc.screen == null, 100))
-                .then(check(() -> mc.screen == null, () -> "Discard left " + mc.screen + " open"))
+                .then(check(() -> mc.screen == null, () -> "Discard all left " + mc.screen + " open"))
                 .then(serverUntil(mc, server -> EditSessions.changes(EditReview.player(mc, server)).isEmpty(), 400, "the discard to put the outpost back"))
                 .then(command(mc, "jes edit leave"))
                 .then(serverUntil(mc, server -> EditPlots.level(server) != EditReview.player(mc, server).level(), 400, "the player to leave the plot"))
+                .then(onServer(mc, server -> leaveFolder()))
                 .then(run(() -> JustEnoughStructures.LOGGER.info("CHANGES_LIST done: {}", MADE.keySet())));
         return d;
     }
+
+    /** Clicks a button on the gold row and waits a moment. */
+    private static Director.Action rowClick(Minecraft mc, String label) {
+        return chain(moveTo(() -> Review.rowButton(list(mc), goldRow(mc), label).centre(), 10), click(), pause(6));
+    }
+
 
     // ------------------------------------------------------------------ the changes, made on the server
 
     /**
      * Makes the changes: three spots of the most common plain block in one piece made gold, a spot of
      * another kind there taken out, one spot in another piece made emerald where there is one, and glass
-     * in the air outside every piece.
+     * in the air outside every piece, and a zombie where the block was taken out.
      */
     private static void change(MinecraftServer server) {
         PlacedStructure placed = EditSessions.placed(OUTPOST);
@@ -258,6 +283,12 @@ final class ChangesListScenario {
         BlockPos outPos = takenOut == common ? new ArrayList<>(mainBlocks.get(common).values()).get(GOLD) : mainBlocks.get(takenOut).values().iterator().next();
         level.setBlock(outPos, Blocks.AIR.defaultBlockState(), FLAGS);
         MADE.put("air", takenOut);
+        // A zombie added where the block was taken out, standing still.
+        Zombie zombie = new Zombie(level);
+        zombie.setPos(outPos.getX() + 0.5, outPos.getY(), outPos.getZ() + 0.5);
+        zombie.setNoAi(true);
+        zombie.setPersistenceRequired();
+        level.addFreshEntity(zombie);
         String mainPiece = main;
         byPiece.entrySet().stream().filter(piece -> !piece.getKey().equals(mainPiece)).findFirst().ifPresent(other -> {
             Map.Entry<Block, Map<PlacedStructure.Spot, BlockPos>> block = other.getValue().entrySet().iterator().next();
@@ -289,145 +320,96 @@ final class ChangesListScenario {
         JustEnoughStructures.LOGGER.info("CHANGES_LIST made {} in {}, glass at {}", MADE, main, outside);
     }
 
+    /** One more change, as another player in the plot might make: a spot of the main block made diamond. */
+    private static void changeMore(MinecraftServer server) {
+        PlacedStructure placed = EditSessions.placed(OUTPOST);
+        ServerLevel level = EditPlots.level(server);
+        BoundingBox shown = placed.shown();
+        Block common = MADE.get("gold");
+        for (BlockPos pos : BlockPos.betweenClosed(shown.minX(), shown.minY(), shown.minZ(), shown.maxX(), shown.maxY(), shown.maxZ())) {
+            PlacedStructure.Change owner = placed.spotAt(pos);
+            if (owner != null && level.getBlockState(pos).is(common) && owner.block().is(common)) {
+                level.setBlock(pos, Blocks.DIAMOND_BLOCK.defaultBlockState(), FLAGS);
+                return;
+            }
+        }
+        throw new IllegalStateException("No spot of " + common + " left to make diamond");
+    }
+
+    /** Saves go to a folder of the scenario's own, so the mod's pieces are left as they are. */
+    private static void useFolder() {
+        try {
+            folder = Files.createTempDirectory("jes-changes-scenario");
+        } catch (IOException e) {
+            throw new IllegalStateException("Couldn't make a folder for the save", e);
+        }
+        LootOverrides.setFolder(folder);
+        BlockPatches.reloaded();
+        MobPatches.reloaded();
+    }
+
+    private static void leaveFolder() {
+        LootOverrides.setFolder(null);
+        BlockPatches.reloaded();
+        MobPatches.reloaded();
+    }
+
     // ------------------------------------------------------------------ reading the list
 
     private static ChangesScreen list(Minecraft mc) {
         return mc.screen instanceof ChangesScreen s ? s : null;
     }
 
-    @SuppressWarnings("unchecked")
-    private static List<ChangeRows.Group> groups(Minecraft mc) {
-        return (List<ChangeRows.Group>) Reflect.get(list(mc), "groups");
-    }
-
-    private static int rowCount(Minecraft mc) {
-        return groups(mc).stream().mapToInt(group -> group.rows().size()).sum();
+    private static List<String> tabs(Minecraft mc) {
+        return Review.groups(list(mc)).stream().map(group -> String.valueOf(Review.part(group, "tab"))).distinct().toList();
     }
 
     private static String describe(Minecraft mc) {
-        StringBuilder out = new StringBuilder();
-        for (ChangeRows.Group group : groups(mc)) {
-            out.append(group.inPiece() ? group.template() + "#" + group.palette() : "in no piece").append(": ");
-            for (ChangeRows.Row row : group.rows()) {
-                out.append(row.before()).append(" to ").append(row.after()).append(" x").append(row.changes().size()).append(", ");
+        if (list(mc) == null) {
+            return "no list";
+        }
+        List<String> out = new ArrayList<>();
+        for (Object group : Review.groups(list(mc))) {
+            out.add(Review.part(group, "tab") + " " + Review.part(group, "piece") + ": " + Review.name(group) + " x" + Review.items(group).size()
+                    + " (" + Review.decided(list(mc), group, true) + " kept, " + Review.decided(list(mc), group, false) + " discarded)");
+        }
+        return String.join("; ", out);
+    }
+
+    /** The index, in the open tab, of the row whose name has this text, or -1. */
+    private static int rowWith(Minecraft mc, String text) {
+        List<?> shown = Review.shown(list(mc));
+        for (int i = 0; i < shown.size(); i++) {
+            if (Review.name(shown.get(i)).contains(text)) {
+                return i;
             }
         }
-        return out.toString();
+        return -1;
     }
 
-    private static boolean previewShown(Minecraft mc) {
-        Object preview = list(mc) == null ? null : Reflect.get(list(mc), "preview");
-        return preview != null && Reflect.call(preview, "view") != null;
-    }
-
-    private static Object popup(Minecraft mc) {
-        return Reflect.get(list(mc), "popup");
-    }
-
-    private static int popupIndex(Minecraft mc) {
-        Object popup = popup(mc);
-        return popup == null ? -1 : Reflect.getInt(popup, "index");
-    }
-
-    /** The index, over every group, of the row of blocks made gold. */
+    /** The row of blocks made gold, in the open tab. */
     private static int goldRow(Minecraft mc) {
-        return rowTo(mc, Blocks.GOLD_BLOCK);
+        return Review.row(list(mc), " → " + Blocks.GOLD_BLOCK.getName().getString());
     }
 
-    /** Undoes the first row with its Undo button, if there's one, and waits for the list to come again without it. */
-    private static Director.Action undoFirst(Minecraft mc) {
-        int[] before = {0};
-        return skipIf(() -> list(mc) == null || rowCount(mc) == 0, chain(
-                run(() -> before[0] = rowCount(mc)),
-                moveTo(() -> rowButton(mc, 0, "screen.justenoughstructures.changes.undo"), 8),
-                click(),
-                until(() -> rowCount(mc) < before[0], 200),
-                check(() -> rowCount(mc) < before[0], () -> "Undo, every block on the first row left " + describe(mc)),
-                pause(10)));
+    private static Object goldGroup(Minecraft mc) {
+        return Review.groups(list(mc)).stream().filter(group -> Review.name(group).endsWith(" → " + Blocks.GOLD_BLOCK.getName().getString())).findFirst().orElse(null);
     }
 
-    private static int rowTo(Minecraft mc, Block after) {
-        int index = 0;
-        for (ChangeRows.Group group : groups(mc)) {
-            for (ChangeRows.Row row : group.rows()) {
-                if (row.after() == after) {
-                    return index;
-                }
-                index++;
-            }
-        }
-        throw new IllegalStateException("No row to " + after + " in " + describe(mc));
+    private static int jigsawRow(Minecraft mc) {
+        return Review.row(list(mc), Blocks.LAPIS_BLOCK.getName().getString());
     }
 
-    private static int rowSize(Minecraft mc, Block after) {
-        return groups(mc).stream().flatMap(group -> group.rows().stream()).filter(row -> row.after() == after)
-                .mapToInt(row -> row.changes().size()).sum();
+    /** The middle of one of the tour popup's two slots. */
+    private static int[] popupSlot(Minecraft mc, boolean after) {
+        Object popup = Review.popup(list(mc));
+        return new int[]{Reflect.getInt(popup, "x") + (after ? 44 : 8) + 8, Reflect.getInt(popup, "y") + 18 + 8};
     }
 
-    private static int groupOf(Minecraft mc, Block after) {
-        List<ChangeRows.Group> groups = groups(mc);
-        for (int i = 0; i < groups.size(); i++) {
-            if (groups.get(i).rows().stream().anyMatch(row -> row.after() == after)) {
-                return i;
-            }
-        }
-        throw new IllegalStateException("No group has a row to " + after + ": " + describe(mc));
-    }
-
-    private static int looseGroup(Minecraft mc) {
-        List<ChangeRows.Group> groups = groups(mc);
-        for (int i = 0; i < groups.size(); i++) {
-            if (!groups.get(i).inPiece()) {
-                return i;
-            }
-        }
-        throw new IllegalStateException("No changes in no piece: " + describe(mc));
-    }
-
-    private static int firstRowOf(Minecraft mc, int group) {
-        int index = 0;
-        for (int i = 0; i < group; i++) {
-            index += groups(mc).get(i).rows().size();
-        }
-        return index;
-    }
-
-    @SuppressWarnings("unchecked")
-    private static int[] rowSpot(Minecraft mc, int index) {
-        List<int[]> spots = (List<int[]>) Reflect.get(list(mc), "rowSpots");
-        if (index >= spots.size()) {
-            throw new IllegalStateException("Row " + index + " isn't drawn; " + spots.size() + " are");
-        }
-        return spots.get(index);
-    }
-
-    /** One of a row's buttons, found by the label it's drawn with. */
-    private static int[] rowButton(Minecraft mc, int index, String key) {
-        String label = Component.translatable(key).getString();
-        EditReview.Spot row = EditReview.rows(list(mc), ROW).get(index);
-        return EditReview.on(list(mc), row).stream().filter(spot -> label.equals(spot.label())).findFirst().map(EditReview.Spot::centre)
-                .orElseThrow(() -> new IllegalStateException("Row " + index + " has no " + label + " button"));
-    }
-
-    private static int[] header(Minecraft mc, int group) {
-        List<EditReview.Spot> headers = EditReview.rows(list(mc), HEADER);
-        if (group >= headers.size()) {
-            throw new IllegalStateException("Group " + group + "'s name isn't drawn; " + headers.size() + " are");
-        }
-        return headers.get(group).centre();
-    }
-
-    private static int[] previewMiddle(Minecraft mc) {
-        Object preview = Reflect.get(list(mc), "preview");
-        int x = Reflect.getInt(preview, "x"), y = Reflect.getInt(preview, "y"), w = Reflect.getInt(preview, "width"), h = Reflect.getInt(preview, "height");
-        return new int[]{x + w / 2, y + h / 2};
-    }
-
-    private static int[] buttonLabelled(Minecraft mc, String key) {
-        String label = Component.translatable(key).getString();
+    private static net.minecraft.client.gui.components.Button saveButton(Minecraft mc) {
+        String start = label("screen.justenoughstructures.changes.save").replace("%s", "").trim();
         return list(mc).children().stream().filter(child -> child instanceof net.minecraft.client.gui.components.Button button
-                        && button.getMessage().getString().equals(label)).map(child -> (net.minecraft.client.gui.components.Button) child)
-                .findFirst().map(button -> new int[]{button.getX() + button.getWidth() / 2, button.getY() + button.getHeight() / 2})
-                .orElseThrow(() -> new IllegalStateException("No " + label + " button on the list"));
+                        && button.getMessage().getString().startsWith(start)).map(child -> (net.minecraft.client.gui.components.Button) child)
+                .findFirst().orElseThrow(() -> new IllegalStateException("No Save button"));
     }
 }

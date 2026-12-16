@@ -4,6 +4,7 @@ import static com.finndog.justenoughstructures.gametest.scripted.Director.click;
 import static com.finndog.justenoughstructures.gametest.scripted.Director.dragBy;
 import static com.finndog.justenoughstructures.gametest.scripted.Director.moveTo;
 import static com.finndog.justenoughstructures.gametest.scripted.Director.pause;
+import static com.finndog.justenoughstructures.gametest.scripted.Director.pressKey;
 import static com.finndog.justenoughstructures.gametest.scripted.Director.pressBrowserKey;
 import static com.finndog.justenoughstructures.gametest.scripted.Director.run;
 import static com.finndog.justenoughstructures.gametest.scripted.Director.settle;
@@ -23,6 +24,7 @@ import com.finndog.justenoughstructures.Ids;
 import com.finndog.justenoughstructures.JustEnoughStructures;
 import com.finndog.justenoughstructures.client.FoundIn;
 import com.finndog.justenoughstructures.client.screen.ChoicesScreen;
+import com.mojang.blaze3d.platform.InputConstants;
 import com.finndog.justenoughstructures.client.screen.NeedsLook;
 import com.finndog.justenoughstructures.mixin.StructureTemplateAccessor;
 import com.finndog.justenoughstructures.overrides.BlockPatches;
@@ -67,6 +69,8 @@ final class ChoicesScenario {
     }
 
     static Director build(Minecraft mc) {
+        String mine = label("screen.justenoughstructures.choices.mine");
+        String mods = label("screen.justenoughstructures.choices.theirs");
         Director d = new Director(mc);
         // A piece notes what doesn't fit as it loads, so the game reloads, as after an update.
         d.then(onServer(mc, ChoicesScenario::misfit))
@@ -91,105 +95,126 @@ final class ChoicesScenario {
                 .then(pause(30))
                 .then(check(() -> entries(mc).size() >= 2, () -> "Needs a look lists " + entries(mc)))
                 .then(shoot("ch01_needs_look"))
-                // The shipwreck's changes.
+                // The shipwreck's changes: blocks and mobs, nothing decided.
                 .then(moveTo(() -> look(mc, WRECK), 12))
                 .then(click())
-                .then(until(() -> choices(mc) != null && previewShown(mc), 600))
-                .then(check(() -> choices(mc) != null && previewShown(mc), () -> "the shipwreck's choices didn't open with a preview: " + mc.screen))
-                .then(check(() -> rows(mc).size() == misfitRows(mc).size() && misfitRows(mc).stream().filter(misfit -> misfit.template().equals(WRECK)).count() == 5,
-                        () -> "the shipwreck's choices have " + rows(mc).size() + " rows drawn for " + misfitRows(mc)))
+                .then(until(() -> choices(mc) != null && Review.previewShown(choices(mc)), 600))
+                .then(check(() -> choices(mc) != null && Review.previewShown(choices(mc)), () -> "the shipwreck's choices didn't open with a preview: " + mc.screen))
+                .then(check(() -> Review.tab(choices(mc)).equals("BLOCKS") && tabs(mc).contains("MOBS") && Review.decidedAll(choices(mc), null) == items(mc)
+                        && !doneActive(mc), () -> "the shipwreck's choices are " + describe(mc)))
                 .then(pause(30))
                 .then(shoot("ch02_choices"))
-                .then(moveTo(() -> view(mc, 0), 10))
+                .then(moveTo(() -> Review.viewButton(choices(mc), 0), 10))
                 .then(click())
                 .then(pause(10))
-                .then(check(() -> showing(mc).equals("BEFORE"), () -> "Before the update shows " + showing(mc)))
+                .then(check(() -> Review.view(choices(mc)) == 0, () -> "Before the update didn't show"))
                 .then(shoot("ch03_before_update"))
-                .then(moveTo(() -> view(mc, 2), 10))
+                .then(moveTo(() -> Review.viewButton(choices(mc), 2), 10))
                 .then(click())
                 .then(pause(10))
-                .then(check(() -> showing(mc).equals("MODS"), () -> "The mod's now shows " + showing(mc)))
-                .then(moveTo(() -> previewMiddle(mc), 10))
+                .then(check(() -> Review.view(choices(mc)) == 2, () -> "The mod's now didn't show"))
+                .then(moveTo(() -> Review.previewMiddle(choices(mc)), 10))
                 .then(dragBy(60, -15, 12))
                 .then(wheel(2))
                 .then(pause(10))
                 .then(shoot("ch04_mods_now"))
-                .then(moveTo(() -> view(mc, 1), 10))
+                .then(moveTo(() -> Review.viewButton(choices(mc), 1), 10))
                 .then(click())
                 .then(pause(6))
-                // Each row picked, the mob's last, its spot tinted.
-                .then(moveTo(() -> rows(mc).get(1).centre(), 10))
+                // The first block row's tour, the mod's block hovered: its own tooltip alone.
+                .then(moveTo(() -> Review.rowSpot(choices(mc), blockRow(mc, 0)), 10))
+                .then(click())
+                .then(pause(30))
+                .then(check(() -> Review.popup(choices(mc)) != null, () -> "clicking the first block row didn't start its tour"))
+                .then(run(() -> mc.options.advancedItemTooltips = true))
+                .then(moveTo(() -> popupSlot(mc, true), 10))
+                .then(pause(10))
+                .then(check(() -> Review.tooltip(choices(mc)).stream().anyMatch(line -> line.startsWith("minecraft:"))
+                        && Review.tooltip(choices(mc)).stream().noneMatch(line -> line.equals("minecraft:gold_block")),
+                        () -> "the mod's slot's tooltip is " + Review.tooltip(choices(mc))))
+                .then(shoot("ch05_tour_tooltip"))
+                .then(run(() -> mc.options.advancedItemTooltips = false))
+                // Mine for that block alone, from the tour.
+                .then(moveTo(() -> Review.popupButton(choices(mc), mine), 10))
+                .then(click())
+                .then(pause(6))
+                .then(check(() -> Review.decidedAll(choices(mc), true) == 1 && doneActive(mc), () -> "Mine in the tour left " + describe(mc)))
+                .then(shoot("ch06_tour_mine"))
+                .then(pressKey(InputConstants.KEY_ESCAPE))
+                .then(pause(6))
+                .then(check(() -> choices(mc) != null && Review.popup(choices(mc)) == null, () -> "Escape didn't end only the tour: " + mc.screen))
+                // The mod's for the second block row, and again to take it back.
+                .then(moveTo(() -> Review.rowButton(choices(mc), blockRow(mc, 1), mods).centre(), 10))
+                .then(click())
+                .then(pause(4))
+                .then(check(() -> Review.decided(choices(mc), Review.shown(choices(mc)).get(blockRow(mc, 1)), false) > 0,
+                        () -> "the row's The mod's left " + describe(mc)))
+                .then(click())
+                .then(pause(4))
+                .then(check(() -> Review.decidedAll(choices(mc), false) == 0, () -> "The mod's again left " + describe(mc)))
+                // A change that can't be kept: Mine refused, and says why.
+                .then(moveTo(() -> Review.rowButton(choices(mc), refusedRow(mc), mine).centre(), 10))
+                .then(pause(10))
+                .then(check(() -> !Review.rowButton(choices(mc), refusedRow(mc), mine).acts() && !Review.tooltip(choices(mc)).isEmpty(),
+                        () -> "the row Mine can't be had for has Mine " + Review.rowButton(choices(mc), refusedRow(mc), mine) + ", tooltip " + Review.tooltip(choices(mc))))
+                .then(shoot("ch07_cant_keep"))
+                // The mob's tab, its tour shown in the piece.
+                .then(moveTo(() -> Review.tabSpot(choices(mc), "MOBS"), 10))
                 .then(click())
                 .then(pause(10))
-                .then(check(() -> Reflect.getInt(choices(mc), "selected") == 1, () -> "the second row wasn't picked"))
-                .then(moveTo(() -> rows(mc).get(row(mc, Misfits.Reason.NO_PALETTE, 0)).centre(), 10))
+                .then(moveTo(() -> Review.rowSpot(choices(mc), 0), 10))
                 .then(click())
+                .then(until(() -> Review.previewShown(choices(mc)), 200))
                 .then(pause(20))
-                // The shipwreck's other piece, under the same structure where a pack doesn't replace it.
-                .then(skipIf(() -> otherPieceRow(mc) < 0, Director.chain(
-                        moveTo(() -> rows(mc).get(otherPieceRow(mc)).centre(), 10),
-                        click(),
-                        until(() -> previewShown(mc), 200),
-                        pause(20),
-                        shoot("ch05_other_piece"))))
-                .then(moveTo(() -> rows(mc).get(row(mc, Misfits.Reason.OUTSIDE, 0)).centre(), 10))
+                .then(check(() -> Review.popup(choices(mc)) != null, () -> "the mob's tour didn't open"))
+                .then(shoot("ch08_mob_tour"))
+                .then(moveTo(() -> Review.popupButton(choices(mc), label("gui.done")), 10))
                 .then(click())
-                .then(until(() -> previewShown(mc), 200))
-                .then(pause(10))
-                .then(moveTo(() -> rows(mc).get(mobRow(mc)).centre(), 10))
-                .then(click())
-                .then(pause(10))
-                // Mine on the first block, The mod's on the second; the mob's Mine can't be had and says why.
-                .then(moveTo(() -> chip(mc, firstBlockRow(mc), 0), 10))
-                .then(click())
-                .then(moveTo(() -> chip(mc, secondBlockRow(mc), 1), 10))
-                .then(click())
-                .then(pause(4))
-                .then(check(() -> picked(mc).size() == 2 && doneActive(mc), () -> "two picks left " + picked(mc) + ", Done " + doneActive(mc)))
-                .then(moveTo(() -> chip(mc, mobRow(mc), 0), 10))
-                .then(pause(10))
-                .then(shoot("ch06_picked"))
-                // Picking the mod's again takes it back; then all at once.
-                .then(moveTo(() -> chip(mc, secondBlockRow(mc), 1), 10))
-                .then(click())
-                .then(pause(4))
-                .then(check(() -> picked(mc).size() == 1, () -> "picking The mod's again left " + picked(mc)))
-                .then(moveTo(() -> EditReview.labelled(choices(mc), label("all_mine")), 10))
-                .then(click())
-                .then(pause(4))
-                .then(check(() -> picked(mc).size() == keepable(mc), () -> "Keep all mine picked " + picked(mc) + ", not the " + keepable(mc) + " it can"))
-                .then(moveTo(() -> EditReview.labelled(choices(mc), label("all_mods")), 10))
-                .then(click())
-                .then(pause(10))
-                .then(check(() -> picked(mc).size() == misfitRows(mc).size() && picked(mc).values().stream().allMatch(choice -> choice.toString().equals("MODS")),
-                        () -> "Take all the mod's picked " + picked(mc)))
-                .then(moveTo(() -> rows(mc).get(0).centre(), 10))
-                .then(wheel(-1))
                 .then(pause(6))
-                .then(shoot("ch07_all_mods"))
-                .then(moveTo(() -> button(mc, Component.translatable("gui.cancel").getString()), 10))
+                // The shipwreck's other piece, under the same structure where a pack doesn't replace it.
+                .then(moveTo(() -> Review.tabSpot(choices(mc), "BLOCKS"), 10))
+                .then(click())
+                .then(pause(6))
+                .then(skipIf(() -> rowOfPiece(mc, FRONT) < 0, Director.chain(
+                        moveTo(() -> Review.rowSpot(choices(mc), rowOfPiece(mc, FRONT)), 10),
+                        click(),
+                        until(() -> Review.previewShown(choices(mc)), 200),
+                        pause(20),
+                        shoot("ch09_other_piece"),
+                        pressKey(InputConstants.KEY_ESCAPE))))
+                // All at once.
+                .then(moveTo(() -> Review.centre(Review.button(choices(mc), label("screen.justenoughstructures.choices.all_mine"))), 10))
+                .then(click())
+                .then(pause(4))
+                .then(check(() -> Review.decidedAll(choices(mc), true) == keepable(mc), () -> "Keep all mine left " + describe(mc)))
+                .then(moveTo(() -> Review.centre(Review.button(choices(mc), label("screen.justenoughstructures.choices.all_mods"))), 10))
+                .then(click())
+                .then(pause(10))
+                .then(check(() -> Review.decidedAll(choices(mc), false) == items(mc), () -> "Take all the mod's left " + describe(mc)))
+                .then(shoot("ch10_all_mods"))
+                .then(moveTo(() -> Review.centre(Review.button(choices(mc), label("gui.cancel"))), 10))
                 .then(click())
                 .then(until(() -> tools(mc) != null, 100))
                 .then(pause(20))
                 .then(check(() -> tools(mc) != null && entries(mc).size() >= 2, () -> "Cancel didn't go back to Pack tools with nothing sent: " + mc.screen))
-                // The gone piece's changes: removed and sent, which reloads.
+                // The gone piece's changes: The mod's removes them, and Done sends that, which reloads.
                 .then(moveTo(() -> look(mc, null), 12))
                 .then(click())
                 .then(until(() -> choices(mc) != null, 100))
                 .then(pause(20))
-                .then(check(() -> choices(mc) != null && rows(mc).isEmpty() && !doneActive(mc), () -> "the gone piece's choices opened as " + mc.screen))
-                .then(moveTo(() -> removeChip(mc), 10))
+                .then(check(() -> choices(mc) != null && Review.tab(choices(mc)).equals("REMOVED") && !doneActive(mc)
+                        && !Review.rowButton(choices(mc), 0, mine).acts(), () -> "the gone piece's choices are " + describe(mc)))
+                .then(moveTo(() -> Review.rowButton(choices(mc), 0, mods).centre(), 10))
                 .then(click())
                 .then(pause(4))
-                .then(moveTo(() -> removeChip(mc), 2))
                 .then(click())
                 .then(pause(4))
-                .then(check(() -> picked(mc).isEmpty(), () -> "Remove them twice left " + picked(mc)))
+                .then(check(() -> Review.decidedAll(choices(mc), false) == 0, () -> "The mod's twice left " + describe(mc)))
                 .then(click())
                 .then(pause(10))
-                .then(check(() -> picked(mc).size() == 2 && doneActive(mc), () -> "Remove them picked " + picked(mc)))
-                .then(shoot("ch08_remove_gone"))
-                .then(moveTo(() -> button(mc, Component.translatable("gui.done").getString()), 10))
+                .then(check(() -> Review.decidedAll(choices(mc), false) == 2 && doneActive(mc), () -> "The mod's left " + describe(mc)))
+                .then(shoot("ch11_remove_gone"))
+                .then(moveTo(() -> Review.centre(Review.button(choices(mc), label("gui.done"))), 10))
                 .then(click())
                 .then(until(() -> tools(mc) != null, 600))
                 .then(settle(40, 2400))
@@ -197,7 +222,7 @@ final class ChoicesScenario {
                 .then(check(() -> tools(mc) != null && entries(mc).stream().noneMatch(entry -> GONE.equals(entry.piece())),
                         () -> "the gone piece still needs a look after Done: " + (tools(mc) == null ? mc.screen : entries(mc))))
                 .then(pause(20))
-                .then(shoot("ch09_after_done"))
+                .then(shoot("ch12_after_done"))
                 // Back to the mod's own pieces for whatever runs next.
                 .then(run(() -> mc.setScreen(null)))
                 .then(onServer(mc, server -> leave()))
@@ -294,112 +319,73 @@ final class ChoicesScenario {
                 .findFirst().map(EditReview.Spot::centre).orElse(null);
     }
 
-    private static boolean previewShown(Minecraft mc) {
-        Object preview = choices(mc) == null ? null : Reflect.get(choices(mc), "preview");
-        return preview != null && Reflect.call(preview, "view") != null;
-    }
-
-    private static int[] previewMiddle(Minecraft mc) {
-        Object preview = Reflect.get(choices(mc), "preview");
-        return new int[]{Reflect.getInt(preview, "x") + Reflect.getInt(preview, "width") / 2,
-                Reflect.getInt(preview, "y") + Reflect.getInt(preview, "height") / 2};
-    }
-
-    private static List<EditReview.Spot> rows(Minecraft mc) {
-        return EditReview.rows(choices(mc), ROW);
-    }
-
-    @SuppressWarnings("unchecked")
-    private static List<Misfits.Misfit> misfitRows(Minecraft mc) {
-        return (List<Misfits.Misfit>) Reflect.get(choices(mc), "rows");
-    }
-
-    private static int mobRow(Minecraft mc) {
-        return indexOf(mc, Misfits.Kind.MOB, 0);
-    }
-
-    /** The first and second block changes of the backhalf made against another block, which Mine can keep. */
-    private static int firstBlockRow(Minecraft mc) {
-        return row(mc, Misfits.Reason.OTHER_BLOCK, 0);
-    }
-
-    private static int secondBlockRow(Minecraft mc) {
-        return row(mc, Misfits.Reason.OTHER_BLOCK, 1);
-    }
-
-    /** The row of the shipwreck's other piece, or -1 where Needs a look doesn't group it with the backhalf. */
-    private static int otherPieceRow(Minecraft mc) {
-        return misfitRows(mc).stream().map(Misfits.Misfit::template).toList().indexOf(FRONT);
-    }
-
-    private static int indexOf(Minecraft mc, Misfits.Kind kind, int nth) {
-        return indexOf(mc, misfit -> misfit.kind() == kind, nth);
-    }
-
-    private static int row(Minecraft mc, Misfits.Reason reason, int nth) {
-        return indexOf(mc, misfit -> misfit.template().equals(WRECK) && misfit.reason() == reason, nth);
-    }
-
-    private static int indexOf(Minecraft mc, java.util.function.Predicate<Misfits.Misfit> wanted, int nth) {
-        List<Misfits.Misfit> rows = misfitRows(mc);
-        int seen = 0;
-        for (int i = 0; i < rows.size(); i++) {
-            if (wanted.test(rows.get(i)) && seen++ == nth) {
-                return i;
-            }
-        }
-        throw new IllegalStateException("No row " + nth + " of that kind in " + rows);
-    }
-
-    /** How many rows Mine can be picked for. */
-    private static int keepable(Minecraft mc) {
-        return (int) misfitRows(mc).stream().filter(misfit -> com.finndog.justenoughstructures.overrides.Choices.canKeep(misfit.reason())).count();
-    }
-
-    /** A row's chip: 0 for Mine, 1 for The mod's. */
-    private static int[] chip(Minecraft mc, int row, int which) {
-        EditReview.Spot spot = rows(mc).get(row);
-        List<EditReview.Spot> chips = EditReview.spots(choices(mc)).stream().filter(each -> each.clicks() && spot.holds(each)).toList();
-        if (chips.size() != 2) {
-            throw new IllegalStateException("Row " + row + " has " + chips.size() + " chips, not Mine and The mod's");
-        }
-        return chips.get(which).centre();
-    }
-
-    /** The gone piece's Remove them: the one chip in the list that acts without a label. */
-    private static int[] removeChip(Minecraft mc) {
-        return EditReview.spots(choices(mc)).stream().filter(spot -> spot.clicks() && spot.acts() && spot.label() == null).findFirst()
-                .map(EditReview.Spot::centre).orElseThrow(() -> new IllegalStateException("No Remove them on the gone piece's choices"));
-    }
-
-    @SuppressWarnings("unchecked")
-    private static Map<Misfits.Misfit, Object> picked(Minecraft mc) {
-        return (Map<Misfits.Misfit, Object>) Reflect.get(choices(mc), "picked");
-    }
-
     private static boolean doneActive(Minecraft mc) {
         Button done = (Button) Reflect.get(choices(mc), "done");
         return done != null && done.active;
     }
 
-    private static String showing(Minecraft mc) {
-        return String.valueOf(Reflect.get(choices(mc), "showing"));
+    private static List<String> tabs(Minecraft mc) {
+        return Review.groups(choices(mc)).stream().map(group -> String.valueOf(Review.part(group, "tab"))).distinct().toList();
     }
 
-    /** One of the three view buttons: before the update, yours, the mod's now. */
-    @SuppressWarnings("unchecked")
-    private static int[] view(Minecraft mc, int index) {
-        Button button = ((Map<Object, Button>) Reflect.get(choices(mc), "viewButtons")).values().stream().toList().get(index);
-        return new int[]{button.getX() + button.getWidth() / 2, button.getY() + button.getHeight() / 2};
+    private static long items(Minecraft mc) {
+        return Review.groups(choices(mc)).stream().mapToLong(group -> Review.items(group).size()).sum();
     }
 
-    private static int[] button(Minecraft mc, String label) {
-        return mc.screen.children().stream().filter(child -> child instanceof Button button && button.getMessage().getString().equals(label))
-                .map(child -> (Button) child).findFirst().map(button -> new int[]{button.getX() + button.getWidth() / 2, button.getY() + button.getHeight() / 2})
-                .orElseThrow(() -> new IllegalStateException("No " + label + " button on " + mc.screen));
+    private static String describe(Minecraft mc) {
+        if (choices(mc) == null) {
+            return "no choices screen";
+        }
+        return Review.groups(choices(mc)).stream().map(group -> Review.part(group, "tab") + " " + Review.part(group, "piece") + ": " + Review.name(group)
+                + " x" + Review.items(group).size() + " (" + Review.decided(choices(mc), group, true) + " mine, " + Review.decided(choices(mc), group, false)
+                + " the mod's)").toList().toString();
+    }
+
+    /** The open tab's {@code nth} row of the backhalf's changes made against another block, which Mine can keep. */
+    private static int blockRow(Minecraft mc, int nth) {
+        return rowWhere(mc, misfit -> misfit.template().equals(WRECK) && misfit.reason() == Misfits.Reason.OTHER_BLOCK, nth);
+    }
+
+    /** The open tab's first row Mine can't be had for. */
+    private static int refusedRow(Minecraft mc) {
+        return rowWhere(mc, misfit -> !com.finndog.justenoughstructures.overrides.Choices.canKeep(misfit.reason()), 0);
+    }
+
+    /** The open tab's first row of a piece, or -1. */
+    private static int rowOfPiece(Minecraft mc, ResourceLocation piece) {
+        List<?> shown = Review.shown(choices(mc));
+        for (int i = 0; i < shown.size(); i++) {
+            if (((Misfits.Misfit) Review.items(shown.get(i)).get(0)).template().equals(piece)) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    private static int rowWhere(Minecraft mc, java.util.function.Predicate<Misfits.Misfit> wanted, int nth) {
+        List<?> shown = Review.shown(choices(mc));
+        int seen = 0;
+        for (int i = 0; i < shown.size(); i++) {
+            if (wanted.test((Misfits.Misfit) Review.items(shown.get(i)).get(0)) && seen++ == nth) {
+                return i;
+            }
+        }
+        throw new IllegalStateException("No row " + nth + " of that kind in " + describe(mc));
+    }
+
+    /** How many changes Mine can be picked for. */
+    private static long keepable(Minecraft mc) {
+        return Review.groups(choices(mc)).stream().flatMap(group -> Review.items(group).stream())
+                .filter(misfit -> com.finndog.justenoughstructures.overrides.Choices.canKeep(((Misfits.Misfit) misfit).reason())).count();
+    }
+
+    /** The middle of one of the tour popup's two slots. */
+    private static int[] popupSlot(Minecraft mc, boolean after) {
+        Object popup = Review.popup(choices(mc));
+        return new int[]{Reflect.getInt(popup, "x") + (after ? 44 : 8) + 8, Reflect.getInt(popup, "y") + 18 + 8};
     }
 
     private static String label(String key) {
-        return Component.translatable("screen.justenoughstructures.choices." + key).getString();
+        return Component.translatable(key).getString();
     }
 }

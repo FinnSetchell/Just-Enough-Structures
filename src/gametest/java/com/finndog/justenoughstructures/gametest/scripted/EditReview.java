@@ -40,7 +40,12 @@ final class EditReview {
 
     /** Every spot the screen's {@code ui} drew last frame, in the order it drew them. */
     static List<Spot> spots(Object screen) {
-        Object ui = Reflect.get(screen, "ui");
+        return spots(screen, "ui");
+    }
+
+    /** The same for another of the screen's {@code ToolsUi}s, such as a popup's. */
+    static List<Spot> spots(Object screen, String field) {
+        Object ui = Reflect.get(screen, field);
         List<Spot> out = new ArrayList<>();
         for (Object spot : (List<?>) Reflect.get(ui, "spots")) {
             out.add(new Spot((Integer) part(spot, "x"), (Integer) part(spot, "y"), (Integer) part(spot, "w"), (Integer) part(spot, "h"),

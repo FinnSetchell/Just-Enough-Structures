@@ -1,0 +1,203 @@
+package com.finndog.justenoughstructures.gametest.scripted;
+
+import java.lang.reflect.Method;
+import java.lang.reflect.RecordComponent;
+import java.util.List;
+import java.util.Map;
+import net.minecraft.client.gui.components.Button;
+import net.minecraft.network.chat.Component;
+
+/**
+ * Reading and clicking the review screen both edit review scenarios drive: its rows by tab, what
+ * each thing is decided as, and the spots its list and its tour popup drew last frame.
+ */
+final class Review {
+    /** A row's height, and a piece name's. */
+    static final int ROW = 22;
+    static final int TAB_H = 21;
+
+    private Review() {
+    }
+
+    /** A part of a record the screen keeps, such as a row's {@code items}. */
+    static Object part(Object record, String name) {
+        for (RecordComponent component : record.getClass().getRecordComponents()) {
+            if (component.getName().equals(name)) {
+                try {
+                    component.getAccessor().setAccessible(true);
+                    return component.getAccessor().invoke(record);
+                } catch (ReflectiveOperationException e) {
+                    throw new IllegalStateException(e);
+                }
+            }
+        }
+        throw new IllegalStateException("No " + name + " on " + record.getClass());
+    }
+
+    /** Every row, over every tab. */
+    static List<?> groups(Object screen) {
+        return (List<?>) Reflect.get(screen, "groups");
+    }
+
+    static String tab(Object screen) {
+        return String.valueOf(Reflect.get(screen, "tab"));
+    }
+
+    /** The open tab's rows, in the order they're drawn. */
+    static List<?> shown(Object screen) {
+        String tab = tab(screen);
+        return groups(screen).stream().filter(group -> String.valueOf(part(group, "tab")).equals(tab)).toList();
+    }
+
+    static List<?> items(Object group) {
+        return (List<?>) part(group, "items");
+    }
+
+    static String name(Object group) {
+        return ((Component) part(group, "name")).getString();
+    }
+
+    /** The index among the open tab's rows of the first whose name has {@code text}, failing if there's none. */
+    static int row(Object screen, String text) {
+        List<?> shown = shown(screen);
+        for (int i = 0; i < shown.size(); i++) {
+            if (name(shown.get(i)).contains(text)) {
+                return i;
+            }
+        }
+        throw new IllegalStateException("No row with " + text + " in " + shown.stream().map(Review::name).toList());
+    }
+
+    /** What a thing is decided as: true for the first side, false for the second, null for neither. */
+    static Boolean choice(Object screen, Object item) {
+        for (Class<?> c = screen.getClass(); c != null; c = c.getSuperclass()) {
+            for (Method m : c.getDeclaredMethods()) {
+                if (m.getName().equals("choice") && m.getParameterCount() == 1) {
+                    try {
+                        m.setAccessible(true);
+                        return (Boolean) m.invoke(screen, item);
+                    } catch (ReflectiveOperationException e) {
+                        throw new IllegalStateException(e);
+                    }
+                }
+            }
+        }
+        throw new IllegalStateException("No choice() on " + screen.getClass());
+    }
+
+    /** How many of a row's things are decided as {@code side}. */
+    static long decided(Object screen, Object group, Boolean side) {
+        return items(group).stream().filter(item -> java.util.Objects.equals(choice(screen, item), side)).count();
+    }
+
+    /** How many things over every tab are decided as {@code side}. */
+    static long decidedAll(Object screen, Boolean side) {
+        return groups(screen).stream().mapToLong(group -> decided(screen, group, side)).sum();
+    }
+
+    @SuppressWarnings("unchecked")
+    static Map<Object, Boolean> chosen(Object screen) {
+        return (Map<Object, Boolean>) Reflect.get(screen, "chosen");
+    }
+
+    /** The middle of a row of the open tab. */
+    @SuppressWarnings("unchecked")
+    static int[] rowSpot(Object screen, int index) {
+        List<int[]> spots = (List<int[]>) Reflect.get(screen, "rowSpots");
+        if (index >= spots.size()) {
+            throw new IllegalStateException("Row " + index + " isn't drawn; " + spots.size() + " are");
+        }
+        return spots.get(index);
+    }
+
+    /** A row's button with this label, acting or not. */
+    static EditReview.Spot rowButton(Object screen, int index, String label) {
+        EditReview.Spot row = EditReview.rows(screen, ROW).get(index);
+        return EditReview.spots(screen).stream().filter(spot -> spot.clicks() && row.holds(spot) && label.equals(spot.label())).findFirst()
+                .orElseThrow(() -> new IllegalStateException("Row " + index + " has no " + label + " button"));
+    }
+
+    /** The first of the list's slots in a row: the thing as it was. Its second is 28 or so pixels on. */
+    static int[] slot(Object screen, int index, boolean after) {
+        EditReview.Spot row = EditReview.rows(screen, ROW).get(index);
+        int x = row.x() + 2 + 9;
+        if (after) {
+            // The second slot is after the first and what's between them, an arrow or "or".
+            String between = screen instanceof com.finndog.justenoughstructures.client.screen.ChoicesScreen
+                    ? label("screen.justenoughstructures.review.or") : "→";
+            x = row.x() + 2 + 18 + net.minecraft.client.Minecraft.getInstance().font.width(between) + 4 + 9;
+        }
+        return new int[]{x, row.y() + 11};
+    }
+
+    /** The tab with this name, as the enum says it: BLOCKS, MOBS... */
+    static int[] tabSpot(Object screen, String tab) {
+        List<String> tabs = groups(screen).stream().map(group -> String.valueOf(part(group, "tab"))).distinct()
+                .sorted(java.util.Comparator.comparingInt(name -> List.of("BLOCKS", "CONTAINERS", "SPAWNERS", "MOBS", "REMOVED").indexOf(name))).toList();
+        List<EditReview.Spot> spots = EditReview.spots(screen).stream().filter(spot -> spot.clicks() && spot.h() == TAB_H).toList();
+        int index = tabs.indexOf(tab);
+        if (index < 0 || index >= spots.size()) {
+            throw new IllegalStateException("No " + tab + " tab among " + tabs);
+        }
+        return spots.get(index).centre();
+    }
+
+    /** One of the tour popup's buttons, by label. */
+    static int[] popupButton(Object screen, String label) {
+        return EditReview.spots(screen, "popupUi").stream().filter(spot -> spot.acts() && label.equals(spot.label())).findFirst()
+                .map(EditReview.Spot::centre).orElseThrow(() -> new IllegalStateException("The popup has no " + label + " button"));
+    }
+
+    static Object popup(Object screen) {
+        return Reflect.get(screen, "popup");
+    }
+
+    static int tourIndex(Object screen) {
+        return popup(screen) == null ? -1 : Reflect.getInt(screen, "tourIndex");
+    }
+
+    static int view(Object screen) {
+        return Reflect.getInt(screen, "view");
+    }
+
+    /** One of the view buttons along the bottom. */
+    @SuppressWarnings("unchecked")
+    static int[] viewButton(Object screen, int index) {
+        Button button = ((List<Button>) Reflect.get(screen, "viewButtons")).get(index);
+        return new int[]{button.getX() + button.getWidth() / 2, button.getY() + button.getHeight() / 2};
+    }
+
+    /** A vanilla button the screen added, by label. */
+    static Button button(Object screen, String label) {
+        return ((net.minecraft.client.gui.screens.Screen) screen).children().stream()
+                .filter(child -> child instanceof Button button && button.getMessage().getString().equals(label)).map(child -> (Button) child).findFirst()
+                .orElseThrow(() -> new IllegalStateException("No " + label + " button on " + screen));
+    }
+
+    static int[] centre(Button button) {
+        return new int[]{button.getX() + button.getWidth() / 2, button.getY() + button.getHeight() / 2};
+    }
+
+    static boolean previewShown(Object screen) {
+        Object preview = screen == null ? null : Reflect.get(screen, "preview");
+        return preview != null && Reflect.call(preview, "view") != null;
+    }
+
+    static int[] previewMiddle(Object screen) {
+        Object preview = Reflect.get(screen, "preview");
+        return new int[]{Reflect.getInt(preview, "x") + Reflect.getInt(preview, "width") / 2, Reflect.getInt(preview, "y") + Reflect.getInt(preview, "height") / 2};
+    }
+
+    /** The tooltip lines the list or the popup would show now, as text. */
+    @SuppressWarnings("unchecked")
+    static List<String> tooltip(Object screen) {
+        Object popup = popup(screen);
+        List<Component> lines = popup != null && Reflect.get(popup, "hoveredTip") != null ? (List<Component>) Reflect.get(popup, "hoveredTip")
+                : (List<Component>) Reflect.call(Reflect.get(screen, "ui"), "tooltip");
+        return lines == null ? List.of() : lines.stream().map(Component::getString).toList();
+    }
+
+    static String label(String key) {
+        return Component.translatable(key).getString();
+    }
+}
