@@ -1860,6 +1860,11 @@ public final class JesGameTests {
         EditChangesListTests.editChangesListBeforeIsWhatWasSaved(helper);
     }
 
+    @GameTest(template = EMPTY_STRUCTURE, batch = "edit_list_shared", timeoutTicks = 1800)
+    public void editChangesListsOfEveryoneEditingStayCurrent(GameTestHelper helper) {
+        EditChangesListTests.editChangesListsOfEveryoneEditingStayCurrent(helper);
+    }
+
     @GameTest(template = EMPTY_STRUCTURE, batch = "edit_list_built", timeoutTicks = 1200)
     public void editChangesListShowsCodeBuilt(GameTestHelper helper) {
         EditChangesListTests.editChangesListShowsCodeBuilt(helper);

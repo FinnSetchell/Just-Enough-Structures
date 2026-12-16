@@ -22,10 +22,11 @@ public final class EditCodecs {
     /**
      * The changes to {@code structure}: where the structure stands in the plot, without the grid of
      * pieces beside it, each change, those a save leaves out too, and each place in {@code shown}
-     * that a kept change shows, for the preview, then the mobs added or taken out.
+     * that a kept change shows, for the preview, then the mobs added or taken out. An {@code update} only
+     * brings a list already open up to date, as after an undo or a save by anyone editing the structure.
      */
     public record Changes(ResourceLocation structure, BoundingBox shown, List<PlacedStructure.Listed> listed,
-                          List<PlacedStructure.Listed> copies, List<PlacedStructure.ListedMob> mobs) {
+                          List<PlacedStructure.Listed> copies, List<PlacedStructure.ListedMob> mobs, boolean update) {
     }
 
     public static void write(FriendlyByteBuf buf, Changes changes) {
@@ -40,6 +41,7 @@ public final class EditCodecs {
         writeList(buf, changes.listed(), EditCodecs::writeChange);
         writeList(buf, changes.copies(), EditCodecs::writeChange);
         writeList(buf, changes.mobs(), EditCodecs::writeMob);
+        buf.writeBoolean(changes.update());
     }
 
     public static Changes read(FriendlyByteBuf buf) {
@@ -47,7 +49,8 @@ public final class EditCodecs {
         BoundingBox shown = new BoundingBox(buf.readVarInt(), buf.readVarInt(), buf.readVarInt(), buf.readVarInt(), buf.readVarInt(), buf.readVarInt());
         List<PlacedStructure.Listed> listed = readList(buf, EditCodecs::readChange);
         List<PlacedStructure.Listed> copies = readList(buf, EditCodecs::readChange);
-        return new Changes(structure, shown, listed, copies, readList(buf, EditCodecs::readMob));
+        List<PlacedStructure.ListedMob> mobs = readList(buf, EditCodecs::readMob);
+        return new Changes(structure, shown, listed, copies, mobs, buf.readBoolean());
     }
 
     /** A mob added or taken out; its data can be long, so it goes with no size limit. */

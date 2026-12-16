@@ -250,6 +250,11 @@ public final class EditSessions {
      * before they save. A game without JES can't show it, so its player is told what {@code status} says.
      */
     public static Result sendChanges(ServerPlayer player) {
+        return sendChanges(player, false);
+    }
+
+    /** The same, as an {@code update} that only brings a list already open up to date. */
+    private static Result sendChanges(ServerPlayer player, boolean update) {
         if (!PackToolsAccess.allowed(player)) {
             return failed("denied", "Only those who can use Pack tools can edit structures");
         }
@@ -267,15 +272,28 @@ public final class EditSessions {
         BoundingBox shown = plot.placed.shown();
         // The copies in the grid beside the structure aren't shown, so they aren't sent.
         EditCodecs.Changes changes = new EditCodecs.Changes(structure(player), shown, all.listed(),
-                all.copies().stream().filter(copy -> shown.isInside(copy.world())).toList(), mobChanges(player));
+                all.copies().stream().filter(copy -> shown.isInside(copy.world())).toList(), mobChanges(player), update);
         JesServer.sendBlob(player, JesNetwork.KIND_EDIT_CHANGES, 0,
                 Blobs.deflate(Blobs.toBytes(player.level().registryAccess(), buf -> EditCodecs.write(buf, changes))));
         return new Result(true, null);
     }
 
     /**
+     * Sends the list of changes again to everyone editing the structure in this plot whose game shows it,
+     * as an update: a list one of them has open is brought up to date, and none is opened.
+     */
+    private static void sendUpdates(MinecraftServer server, Plot plot) {
+        for (UUID id : plot.players) {
+            ServerPlayer inside = server.getPlayerList().getPlayer(id);
+            if (inside != null && PackToolsAccess.allowed(inside) && JesNetwork.canSend(inside, JesNetwork.TRANSFER)) {
+                sendChanges(inside, true);
+            }
+        }
+    }
+
+    /**
      * Undoes the player's changes at these places in their plot, each at every copy of its piece, then
-     * sends them the list of changes again. A place that holds no change is left as it is.
+     * sends everyone editing it the list of changes again. A place that holds no change is left as it is.
      */
     public static Result undo(ServerPlayer player, List<BlockPos> places) {
         Plot plot = plotOf(player);
@@ -290,7 +308,7 @@ public final class EditSessions {
         copyChanges(level, Integer.MAX_VALUE);
         int written = plot.placed.undo(level, places, plot.jigsawsUnlocked);
         plot.recount = true;
-        sendChanges(player);
+        sendUpdates(Players.server(player), plot);
         return new Result(true, Component.translatableWithFallback(KEYS + "undone", "Put back %s blocks", written));
     }
 
@@ -386,6 +404,7 @@ public final class EditSessions {
         plot.placed.mobsSettled(level, true);
         count += mobChanges.size();
         plot.recount = true;
+        sendUpdates(server, plot);
         JustEnoughStructures.LOGGER.info("{} saved {} change(s) to {}", player.getScoreboardName(), count, structure(player));
         return new Saved(true, Component.translatableWithFallback(KEYS + "saved", "Saved %s changes. They're used from the next /reload", count), warnings);
     }

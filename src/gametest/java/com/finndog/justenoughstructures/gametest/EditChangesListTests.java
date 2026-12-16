@@ -203,6 +203,60 @@ public final class EditChangesListTests {
     }
 
     /**
+     * With two players editing the structure, an undo or a save by one sends both the list again, as an
+     * update that only brings a list they have open up to date.
+     */
+    public static void editChangesListsOfEveryoneEditingStayCurrent(GameTestHelper helper) {
+        BiPredicate<ServerPlayer, ResourceLocation> canSendBefore = JesNetwork.serverCanSend();
+        boolean[] modded = {false};
+        ServerPlayer[] other = {null};
+        List<EditDataTests.Target> spots = new ArrayList<>();
+        EditDataTests.play(helper, List.of(
+                plot -> {
+                    ServerPlayer player = plot.player();
+                    other[0] = TestPlayers.mock(helper);
+                    other[0].setGameMode(GameType.CREATIVE);
+                    JesNetwork.setServerCanSend((target, channel) -> target == player || target == other[0] ? modded[0] : canSendBefore.test(target, channel));
+                    EditSessions.Result entered = EditSessions.enter(other[0], EditDataTests.OUTPOST);
+                    check(entered.done(), "a second player couldn't edit the outpost: " + entered.message().getString());
+                    spots.add(EditDataTests.solid(plot, 1).get(0));
+                    plot.level().setBlock(plot.first(spots.get(0)), Blocks.GOLD_BLOCK.defaultBlockState(), EditDataTests.FLAGS);
+                    return true;
+                },
+                plot -> {
+                    // Only for this step, as leaving the plot sends its outlines over the real network.
+                    modded[0] = true;
+                    try {
+                        List<byte[]> mine = new ArrayList<>();
+                        List<byte[]> theirs = MessageTests.sent(other[0], JesNetwork.TRANSFER, () -> mine.addAll(MessageTests.sent(plot.player(), JesNetwork.TRANSFER,
+                                () -> check(EditSessions.undo(plot.player(), List.of(plot.first(spots.get(0)))).done(), "the undo was refused"))));
+                        updated(plot, mine, "the player who undid", 0);
+                        updated(plot, theirs, "the other player, after the undo", 0);
+                        plot.level().setBlock(plot.first(spots.get(0)), Blocks.GOLD_BLOCK.defaultBlockState(), EditDataTests.FLAGS);
+                        theirs = MessageTests.sent(other[0], JesNetwork.TRANSFER, () -> plot.save(1, "the gold block put back"));
+                        updated(plot, theirs, "the other player, after the save", 0);
+                        return true;
+                    } finally {
+                        modded[0] = false;
+                    }
+                }), () -> {
+            JesNetwork.setServerCanSend(canSendBefore);
+            if (other[0] != null) {
+                EditSessions.leave(other[0]);
+            }
+        });
+    }
+
+    /** Checks that a player was sent one list, as an update, with this many changes in it. */
+    private static void updated(EditDataTests.Plot plot, List<byte[]> sent, String who, int changes) {
+        check(sent.size() == 1, who + " was sent " + sent.size() + " messages, not the list");
+        Blobs.Part part = Blobs.Part.read(Blobs.fromBytes(plot.level().registryAccess(), sent.get(0)));
+        check(part.kind() == JesNetwork.KIND_EDIT_CHANGES, who + " was sent kind " + part.kind() + ", not the list");
+        EditCodecs.Changes list = EditCodecs.read(Blobs.fromBytes(plot.level().registryAccess(), Blobs.inflate(part.data())));
+        check(list.update() && list.listed().size() == changes, who + " was sent a list to " + (list.update() ? "update" : "open") + " with " + names(list.listed()));
+    }
+
+    /**
      * The desert pyramid is built by its code. A block of the pyramid taken away is listed as a change in
      * a code-built piece, and a chest of its hidden room, below the piece's box, as one outside the
      * pieces, with the chest and loot table the structure placed there. A save leaves both out.
@@ -293,7 +347,7 @@ public final class EditChangesListTests {
                 List.of(listed.get(0), new PlacedStructure.Listed(new BlockPos(1010, 70, -3), spot, PlacedStructure.Kind.IN_PIECE,
                         Blocks.CHEST.defaultBlockState(), null, Blocks.OAK_STAIRS.defaultBlockState(), sign)),
                 List.of(new PlacedStructure.ListedMob(spot.template(), 2, Ids.parse("zombie"), new Vec3(3.5, 4, -0.25), sign, true),
-                        new PlacedStructure.ListedMob(spot.template(), 0, Ids.parse("iron_golem"), new Vec3(0, 0, 0), null, false)));
+                        new PlacedStructure.ListedMob(spot.template(), 0, Ids.parse("iron_golem"), new Vec3(0, 0, 0), null, false)), true);
         byte[] written = Blobs.toBytes(helper.getLevel().registryAccess(), buf -> EditCodecs.write(buf, sent));
         FriendlyByteBuf buf = Blobs.fromBytes(helper.getLevel().registryAccess(), written);
         EditCodecs.Changes read = EditCodecs.read(buf);
@@ -303,6 +357,7 @@ public final class EditChangesListTests {
         helper.assertTrue(read.listed().equals(listed), "the changes came back as " + names(read.listed()));
         helper.assertTrue(read.copies().equals(sent.copies()), "the copies came back as " + names(read.copies()));
         helper.assertTrue(read.mobs().equals(sent.mobs()), "the mobs came back as " + read.mobs());
+        helper.assertTrue(read.update(), "a list sent as an update came back as one to open");
 
         // The places the list's Undo uploads.
         List<BlockPos> places = List.of(new BlockPos(1000, 70, -3), new BlockPos(-30000000, -64, 29999999), BlockPos.ZERO);

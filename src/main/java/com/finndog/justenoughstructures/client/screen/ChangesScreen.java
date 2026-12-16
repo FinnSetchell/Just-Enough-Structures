@@ -91,8 +91,6 @@ public final class ChangesScreen extends BackdropScreen {
     private ChangePopup popup;
     private RowKey popupRow;
     private boolean pressedInPreview;
-    /** Lists the server sends again after an undo still on its way: they update an open list but don't open one. */
-    private static int updatesDue;
     /** Why the last undo wasn't done, shown over the preview, or null. */
     private Component notice;
     /** The middle of each row drawn last frame, in list order. Read by the scripted scenarios to click one. */
@@ -544,25 +542,11 @@ public final class ChangesScreen extends BackdropScreen {
      */
     private void undo(List<PlacedStructure.Listed> undone) {
         notice = null;
-        updatesDue++;
         PackToolsRequests.undoEdits(undone.stream().map(PlacedStructure.Listed::world).toList()).thenAccept(reply -> minecraft.execute(() -> {
             if (reply.message() != null) {
-                updatesDue = Math.max(0, updatesDue - 1);
                 notice = reply.message();
             }
         }));
-    }
-
-    /**
-     * Whether a list the server just sent is one it sent again after an undo, which updates an open
-     * list but doesn't open one, as the player may have closed it since.
-     */
-    public static boolean takeUpdate() {
-        if (updatesDue > 0) {
-            updatesDue--;
-            return true;
-        }
-        return false;
     }
 
     /** Tints only this row's changes and turns the camera to them. */

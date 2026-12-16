@@ -322,12 +322,11 @@ public final class ClientRequests {
             PackToolsRequests.onPiece(part.requestId(), buf);
         } else if (part.kind() == JesNetwork.KIND_EDIT_CHANGES) {
             EditCodecs.Changes changes = EditCodecs.read(buf);
-            // An open list, after an undo, is brought up to date where it is. One sent after an undo
-            // doesn't open the list again if the player closed it meanwhile.
-            boolean afterUndo = ChangesScreen.takeUpdate();
+            // An open list is brought up to date where it is. One sent as an update, after an undo or a
+            // save by anyone editing the structure, doesn't open the list if it isn't open.
             if (Minecraft.getInstance().screen instanceof ChangesScreen open) {
                 open.update(changes);
-            } else if (!afterUndo) {
+            } else if (!changes.update()) {
                 Minecraft.getInstance().setScreen(new ChangesScreen(changes));
             }
         }
