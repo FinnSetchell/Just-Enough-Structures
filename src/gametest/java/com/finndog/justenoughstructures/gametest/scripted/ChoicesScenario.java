@@ -92,6 +92,10 @@ final class ChoicesScenario {
                 // From another section, the top bar's count goes to the Overview.
                 .then(run(() -> tools(mc).showSection("loot")))
                 .then(pause(20))
+                // Another tab open, the mouse over the Chests tab behind the page.
+                .then(moveTo(() -> tab(mc, "screen.justenoughstructures.tools.section.chests"), 10))
+                .then(pause(10))
+                .then(shoot("ch00_loot_tab"))
                 .then(skipIf(() -> topBarCount(mc) == null, Director.chain(moveTo(() -> topBarCount(mc), 10), click(), pause(20))))
                 .then(run(() -> tools(mc).showSection("overview")))
                 .then(pause(30))
@@ -357,6 +361,13 @@ final class ChoicesScenario {
             }
         }
         throw new IllegalStateException("No Look for " + (piece == null ? "the gone piece" : piece) + " among " + entries + " (" + looks.size() + " drawn)");
+    }
+
+    /** The middle of a Pack tools tab, by its name's lang key. */
+    private static int[] tab(Minecraft mc, String key) {
+        String label = label(key);
+        return EditReview.spots(tools(mc)).stream().filter(spot -> label.equals(spot.label())).findFirst().map(EditReview.Spot::centre)
+                .orElseThrow(() -> new IllegalStateException("No tab " + label));
     }
 
     /** The top bar's count of what needs a look, a spot that only acts off the Overview, or null if none's drawn. */

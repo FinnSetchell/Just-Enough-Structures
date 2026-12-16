@@ -319,6 +319,29 @@ public final class Gui {
         }
     }
 
+    /**
+     * A tab on the left side of a panel, like a ledger's, {@code w} by {@code h}, cut from the chest
+     * texture as {@link #tab} is. The open one is panel coloured and runs on over the panel's left edge,
+     * drawn after the panel so the two read as one piece; the others are darker and go under it.
+     */
+    static void sideTab(GuiGraphics g, int x, int y, int w, int h, boolean open) {
+        int r = x + w;
+        int b = y + h;
+        Tone fill = open ? Tone.PANEL : Tone.SLOT;
+        tone(g, x, y + 2, x + 1, b - 2, Tone.EDGE);
+        tone(g, x + 2, y, r, y + 1, Tone.EDGE);
+        tone(g, x + 1, y + 1, x + 2, y + 2, Tone.EDGE);
+        tone(g, x + 2, b - 1, r, b, Tone.EDGE);
+        tone(g, x + 1, b - 2, x + 2, b - 1, Tone.EDGE);
+        tone(g, x + 2, y + 1, r, y + 3, Tone.LIGHT);
+        tone(g, x + 1, y + 2, x + 3, b - 2, Tone.LIGHT);
+        tone(g, x + 3, y + 3, r, b - 3, fill);
+        tone(g, x + 3, b - 3, r, b - 1, open ? Tone.PANEL : Tone.DARK);
+        if (open) {
+            tone(g, x + 2, b - 2, x + 3, b - 1, Tone.LIGHT);
+        }
+    }
+
     /** JEI's lighter "card" that each recipe sits on: a thin grey outline with a soft bevel. */
     static void card(GuiGraphics g, int x, int y, int w, int h) {
         int r = x + w;

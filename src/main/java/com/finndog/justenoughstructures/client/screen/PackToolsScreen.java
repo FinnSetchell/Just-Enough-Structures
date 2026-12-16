@@ -385,8 +385,9 @@ public final class PackToolsScreen extends BackdropScreen implements Nav.Page {
         int menuX = PAD + 5;
         contentX = menuX + menuW + 9;
         contentY = TOP + 24;
-        contentW = width - PAD - 6 - contentX;
-        contentH = height - PAD - 5 - contentY;
+        // Inside the page's frame, which ends four pixels in from the screen's panel.
+        contentW = width - PAD - 9 - contentX;
+        contentH = height - PAD - 8 - contentY;
         current().init(contentX, contentY, contentW, contentH);
     }
 
@@ -398,6 +399,15 @@ public final class PackToolsScreen extends BackdropScreen implements Nav.Page {
             widest = Math.max(widest, font.width(s.label()) + 10 + (count.isEmpty() ? 0 : Gui.fineWidth(font, count) + 4));
         }
         return widest;
+    }
+
+    private void ledgerTab(GuiGraphics g, Section s, int x, int y, int pageX) {
+        String count = state == null ? "" : sections.get(s).count();
+        ui.ledgerTab(g, s.icon(), s.label(), count, x, y, pageX, s == section, () -> {
+            if (s != section) {
+                go(s, null);
+            }
+        });
     }
 
     /** Lets a section add a text box or other widget. */
@@ -478,19 +488,23 @@ public final class PackToolsScreen extends BackdropScreen implements Nav.Page {
             ui.tooltip(x, rowY, Gui.fineWidth(font, text), 10, message);
         }
 
-        // The sections down the left, each with a count of what's in it.
+        // The sections as ledger tabs down the page's left side, each with a count of what's in it: the
+        // others behind the page, then the page, then the open one joined to it.
         int menuX = PAD + 5;
         int menuW = contentX - 9 - menuX;
+        int pageX = contentX - 6;
         int y = TOP + 22;
+        int openY = y;
         for (Section s : Section.values()) {
-            String count = state == null ? "" : sections.get(s).count();
-            ui.choice(g, s.icon(), s.label(), count, menuX, y, menuW, 16, s == section, () -> {
-                if (s != section) {
-                    go(s, null);
-                }
-            });
-            y += 18;
+            if (s == section) {
+                openY = y;
+            } else {
+                ledgerTab(g, s, menuX, y, pageX);
+            }
+            y += ToolsUi.LEDGER_TAB + 2;
         }
+        Gui.panel(g, pageX, contentY - 6, width - PAD - 4 - pageX, height - PAD - 4 - (contentY - 6));
+        ledgerTab(g, section, menuX, openY, pageX);
         // Below the menu, as it holds for every section: for pack makers tired of EMI reloading for each change.
         if (EmiHold.available()) {
             boolean hold = EmiHold.on();
@@ -500,7 +514,6 @@ public final class PackToolsScreen extends BackdropScreen implements Nav.Page {
                 Gui.wrapped(g, font, Component.translatable("screen.justenoughstructures.tools.emi_hold.behind"), menuX + 2, y + 3, menuW - 2, ToolsUi.changed());
             }
         }
-        g.fill(contentX - 5, TOP + 20, contentX - 4, height - PAD - 4, 0xFF8B8B8B);
 
         if (state == null) {
             Gui.wrapped(g, font, Component.translatable("screen.justenoughstructures.tools.loading"), contentX, contentY + 2, contentW, Gui.labelSoft());

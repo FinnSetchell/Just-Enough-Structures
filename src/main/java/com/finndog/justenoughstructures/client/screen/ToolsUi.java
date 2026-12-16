@@ -270,19 +270,29 @@ final class ToolsUi {
         return w;
     }
 
+    /** How tall a {@link #ledgerTab} is. */
+    static final int LEDGER_TAB = 20;
+
     /**
-     * A button in vanilla's highlighted look while it's chosen, like the current section, with a small
-     * item before its label. It works like a tab, so it only clicks when it isn't chosen already.
+     * One of the tabs down a page's left side, like a ledger's, its visible part from {@code x} to the
+     * page's left edge at {@code pageX}: a small item, its label and a count. The open one is drawn after
+     * the page and joins it. It works like a tab, so it only clicks when it isn't open already.
      */
-    void choice(GuiGraphics g, ItemStack icon, Component label, String count, int x, int y, int w, int h, boolean chosen, Runnable action) {
-        Gui.buttonBackground(g, x, y, w, h, chosen || hovered(x, y, w, h) ? 2 : 1);
-        int countWidth = count.isEmpty() ? 0 : Gui.fineWidth(font, count) + 4;
-        Gui.smallItem(g, icon, x + 3, y + (h - 12) / 2f);
-        Gui.drawClipped(g, font, label.getString(), x + 18, y + (h - 8) / 2, w - 23 - countWidth, 0xFFFFFFFF, true);
-        if (!count.isEmpty()) {
-            Gui.fine(g, font, count, x + w - 4 - Gui.fineWidth(font, count), y + (h - Gui.fineLine(font)) / 2 + 1, 0xFFFFD27A);
+    void ledgerTab(GuiGraphics g, ItemStack icon, Component label, String count, int x, int y, int pageX, boolean open, Runnable action) {
+        int h = LEDGER_TAB;
+        int w = pageX - x;
+        // The others run on under the page's frame, the open one over it into the page.
+        Gui.sideTab(g, x, y, w + (open ? 6 : 3), h, open);
+        if (!open && hovered(x, y, w, h)) {
+            Gui.toneFaint(g, x + 3, y + 3, pageX, y + h - 3, Gui.Tone.LIGHT, 64);
         }
-        add(x, y, w, h, action, label.getString(), Narration.tab(label, chosen), !chosen);
+        int countWidth = count.isEmpty() ? 0 : Gui.fineWidth(font, count) + 4;
+        Gui.smallItem(g, icon, x + 5, y + (h - 12) / 2f);
+        Gui.drawClipped(g, font, label.getString(), x + 21, y + (h - 8) / 2, w - 25 - countWidth, open ? TEXT : 0xFFFFFFFF, !open);
+        if (!count.isEmpty()) {
+            Gui.fine(g, font, count, x + w - 4 - Gui.fineWidth(font, count), y + (h - Gui.fineLine(font)) / 2 + 1, open ? changed() : 0xFFFFD27A);
+        }
+        add(x, y, w, h, action, label.getString(), Narration.tab(label, open), !open);
     }
 
     /** Text that can be clicked, underlined under the mouse. Returns its width. */
