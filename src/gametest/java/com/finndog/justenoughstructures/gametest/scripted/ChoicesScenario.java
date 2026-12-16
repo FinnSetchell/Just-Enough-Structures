@@ -63,6 +63,8 @@ final class ChoicesScenario {
     private static final ResourceLocation FRONT = Ids.parse("minecraft:shipwreck/upsidedown_fronthalf");
     /** The loot table the chest that no longer fits was given. */
     private static final String LOOT = "minecraft:chests/simple_dungeon";
+    private static final String NEEDS_LOOK = Component.translatable("screen.justenoughstructures.tools.needs_look").getString();
+    private static final String RECENT = Component.translatable("screen.justenoughstructures.tools.recent").getString();
     private static final ResourceLocation GONE = Ids.of("justenoughstructures", "test/renamed_piece");
     /** A change row's height: three lines and the gaps. */
     private static final int ROW = 36;
@@ -75,6 +77,7 @@ final class ChoicesScenario {
         String mods = label("screen.justenoughstructures.choices.theirs");
         Director d = new Director(mc);
         int[] scale = new int[1];
+        int[] all = new int[1];
         // A piece notes what doesn't fit as it loads, so the game reloads, as after an update.
         d.then(onServer(mc, ChoicesScenario::misfit))
                 .then(command(mc, "reload"))
@@ -113,31 +116,78 @@ final class ChoicesScenario {
                 .then(run(() -> tools(mc).showSection("overview")))
                 .then(pause(30))
                 .then(check(() -> entries(mc).size() >= 2, () -> "Needs a look lists " + entries(mc)))
+                // Needs a look over Recent, each by mod.
+                .then(check(() -> headed(mc, NEEDS_LOOK, RECENT), () -> "Your edits' headings are " + tools(mc).headings()))
+                .then(run(() -> all[0] = tools(mc).listed()))
                 .then(shoot("ch01_needs_look"))
+                // A kind's chip leaves the edits with that kind of change, the structures needing a look among them.
+                .then(moveTo(() -> tools(mc).buttonAt(label("screen.justenoughstructures.tools.kind.pieces")), 10))
+                .then(click())
+                .then(pause(10))
+                .then(check(() -> tools(mc).listed() > 0 && tools(mc).listed() < all[0] && headed(mc, NEEDS_LOOK, RECENT),
+                        () -> "Pieces left " + tools(mc).listed() + " of " + all[0] + " rows under " + tools(mc).headings()))
+                .then(shoot("ch01a_edits_pieces"))
+                .then(moveTo(() -> tools(mc).buttonAt(label("screen.justenoughstructures.tools.filter.all")), 10))
+                .then(click())
+                .then(pause(10))
+                .then(check(() -> tools(mc).listed() == all[0], () -> "All left " + tools(mc).listed() + " of " + all[0] + " rows"))
                 // A search for a piece finds the structure that needs a look by its changes, and its edits in Recent.
                 .then(run(() -> tools(mc).typeSearch("backhalf")))
                 .then(pause(10))
+                .then(check(() -> headed(mc, NEEDS_LOOK, RECENT) && tools(mc).listed() < all[0],
+                        () -> "Searching backhalf left " + tools(mc).listed() + " rows under " + tools(mc).headings()))
                 .then(shoot("ch01b_edits_search"))
+                // A search that finds nothing leaves no headings.
+                .then(run(() -> tools(mc).typeSearch("zzz_matches_nothing")))
+                .then(pause(10))
+                .then(check(() -> tools(mc).listed() == 0 && tools(mc).headings().isEmpty(),
+                        () -> "Searching for nothing left " + tools(mc).listed() + " rows under " + tools(mc).headings()))
                 .then(run(() -> tools(mc).typeSearch("")))
                 .then(pause(5))
-                // A change's two sides each in a slot, each with its own tooltip: what the change was made against, with its id.
+                // The shipwreck selected: its changes beside the list, each one's two sides in a slot with its
+                // own tooltip: what the change was made against, with its id.
+                .then(run(() -> pickEntry(mc, WRECK)))
+                .then(pause(10))
                 .then(moveTo(() -> Review.overviewSlot(mc, "minecraft:emerald_block"), 10))
                 .then(pause(10))
                 .then(check(() -> Review.toolsTooltip(mc).contains("minecraft:emerald_block") && Review.toolsTooltip(mc).size() >= 2,
                         () -> "the Overview's slot made against an emerald block says " + Review.toolsTooltip(mc)))
                 .then(shoot("ch01b_overview_tooltip"))
-                // Recent, at the bottom: the changed chest's table after the change, in its slot's tooltip.
-                .then(wheel(-40))
+                // The changed chest in Recent: its table after the change, in its slot's tooltip.
+                .then(run(() -> tools(mc).pickFor("overview", chestKey(mc))))
                 .then(pause(10))
                 .then(moveTo(() -> Review.overviewSlot(mc, LOOT), 10))
                 .then(pause(10))
                 .then(check(() -> Review.toolsTooltip(mc).contains(LOOT) && Review.toolsTooltip(mc).stream().anyMatch(line -> line.startsWith("Loot: ")),
                         () -> "the Overview's changed chest says " + Review.toolsTooltip(mc)))
                 .then(shoot("ch01c_overview_recent"))
-                .then(wheel(40))
+                // The spawner, and the piece's blocks and mobs, each beside the list.
+                .then(run(() -> tools(mc).pickFor("overview", spawnerKey(mc))))
+                .then(pause(5))
+                .then(check(() -> Review.toolsSlotCount(mc) == 2, () -> "the changed spawner shows " + Review.toolsSlotCount(mc) + " slots"))
+                .then(run(() -> tools(mc).pickFor("overview", "blocks:" + WRECK)))
+                .then(pause(5))
+                .then(check(() -> Review.toolsSlotCount(mc) >= 2, () -> "the piece's changed blocks show " + Review.toolsSlotCount(mc) + " slots"))
+                .then(shoot("ch01d_edits_blocks"))
+                .then(run(() -> tools(mc).pickFor("overview", "mobs:" + WRECK)))
+                .then(pause(5))
+                .then(check(() -> Review.toolsSlotCount(mc) >= 1, () -> "the piece's changed mobs show " + Review.toolsSlotCount(mc) + " slots"))
+                // Clicking the list's first row selects it, the structure Needs a look starts with.
+                .then(moveTo(() -> firstRow(mc), 10))
+                .then(click())
+                .then(pause(10))
+                .then(check(() -> String.valueOf(Review.overviewSelected(mc)).startsWith("structure:"),
+                        () -> "clicking the first row selected " + Review.overviewSelected(mc)))
+                // At the largest GUI scale, the list and the selected edit one at a time where they don't fit side by side.
+                .then(run(() -> scale[0] = Review.guiScale(mc, 4)))
+                .then(pause(10))
+                .then(shoot("ch01e_edits_big_gui"))
+                .then(run(() -> Review.guiScale(mc, scale[0])))
                 .then(pause(10))
                 // The shipwreck's changes: blocks and mobs, nothing decided.
-                .then(moveTo(() -> look(mc, WRECK), 12))
+                .then(run(() -> pickEntry(mc, WRECK)))
+                .then(pause(10))
+                .then(moveTo(() -> look(mc), 12))
                 .then(click())
                 .then(until(() -> choices(mc) != null && Review.previewShown(choices(mc)), 600))
                 .then(check(() -> choices(mc) != null && Review.previewShown(choices(mc)), () -> "the shipwreck's choices didn't open with a preview: " + mc.screen))
@@ -270,7 +320,9 @@ final class ChoicesScenario {
                 .then(pause(20))
                 .then(check(() -> tools(mc) != null && entries(mc).size() >= 2, () -> "Cancel didn't go back to Pack tools with nothing sent: " + mc.screen))
                 // The gone piece's changes: The mod's removes them, and Done sends that, which reloads.
-                .then(moveTo(() -> look(mc, null), 12))
+                .then(run(() -> pickEntry(mc, null)))
+                .then(pause(10))
+                .then(moveTo(() -> look(mc), 12))
                 .then(click())
                 .then(until(() -> choices(mc) != null, 100))
                 .then(pause(20))
@@ -375,19 +427,67 @@ final class ChoicesScenario {
         return state == null ? List.of() : NeedsLook.structures(state);
     }
 
-    /** The Look button of the entry for this piece, or for a gone piece with {@code piece} null. */
-    private static int[] look(Minecraft mc, ResourceLocation piece) {
+    /** The entry for this piece, or for a gone piece with {@code piece} null. */
+    private static NeedsLook.Entry entry(Minecraft mc, ResourceLocation piece) {
         List<NeedsLook.Entry> entries = entries(mc);
-        String label = Component.translatable("screen.justenoughstructures.tools.look").getString();
-        List<EditReview.Spot> looks = EditReview.spots(tools(mc)).stream().filter(spot -> spot.acts() && label.equals(spot.label())).toList();
-        for (int i = 0; i < entries.size() && i < looks.size(); i++) {
-            boolean gone = entries.get(i).misfits().stream().allMatch(misfit -> misfit.reason() == Misfits.Reason.NO_PIECE);
-            if (piece == null ? gone : !gone && entries.get(i).misfits().stream().anyMatch(misfit -> misfit.template().equals(piece))) {
-                return looks.get(i).centre();
+        for (NeedsLook.Entry entry : entries) {
+            boolean gone = entry.misfits().stream().allMatch(misfit -> misfit.reason() == Misfits.Reason.NO_PIECE);
+            if (piece == null ? gone : !gone && entry.misfits().stream().anyMatch(misfit -> misfit.template().equals(piece))) {
+                return entry;
             }
         }
-        throw new IllegalStateException("No Look for " + (piece == null ? "the gone piece" : piece) + " among " + entries + " (" + looks.size() + " drawn)");
+        throw new IllegalStateException("No entry for " + (piece == null ? "the gone piece" : piece) + " among " + entries);
     }
+
+    /** Selects the entry for this piece in Your edits, as clicking its row does. */
+    private static void pickEntry(Minecraft mc, ResourceLocation piece) {
+        NeedsLook.Entry entry = entry(mc, piece);
+        tools(mc).pickFor("overview", "structure:" + (entry.structure() != null ? entry.structure() : entry.piece()));
+    }
+
+    /** The key Your edits selects the changed chest by. */
+    private static String chestKey(Minecraft mc) {
+        PackToolsState state = (PackToolsState) Reflect.get(tools(mc), "state");
+        ContainerPatches.Patch patch = state.patches().get(0);
+        return "chest:" + patch.template() + "@" + patch.pos().toShortString();
+    }
+
+    /** The key Your edits selects the changed spawner by. */
+    private static String spawnerKey(Minecraft mc) {
+        PackToolsState state = (PackToolsState) Reflect.get(tools(mc), "state");
+        SpawnerPatches.Patch patch = state.spawners().get(0);
+        return "spawner:" + patch.template() + "@" + patch.pos().toShortString();
+    }
+
+    /** The middle of the list's first row: the first spot after the kind chips that acts and has no label. */
+    private static int[] firstRow(Minecraft mc) {
+        List<EditReview.Spot> spots = EditReview.spots(tools(mc));
+        String last = label("screen.justenoughstructures.tools.kind.pieces");
+        boolean past = false;
+        for (EditReview.Spot spot : spots) {
+            if (past && spot.acts() && spot.label() == null) {
+                return spot.centre();
+            }
+            past |= last.equals(spot.label());
+        }
+        throw new IllegalStateException("No row after the kind chips in " + spots);
+    }
+
+    /** The Look button beside the list, for the selected structure. */
+    private static int[] look(Minecraft mc) {
+        int[] at = tools(mc).buttonAt(Component.translatable("screen.justenoughstructures.tools.look").getString());
+        if (at == null) {
+            throw new IllegalStateException("No Look beside Your edits' list");
+        }
+        return at;
+    }
+
+    /** Whether the list's headings have these in this order. */
+    private static boolean headed(Minecraft mc, String first, String then) {
+        List<String> headings = tools(mc).headings();
+        return headings.indexOf(first) >= 0 && headings.indexOf(then) > headings.indexOf(first);
+    }
+
 
     /** The middle of a Pack tools tab, by its name's lang key. */
     private static int[] tab(Minecraft mc, String key) {

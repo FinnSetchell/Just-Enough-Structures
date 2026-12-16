@@ -284,11 +284,26 @@ final class Review {
         return Component.translatable(key).getString();
     }
 
+    /** Pack tools' Your edits section. */
+    private static Object overview(net.minecraft.client.Minecraft mc) {
+        return ((Map<?, ?>) Reflect.get(Screens.tools(mc), "sections")).values().stream()
+                .filter(section -> section.getClass().getSimpleName().equals("ToolsOverview")).findFirst().orElseThrow();
+    }
+
+    /** How many slots Your edits drew last frame. */
+    static int toolsSlotCount(net.minecraft.client.Minecraft mc) {
+        return ((List<?>) Reflect.get(overview(mc), "slots")).size();
+    }
+
+    /** The key of the edit Your edits has selected, or null. */
+    static String overviewSelected(net.minecraft.client.Minecraft mc) {
+        return (String) Reflect.get(overview(mc), "selected");
+    }
+
     /** The middle of the Overview's slot whose tooltip has this line. */
     @SuppressWarnings("unchecked")
     static int[] overviewSlot(net.minecraft.client.Minecraft mc, String line) {
-        Object overview = ((Map<?, ?>) Reflect.get(Screens.tools(mc), "sections")).values().stream()
-                .filter(section -> section.getClass().getSimpleName().equals("ToolsOverview")).findFirst().orElseThrow();
+        Object overview = overview(mc);
         List<String> seen = new java.util.ArrayList<>();
         for (Object slot : (List<?>) Reflect.get(overview, "slots")) {
             List<String> tip = ((List<Component>) Reflect.get(slot, "tip")).stream().map(Component::getString).toList();

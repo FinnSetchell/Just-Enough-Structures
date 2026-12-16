@@ -34,7 +34,7 @@ abstract class ToolsSection {
 
     /**
      * A mod's name over its rows in a list, on the dark band the Structures tab heads each mod with, its
-     * name taking up to {@code room}. Returns its height. It isn't a spot, so the arrow keys pass it by.
+     * name taking up to {@code room}. Returns its height.
      */
     int modHeader(GuiGraphics g, int x, int y, int w, String mod, int room) {
         headings.add(mod);
@@ -128,7 +128,7 @@ abstract class ToolsSection {
         return Math.min(w - listW - DETAIL_GAP, READABLE);
     }
 
-    /** A heading over part of a list, like Edited or Needs a look. Returns its height. It isn't a spot, so the arrow keys pass it by. */
+    /** A heading over part of a list, like Edited or Needs a look. Returns its height. */
     int listHeading(GuiGraphics g, int x, int y, String text, int colour) {
         headings.add(text);
         Gui.fine(g, font, text, x + 4, y + 3, colour);

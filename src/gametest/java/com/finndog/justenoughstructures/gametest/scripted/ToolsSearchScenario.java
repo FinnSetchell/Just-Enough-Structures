@@ -218,12 +218,12 @@ final class ToolsSearchScenario {
                 .then(run(() -> expect(mc, "Structures, searched for bastion", 1)))
                 .then(run(() -> atMost(mc, "Structures", all[0], "bastion")))
                 .then(shoot("ts07_structures"))
-                // A section with no list has no search.
+                // Your edits has a list and a search of its own, empty after the others were searched.
                 .then(run(() -> tools(mc).showSection("overview")))
                 .then(pause(5))
                 .then(run(() -> {
-                    if (tools(mc).searchText() != null || tools(mc).listed() != -1) {
-                        throw new IllegalStateException("The Overview has a search or a list");
+                    if (!"".equals(tools(mc).searchText()) || tools(mc).listed() < 2) {
+                        throw new IllegalStateException("Your edits shows the search " + tools(mc).searchText() + " and " + tools(mc).listed() + " rows");
                     }
                 }))
                 // Put back.
