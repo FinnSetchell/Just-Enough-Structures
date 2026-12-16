@@ -226,14 +226,18 @@ final class ToolsUi {
         return button(g, label, x, y, w, h, active, false, action, tip);
     }
 
-    /** The same, drawn highlighted while {@code chosen}, as one side of a choice that's picked. */
+    /**
+     * The same, as one side of a choice: while {@code chosen}, pressed in like vanilla's current choice
+     * (a switched-off button's background, its label still white), so only the one under the mouse
+     * looks raised, and read as selected.
+     */
     int button(GuiGraphics g, Component label, int x, int y, int w, int h, boolean active, boolean chosen, Runnable action, Component... tip) {
         boolean over = hovered(x, y, w, h);
-        int state = !active ? 0 : over || chosen ? 2 : 1;
+        int state = !active || chosen && !over ? 0 : over ? 2 : 1;
         Gui.buttonBackground(g, x, y, w, h, state);
         String text = Gui.clip(font, label.getString(), w - 6);
         Gui.drawClipped(g, font, label.getString(), x + (w - font.width(text) + 1) / 2, y + (h - 8) / 2, w - 6, active ? 0xFFFFFFFF : 0xFFA0A0A0, true);
-        add(x, y, w, h, active ? action : null, label.getString(), Narration.button(label, active).withHint(tip), true);
+        add(x, y, w, h, active ? action : null, label.getString(), (chosen ? Narration.selected(label, active) : Narration.button(label, active)).withHint(tip), true);
         tooltip(x, y, w, h, tip);
         return w;
     }

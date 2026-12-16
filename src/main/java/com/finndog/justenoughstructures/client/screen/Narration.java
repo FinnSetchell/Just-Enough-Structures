@@ -20,6 +20,12 @@ record Narration(Component title, Component usage, Component hint) implements Na
                 active ? Component.translatable("narration.button.usage.hovered") : null, null);
     }
 
+    /** A button that is the picked side of a choice, read after "Selected:" as vanilla reads the open tab. */
+    static Narration selected(Component label, boolean active) {
+        Narration button = button(label, active);
+        return new Narration(Component.translatable("narrator.select", button.title()), button.usage(), null);
+    }
+
     static Narration button(Component label) {
         return button(label, true);
     }
