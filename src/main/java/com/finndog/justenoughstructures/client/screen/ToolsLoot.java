@@ -247,6 +247,7 @@ final class ToolsLoot extends ToolsSection {
                 edited = state.overrides().containsKey(table);
                 String heading = edited ? "screen.justenoughstructures.tools.filter.edited" : "screen.justenoughstructures.tools.not_edited";
                 Gui.fine(g, font, Component.translatable(heading).getString(), x + 4, ry + 3, Gui.labelSoft());
+                headings.add(Component.translatable(heading).getString());
                 ry += Gui.fineLine(font) + 5;
                 namespace = null;
                 mod = null;

@@ -37,10 +37,14 @@ abstract class ToolsSection {
      * name taking up to {@code room}. Returns its height. It isn't a spot, so the arrow keys pass it by.
      */
     int modHeader(GuiGraphics g, int x, int y, int w, String mod, int room) {
+        headings.add(mod);
         g.fill(x, y, x + w, y + MOD_HEADER - 1, Gui.BAND);
         Gui.drawClipped(g, font, mod, x + 3, y + 3, room, 0xFFFFFFFF, true);
         return MOD_HEADER;
     }
+
+    /** The list's headings drawn last frame, top to bottom: mods, and any sections above them. Test hook for the scripted scenarios. */
+    final List<String> headings = new ArrayList<>();
 
     /** Drawn over everything else, like a list of suggestions under a text box. */
     void renderOver(GuiGraphics g, ToolsUi ui, int mouseX, int mouseY) {

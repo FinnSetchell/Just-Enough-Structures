@@ -73,6 +73,15 @@ final class OriginalChangedScenario {
                 .then(pause(10))
                 .then(run(() -> tools(mc).typeSearch("jungle")))
                 .then(pause(10))
+                .then(run(() -> {
+                    // Edited, with the edited table under its mod, before Not edited.
+                    java.util.List<String> headings = tools(mc).headings();
+                    String edited = Component.translatable("screen.justenoughstructures.tools.filter.edited").getString();
+                    String notEdited = Component.translatable("screen.justenoughstructures.tools.not_edited").getString();
+                    if (headings.indexOf(edited) != 0 || headings.indexOf(notEdited) < 2) {
+                        throw new IllegalStateException("Loot tables, searched for jungle: headings " + headings);
+                    }
+                }))
                 .then(shoot("oc01c_loot_search_sections"))
                 .then(run(() -> tools(mc).typeSearch("")))
                 .then(run(() -> tools(mc).showSection("overview")))

@@ -15,6 +15,7 @@ import com.finndog.justenoughstructures.capture.CaptureResult;
 import com.finndog.justenoughstructures.capture.StructureSnapshot;
 import com.finndog.justenoughstructures.client.PackToolsRequests;
 import com.finndog.justenoughstructures.client.screen.JesScreen;
+import com.finndog.justenoughstructures.client.screen.StructureNames;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -23,6 +24,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import net.minecraft.client.Minecraft;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 
 /**
@@ -38,6 +40,7 @@ final class ToolsSearchScenario {
     private static final String NOTHING = "zzz_matches_nothing";
     private static final ResourceLocation IGLOO_TABLE = ResourceLocation.tryParse("minecraft:chests/igloo_chest");
     private static final int WAIT = 400;
+    private static final String NOT_EDITED = Component.translatable("screen.justenoughstructures.tools.not_edited").getString();
 
     private ToolsSearchScenario() {
     }
@@ -129,7 +132,22 @@ final class ToolsSearchScenario {
                 .then(pause(10))
                 .then(run(() -> expect(mc, "Loot tables, searched for " + table[0], 1)))
                 .then(run(() -> atMost(mc, "Loot tables", all[0], table[0])))
+                // Under its mod, and under Not edited, as nothing in this world edits it.
+                .then(run(() -> headed(mc, "Loot tables, searched for " + table[0], mod(table[0]))))
+                .then(run(() -> headed(mc, "Loot tables, searched for " + table[0], NOT_EDITED)))
                 .then(shoot("ts01_loot"))
+                // The headings go with the rows, and with no search there are no sections.
+                .then(run(() -> tools(mc).typeSearch(NOTHING)))
+                .then(pause(10))
+                .then(run(() -> noHeadings(mc, "Loot tables, searched for nothing there is")))
+                .then(run(() -> tools(mc).typeSearch("")))
+                .then(pause(10))
+                .then(run(() -> headed(mc, "Loot tables, the search cleared", mod(table[0]))))
+                .then(run(() -> {
+                    if (tools(mc).headings().contains(NOT_EDITED)) {
+                        throw new IllegalStateException("Loot tables, the search cleared: still split into sections " + tools(mc).headings());
+                    }
+                }))
 
                 // Chests: every one of the layout's, then only those with that table.
                 .then(run(() -> tools(mc).showSection("chests")))
@@ -160,10 +178,12 @@ final class ToolsSearchScenario {
                 .then(run(() -> tools(mc).typeSearch(IGLOO_TABLE.getPath())))
                 .then(pause(10))
                 .then(run(() -> expect(mc, "Chests, searched for the table it was changed to", 2)))
+                .then(run(() -> headed(mc, "Chests, searched for the table it was changed to", mod(changedChest[0].template().toString()))))
                 .then(shoot("ts03b_chests_changed"))
                 .then(run(() -> tools(mc).typeSearch(NOTHING)))
                 .then(pause(10))
                 .then(run(() -> expect(mc, "Chests, searched for nothing there is", 0)))
+                .then(run(() -> noHeadings(mc, "Chests, searched for nothing there is")))
                 .then(shoot("ts04_chests_none"))
                 .then(run(() -> tools(mc).typeSearch("")))
                 .then(pause(5))
@@ -181,10 +201,12 @@ final class ToolsSearchScenario {
                 .then(run(() -> tools(mc).typeSearch("zombie")))
                 .then(pause(10))
                 .then(run(() -> expect(mc, "Spawners, searched for the mob it was changed to", 2)))
+                .then(run(() -> headed(mc, "Spawners, searched for the mob it was changed to", mod(changedSpawner[0].template().toString()))))
                 .then(shoot("ts05b_spawners_changed"))
                 .then(run(() -> tools(mc).typeSearch(NOTHING)))
                 .then(pause(10))
                 .then(run(() -> expect(mc, "Spawners, searched for nothing there is", 0)))
+                .then(run(() -> noHeadings(mc, "Spawners, searched for nothing there is")))
                 .then(shoot("ts06_spawners_none"))
 
                 // Structures: the bastion's name.
@@ -254,6 +276,23 @@ final class ToolsSearchScenario {
         int listed = tools(mc).listed();
         if (before > 1 && listed >= before) {
             throw new IllegalStateException(what + ": searching for " + query + " left " + listed + " of " + before + " rows");
+        }
+    }
+
+    /** The mod a changed row or a table goes under: the namespace's, as no structure of another mod uses the bastion's pieces. */
+    private static String mod(String id) {
+        return StructureNames.mod(ResourceLocation.tryParse(id).getNamespace());
+    }
+
+    private static void headed(Minecraft mc, String what, String heading) {
+        if (!tools(mc).headings().contains(heading)) {
+            throw new IllegalStateException(what + ": no " + heading + " heading in " + tools(mc).headings());
+        }
+    }
+
+    private static void noHeadings(Minecraft mc, String what) {
+        if (!tools(mc).headings().isEmpty()) {
+            throw new IllegalStateException(what + ": headings left with no rows under them " + tools(mc).headings());
         }
     }
 

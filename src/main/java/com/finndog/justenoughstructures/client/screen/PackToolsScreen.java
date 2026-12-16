@@ -522,6 +522,7 @@ public final class PackToolsScreen extends BackdropScreen implements Nav.Page {
         if (state == null) {
             Gui.wrapped(g, font, Component.translatable("screen.justenoughstructures.tools.loading"), contentX, contentY + 2, contentW, Gui.labelSoft());
         } else {
+            current().headings.clear();
             current().render(g, ui, contentX, contentY, contentW, contentH, mouseX, mouseY);
         }
         super.render(g, mouseX, mouseY, partialTick);
@@ -703,6 +704,11 @@ public final class PackToolsScreen extends BackdropScreen implements Nav.Page {
     /** How many rows the shown section's list showed when last drawn, or -1 without a list. */
     public int listed() {
         return current().listed();
+    }
+
+    /** The shown section's list headings when last drawn, top to bottom: mods, and any sections above them. */
+    public List<String> headings() {
+        return List.copyOf(current().headings);
     }
 
     public void typeNotes(String text) {
