@@ -9,6 +9,7 @@ import static com.finndog.justenoughstructures.gametest.scripted.Director.pressK
 import static com.finndog.justenoughstructures.gametest.scripted.Director.run;
 import static com.finndog.justenoughstructures.gametest.scripted.Director.shoot;
 import static com.finndog.justenoughstructures.gametest.scripted.Director.until;
+import static com.finndog.justenoughstructures.gametest.scripted.EditReview.check;
 import static com.finndog.justenoughstructures.gametest.scripted.Screens.browser;
 import static com.finndog.justenoughstructures.gametest.scripted.Screens.editor;
 import static com.finndog.justenoughstructures.gametest.scripted.Screens.ready;
@@ -46,6 +47,7 @@ final class OriginalChangedScenario {
 
     static Director build(Minecraft mc) {
         Director d = new Director(mc);
+        int[] scale = new int[1];
         d.then(onServer(mc, s -> edit(s, true)))
                 .then(pressBrowserKey())
                 .then(until(() -> browser(mc) != null, 100))
@@ -57,6 +59,13 @@ final class OriginalChangedScenario {
                 .then(pause(30))
                 // The Overview lists it as needing a look, with every choice.
                 .then(shoot("oc01_overview"))
+                // On a narrow page the table's choices go under its name.
+                .then(run(() -> scale[0] = setScale(mc, 4)))
+                .then(pause(10))
+                .then(check(() -> choiceBelow(mc), () -> "the table's choices didn't go under its name at GUI scale 4"))
+                .then(shoot("oc01b_overview_narrow"))
+                .then(run(() -> setScale(mc, scale[0])))
+                .then(pause(10))
                 .then(hover(mc, "use_mods", false))
                 .then(pause(40))
                 .then(shoot("oc02_overview_use_mods_hint"))
@@ -232,5 +241,24 @@ final class OriginalChangedScenario {
 
     private static boolean isDiff(Minecraft mc) {
         return mc.screen != null && mc.screen.getClass().getSimpleName().equals("DiffScreen");
+    }
+
+    /** Sets the GUI scale and lays the screen out again. Returns the scale it had. */
+    private static int setScale(Minecraft mc, int scale) {
+        int was = mc.options.guiScale().get();
+        mc.options.guiScale().set(scale);
+        //? if >=26.1 {
+        /*mc.resizeGui();
+        *///?} else {
+        mc.resizeDisplay();
+        //?}
+        return was;
+    }
+
+    /** Whether the Needs a look table's first choice is drawn under the row its slot is in, not beside it. */
+    private static boolean choiceBelow(Minecraft mc) {
+        int[] slot = Review.overviewSlot(mc, TABLE.toString());
+        String label = Component.translatable("screen.justenoughstructures.editor.see_changes").getString();
+        return EditReview.spots(tools(mc)).stream().filter(spot -> label.equals(spot.label())).anyMatch(spot -> spot.y() > slot[1] + 9);
     }
 }

@@ -200,4 +200,27 @@ final class Review {
     static String label(String key) {
         return Component.translatable(key).getString();
     }
+
+    /** The middle of the Overview's slot whose tooltip has this line. */
+    @SuppressWarnings("unchecked")
+    static int[] overviewSlot(net.minecraft.client.Minecraft mc, String line) {
+        Object overview = ((Map<?, ?>) Reflect.get(Screens.tools(mc), "sections")).values().stream()
+                .filter(section -> section.getClass().getSimpleName().equals("ToolsOverview")).findFirst().orElseThrow();
+        List<String> seen = new java.util.ArrayList<>();
+        for (Object slot : (List<?>) Reflect.get(overview, "slots")) {
+            List<String> tip = ((List<Component>) Reflect.get(slot, "tip")).stream().map(Component::getString).toList();
+            if (tip.contains(line)) {
+                return new int[]{Reflect.getInt(slot, "x"), Reflect.getInt(slot, "y")};
+            }
+            seen.add(tip.toString());
+        }
+        throw new IllegalStateException("No slot in the Overview says " + line + ": " + seen);
+    }
+
+    /** The tooltip Pack tools shows now, line by line. */
+    @SuppressWarnings("unchecked")
+    static List<String> toolsTooltip(net.minecraft.client.Minecraft mc) {
+        List<Component> lines = (List<Component>) Reflect.call(Reflect.get(Screens.tools(mc), "ui"), "tooltip");
+        return lines == null ? List.of() : lines.stream().map(Component::getString).toList();
+    }
 }
