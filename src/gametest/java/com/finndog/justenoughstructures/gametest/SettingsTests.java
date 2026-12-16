@@ -2,6 +2,8 @@ package com.finndog.justenoughstructures.gametest;
 
 import static com.finndog.justenoughstructures.gametest.TestSupport.key;
 import static com.finndog.justenoughstructures.gametest.TestSupport.packToolsFor;
+import static com.finndog.justenoughstructures.gametest.TestSupport.readSettings;
+import static com.finndog.justenoughstructures.gametest.TestSupport.settings;
 
 import com.finndog.justenoughstructures.Ids;
 import com.finndog.justenoughstructures.JesLog;
@@ -78,16 +80,25 @@ public final class SettingsTests {
             helper.assertTrue(ClientState.favourites.equals(Set.of("minecraft:igloo", "test:tower")),
                     "the favourites came back as " + ClientState.favourites);
 
-            // A broken file changes nothing rather than resetting everything.
-            Files.writeString(file, "{ this isn't json");
-            ClientState.read(file);
-            helper.assertTrue(!ClientState.spin && ClientState.maximised && ClientState.favourites.size() == 2, "a broken file changed the state");
+            // A file with a mistake isn't used: every setting has its default, the mistake is named,
+            // and the file is never written over.
+            for (String broken : List.of("{ this isn't json", "{\"spin\": false, \"markers\": \"no\"}")) {
+                Files.writeString(file, broken);
+                ClientState.read(file);
+                helper.assertTrue(ClientState.spin && !ClientState.maximised && ClientState.favourites.isEmpty(),
+                        "a file with a mistake wasn't left for the defaults: " + broken);
+                helper.assertTrue(ClientState.broken() != null && (broken.startsWith("{ this") || ClientState.broken().contains("markers")),
+                        "what's wrong with " + broken + " wasn't said: " + ClientState.broken());
+                ClientState.write(file);
+                helper.assertTrue(Files.readString(file).equals(broken), "a file with a mistake was written over: " + broken);
+            }
 
             // One a newer version saved is left as it is: not read, and not written over.
+            ClientState.spin = false;
             String newer = "{\"format\": 99, \"spin\": true, \"favourites\": [\"minecraft:mansion\"]}";
             Files.writeString(file, newer);
             ClientState.read(file);
-            helper.assertTrue(!ClientState.spin && ClientState.favourites.size() == 2, "a newer version's file was read");
+            helper.assertTrue(!ClientState.spin && ClientState.favourites.isEmpty(), "a newer version's file was read");
             ClientState.write(file);
             helper.assertTrue(Files.readString(file).equals(newer), "a newer version's file was written over");
         } catch (IOException e) {
@@ -167,22 +178,36 @@ public final class SettingsTests {
             helper.assertTrue(Files.exists(file), "no settings file was written");
             helper.assertTrue(fresh.equals(ServerConfig.DEFAULTS), "a new settings file didn't read as the defaults: " + fresh);
 
-            ServerConfig.Settings settings = ServerConfig.parse("""
+            ServerConfig.Settings settings = settings("""
                     // a comment
                     {
-                      "hidden": ["minecraft:igloo", "somemod:*", "Not an id!", 5],
-                      "locate_permission": 0,
-                      "teleport_permission": 9
+                      "hidden": ["minecraft:igloo", "somemod:*"],
+                      "locate_permission": 0
                     }
-                    """, "test");
+                    """);
             helper.assertTrue(settings.hides(Ids.parse("igloo")), "a hidden structure isn't hidden");
             helper.assertTrue(settings.hides(Ids.of("somemod", "tower")), "a hidden mod's structure isn't hidden");
             helper.assertFalse(settings.hides(Ids.parse("village_plains")), "a structure nobody hid is hidden");
-            helper.assertTrue(settings.hiddenStructures().size() == 1, "bad entries in hidden weren't skipped: " + settings.hiddenStructures());
             helper.assertTrue(settings.locatePermission() == 0, "locate_permission wasn't read");
-            helper.assertTrue(settings.teleportPermission() == ServerConfig.DEFAULTS.teleportPermission(), "an impossible teleport_permission was kept");
+            helper.assertTrue(settings.teleportPermission() == ServerConfig.DEFAULTS.teleportPermission(), "a setting left out didn't get its default");
 
-            helper.assertTrue(ServerConfig.parse("[1, 2]", "test").equals(ServerConfig.DEFAULTS), "a file that isn't settings wasn't ignored");
+            // Every mistake is named, and none of the file is used.
+            try {
+                ServerConfig.parse("{\"hidden\": [\"minecraft:igloo\", \"Not an id!\", 5], \"teleport_permission\": 9, "
+                        + "\"pack_tools\": {\"permission_level\": 1.5}, \"show_loot_locations\": \"no\"}", "test");
+                throw new AssertionError("a file with mistakes was read");
+            } catch (ServerConfig.Invalid e) {
+                List<String> problems = e.problems();
+                helper.assertTrue(problems.size() == 5 && problems.stream().anyMatch(p -> p.startsWith("\"Not an id!\" in hidden"))
+                        && problems.stream().anyMatch(p -> p.startsWith("teleport_permission")) && problems.stream().anyMatch(p -> p.startsWith("pack_tools.permission_level"))
+                        && problems.stream().anyMatch(p -> p.startsWith("show_loot_locations")), "the mistakes weren't each named: " + problems);
+            }
+            try {
+                ServerConfig.parse("[1, 2]", "test");
+                throw new AssertionError("a file that isn't settings was read");
+            } catch (ServerConfig.Invalid e) {
+                // As it should.
+            }
         } catch (IOException e) {
             throw new AssertionError("couldn't use a temporary file", e);
         } finally {
@@ -197,7 +222,7 @@ public final class SettingsTests {
      * showed hidden structures again. Commas inside quotes are left as they are.
      */
     public static void handEditedFilesTakeTrailingCommas(GameTestHelper helper) {
-        ServerConfig.Settings settings = ServerConfig.parse("""
+        ServerConfig.Settings settings = settings("""
                 {
                   // Comments can sit between the comma and the bracket, and quotes in them start nothing: "a,}" ,] it's
                   "hidden": ["minecraft:igloo", 'somemod:*',],
@@ -209,7 +234,7 @@ public final class SettingsTests {
                   "teleport_permission": 3,
                   /* nothing after this, } */
                 }
-                """, "test");
+                """);
         helper.assertTrue(settings.hides(Ids.parse("igloo")) && settings.hides(Ids.of("somemod", "tower")) && settings.hiddenStructures().size() == 1,
                 "hidden wasn't read from a file with trailing commas: " + settings);
         helper.assertTrue(settings.locatePermission() == 0 && settings.teleportPermission() == 3, "the permission levels weren't read: " + settings);
@@ -241,28 +266,106 @@ public final class SettingsTests {
     }
 
     /**
-     * A settings file that stops reading on a /reload, say from a typo, keeps the settings in use,
-     * so hidden structures stay hidden and Pack tools stays with the same people until it's fixed.
+     * A settings file with a mistake in it isn't used: the log names the file and the mistake, the
+     * default settings are used, not the ones in use before, and the file is never written over, by a
+     * /reload, a Pack tools hide or the settings screen. Its old players-by-name list is still there
+     * once it's fixed.
      */
-    public static void brokenSettingsKeepThoseInUse(GameTestHelper helper) {
+    public static void brokenSettingsAreLeftAlone(GameTestHelper helper) {
+        MinecraftServer server = helper.getLevel().getServer();
+        Path configRoot = JustEnoughStructures.configDir().getParent();
+        ServerConfig.Settings before = ServerConfig.get();
+        PackToolsAccess.PermissionCheck permissions = PackToolsAccess.permissions();
+        UUID steve = UUID.randomUUID();
+        try {
+            JustEnoughStructures.setConfigDir(Files.createTempDirectory("jes-broken"));
+            PackToolsAccess.forget();
+            PackToolsAccess.setPermissions(null);
+            Path file = ServerConfig.file();
+            Files.createDirectories(file.getParent());
+            String good = "{\"hidden\": [\"minecraft:igloo\"], \"pack_tools\": {\"players\": [\"Steve\"], \"permission_level\": -1}}";
+            Files.writeString(file, good);
+            helper.assertTrue(ServerConfig.load(file).hides(Ids.parse("igloo")), "the settings file wasn't read");
+
+            // A setting that's wrong, and a missing quote that stops the file reading at all.
+            for (String broken : List.of(
+                    "{\"hidden\": [\"minecraft:igloo\"], \"locate_permission\": 7, \"pack_tools\": {\"players\": [\"Steve\"], \"permission_level\": -1}}",
+                    "{\"hidden\": [\"minecraft:igloo], \"pack_tools\": {\"players\": [\"Steve\"], \"permission_level\": -1}}")) {
+                Files.writeString(file, good);
+                ServerConfig.load(file);
+                Files.writeString(file, broken);
+                String problem;
+                try {
+                    ServerConfig.parse(broken, file.toString());
+                    throw new AssertionError("a file with a mistake was read: " + broken);
+                } catch (ServerConfig.Invalid e) {
+                    problem = e.getMessage();
+                }
+                ServerConfig.Settings reloaded = ServerConfig.load(file);
+                helper.assertTrue(reloaded.equals(ServerConfig.DEFAULTS) && ServerConfig.get().equals(ServerConfig.DEFAULTS),
+                        "a settings file with a mistake gave " + reloaded + ", not the defaults");
+                helper.assertTrue(JesLog.reportedToGameLog(ServerConfig.brokenKey(file.toString(), problem)), "the game's log didn't say what's wrong: " + problem);
+                helper.assertTrue(problem.contains(file.toString()) && (problem.contains("locate_permission") || problem.contains("JSON")),
+                        "the error doesn't name the file and the mistake: " + problem);
+
+                Component hide = PackToolsServer.saveHidden(server, Set.of(Ids.parse("igloo"), Ids.parse("desert_pyramid")), Set.of());
+                helper.assertTrue(key(hide).endsWith("tools.settings_broken"), "hiding over a broken file got " + hide.getString());
+                PackToolsServer.saveFromSettingsScreen(null, ServerConfig.DEFAULTS);
+                Component rules = PackToolsServer.saveRules(server, ServerConfig.DEFAULTS);
+                helper.assertTrue(key(rules).endsWith("tools.settings_broken"), "saving the settings over a broken file got " + rules.getString());
+                helper.assertTrue(Files.readString(file).equals(broken), "the broken file, and the names in it, were written over: " + broken);
+            }
+
+            // Fixed by its owner: the names it listed are still there.
+            Files.writeString(file, good);
+            ServerConfig.load(file);
+            helper.assertTrue(PackToolsAccess.allowed(player(helper, steve, "Steve")), "Steve, listed in the file, lost Pack tools");
+        } catch (IOException e) {
+            throw new AssertionError("couldn't use a temporary config folder", e);
+        } finally {
+            JustEnoughStructures.setConfigDir(configRoot);
+            PackToolsAccess.setPermissions(permissions);
+            PackToolsAccess.forget();
+            ServerConfig.set(before);
+            JesServer.structuresChanged(server);
+        }
+        helper.succeed();
+    }
+
+    /**
+     * Pack tools' hide toggle sends the client's copy of every setting. Only what it changes in the
+     * hidden lists is used: anything edited in server.json5 by hand and not yet /reloaded, hidden
+     * structures too, stays as it was written.
+     */
+    public static void handEditsSurviveAHide(GameTestHelper helper) {
+        MinecraftServer server = helper.getLevel().getServer();
+        Path configRoot = JustEnoughStructures.configDir().getParent();
         ServerConfig.Settings before = ServerConfig.get();
         try {
-            Path file = Files.createTempDirectory("jes-config").resolve("server.json5");
-            Files.writeString(file, "{\"hidden\": [\"minecraft:igloo\"], \"pack_tools\": {\"players\": [\"Steve\"], \"permission_level\": -1}}");
-            ServerConfig.Settings good = ServerConfig.load(file);
-            helper.assertTrue(good.hides(Ids.parse("igloo")), "the settings file wasn't read: " + good);
-            Files.writeString(file, "{\"hidden\": [\"minecraft:igloo], \"pack_tools\": {\"players\": [\"Steve\"], \"permission_level\": -1}}");
-            ServerConfig.Settings reloaded = ServerConfig.load(file);
-            helper.assertTrue(reloaded.equals(good) && ServerConfig.get().equals(good),
-                    "a settings file with a missing quote replaced the settings in use with " + reloaded);
-            // When the server starts, nothing from the file is in use yet, so it's the defaults.
-            ServerConfig.Settings started = ServerConfig.start(file);
-            helper.assertTrue(started.equals(ServerConfig.DEFAULTS) && ServerConfig.get().equals(ServerConfig.DEFAULTS),
-                    "a server starting with a settings file that doesn't read got " + started + ", not the defaults");
+            JustEnoughStructures.setConfigDir(Files.createTempDirectory("jes-hand-edit"));
+            Path file = ServerConfig.file();
+            ServerConfig.Settings inUse = ServerConfig.load(file);
+            // The owner hides the igloo and opens locating to everyone, but doesn't /reload yet.
+            Files.writeString(file, ServerConfig.render(inUse.withHidden(Set.of(Ids.parse("igloo")), Set.of()).withLocatePermission(0)));
+            // A client with the settings in use hides the pyramid, and a modified one asks for more.
+            ServerConfig.Settings sent = inUse.withHidden(Set.of(Ids.parse("desert_pyramid")), Set.of("somemod")).withTeleportPermission(0);
+            Component reply = PackToolsServer.saveHidden(server, sent.hiddenStructures(), sent.hiddenMods());
+            helper.assertTrue(key(reply).endsWith("tools.rules_saved"), "the hide got " + reply.getString());
+            ServerConfig.Settings saved = readSettings(file);
+            helper.assertTrue(saved.hiddenStructures().equals(Set.of(Ids.parse("igloo"), Ids.parse("desert_pyramid"))) && saved.hiddenMods().equals(Set.of("somemod")),
+                    "the hide didn't add to the file's hidden lists: " + saved);
+            helper.assertTrue(saved.locatePermission() == 0, "the hand-edited locate_permission was undone");
+            helper.assertTrue(saved.teleportPermission() == inUse.teleportPermission(), "the client's teleport_permission was saved");
+
+            // Showing the pyramid again takes only it off.
+            PackToolsServer.saveHidden(server, Set.of(Ids.parse("igloo")), Set.of("somemod"));
+            helper.assertTrue(readSettings(file).hiddenStructures().equals(Set.of(Ids.parse("igloo"))), "showing the pyramid again got " + readSettings(file));
         } catch (IOException e) {
-            throw new AssertionError("couldn't use a temporary file", e);
+            throw new AssertionError("couldn't use a temporary config folder", e);
         } finally {
+            JustEnoughStructures.setConfigDir(configRoot);
             ServerConfig.set(before);
+            JesServer.structuresChanged(server);
         }
         helper.succeed();
     }
@@ -285,7 +388,7 @@ public final class SettingsTests {
             helper.assertTrue(now.contains("\"pack_tools\"") && now.contains("\"container_changes\"") && now.contains("\"show_loot_locations\""),
                     "the new settings weren't added to the file");
             helper.assertTrue(now.contains("// Who can use the locate button"), "the file wasn't given the template's comments");
-            ServerConfig.Settings reread = ServerConfig.parse(now, "test");
+            ServerConfig.Settings reread = settings(now);
             helper.assertTrue(reread.equals(loaded) && loaded.locatePermission() == 0 && loaded.teleportPermission() == 3
                     && loaded.hides(Ids.parse("igloo")), "the owner's values changed: " + reread);
             Path kept = file.resolveSibling("server.json5.old");
@@ -377,7 +480,7 @@ public final class SettingsTests {
                       "container_changes": true
                     }
                     """);
-            ServerConfig.Settings loaded = ServerConfig.start(file);
+            ServerConfig.Settings loaded = ServerConfig.load(file);
             helper.assertTrue(loaded.packTools().players().equals(List.of("Steve")), "the old file's names weren't read: " + loaded);
             helper.assertTrue(PackToolsAccess.allowed(player(helper, steve, "Steve")), "Steve, listed in the old file, lost Pack tools");
             helper.assertFalse(PackToolsAccess.allowed(player(helper, UUID.randomUUID(), "Alex")), "a player who isn't listed was let in");
@@ -385,13 +488,13 @@ public final class SettingsTests {
 
             // A new client sends the names it was given back; an older one could send others. Neither changes the file's.
             PackToolsServer.saveRules(server, loaded.withShowLootLocations(false).withPackTools(new ServerConfig.PackTools(List.of("Alex"), 3)));
-            ServerConfig.Settings saved = ServerConfig.read(file);
+            ServerConfig.Settings saved = readSettings(file);
             helper.assertTrue(saved.packTools().equals(new ServerConfig.PackTools(List.of("Steve"), 3)) && !saved.showLootLocations(),
                     "saving the rules changed the listed names or lost the rest: " + saved);
             helper.assertTrue(Files.readString(file).contains("No longer offered"), "the kept names have no note on what to use instead");
-            PackToolsServer.saveFromSettingsScreen(null, ServerConfig.parse("{\"pack_tools\": {\"permission_level\": 2}}", "test"));
-            helper.assertTrue(ServerConfig.read(file).packTools().equals(new ServerConfig.PackTools(List.of("Steve"), 2)),
-                    "the settings screen took the names out of the file: " + ServerConfig.read(file));
+            PackToolsServer.saveFromSettingsScreen(null, settings("{\"pack_tools\": {\"permission_level\": 2}}"));
+            helper.assertTrue(readSettings(file).packTools().equals(new ServerConfig.PackTools(List.of("Steve"), 2)),
+                    "the settings screen took the names out of the file: " + readSettings(file));
             helper.assertTrue(PackToolsAccess.allowed(player(helper, steve, "Steve_Renamed")), "Steve lost access after a rename");
 
             Path fresh = folder.resolve("fresh").resolve(ServerConfig.FILE_NAME);
@@ -423,7 +526,7 @@ public final class SettingsTests {
                 Set.of("othermod"), 0, 4, false, new ServerConfig.PackTools(List.of("Steve", "Alex_2"), 3));
         String written = ServerConfig.render(settings);
         helper.assertTrue(written.contains("// Who can use the locate button"), "the saved file lost its comments");
-        ServerConfig.Settings read = ServerConfig.parse(written, "test");
+        ServerConfig.Settings read = settings(written);
         helper.assertTrue(read.equals(settings), "saved " + settings + " but read back " + read);
         helper.succeed();
     }
@@ -443,13 +546,6 @@ public final class SettingsTests {
         pairs.put("containers", new ServerConfig.Settings[] {s.withContainerChanges(true), new ServerConfig.Settings(s.hiddenStructures(), s.hiddenMods(), 1, 3, true, tools, true)});
         pairs.forEach((what, pair) -> helper.assertTrue(pair[0].equals(pair[1]), what + ": got " + pair[0] + ", wanted " + pair[1]));
 
-        ServerConfig.Settings asked = new ServerConfig.Settings(Set.of(Ids.parse("igloo")), Set.of("somemod", "Bad Mod"), -3, 9, false,
-                new ServerConfig.PackTools(List.of(" Steve ", "steve", "not a name", "Alex_2"), -5), true);
-        ServerConfig.Settings checked = ServerConfig.checked(asked);
-        ServerConfig.Settings wanted = new ServerConfig.Settings(Set.of(Ids.parse("igloo")), Set.of("somemod"), 0, 4, false,
-                new ServerConfig.PackTools(List.of("Steve", "Alex_2"), -1), true);
-        helper.assertTrue(checked.equals(wanted), "checked " + asked + " into " + checked + ", wanted " + wanted);
-        helper.assertTrue(ServerConfig.checked(wanted).equals(wanted), "checking settings that were already fine changed them");
         helper.succeed();
     }
 

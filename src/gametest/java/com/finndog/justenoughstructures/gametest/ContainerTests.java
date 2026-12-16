@@ -7,6 +7,7 @@ import static com.finndog.justenoughstructures.gametest.TestSupport.firstBlock;
 import static com.finndog.justenoughstructures.gametest.TestSupport.key;
 import static com.finndog.justenoughstructures.gametest.TestSupport.packToolsFor;
 import static com.finndog.justenoughstructures.gametest.TestSupport.reload;
+import static com.finndog.justenoughstructures.gametest.TestSupport.settings;
 
 import com.finndog.justenoughstructures.Ids;
 import com.finndog.justenoughstructures.JustEnoughStructures;
@@ -215,7 +216,7 @@ public final class ContainerTests {
             helper.assertTrue(original.equals(tableAt(off, chest.pos())), "a change was used with changes turned off");
             helper.assertTrue(ContainerPatches.byTemplate().isEmpty(), "the loot index still counts changes that are turned off");
             expect(helper, PackToolsServer.patchContainer(player, TOWER, chest.pos(), IGLOO), "container.turned_off");
-            ServerConfig.Settings reread = ServerConfig.parse(ServerConfig.render(ServerConfig.get()), "the test");
+            ServerConfig.Settings reread = settings(ServerConfig.render(ServerConfig.get()));
             helper.assertFalse(reread.containerChanges(), "the switch didn't survive being written to the file and read back");
 
             ServerConfig.set(packToolsFor(0, true));

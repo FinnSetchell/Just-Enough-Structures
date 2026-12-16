@@ -142,8 +142,8 @@ public final class JesServer {
     }
 
     /**
-     * For {@code /jes reload}: reads server.json5 again and puts it in use, as Pack tools' Rules screen
-     * does when it saves it, so structures newly hidden there leave the loot index players have at once.
+     * For {@code /jes reload}: reads server.json5 again and puts it in use, as a Pack tools save
+     * does, so structures newly hidden leave the loot index players have at once.
      * A change to container_changes waits for a /reload, as it does there: the structures' templates
      * only get it when they load again. Server thread only.
      */
@@ -271,7 +271,7 @@ public final class JesServer {
      */
     public static void starting(MinecraftServer server) {
         running = server;
-        ServerConfig.start();
+        ServerConfig.load();
         TemplatePatches.reloadAll();
     }
 

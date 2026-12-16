@@ -18,9 +18,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
-import java.util.TreeSet;
 import net.minecraft.resources.ResourceLocation;
-import org.slf4j.helpers.MessageFormatter;
 
 /**
  * The server owner's settings, from {@code config/justenoughstructures/server.json5}: structures to
@@ -73,12 +71,10 @@ public final class ServerConfig {
             }
             """;
 
-    /** What {@link #get()} returns until a file is read, and the default for anything a file leaves out. */
+    /** What {@link #get()} returns until a file is read, for a file with mistakes in it, and the default for anything a file leaves out. */
     public static final Settings DEFAULTS = new Settings(Set.of(), Set.of(), 2, 2, true, PackTools.NONE, true);
 
     private static volatile Settings current = DEFAULTS;
-    /** Whether the settings in use were read from the file since the server started. */
-    private static volatile boolean inUseFromFile;
 
     private ServerConfig() {
     }
@@ -153,18 +149,21 @@ public final class ServerConfig {
         return JustEnoughStructures.configDir().resolve(FILE_NAME);
     }
 
-    /** Reads the file in the config folder when the server starts. See {@link #start(Path)}. */
-    public static Settings start() {
-        return start(file());
-    }
-
     /**
-     * Reads the file when the server starts. Nothing read from it is in use yet, so a file that can't
-     * be read gives the defaults.
+     * A settings file with mistakes in it: each one, naming the setting and what's wrong. Nothing in
+     * such a file is used, and nothing is saved over it, until its owner fixes it.
      */
-    public static Settings start(Path file) {
-        inUseFromFile = false;
-        return load(file);
+    public static final class Invalid extends IOException {
+        private final List<String> problems;
+
+        Invalid(String source, List<String> problems) {
+            super(source + " has " + (problems.size() == 1 ? "a mistake" : problems.size() + " mistakes") + ": " + String.join("; ", problems));
+            this.problems = List.copyOf(problems);
+        }
+
+        public List<String> problems() {
+            return problems;
+        }
     }
 
     /** Reads the file in the config folder, writing a commented one first if there isn't one. */
@@ -173,48 +172,31 @@ public final class ServerConfig {
     }
 
     /**
-     * The same for any file. Once settings read from it are in use, a file that can't be read keeps
-     * them, so a mistake made before a /reload doesn't show hidden structures again or change who can
-     * use Pack tools. Before that it gives the defaults. The log says which.
+     * The same for any file. A file that can't be read or has a mistake in it isn't used at all:
+     * the game's log says what's wrong, once, and the default settings are used until it's fixed
+     * and read again by /reload or a restart. The file itself is left as it is.
      */
     public static Settings load(Path file) {
-        String text;
         try {
             if (!Files.exists(file)) {
                 Files.createDirectories(file.getParent());
                 SafeFiles.write(file, render(DEFAULTS));
             }
-            text = Files.readString(file);
+            JsonObject json = object(file.toString(), Files.readString(file));
+            current = settings(json, file.toString(), true);
+            addMissingSettings(file, json, current);
         } catch (IOException e) {
-            String kept = keepOrReset();
-            JesLog.warnOnce("read:" + file + "|" + e + "|" + kept, "Couldn't read {}, {}: {}", file, kept, e.toString());
-            JesLog.debug("Couldn't read {}", file, e);
-            return current;
+            String problem = e instanceof Invalid ? e.getMessage() : "couldn't read " + file + ": " + e;
+            JesLog.errorOnce(brokenKey(file.toString(), problem), "{}. Fix it, then run /reload. Until then Just Enough Structures uses "
+                    + "its default settings.", problem);
+            current = DEFAULTS;
         }
-        JsonObject json;
-        try {
-            json = object(text);
-        } catch (JsonParseException e) {
-            String kept = keepOrReset();
-            problem(true, file.toString(), "{} isn't valid, {}: {}", file, kept, e.getMessage());
-            return current;
-        }
-        current = settings(json, file.toString(), true);
-        inUseFromFile = true;
-        addMissingSettings(file, json, current);
         return current;
     }
 
-    /**
-     * For a file that can't be read: keeps the settings in use if they came from it, or else uses
-     * the defaults. Says which, for the log.
-     */
-    private static String keepOrReset() {
-        if (inUseFromFile) {
-            return "keeping the settings already in use";
-        }
-        current = DEFAULTS;
-        return "using the default settings";
+    /** The log key of the error a broken settings file gives, for the game tests. */
+    public static String brokenKey(String source, String problem) {
+        return "settings-broken|" + source + "|" + problem;
     }
 
     /** Every setting the file has, in the order it lists them. */
@@ -224,8 +206,8 @@ public final class ServerConfig {
     /**
      * A file written by an older version doesn't have the settings added since, so its owner can't
      * see them to change them. It's written again from the template, with its comments and the
-     * owner's own values, and the file as it was is kept beside it. A file that doesn't read is left
-     * alone for its owner to fix.
+     * owner's own values, and the file as it was is kept beside it. Only a file with no mistakes in
+     * it gets here.
      */
     private static void addMissingSettings(Path file, JsonObject json, Settings settings) {
         List<String> missing = KEYS.stream().filter(key -> !json.has(key)).toList();
@@ -241,31 +223,26 @@ public final class ServerConfig {
         }
     }
 
-    /** The settings in the file, without applying them. The defaults if there's no file or it can't be read. */
-    public static Settings read(Path file) {
-        try {
-            return Files.exists(file) ? parse(Files.readString(file), file.toString(), false) : DEFAULTS;
-        } catch (IOException e) {
-            JesLog.debug("Couldn't read {}", file, e);
-            return DEFAULTS;
-        }
+    /**
+     * The settings in the file, without applying them: the defaults if there's no file. A file that
+     * can't be read throws, as an {@link Invalid} when it has mistakes in it.
+     */
+    public static Settings read(Path file) throws IOException {
+        return Files.exists(file) ? settings(object(file.toString(), Files.readString(file)), file.toString(), false) : DEFAULTS;
     }
 
     /**
-     * Writes these settings to the file, comments and all. The server picks them up on /reload. The
-     * names in pack_tools.players are the file's own, whatever these settings have: nothing offers
-     * that list any more, so only its owner changes it, by hand.
+     * Writes these settings to the file, comments and all. The server picks them up on /reload. A
+     * file that can't be read or has mistakes in it is never written over: this throws instead, so
+     * its owner's file stays as they wrote it. The names in pack_tools.players are the file's own,
+     * whatever these settings have: nothing offers that list any more, so only its owner changes it.
      */
     public static void save(Path file, Settings settings) throws IOException {
         List<String> listed = List.of();
         if (Files.exists(file)) {
-            try {
-                JsonObject existing = object(Files.readString(file));
-                FileFormat.check(existing, file);
-                listed = settings(existing, file.toString(), false).packTools().players();
-            } catch (JsonParseException e) {
-                // A file that doesn't read is written over, as the owner asked for these settings.
-            }
+            JsonObject existing = object(file.toString(), Files.readString(file));
+            FileFormat.check(existing, file);
+            listed = settings(existing, file.toString(), false).packTools().players();
         }
         Files.createDirectories(file.getParent());
         SafeFiles.write(file, render(settings.withPackTools(new PackTools(listed, settings.packTools().permissionLevel()))));
@@ -278,46 +255,42 @@ public final class ServerConfig {
         settings.hiddenStructures().stream().map(ResourceLocation::toString).sorted().forEach(hidden::add);
         List<String> players = settings.packTools().players();
         // Only a file that already lists names keeps them, with a note on what to use instead.
-        String listed = players.isEmpty() ? "" : "\n    // No longer offered. These players keep Pack tools, but give them a permission"
-                + "\n    // level below or the permission from a permissions mod instead."
+        String listed = players.isEmpty() ? "" : "\n    // No longer offered. These players keep Pack tools, but set a permission level"
+                + "\n    // below or give them the permission with a permissions mod instead."
                 + "\n    \"players\": " + GSON.toJson(players) + ",";
         return TEMPLATE.formatted(GSON.toJson(hidden), settings.locatePermission(), settings.teleportPermission(), settings.showLootLocations(),
                 listed, settings.packTools().permissionLevel(), settings.containerChanges());
     }
 
-    /** Reads the settings without reporting their mistakes in the game's log. */
-    public static Settings parse(String text, String source) {
-        return parse(text, source, false);
-    }
-
     /**
-     * Reads the settings, tolerating comments and trailing commas, as JSON5 does. A mistake in one
-     * setting is logged and that setting keeps its default, so a typo doesn't throw away the rest of
-     * the file. With {@code report} each mistake is a warning in the game's log, once, for the
-     * server's own file; otherwise they only go to the debug log.
+     * Reads the settings, taking comments and trailing commas, as JSON5 does. A setting that's
+     * missing has its default; one that's wrong makes the whole text an {@link Invalid}, naming
+     * every mistake.
      */
-    public static Settings parse(String text, String source, boolean report) {
-        JsonObject json;
-        try {
-            json = object(text);
-        } catch (JsonParseException e) {
-            problem(report, source, "{} isn't valid, using the default settings: {}", source, e.getMessage());
-            return DEFAULTS;
-        }
-        return settings(json, source, report);
+    public static Settings parse(String text, String source) throws Invalid {
+        return settings(object(source, text), source, false);
     }
 
-    /** The file's text as JSON, or a JsonParseException if it isn't an object. */
-    private static JsonObject object(String text) {
-        JsonElement parsed = JsonParser.parseString(TrailingCommas.strip(text));
+    /** The text as JSON, or an Invalid if it isn't an object. */
+    private static JsonObject object(String source, String text) throws Invalid {
+        JsonElement parsed;
+        try {
+            parsed = JsonParser.parseString(TrailingCommas.strip(text));
+        } catch (JsonParseException e) {
+            throw new Invalid(source, List.of("it isn't valid JSON5 (" + e.getMessage() + ")"));
+        }
         if (!parsed.isJsonObject()) {
-            throw new JsonParseException("expected an object with settings in it");
+            throw new Invalid(source, List.of("it should be one { } section with the settings in it"));
         }
         return parsed.getAsJsonObject();
     }
 
-    /** Each setting in the file, or its default where it's missing or wrong. */
-    private static Settings settings(JsonObject json, String source, boolean report) {
+    /**
+     * Each setting in the file, or its default where it's missing. With {@code report}, the server
+     * reading its own file, a file that still lists players by name says so in the log.
+     */
+    private static Settings settings(JsonObject json, String source, boolean report) throws Invalid {
+        List<String> problems = new ArrayList<>();
         Set<ResourceLocation> structures = new LinkedHashSet<>();
         Set<String> mods = new LinkedHashSet<>();
         JsonElement hidden = json.get("hidden");
@@ -326,29 +299,30 @@ public final class ServerConfig {
                 String entry = element.isJsonPrimitive() && element.getAsJsonPrimitive().isString() ? element.getAsString().trim() : "";
                 String mod = entry.endsWith(":*") ? entry.substring(0, entry.length() - 2) : null;
                 ResourceLocation id = entry.isEmpty() || mod != null ? null : ResourceLocation.tryParse(entry);
-                if (mod != null && !mod.isEmpty() && ResourceLocation.tryParse(mod + ":any") != null) {
+                if (mod != null && isMod(mod)) {
                     mods.add(mod);
                 } else if (id != null) {
                     structures.add(id);
                 } else {
-                    problem(report, source, "{}: {} in hidden isn't a structure id or modid:*", source, element);
+                    problems.add(element + " in hidden isn't a structure id or modid:*");
                 }
             }
         } else if (hidden != null) {
-            problem(report, source, "{}: hidden should be a list, like [\"minecraft:ancient_city\"]", source);
+            problems.add("hidden should be a list, like [\"minecraft:ancient_city\"], not " + hidden);
         }
-
-        PackTools packTools = packTools(json.get("pack_tools"), source, report);
+        int locate = level(json, "locate_permission", DEFAULTS.locatePermission(), 0, "", problems);
+        int teleport = level(json, "teleport_permission", DEFAULTS.teleportPermission(), 0, "", problems);
+        boolean showLoot = flag(json, "show_loot_locations", DEFAULTS.showLootLocations(), problems);
+        PackTools packTools = packTools(json.get("pack_tools"), problems);
+        boolean containers = flag(json, "container_changes", DEFAULTS.containerChanges(), problems);
+        if (!problems.isEmpty()) {
+            throw new Invalid(source, problems);
+        }
         if (report && !packTools.players().isEmpty()) {
-            JesLog.warnOnce(listedKey(source), "{}: pack_tools.players is no longer offered. The players listed there keep Pack tools, but give them "
-                    + "pack_tools.permission_level or the {} permission from a permissions mod instead", source, PackToolsAccess.NODE);
+            JesLog.warnOnce(listedKey(source), "{}: pack_tools.players is no longer offered. The players listed there keep Pack tools, but set "
+                    + "pack_tools.permission_level or give them the {} permission with a permissions mod instead", source, PackToolsAccess.NODE);
         }
-        return new Settings(Set.copyOf(structures), Set.copyOf(mods),
-                level(json, "locate_permission", DEFAULTS.locatePermission(), source, report),
-                level(json, "teleport_permission", DEFAULTS.teleportPermission(), source, report),
-                flag(json, "show_loot_locations", DEFAULTS.showLootLocations(), source, report),
-                packTools,
-                flag(json, "container_changes", DEFAULTS.containerChanges(), source, report));
+        return new Settings(Set.copyOf(structures), Set.copyOf(mods), locate, teleport, showLoot, packTools, containers);
     }
 
     /** The log key of the warning that a file still lists players by name, for the game tests. */
@@ -356,19 +330,12 @@ public final class ServerConfig {
         return "pack-tools-players|" + source;
     }
 
-    /**
-     * Logs a config problem once, since the server reads its file at start and on every /reload.
-     * Elsewhere, like the settings screen checking its values, it goes to the debug log.
-     */
-    private static void problem(boolean report, String source, String format, Object... args) {
-        if (report) {
-            JesLog.warnOnce(source + "|" + MessageFormatter.arrayFormat(format, args).getMessage(), format, args);
-        } else {
-            JesLog.debug(format, args);
-        }
+    /** Whether a mod id can be one, for {@code modid:*} in hidden. */
+    public static boolean isMod(String mod) {
+        return !mod.isEmpty() && ResourceLocation.tryParse(mod + ":any") != null;
     }
 
-    private static boolean flag(JsonObject json, String key, boolean fallback, String source, boolean report) {
+    private static boolean flag(JsonObject json, String key, boolean fallback, List<String> problems) {
         JsonElement value = json.get(key);
         if (value == null) {
             return fallback;
@@ -376,17 +343,17 @@ public final class ServerConfig {
         if (value.isJsonPrimitive() && value.getAsJsonPrimitive().isBoolean()) {
             return value.getAsBoolean();
         }
-        problem(report, source, "{}: {} should be true or false, not {}", source, key, value);
+        problems.add(key + " should be true or false, not " + value);
         return fallback;
     }
 
-    /** The pack_tools section: names that look like player names, and a level from -1 to 4. */
-    private static PackTools packTools(JsonElement value, String source, boolean report) {
+    /** The pack_tools section: a level from -1 to 4, and the names a file from before 1.4.0 can still list. */
+    private static PackTools packTools(JsonElement value, List<String> problems) {
         if (value == null) {
             return DEFAULTS.packTools();
         }
         if (!value.isJsonObject()) {
-            problem(report, source, "{}: pack_tools should be a section, like {\"players\": [], \"permission_level\": -1}", source);
+            problems.add("pack_tools should be a section, like {\"permission_level\": -1}, not " + value);
             return DEFAULTS.packTools();
         }
         JsonObject section = value.getAsJsonObject();
@@ -395,50 +362,17 @@ public final class ServerConfig {
         if (names != null && names.isJsonArray()) {
             for (JsonElement name : names.getAsJsonArray()) {
                 String text = name.isJsonPrimitive() && name.getAsJsonPrimitive().isString() ? name.getAsString().trim() : "";
-                if (isPlayerName(text)) {
-                    if (players.stream().noneMatch(text::equalsIgnoreCase)) {
-                        players.add(text);
-                    }
-                } else {
-                    problem(report, source, "{}: {} in pack_tools.players isn't a player's name", source, name);
+                if (!isPlayerName(text)) {
+                    problems.add(name + " in pack_tools.players isn't a player's name");
+                } else if (players.stream().noneMatch(text::equalsIgnoreCase)) {
+                    players.add(text);
                 }
             }
         } else if (names != null) {
-            problem(report, source, "{}: pack_tools.players should be a list of names, like [\"Steve\"]", source);
+            problems.add("pack_tools.players should be a list of names, not " + names);
         }
-        int level = DEFAULTS.packTools().permissionLevel();
-        JsonElement levelValue = section.get("permission_level");
-        if (levelValue != null) {
-            if (levelValue.isJsonPrimitive() && levelValue.getAsJsonPrimitive().isNumber() && levelValue.getAsInt() >= -1 && levelValue.getAsInt() <= 4) {
-                level = levelValue.getAsInt();
-            } else {
-                problem(report, source, "{}: pack_tools.permission_level should be -1 for none, or 0 to 4, not {}", source, levelValue);
-            }
-        }
+        int level = level(section, "permission_level", DEFAULTS.packTools().permissionLevel(), -1, "pack_tools.", problems);
         return new PackTools(List.copyOf(players), level);
-    }
-
-    /** Only what server.json5 allows: levels from 0 to 4, or -1 to 4 for Pack tools, and real player names. */
-    public static Settings checked(Settings s) {
-        Set<String> names = new LinkedHashSet<>();
-        for (String name : s.packTools().players()) {
-            String trimmed = name.trim();
-            if (isPlayerName(trimmed) && names.stream().noneMatch(trimmed::equalsIgnoreCase)) {
-                names.add(trimmed);
-            }
-        }
-        Set<String> mods = new TreeSet<>();
-        for (String mod : s.hiddenMods()) {
-            if (ResourceLocation.tryParse(mod + ":any") != null) {
-                mods.add(mod);
-            }
-        }
-        return new Settings(Set.copyOf(s.hiddenStructures()), Set.copyOf(mods), clamp(s.locatePermission(), 0), clamp(s.teleportPermission(), 0),
-                s.showLootLocations(), new PackTools(List.copyOf(names), clamp(s.packTools().permissionLevel(), -1)), s.containerChanges());
-    }
-
-    private static int clamp(int level, int lowest) {
-        return Math.max(lowest, Math.min(4, level));
     }
 
     /** Letters, digits and underscores, 1 to 16 of them, as Minecraft allows. */
@@ -446,18 +380,19 @@ public final class ServerConfig {
         return name.matches("[A-Za-z0-9_]{1,16}");
     }
 
-    private static int level(JsonObject json, String key, int fallback, String source, boolean report) {
+    /** A permission level from {@code lowest} to 4, under {@code key} in a section whose path is {@code prefix}. */
+    private static int level(JsonObject json, String key, int fallback, int lowest, String prefix, List<String> problems) {
         JsonElement value = json.get(key);
         if (value == null) {
             return fallback;
         }
         if (value.isJsonPrimitive() && value.getAsJsonPrimitive().isNumber()) {
-            int level = value.getAsInt();
-            if (level >= 0 && level <= 4) {
-                return level;
+            double level = value.getAsDouble();
+            if (level == Math.rint(level) && level >= lowest && level <= 4) {
+                return (int) level;
             }
         }
-        problem(report, source, "{}: {} should be a permission level from 0 to 4, not {}", source, key, value);
+        problems.add(prefix + key + " should be a permission level from " + (lowest < 0 ? "-1 for none, or 0" : "0") + " to 4, not " + value);
         return fallback;
     }
 }

@@ -11,9 +11,11 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParseException;
+import com.google.gson.JsonParser;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -83,6 +85,10 @@ public final class ClientState {
     private static boolean loaded;
     /** Files saved by a newer JES, which this version neither reads nor overwrites. */
     private static final Set<Path> newerFiles = new HashSet<>();
+    /** State files with mistakes in them, which are left for their owner to fix. */
+    private static final Set<Path> brokenFiles = new HashSet<>();
+    /** What's wrong with the last state file read, or null. */
+    private static volatile String broken;
 
     private ClientState() {
     }
@@ -142,40 +148,110 @@ public final class ClientState {
         write(file());
     }
 
-    /** Reads the state file. A missing or unreadable value keeps its current one. */
+    /**
+     * Reads the state file. A setting it leaves out keeps its default. A file that can't be read or
+     * has a mistake in it isn't used at all: the game's log says what's wrong, every setting has its
+     * default, and the file is never written over, so it stays as it is for its owner to fix.
+     */
     public static void read(Path file) {
         if (!Files.exists(file)) {
             return;
         }
+        List<String> problems = new ArrayList<>();
+        JsonObject json = null;
         try {
-            JsonObject json = GSON.fromJson(TrailingCommas.strip(Files.readString(file)), JsonObject.class);
-            if (FileFormat.newer(json)) {
-                newerFiles.add(file);
+            JsonElement parsed = JsonParser.parseString(TrailingCommas.strip(Files.readString(file)));
+            if (parsed.isJsonObject()) {
+                json = parsed.getAsJsonObject();
+            } else {
+                problems.add("it should be one { } section with the settings in it");
             }
-            FileFormat.check(json, file);
+        } catch (IOException e) {
+            problems.add("it couldn't be read (" + e + ")");
+        } catch (JsonParseException e) {
+            problems.add("it isn't valid JSON (" + e.getMessage() + ")");
+        }
+        if (json != null && FileFormat.newer(json)) {
+            newerFiles.add(file);
+            try {
+                FileFormat.check(json, file);
+            } catch (IOException e) {
+                // Said in the log; the file is left for the newer version.
+            }
+            return;
+        }
+        Map<Flag, Boolean> flags = new LinkedHashMap<>();
+        ChestLoot loot = ChestLoot.BOTH;
+        List<String> starred = new ArrayList<>();
+        if (json != null) {
             for (Flag flag : FLAGS) {
-                flag.set().accept(flag(json, flag.key(), flag.get().getAsBoolean()));
-            }
-            if (json != null && json.has("chest_loot_in_viewers") && json.get("chest_loot_in_viewers").isJsonPrimitive()) {
-                ChestLoot saved = ChestLoot.of(json.get("chest_loot_in_viewers").getAsString());
-                chestLoot = saved != null ? saved : chestLoot;
-            }
-            if (json != null && json.has("favourites") && json.get("favourites").isJsonArray()) {
-                favourites.clear();
-                for (JsonElement id : json.getAsJsonArray("favourites")) {
-                    if (id.isJsonPrimitive() && ResourceLocation.tryParse(id.getAsString()) != null) {
-                        favourites.add(id.getAsString());
-                    }
+                JsonElement value = json.get(flag.key());
+                if (value != null && value.isJsonPrimitive() && value.getAsJsonPrimitive().isBoolean()) {
+                    flags.put(flag, value.getAsBoolean());
+                } else if (value != null) {
+                    problems.add(flag.key() + " should be true or false, not " + value);
                 }
             }
-        } catch (IOException | JsonParseException | IllegalStateException e) {
-            JesLog.warnOnce("settings-unreadable", "Couldn't read the browser's settings in {}, so they're as they were: {}", file, e.toString());
-            JesLog.debug("Couldn't read {}, keeping the defaults", file, e);
+            JsonElement chest = json.get("chest_loot_in_viewers");
+            if (chest != null) {
+                ChestLoot saved = chest.isJsonPrimitive() ? ChestLoot.of(chest.getAsString()) : null;
+                if (saved != null) {
+                    loot = saved;
+                } else {
+                    problems.add("chest_loot_in_viewers should be both, just_enough_structures or other_mods, not " + chest);
+                }
+            }
+            JsonElement favs = json.get("favourites");
+            if (favs != null && favs.isJsonArray()) {
+                for (JsonElement id : favs.getAsJsonArray()) {
+                    if (id.isJsonPrimitive() && id.getAsJsonPrimitive().isString() && ResourceLocation.tryParse(id.getAsString()) != null) {
+                        starred.add(id.getAsString());
+                    } else {
+                        problems.add(id + " in favourites isn't a structure id");
+                    }
+                }
+            } else if (favs != null) {
+                problems.add("favourites should be a list of structure ids, not " + favs);
+            }
         }
+        defaults();
+        if (!problems.isEmpty()) {
+            brokenFiles.add(file);
+            String problem = file + " has " + (problems.size() == 1 ? "a mistake" : problems.size() + " mistakes") + ": " + String.join("; ", problems);
+            broken = problem;
+            JesLog.errorOnce("settings-unreadable", "{}. Fix or delete it. Until then the browser uses its default settings and doesn't save them.", problem);
+            return;
+        }
+        brokenFiles.remove(file);
+        broken = null;
+        flags.forEach((flag, value) -> flag.set().accept(value));
+        chestLoot = loot;
+        favourites.addAll(starred);
+    }
+
+    /** Every setting in the state file as it is before anything is read or changed. */
+    private static void defaults() {
+        spin = true;
+        markers = true;
+        ground = true;
+        maximised = false;
+        details = false;
+        rarestFirst = false;
+        hidePackTools = false;
+        commandOnly = false;
+        viewerButton = true;
+        viewerButtonClicked = false;
+        chestLoot = ChestLoot.BOTH;
+        favourites.clear();
+    }
+
+    /** What's wrong with state.json when it couldn't be used, for the settings screen to say, or null. */
+    public static String broken() {
+        return broken;
     }
 
     public static void write(Path file) {
-        if (newerFiles.contains(file)) {
+        if (newerFiles.contains(file) || brokenFiles.contains(file)) {
             return;
         }
         JsonObject json = new JsonObject();
@@ -281,7 +357,4 @@ public final class ClientState {
         }
     }
 
-    private static boolean flag(JsonObject json, String key, boolean fallback) {
-        return json != null && json.has(key) && json.get(key).isJsonPrimitive() ? json.get(key).getAsBoolean() : fallback;
-    }
 }

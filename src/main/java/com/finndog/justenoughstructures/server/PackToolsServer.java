@@ -30,6 +30,7 @@ import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -156,21 +157,59 @@ public final class PackToolsServer {
     *///?}
 
     /**
-     * Saves the server's rules to server.json5 and puts them in use. Using changed containers and
-     * spawners only applies from the next /reload, as templates are only read then.
+     * Saves the server's settings to server.json5 and puts them in use. Using changed containers and
+     * spawners only applies from the next /reload, as templates are only read then. A server.json5
+     * with mistakes in it isn't saved over: the reply says so.
      */
-    public static Component saveRules(MinecraftServer server, ServerConfig.Settings asked) {
+    public static Component saveRules(MinecraftServer server, ServerConfig.Settings settings) {
         ServerConfig.Settings before = ServerConfig.get();
-        ServerConfig.Settings settings = ServerConfig.checked(asked);
         try {
             ServerConfig.save(ServerConfig.file(), settings);
         } catch (IOException e) {
-            JustEnoughStructures.LOGGER.warn("Couldn't save {}: {}", ServerConfig.file(), e.toString());
-            return Component.translatable("screen.justenoughstructures.override.save_failed", String.valueOf(e.getMessage()));
+            return refused(e);
         }
         rulesRead(before, ServerConfig.load());
         JesServer.structuresChanged(server);
         return Component.translatable("screen.justenoughstructures.tools.rules_saved");
+    }
+
+    /**
+     * What Pack tools' Structures tab saves: what's hidden. The request carries the client's copy of
+     * every setting, but only its hidden lists are used, and only for what it changed from the
+     * settings in use. Everything else, and anything hidden in server.json5 by hand since the last
+     * /reload, comes from the file as it is.
+     */
+    public static Component saveHidden(MinecraftServer server, Set<ResourceLocation> structures, Set<String> mods) {
+        for (String mod : mods) {
+            if (!ServerConfig.isMod(mod)) {
+                return Component.translatable("screen.justenoughstructures.override.save_failed", mod);
+            }
+        }
+        ServerConfig.Settings inUse = ServerConfig.get();
+        ServerConfig.Settings onDisk;
+        try {
+            onDisk = ServerConfig.read(ServerConfig.file());
+        } catch (IOException e) {
+            return refused(e);
+        }
+        return saveRules(server, onDisk.withHidden(changed(onDisk.hiddenStructures(), inUse.hiddenStructures(), structures),
+                changed(onDisk.hiddenMods(), inUse.hiddenMods(), mods)));
+    }
+
+    /** The file's set, with what {@code asked} added to or took from {@code inUse} done to it too. */
+    private static <T> Set<T> changed(Set<T> onDisk, Set<T> inUse, Set<T> asked) {
+        Set<T> out = new HashSet<>(onDisk);
+        asked.stream().filter(value -> !inUse.contains(value)).forEach(out::add);
+        inUse.stream().filter(value -> !asked.contains(value)).forEach(out::remove);
+        return Set.copyOf(out);
+    }
+
+    /** The reply for a save of server.json5 that didn't happen. */
+    private static Component refused(IOException e) {
+        JustEnoughStructures.LOGGER.warn("Didn't save {}: {}", ServerConfig.file(), e.getMessage());
+        return e instanceof ServerConfig.Invalid
+                ? Component.translatable("screen.justenoughstructures.tools.settings_broken", e.getMessage())
+                : Component.translatable("screen.justenoughstructures.override.save_failed", String.valueOf(e.getMessage()));
     }
 
     /**
@@ -430,7 +469,7 @@ public final class PackToolsServer {
     }
 
     public static void onSaveRules(ServerPlayer player, int requestId, ServerConfig.Settings settings) {
-        sendEditReply(player, requestId, allowed(player, () -> saveRules(Players.server(player), settings)), null);
+        sendEditReply(player, requestId, allowed(player, () -> saveHidden(Players.server(player), settings.hiddenStructures(), settings.hiddenMods())), null);
     }
 
     public static void onSaveStructure(ServerPlayer player, int requestId, ResourceLocation id, String notes, boolean secret) {

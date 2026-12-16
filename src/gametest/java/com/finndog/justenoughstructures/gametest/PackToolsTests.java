@@ -5,6 +5,7 @@ import static com.finndog.justenoughstructures.gametest.TestSupport.expect;
 import static com.finndog.justenoughstructures.gametest.TestSupport.firstBlock;
 import static com.finndog.justenoughstructures.gametest.TestSupport.key;
 import static com.finndog.justenoughstructures.gametest.TestSupport.packToolsFor;
+import static com.finndog.justenoughstructures.gametest.TestSupport.readSettings;
 
 import com.finndog.justenoughstructures.Ids;
 import com.finndog.justenoughstructures.JustEnoughStructures;
@@ -123,19 +124,23 @@ public final class PackToolsTests {
         ServerConfig.Settings before = ServerConfig.get();
         JustEnoughStructures.setConfigDir(temp("jes-config"));
         try {
-            ServerConfig.Settings asked = new ServerConfig.Settings(Set.of(IGLOO), Set.of("examplemod", "Not A Mod!"), 0, 9, false,
-                    new ServerConfig.PackTools(List.of("Steve", "not a name!", "steve"), 7), !before.containerChanges());
+            ServerConfig.Settings asked = new ServerConfig.Settings(Set.of(IGLOO), Set.of("examplemod"), 0, 4, false,
+                    new ServerConfig.PackTools(List.of("Steve"), 4), !before.containerChanges());
             Component reply = PackToolsServer.saveRules(server, asked);
             helper.assertTrue(key(reply).endsWith("tools.rules_saved"), "saving the rules got " + reply.getString());
 
             ServerConfig.Settings now = ServerConfig.get();
             helper.assertTrue(now.hides(IGLOO) && now.hides(Ids.of("examplemod", "tower")), "the hidden structure and mod aren't hidden");
-            helper.assertTrue(now.hiddenMods().equals(Set.of("examplemod")), "a mod name that can't be one was kept: " + now.hiddenMods());
-            helper.assertTrue(now.locatePermission() == 0 && now.teleportPermission() == 4, "levels weren't kept from 0 to 4: "
+            helper.assertTrue(now.locatePermission() == 0 && now.teleportPermission() == 4, "the levels weren't saved: "
                     + now.locatePermission() + ", " + now.teleportPermission());
             helper.assertTrue(now.packTools().players().isEmpty(), "names sent with the rules were saved: " + now.packTools().players());
             helper.assertTrue(now.packTools().permissionLevel() == 4 && !now.showLootLocations(), "the rest wasn't kept: " + now);
-            helper.assertTrue(ServerConfig.read(ServerConfig.file()).equals(now), "server.json5 doesn't read back as what's in use");
+            helper.assertTrue(readSettings(ServerConfig.file()).equals(now), "server.json5 doesn't read back as what's in use");
+            // A mod id that can't be one, as only a modified client sends, is refused and nothing is written.
+            String saved = Files.readString(ServerConfig.file());
+            Component refused = PackToolsServer.saveHidden(server, Set.of(), Set.of("examplemod", "Not A Mod!"));
+            helper.assertTrue(key(refused).endsWith("override.save_failed") && Files.readString(ServerConfig.file()).equals(saved),
+                    "hiding a mod id that can't be one got " + refused.getString());
             helper.assertTrue(PackToolsServer.state(server).pending().contains(PackToolsState.RULES),
                     "switching changed containers should wait for a /reload");
 
@@ -144,6 +149,8 @@ public final class PackToolsTests {
                     "switching changed containers back should leave nothing waiting");
             helper.assertTrue(PackToolsServer.state(server).hidden().stream().allMatch(entry -> before.hides(entry.id())),
                     "a structure shown again is still listed as hidden");
+        } catch (IOException e) {
+            throw new AssertionError("couldn't read server.json5", e);
         } finally {
             JustEnoughStructures.setConfigDir(configRoot);
             ServerConfig.set(before);
@@ -190,7 +197,7 @@ public final class PackToolsTests {
             if (!now.hides(IGLOO) || now.locatePermission() != 0 || now.containerChanges()) {
                 wrong.add("the settings aren't in use: " + now);
             }
-            if (!ServerConfig.read(ServerConfig.file()).equals(now)) {
+            if (!readSettings(ServerConfig.file()).equals(now)) {
                 wrong.add("server.json5 doesn't read back as what's in use");
             }
             if (JesServer.visibleCatalog(server).stream().anyMatch(entry -> entry.id().equals(IGLOO))) {
@@ -213,7 +220,7 @@ public final class PackToolsTests {
 
             ServerConfig.Settings later = new ServerConfig.Settings(Set.of(), Set.of(), 3, 3, false, ServerConfig.PackTools.level(0), true);
             PackToolsServer.saveFromSettingsScreen(null, later);
-            helper.assertTrue(ServerConfig.read(ServerConfig.file()).equals(later), "with no world open, server.json5 wasn't written");
+            helper.assertTrue(readSettings(ServerConfig.file()).equals(later), "with no world open, server.json5 wasn't written");
             helper.assertTrue(ServerConfig.get().equals(now), "with no world open, the settings in use changed");
         } finally {
             JustEnoughStructures.setConfigDir(configRoot);

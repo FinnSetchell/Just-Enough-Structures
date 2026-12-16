@@ -1069,9 +1069,15 @@ public final class JesGameTests {
         SettingsTests.handEditedFilesTakeTrailingCommas(helper);
     }
 
-    @GameTest(template = EMPTY_STRUCTURE)
-    public void brokenSettingsKeepThoseInUse(GameTestHelper helper) {
-        SettingsTests.brokenSettingsKeepThoseInUse(helper);
+    // These point the config folder somewhere else, so they run with the other tests that do.
+    @GameTest(template = EMPTY_STRUCTURE, batch = "pack_tools")
+    public void brokenSettingsAreLeftAlone(GameTestHelper helper) {
+        SettingsTests.brokenSettingsAreLeftAlone(helper);
+    }
+
+    @GameTest(template = EMPTY_STRUCTURE, batch = "pack_tools")
+    public void handEditsSurviveAHide(GameTestHelper helper) {
+        SettingsTests.handEditsSurviveAHide(helper);
     }
 
     @GameTest(template = EMPTY_STRUCTURE)

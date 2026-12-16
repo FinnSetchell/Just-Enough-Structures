@@ -47,6 +47,24 @@ public final class TestSupport {
         return new ServerConfig.Settings(Set.of(), Set.of(), 2, 2, true, ServerConfig.PackTools.level(level), containerChanges);
     }
 
+    /** Settings parsed from text that has no mistakes in it. */
+    public static ServerConfig.Settings settings(String text) {
+        try {
+            return ServerConfig.parse(text, "the test");
+        } catch (ServerConfig.Invalid e) {
+            throw new AssertionError(e.getMessage(), e);
+        }
+    }
+
+    /** The settings in a file that has no mistakes in it, or the defaults when there's none. */
+    public static ServerConfig.Settings readSettings(java.nio.file.Path file) {
+        try {
+            return ServerConfig.read(file);
+        } catch (java.io.IOException e) {
+            throw new AssertionError(e.getMessage(), e);
+        }
+    }
+
     /** A translated message's key, or what anything else says. */
     public static String key(Component message) {
         return message != null && message.getContents() instanceof TranslatableContents t ? t.getKey() : String.valueOf(message);
