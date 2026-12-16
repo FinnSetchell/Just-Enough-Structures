@@ -203,6 +203,37 @@ public final class EditChangesListTests {
     }
 
     /**
+     * A jigsaw block taken out of every copy of its piece while jigsaws are locked is listed once, at a
+     * place showing it, as its piece's preview shows each template spot once. Undo puts it back in every copy.
+     */
+    public static void editChangesListShowsALockedJigsawOnce(GameTestHelper helper) {
+        List<EditDataTests.Target> spots = new ArrayList<>();
+        EditDataTests.play(helper, List.of(
+                plot -> {
+                    spots.add(EditDataTests.copied(plot, spot -> spot.expected().is(Blocks.JIGSAW)).stream().findFirst()
+                            .orElseThrow(() -> new IllegalStateException("the outpost has no jigsaw block in two copies")));
+                    for (BlockPos copy : plot.copies(spots.get(0))) {
+                        plot.level().setBlock(copy, Blocks.AIR.defaultBlockState(), EditDataTests.FLAGS);
+                    }
+                    return true;
+                },
+                plot -> {
+                    List<BlockPos> copies = plot.copies(spots.get(0));
+                    PlacedStructure.Spot spot = new PlacedStructure.Spot(spots.get(0).template(), spots.get(0).palette(), spots.get(0).local());
+                    List<PlacedStructure.Listed> listed = EditSessions.changes(plot.player()).stream().filter(change -> spot.equals(change.spot())).toList();
+                    check(listed.size() == 1 && listed.get(0).kind() == PlacedStructure.Kind.LOCKED_JIGSAW && copies.contains(listed.get(0).world()),
+                            "a jigsaw taken out of " + copies.size() + " copies is listed as " + names(listed));
+                    check(EditSessions.undo(plot.player(), List.of(listed.get(0).world())).done(), "the undo was refused");
+                    for (BlockPos copy : copies) {
+                        check(plot.level().getBlockState(copy).is(Blocks.JIGSAW), "undone, " + copy.toShortString() + " holds " + plot.level().getBlockState(copy));
+                    }
+                    check(EditSessions.changes(plot.player()).isEmpty(), "after the undo, the list holds " + names(EditSessions.changes(plot.player())));
+                    return true;
+                }), () -> {
+        });
+    }
+
+    /**
      * With two players editing the structure, an undo or a save by one sends both the list again, as an
      * update that only brings a list they have open up to date.
      */

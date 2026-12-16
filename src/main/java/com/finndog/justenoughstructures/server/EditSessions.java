@@ -306,7 +306,7 @@ public final class EditSessions {
         ServerLevel level = EditPlots.level(Players.server(player));
         // What other copies show is brought up to date first, so it isn't copied back over the undone spot.
         copyChanges(level, Integer.MAX_VALUE);
-        int written = plot.placed.undo(level, places, plot.jigsawsUnlocked);
+        int written = plot.placed.undo(level, places);
         plot.recount = true;
         sendUpdates(Players.server(player), plot);
         return new Result(true, Component.translatableWithFallback(KEYS + "undone", "Put back %s blocks", written));

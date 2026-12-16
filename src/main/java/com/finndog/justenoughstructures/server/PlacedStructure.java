@@ -500,9 +500,8 @@ public final class PlacedStructure {
      * One of the player's changes, as a list of them shows it: where it is, the template spot it's in
      * (null outside every template piece), what was there before it and what's there now, both turned as
      * the plot shows them, each with its data or null for none. Before is what Undo puts back: what the
-     * mod placed, or for a spot saved since, what was saved. A change a save keeps is listed once for its
-     * template spot, however many copies show it; the rest once for each block, as the save's warnings
-     * count them.
+     * mod placed, or for a spot saved since, what was saved. A change in a piece, kept or a locked jigsaw,
+     * is listed once for its template spot, however many copies show it; the rest once for each block.
      */
     public record Listed(BlockPos world, Spot spot, Kind kind, BlockState before, CompoundTag beforeData, BlockState after, CompoundTag afterData,
                          BlockState inPiece, BlockState wasInPiece) {
@@ -559,6 +558,8 @@ public final class PlacedStructure {
         List<Change> out = new ArrayList<>();
         // The first copy of each template spot, as distinct() keeps it.
         Map<Spot, Listed> inPieces = new LinkedHashMap<>();
+        // A locked jigsaw too, as the list shows each template spot once.
+        Map<Spot, Listed> jigsaws = new LinkedHashMap<>();
         List<Listed> copies = new ArrayList<>();
         List<Listed> refused = new ArrayList<>();
         // A full look: what differs is found again here, in case a change went unnoted.
@@ -571,7 +572,7 @@ public final class PlacedStructure {
             }
             differing.add(spot.world().asLong());
             if (lockedJigsaw(here, expected, jigsawsUnlocked)) {
-                refused.add(listed(level, spot, Kind.LOCKED_JIGSAW, here));
+                jigsaws.putIfAbsent(Spot.of(spot), listed(level, spot, Kind.LOCKED_JIGSAW, here));
                 continue;
             }
             // A furnace still burning what it holds is kept lit, as that's kept too.
@@ -597,6 +598,7 @@ public final class PlacedStructure {
             }
         }
         List<Listed> listed = new ArrayList<>(inPieces.values());
+        listed.addAll(jigsaws.values());
         listed.addAll(refused);
         return new Changes(out, listed, copies);
     }
@@ -610,12 +612,11 @@ public final class PlacedStructure {
 
     /**
      * Puts back what changed spots should hold, as they were placed or last saved: at every copy of its
-     * piece for a spot in a piece, or the one block for a spot outside every piece. A locked jigsaw is
-     * put back only where it's named, as the list shows each copy of one by itself, and a copy, or a
-     * place, that holds no change is left as it is. Each place is written at most once, however often
+     * piece for a spot in a piece, a locked jigsaw too, or the one block for a spot outside every piece.
+     * A copy, or a place, that holds no change is left as it is. Each place is written at most once, however often
      * it's named. Gives back how many blocks were written. Server thread only.
      */
-    public int undo(ServerLevel level, Collection<BlockPos> places, boolean jigsawsUnlocked) {
+    public int undo(ServerLevel level, Collection<BlockPos> places) {
         LongSet written = new LongOpenHashSet();
         for (BlockPos world : places) {
             if (!area.isInside(world) || !level.isInWorldBounds(world) || written.contains(world.asLong())) {
@@ -637,8 +638,6 @@ public final class PlacedStructure {
                 });
                 forget(world);
                 written.add(key);
-            } else if (lockedJigsaw(byHand(level, world), expected(spot), jigsawsUnlocked)) {
-                putBack(level, spot, written);
             } else {
                 for (Piece copy : copies().get(copyKey(spot.piece()))) {
                     BlockPos at = StructureTemplate.calculateRelativePosition(copy.settings(), spot.local()).offset(copy.offset());
