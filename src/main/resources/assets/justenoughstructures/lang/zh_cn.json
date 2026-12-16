@@ -288,12 +288,6 @@
 
   "_comment.pack_tools_overview": "数据包工具：概览",
   "screen.justenoughstructures.tools.needs_look": "需要处理",
-  "screen.justenoughstructures.tools.start.edit": "编辑战利品表",
-  "screen.justenoughstructures.tools.start.chest": "更改箱子的战利品",
-  "screen.justenoughstructures.tools.start.spawner": "更改刷怪笼的生物",
-  "screen.justenoughstructures.tools.start.new": "新建战利品表",
-  "screen.justenoughstructures.tools.start.hide": "隐藏结构",
-  "screen.justenoughstructures.tools.start.notes": "为玩家撰写笔记",
   "screen.justenoughstructures.tools.recent": "最近",
   "screen.justenoughstructures.tools.no_tables": "尚未编辑任何战利品表。",
   "screen.justenoughstructures.tools.no_chests": "尚未更改任何箱子。",

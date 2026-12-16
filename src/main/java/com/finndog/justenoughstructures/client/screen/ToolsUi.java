@@ -242,21 +242,6 @@ final class ToolsUi {
         return w;
     }
 
-    /** How wide {@link #itemButton} is with this label. */
-    int itemButtonWidth(Component label) {
-        return font.width(label) + 24;
-    }
-
-    /** A vanilla button with a small item before its label. Returns its width. */
-    int itemButton(GuiGraphics g, ItemStack icon, Component label, int x, int y, int h, Runnable action) {
-        int w = itemButtonWidth(label);
-        Gui.buttonBackground(g, x, y, w, h, hovered(x, y, w, h) ? 2 : 1);
-        Gui.smallItem(g, icon, x + 3, y + (h - 12) / 2f);
-        g.drawString(font, label, x + 18, y + (h - 8) / 2, 0xFFFFFFFF, true);
-        add(x, y, w, h, action, label.getString(), Narration.button(label, true), true);
-        return w;
-    }
-
     int backButtonWidth(Component label) {
         return font.width(label) + 19;
     }

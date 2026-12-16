@@ -18,15 +18,13 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
-import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
 
 /**
- * Pack tools' first page: anything that needs looking at, changes that no longer fit their piece, ways
- * to start, and everything changed so far. It's drawn on the same light page as the other sections,
+ * Pack tools' first page: anything that needs looking at, changes that no longer fit their piece, and
+ * everything changed so far. It's drawn on the same light page as the other sections,
  * each thing in a slot with its own tooltip, and a change's two sides in two slots.
  */
 final class ToolsOverview extends ToolsSection {
@@ -89,25 +87,6 @@ final class ToolsOverview extends ToolsSection {
             }
             cy += 4;
         }
-
-        int bx = x + 2;
-        cy += 2;
-        Object[][] starts = {{"edit", "LOOT", Items.WRITABLE_BOOK}, {"chest", "CHESTS", Items.CHEST}, {"spawner", "SPAWNERS", Items.SPAWNER},
-                {"new", null, Items.PAPER}, {"hide", "STRUCTURES", Items.FILLED_MAP}, {"notes", "STRUCTURES", Items.WRITTEN_BOOK}};
-        for (Object[] start : starts) {
-            String key = (String) start[0];
-            Component label = Component.translatable("screen.justenoughstructures.tools.start." + key);
-            if (bx > x + 2 && bx + ui.itemButtonWidth(label) > x + cw - 2) {
-                bx = x + 2;
-                cy += ToolsUi.BUTTON + 4;
-            }
-            Runnable action = start[1] == null ? screen::newTable
-                    : key.equals("chest") ? screen::pickChest
-                    : key.equals("spawner") ? screen::pickSpawner
-                    : () -> screen.go(PackToolsScreen.Section.valueOf((String) start[1]), null);
-            bx += ui.itemButton(g, new ItemStack((Item) start[2]), label, bx, cy, ToolsUi.BUTTON + 2, action) + 3;
-        }
-        cy += ToolsUi.BUTTON + 8;
 
         cy = heading(g, Component.translatable("screen.justenoughstructures.tools.recent"), x, cy);
         if (state.overrides().isEmpty()) {
