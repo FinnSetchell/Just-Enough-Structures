@@ -512,12 +512,6 @@ public final class PlacedStructure {
         public Listed {
         }
 
-        /** One with nothing said of how its piece's template had it before. */
-        public Listed(BlockPos world, Spot spot, Kind kind, BlockState before, CompoundTag beforeData, BlockState after, CompoundTag afterData,
-                      BlockState inPiece) {
-            this(world, spot, kind, before, beforeData, after, afterData, inPiece, null);
-        }
-
         /** One with nothing said of how its piece's template has it. */
         public Listed(BlockPos world, Spot spot, Kind kind, BlockState before, CompoundTag beforeData, BlockState after, CompoundTag afterData) {
             this(world, spot, kind, before, beforeData, after, afterData, null, null);
