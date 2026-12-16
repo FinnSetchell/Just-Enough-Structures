@@ -40,6 +40,7 @@ import java.util.OptionalInt;
 import org.joml.Vector3f;
 import org.joml.Vector4f;
 *///?} else {
+import com.mojang.blaze3d.platform.GlStateManager;
 import com.mojang.blaze3d.vertex.VertexBuffer;
 import net.minecraft.client.renderer.GameRenderer;
 import net.minecraft.client.renderer.ShaderInstance;
@@ -87,9 +88,9 @@ public final class Highlight implements AutoCloseable {
     //?}
 
     //? if >=26.1 {
-    /*// The tint's alpha replaces the preview's where it's drawn, so the backdrop behind the
-    // preview shows through what's tinted, like coloured glass.
-    private static final BlendFunction GLASS = new BlendFunction(SourceFactor.SRC_ALPHA, DestFactor.ONE_MINUS_SRC_ALPHA, SourceFactor.ONE, DestFactor.ZERO);
+    /*// The tint's alpha adds to the preview's, as glass over the picture does: a tinted block stays
+    // as solid as it was, so it can still be told apart, and an empty spot is tinted like glass.
+    private static final BlendFunction GLASS = new BlendFunction(SourceFactor.SRC_ALPHA, DestFactor.ONE_MINUS_SRC_ALPHA, SourceFactor.ONE, DestFactor.ONE_MINUS_SRC_ALPHA);
     // Faces and edges, drawn once faintly through anything in front of them, then again where visible.
     private static final RenderPipeline FACES_SEEN = pipeline("fill", VertexFormat.Mode.QUADS, true);
     private static final RenderPipeline FACES_THROUGH = pipeline("fill_through", VertexFormat.Mode.QUADS, false);
@@ -275,7 +276,10 @@ public final class Highlight implements AutoCloseable {
             return;
         }
         RenderSystem.enableBlend();
-        RenderSystem.defaultBlendFunc();
+        // As GLASS from 26.1: the default would put the tint's alpha in place of the preview's, so
+        // the backdrop showed through a tinted block and hid it.
+        RenderSystem.blendFuncSeparate(GlStateManager.SourceFactor.SRC_ALPHA, GlStateManager.DestFactor.ONE_MINUS_SRC_ALPHA,
+                GlStateManager.SourceFactor.ONE, GlStateManager.DestFactor.ONE_MINUS_SRC_ALPHA);
         // Only the sides facing the camera, so a block's far faces don't stack on its near ones.
         RenderSystem.enableCull();
         RenderSystem.depthMask(false);
@@ -292,6 +296,7 @@ public final class Highlight implements AutoCloseable {
             RenderSystem.enableDepthTest();
             RenderSystem.depthMask(true);
             RenderSystem.enableCull();
+            RenderSystem.defaultBlendFunc();
             RenderSystem.disableBlend();
         }
     }
