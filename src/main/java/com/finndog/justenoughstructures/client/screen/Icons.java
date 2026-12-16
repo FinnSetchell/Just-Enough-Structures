@@ -36,6 +36,8 @@ final class Icons {
     static final ResourceLocation DIE = icon("die");
     static final ResourceLocation HOUSE = icon("house");
     static final ResourceLocation LAYERS = icon("layers");
+    /** Three arrows, up and out along the ground, for flying the camera freely. */
+    static final ResourceLocation FLY = icon("fly");
     static final ResourceLocation STEP_LEFT = icon("step_left");
     static final ResourceLocation STEP_RIGHT = icon("step_right");
     static final ResourceLocation ONE_ROLL = icon("one_roll");

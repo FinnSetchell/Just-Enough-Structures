@@ -95,7 +95,6 @@ public class JesScreen extends BackdropScreen implements Nav.Page {
     private static final ItemStack MOB_MARKERS_ICON = new ItemStack(Items.SPAWNER);
     private static final ItemStack GROUND_ICON = new ItemStack(Items.GRASS_BLOCK);
     // The eye of ender, as the game's game mode switcher shows spectator mode.
-    private static final ItemStack FLY_ICON = new ItemStack(Items.ENDER_EYE);
     private static final ResourceLocation MAXIMISE_ICON = JustEnoughStructures.id("textures/gui/maximise.png");
     private static final ResourceLocation RESTORE_ICON = JustEnoughStructures.id("textures/gui/restore.png");
     /** How long a locate that found nothing stays in the header. */
@@ -489,7 +488,7 @@ public class JesScreen extends BackdropScreen implements Nav.Page {
             viewport.resetCamera();
         }));
         bx += 22;
-        flyButton = addRenderableWidget(new IconButton(bx, buttonsY, () -> FLY_ICON, viewport::flying, flyLabel(), b -> toggleFlying()));
+        flyButton = addRenderableWidget(new IconButton(bx, buttonsY, Icons.FLY, viewport::flying, flyLabel(), b -> toggleFlying()));
         flyLabelFor = viewport.flying();
         bx += 22;
         markersButton = addRenderableWidget(new IconButton(bx, buttonsY, () -> markerKind() == MarkerKind.MOBS ? MOB_MARKERS_ICON : MARKERS_ICON,
