@@ -399,10 +399,10 @@ public final class StructureViewport implements AutoCloseable {
 
     /**
      * Renders into the target and draws it at the given GUI rectangle. {@code outlines} are block
-     * positions to draw a box around, and {@code highlight} blocks to tint, or null.
+     * positions to draw a box around, and {@code highlights} the tints over blocks, drawn in order.
      */
     public void render(GuiGraphics graphics, int x, int y, int width, int height, float partialTick, Collection<BlockPos> outlines,
-                       Highlight highlight) {
+                       List<Highlight> highlights) {
         this.x = x;
         this.y = y;
         this.width = width;
@@ -441,7 +441,7 @@ public final class StructureViewport implements AutoCloseable {
             lastBuild = 0;
         }
         lastRender = now;
-        drawScene(target, partialTick, outlines, highlight, false);
+        drawScene(target, partialTick, outlines, highlights, false);
         blit(graphics);
     }
 
@@ -459,7 +459,7 @@ public final class StructureViewport implements AutoCloseable {
 
     //? if >=26.1 {
     /*/^* With {@code everything}, every block entity and entity is drawn, even ones not drawn before. ^/
-    private void drawScene(TextureTarget into, float partialTick, Collection<BlockPos> outlines, Highlight highlight, boolean everything) {
+    private void drawScene(TextureTarget into, float partialTick, Collection<BlockPos> outlines, List<Highlight> highlights, boolean everything) {
         GpuTextureView color = into.getColorTextureView();
         GpuTextureView depth = into.getDepthTextureView();
         clear(into);
@@ -479,7 +479,7 @@ public final class StructureViewport implements AutoCloseable {
         try {
             mesh.draw(color, depth, camera.viewMatrix(), camera.eye());
             drawDynamic(color, depth, partialTick, outlines, everything);
-            if (highlight != null) {
+            for (Highlight highlight : highlights) {
                 highlight.draw(color, depth, camera.viewMatrix(), view.sliceY());
             }
         } finally {
@@ -576,7 +576,7 @@ public final class StructureViewport implements AutoCloseable {
     }
     *///?} else {
     /** With {@code everything}, every block entity and entity is drawn, even ones not drawn before. */
-    private void drawScene(TextureTarget into, float partialTick, Collection<BlockPos> outlines, Highlight highlight, boolean everything) {
+    private void drawScene(TextureTarget into, float partialTick, Collection<BlockPos> outlines, List<Highlight> highlights, boolean everything) {
         into.setClearColor(0f, 0f, 0f, 0f);
         into.clear(Minecraft.ON_OSX);
         into.bindWrite(true);
@@ -606,7 +606,7 @@ public final class StructureViewport implements AutoCloseable {
             RenderSystem.runAsFancy(() -> {
                 mesh.draw(camera.viewMatrix(), camera.projection(), camera.eye());
                 drawDynamic(partialTick, outlines, everything);
-                if (highlight != null) {
+                for (Highlight highlight : highlights) {
                     highlight.draw(camera.viewMatrix(), camera.projection(), view.sliceY());
                 }
             });
@@ -985,7 +985,7 @@ public final class StructureViewport implements AutoCloseable {
             camera.home();
             camera.setSize(pixels, pixels);
             fitToView();
-            drawScene(thumbnail, 0f, List.of(), null, true);
+            drawScene(thumbnail, 0f, List.of(), List.of(), true);
         } finally {
             camera = keep;
         }

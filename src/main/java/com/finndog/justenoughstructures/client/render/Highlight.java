@@ -102,9 +102,9 @@ public final class Highlight implements AutoCloseable {
     public enum Tint {
         /** What a hovered row in the browser's details panel is about. */
         HOVER(new float[]{1f, 0.82f, 0.25f, 0.25f}, new float[]{1f, 0.92f, 0.4f, 1f}),
-        /** The player's own changes. */
+        /** On the review screens, what's kept, the player's own side, or not decided yet. */
         YOURS(0x5FB0FF),
-        /** The mod's changes. */
+        /** On the review screens, what's discarded, or the mod's side. */
         MODS(0xFF9A2E);
 
         private final float[] fill;

@@ -5,7 +5,9 @@ import com.finndog.justenoughstructures.client.render.SnapshotView;
 import com.finndog.justenoughstructures.client.render.StructureViewport;
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import it.unimi.dsi.fastutil.longs.LongSet;
+import java.util.ArrayList;
 import java.util.Collection;
+import java.util.List;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.AbstractSliderButton;
 import net.minecraft.client.gui.components.Tooltip;
@@ -14,7 +16,7 @@ import net.minecraft.network.chat.Component;
 
 /**
  * A structure's 3D preview for a screen to show: the structure from a camera that orbits it, a tint
- * over some of its blocks, and a slider that cuts it down to its bottom layers. The screen places it,
+ * over some of its blocks, or two in different colours, and a slider that cuts it down to its bottom layers. The screen places it,
  * adds its slider and turns the camera with the mouse.
  */
 public final class StructurePreview implements AutoCloseable {
@@ -24,6 +26,8 @@ public final class StructurePreview implements AutoCloseable {
     private final StructureViewport viewport = new StructureViewport();
     private SnapshotView view;
     private Highlight highlight;
+    /** A tint in another colour beside {@link #highlight}, or null. */
+    private Highlight second;
     private LayerSlider slider;
     private int x, y, width, height;
 
@@ -93,13 +97,23 @@ public final class StructurePreview implements AutoCloseable {
         return highlight;
     }
 
-    /** Tints what {@code next} is about instead of what was tinted, or nothing for null. The one replaced is closed. */
+    /** Tints what {@code next} is about instead of all that was tinted, or nothing for null. Those replaced are closed. */
     public void setHighlight(Highlight next) {
         if (next != highlight) {
             if (highlight != null) {
                 highlight.close();
             }
             highlight = next;
+        }
+        setSecond(null);
+    }
+
+    private void setSecond(Highlight next) {
+        if (next != second) {
+            if (second != null) {
+                second.close();
+            }
+            second = next;
         }
     }
 
@@ -109,12 +123,35 @@ public final class StructurePreview implements AutoCloseable {
      * {@link Highlight#MAX_BLOCKS}.
      */
     public void highlight(LongSet positions, Highlight.Tint tint) {
-        if (positions.isEmpty() || positions.size() > Highlight.MAX_BLOCKS) {
-            setHighlight(null);
-        } else if (highlight == null || highlight.tint() != tint || !highlight.positions().equals(positions)) {
-            // A copy, as the tint is built from it on another thread, and the caller may change theirs.
-            setHighlight(new Highlight(new LongOpenHashSet(positions), tint));
+        Highlight next = kept(highlight, positions, tint);
+        if (next != highlight) {
+            setHighlight(next);
         }
+        setSecond(null);
+    }
+
+    /** The same for two sets of positions at once, each in its own tint, as for the two sides of a choice. */
+    public void highlight(LongSet positions, Highlight.Tint tint, LongSet others, Highlight.Tint otherTint) {
+        Highlight next = kept(highlight, positions, tint);
+        if (next != highlight) {
+            if (highlight != null) {
+                highlight.close();
+            }
+            highlight = next;
+        }
+        setSecond(kept(second, others, otherTint));
+    }
+
+    /** {@code current} where it already tints these in this colour, else a new tint for them, or null for none or too many. */
+    private static Highlight kept(Highlight current, LongSet positions, Highlight.Tint tint) {
+        if (positions.isEmpty() || positions.size() > Highlight.MAX_BLOCKS) {
+            return null;
+        }
+        if (current != null && current.tint() == tint && current.positions().equals(positions)) {
+            return current;
+        }
+        // A copy, as the tint is built from it on another thread, and the caller may change theirs.
+        return new Highlight(new LongOpenHashSet(positions), tint);
     }
 
     /** The preview's sunken frame and backdrop, drawn behind it, or behind a message while there's no structure. */
@@ -125,7 +162,14 @@ public final class StructurePreview implements AutoCloseable {
 
     /** Draws the structure with its tint, and a white box around each of {@code outlines}. Nothing without a view. */
     public void render(GuiGraphics g, float partialTick, Collection<BlockPos> outlines) {
-        viewport.render(g, x, y, width, height, partialTick, outlines, highlight);
+        List<Highlight> tints = new ArrayList<>(2);
+        if (highlight != null) {
+            tints.add(highlight);
+        }
+        if (second != null) {
+            tints.add(second);
+        }
+        viewport.render(g, x, y, width, height, partialTick, outlines, tints);
     }
 
     /**

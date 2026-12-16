@@ -440,8 +440,7 @@ abstract class ReviewScreen<T> extends BackdropScreen {
 
     /**
      * Tints the thing the tour is at, or else the shown piece's things in the open tab: blue for those
-     * on the first side or not decided, orange for the second side, or orange for all of them where
-     * none is on the first.
+     * on the first side or not decided, orange for those on the second. A spot with both is blue.
      */
     private void tint() {
         SnapshotView shown = preview.view();
@@ -455,16 +454,16 @@ abstract class ReviewScreen<T> extends BackdropScreen {
         } else {
             shownGroups().stream().filter(group -> group.piece().equals(shownPiece)).forEach(group -> tinted.addAll(group.items()));
         }
-        List<T> first = tinted.stream().filter(item -> !Boolean.FALSE.equals(choice(item))).toList();
-        boolean mine = !first.isEmpty();
-        LongSet positions = new LongOpenHashSet();
-        for (T item : mine ? first : tinted) {
+        LongSet first = new LongOpenHashSet();
+        LongSet second = new LongOpenHashSet();
+        for (T item : tinted) {
             BlockPos at = at(item, shown);
             if (at != null) {
-                positions.add(at.asLong());
+                (Boolean.FALSE.equals(choice(item)) ? second : first).add(at.asLong());
             }
         }
-        preview.highlight(positions, mine ? Highlight.Tint.YOURS : Highlight.Tint.MODS);
+        second.removeAll(first);
+        preview.highlight(first, Highlight.Tint.YOURS, second, Highlight.Tint.MODS);
     }
 
     // ------------------------------------------------------------------ the tour
