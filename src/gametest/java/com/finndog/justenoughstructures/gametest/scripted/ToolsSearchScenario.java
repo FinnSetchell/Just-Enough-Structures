@@ -40,6 +40,9 @@ final class ToolsSearchScenario {
     private static final String NOTHING = "zzz_matches_nothing";
     private static final ResourceLocation IGLOO_TABLE = ResourceLocation.tryParse("minecraft:chests/igloo_chest");
     private static final int WAIT = 400;
+    /** In the bastion's name and not in its pieces' ids, so only the structure's name finds a changed one by it. */
+    private static final String REMNANT = "Remnant";
+    private static final String BASTION_HEADING = StructureNames.structure(Ids.parse("bastion_remnant")) + " · " + StructureNames.mod("minecraft");
     private static final String NOT_EDITED = Component.translatable("screen.justenoughstructures.tools.not_edited").getString();
 
     private ToolsSearchScenario() {
@@ -178,8 +181,15 @@ final class ToolsSearchScenario {
                 .then(run(() -> tools(mc).typeSearch(IGLOO_TABLE.getPath())))
                 .then(pause(10))
                 .then(run(() -> expect(mc, "Chests, searched for the table it was changed to", 2)))
-                .then(run(() -> headed(mc, "Chests, searched for the table it was changed to", mod(changedChest[0].template().toString()))))
+                // While searching, under the structure that uses its piece rather than the mod.
+                .then(run(() -> headed(mc, "Chests, searched for the table it was changed to", BASTION_HEADING)))
                 .then(shoot("ts03b_chests_changed"))
+                // The structure's name finds the changed one too, though its piece's id doesn't hold it.
+                .then(run(() -> tools(mc).typeSearch(REMNANT)))
+                .then(pause(10))
+                .then(run(() -> expect(mc, "Chests, searched for " + REMNANT, chests.size() + 1)))
+                .then(run(() -> headed(mc, "Chests, searched for " + REMNANT, BASTION_HEADING)))
+                .then(shoot("ts03c_chests_structure"))
                 .then(run(() -> tools(mc).typeSearch(NOTHING)))
                 .then(pause(10))
                 .then(run(() -> expect(mc, "Chests, searched for nothing there is", 0)))
@@ -188,6 +198,8 @@ final class ToolsSearchScenario {
                 .then(run(() -> tools(mc).typeSearch("")))
                 .then(pause(5))
                 .then(run(() -> expect(mc, "Chests, the search cleared", chests.size() + 1)))
+                // With nothing typed, the changed ones are under their mod again.
+                .then(run(() -> headed(mc, "Chests, the search cleared", mod(changedChest[0].template().toString()))))
 
                 // Spawners: by mob, then nothing.
                 .then(run(() -> tools(mc).showSection("spawners")))
@@ -201,8 +213,13 @@ final class ToolsSearchScenario {
                 .then(run(() -> tools(mc).typeSearch("zombie")))
                 .then(pause(10))
                 .then(run(() -> expect(mc, "Spawners, searched for the mob it was changed to", 2)))
-                .then(run(() -> headed(mc, "Spawners, searched for the mob it was changed to", mod(changedSpawner[0].template().toString()))))
+                .then(run(() -> headed(mc, "Spawners, searched for the mob it was changed to", BASTION_HEADING)))
                 .then(shoot("ts05b_spawners_changed"))
+                .then(run(() -> tools(mc).typeSearch(REMNANT)))
+                .then(pause(10))
+                .then(run(() -> expect(mc, "Spawners, searched for " + REMNANT, spawners.size() + 1)))
+                .then(run(() -> headed(mc, "Spawners, searched for " + REMNANT, BASTION_HEADING)))
+                .then(shoot("ts05c_spawners_structure"))
                 .then(run(() -> tools(mc).typeSearch(NOTHING)))
                 .then(pause(10))
                 .then(run(() -> expect(mc, "Spawners, searched for nothing there is", 0)))

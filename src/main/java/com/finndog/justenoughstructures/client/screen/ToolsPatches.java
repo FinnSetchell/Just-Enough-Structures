@@ -181,6 +181,45 @@ abstract class ToolsPatches<P, R extends ToolsPatches.Ref<P>> extends ToolsSecti
                 || (!single || selected != null) && detail.scroll(mouseX, mouseY, delta);
     }
 
+    /** A changed one in the list, under the heading of the group it's in. */
+    private record Grouped<P>(String group, P patch) {
+    }
+
+    /**
+     * The changed ones the search finds, in their groups. With nothing typed, grouped by their structure's mod,
+     * as the Structures tab groups structures. While searching, grouped by the structures that use their piece
+     * instead, so a structure's name finds its changed ones: under each structure the search finds, or, when
+     * the search finds the row itself, under every structure using its piece. A piece no structure is known to
+     * use stays under its mod.
+     */
+    private List<Grouped<P>> changedRows(PackToolsState state) {
+        List<Grouped<P>> out = new ArrayList<>();
+        for (P patch : patches(state)) {
+            boolean itself = found(refOf(patch), patch, patchLine(patch));
+            if (search.blank()) {
+                out.add(new Grouped<>(modOf(patch, state), patch));
+                continue;
+            }
+            boolean any = false;
+            for (ResourceLocation structure : state.pieceStructures().getOrDefault(templateOf(patch), List.of())) {
+                if (itself || search.matches(StructureNames.structure(structure), structure.toString())) {
+                    out.add(new Grouped<>(structureHeading(structure), patch));
+                    any = true;
+                }
+            }
+            if (!any && itself) {
+                out.add(new Grouped<>(modOf(patch, state), patch));
+            }
+        }
+        out.sort(Comparator.comparing(Grouped::group, String.CASE_INSENSITIVE_ORDER));
+        return out;
+    }
+
+    /** A structure's heading in the list, as {@link #where} names it. */
+    private static String structureHeading(ResourceLocation structure) {
+        return StructureNames.structure(structure) + " · " + StructureNames.mod(structure.getNamespace());
+    }
+
     /** The mod of the structure whose piece {@code patch} changes, or of the piece itself when no structure is known to use it. */
     private String modOf(P patch, PackToolsState state) {
         ResourceLocation template = templateOf(patch);
@@ -235,12 +274,7 @@ abstract class ToolsPatches<P, R extends ToolsPatches.Ref<P>> extends ToolsSecti
                 offered.add(ref);
             }
         }
-        List<P> changed = new ArrayList<>();
-        for (P patch : patches(state)) {
-            if (found(refOf(patch), patch, patchLine(patch))) {
-                changed.add(patch);
-            }
-        }
+        List<Grouped<P>> changed = changedRows(state);
         listed = offered.size() + changed.size();
         if (!offered.isEmpty()) {
             // The structure Pack tools was opened for, so one of its own can be picked here.
@@ -270,14 +304,13 @@ abstract class ToolsPatches<P, R extends ToolsPatches.Ref<P>> extends ToolsSecti
             Gui.fine(g, font, Component.translatable("screen.justenoughstructures.tools." + none).getString(), x + 4, cy, Gui.labelSoft());
             cy += Gui.fineLine(font) + 4;
         }
-        // Grouped by their structure's mod, as the Structures tab groups structures.
-        changed.sort(Comparator.comparing((P patch) -> modOf(patch, state), String.CASE_INSENSITIVE_ORDER));
-        String mod = null;
-        for (P patch : changed) {
-            if (!modOf(patch, state).equals(mod)) {
-                mod = modOf(patch, state);
-                cy += modHeader(g, x + 1, cy, rw, mod, rw - 6);
+        String group = null;
+        for (Grouped<P> grouped : changed) {
+            if (!grouped.group().equals(group)) {
+                group = grouped.group();
+                cy += modHeader(g, x + 1, cy, rw, group, rw - 6);
             }
+            P patch = grouped.patch();
             R ref = refOf(patch);
             boolean isSelected = selected != null && selected.same(patch);
             Line line = patchLine(patch);
@@ -304,7 +337,7 @@ abstract class ToolsPatches<P, R extends ToolsPatches.Ref<P>> extends ToolsSecti
     /** Where one is: its structure and mod when it was picked in one, or else its template. */
     static String where(Ref<?> ref) {
         return ref.structure() == null ? ref.template().toString()
-                : StructureNames.structure(ref.structure()) + " · " + StructureNames.mod(ref.structure().getNamespace());
+                : structureHeading(ref.structure());
     }
 
     /** The bar under a changed one saying what it's changed from, with Undo. Returns the y below it. */
