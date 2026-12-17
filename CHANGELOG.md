@@ -27,6 +27,22 @@
 - Loot chances now update when a modpack changes nested loot tables or tags
 - Lots of small fixes to loot chances and Pack tools
 
+### Screenshots
+![Editing Towns and Towers' Birch Forest Pillager Outpost in the edit dimension](https://i.moogsmods.com/images/67531cb6f16c4304be2a8991f7ee49db.png)
+![A village's pieces laid out in a grid and connected in the edit dimension](https://i.moogsmods.com/images/641f60718edc4e6c930ed9367e44888d.png)
+![Placing blocks in an edit plot, with the unsaved count at the top](https://i.moogsmods.com/images/178760a074a54709bfe67eb07d7fa61b.png)
+![Reviewing your changes before saving them](https://i.moogsmods.com/images/973496b715c74d1181de2e3c6f7a046a.png)
+![The saved change in a newly generated copy of the outpost](https://i.moogsmods.com/images/96c75bbd4cd14ea9a6ad368269e98756.png)
+![Your changes: every change listed by piece, with Keep or Discard, and the preview tinted to match](https://i.moogsmods.com/images/fb0b9f35386f434e90a3ff76fbe457ee.png)
+![The block tour turns the preview to each changed block](https://i.moogsmods.com/images/f3970433595348578a6bacbe4d0afab7.png)
+![After a mod update, pick yours or the mod's for each change that no longer fits](https://i.moogsmods.com/images/87d4e80cc51e43578c48f3c1f9f390ca.png)
+![Pack tools' Your edits tab: what needs a look and what you changed recently, grouped by mod](https://i.moogsmods.com/images/93b630ba506b418eb6fdc4cc226f740c.png)
+![Search finds unedited loot tables too, with your edited ones first](https://i.moogsmods.com/images/48d58f4dfea74fe18fed216c16d7a3a4.png)
+![The dropdown beside Pack tools opens the current structure in a Pack tools tab](https://i.moogsmods.com/images/98e8d485289e4df78ea6d2d85126d2fe.png)
+![The Free camera button and its new icon](https://i.moogsmods.com/images/131d46b00f744bdea72654443e396874.png)
+![The chest button beside EMI's search bar opens the structure browser](https://i.moogsmods.com/images/1fd36095459544519419f09fef8105b1.png)
+![The Hold EMI reloads switch in Pack tools](https://i.moogsmods.com/images/e5aaefcb3fa94dd4841dacaba507d6f6.png)
+
 ## [1.3.1] - 2026-12-09
 
 ### Added
