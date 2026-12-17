@@ -2,7 +2,6 @@ package com.finndog.justenoughstructures.server;
 
 import com.finndog.justenoughstructures.JesLog;
 import com.finndog.justenoughstructures.JustEnoughStructures;
-import com.finndog.justenoughstructures.Threads;
 import com.finndog.justenoughstructures.Players;
 import com.finndog.justenoughstructures.Regs;
 import com.finndog.justenoughstructures.capture.LoadedPieces;
@@ -40,7 +39,6 @@ import java.util.TreeSet;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.ExecutorService;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
@@ -72,9 +70,9 @@ import net.minecraft.resources.ResourceKey;
  */
 public final class PackToolsServer {
     /** Changes saved since the last /reload, which only apply from the next one. */
-    /** Reads the containers and spawners in the structures' pieces for Pack tools, one request at a time. */
-    private static final ExecutorService SPOTS = Threads.single("Just Enough Structures piece spots", Thread.MIN_PRIORITY);
     private static final Set<String> PENDING = ConcurrentHashMap.newKeySet();
+    /** The last read of the pieces' spots and what it was for, kept until the scan changes or a /reload. Server thread only. */
+    private static SpotsRead spotsRead;
     /** Whether changed containers and spawners are used, as it was at the last /reload, while a change to it waits for the next; else null. */
     private static volatile Boolean containerChangesKept;
     /** Each player's newest loot editor draft being rolled, so ones the editor has already moved on from stop. */
@@ -514,12 +512,21 @@ public final class PackToolsServer {
             sendSpots(player, requestId, PieceSpots.Spots.NOT_YET);
             return;
         }
-        CompletableFuture.supplyAsync(() -> PieceSpots.read(server, pieces), SPOTS)
-                .exceptionally(e -> {
-                    JesLog.warnOnce("piece-spots", "Couldn't read the containers and spawners in the structures' pieces", e);
-                    return PieceSpots.Spots.NONE;
-                })
-                .thenAccept(spots -> server.execute(() -> sendSpots(player, requestId, spots)));
+        // Read once for everyone who asks, and again only when the pieces may have changed, or if it failed.
+        int generation = LootIndexStore.generation();
+        if (spotsRead == null || spotsRead.generation() != generation || !spotsRead.pieces().equals(pieces)
+                || spotsRead.spots().isCompletedExceptionally()) {
+            spotsRead = new SpotsRead(generation, pieces, PieceSpots.read(server, pieces));
+        }
+        spotsRead.spots().whenComplete((spots, e) -> server.execute(() -> {
+            if (e != null) {
+                JesLog.warnOnce("piece-spots", "Couldn't read the containers and spawners in the structures' pieces", e);
+            }
+            sendSpots(player, requestId, e != null ? PieceSpots.Spots.NONE : spots);
+        }));
+    }
+
+    private record SpotsRead(int generation, Map<ResourceLocation, Set<ResourceLocation>> pieces, CompletableFuture<PieceSpots.Spots> spots) {
     }
 
     private static void sendSpots(ServerPlayer player, int requestId, PieceSpots.Spots spots) {

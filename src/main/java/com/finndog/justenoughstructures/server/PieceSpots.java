@@ -1,6 +1,7 @@
 package com.finndog.justenoughstructures.server;
 
 import com.finndog.justenoughstructures.JesLog;
+import com.finndog.justenoughstructures.Threads;
 import com.finndog.justenoughstructures.capture.LoadedPieces;
 import com.finndog.justenoughstructures.mixin.StructureTemplateAccessor;
 import com.finndog.justenoughstructures.overrides.ContainerPatches;
@@ -12,6 +13,8 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutorService;
 import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
@@ -50,27 +53,41 @@ public final class PieceSpots {
         public static final Spots NONE = new Spots(true, Map.of(), Map.of());
     }
 
+    private static final ExecutorService READERS = Threads.fixed("Just Enough Structures piece spots",
+            Math.max(1, Math.min(4, Runtime.getRuntime().availableProcessors() - 2)), Thread.MIN_PRIORITY);
+
     private PieceSpots() {
     }
 
-    /** Reads the spots in each structure's pieces, each piece once. Off the server thread: it loads pieces, as the scan does. */
-    public static Spots read(MinecraftServer server, Map<ResourceLocation, Set<ResourceLocation>> piecesByStructure) {
+    /**
+     * Reads the spots in each structure's pieces, each piece once, on a few threads at the lowest
+     * priority, as the loot index reads pieces. In a pack with a few thousand pieces, one at a time
+     * took over half a minute in a big modpack.
+     */
+    public static CompletableFuture<Spots> read(MinecraftServer server, Map<ResourceLocation, Set<ResourceLocation>> piecesByStructure) {
         ResourceManager resources = server.getResourceManager();
-        Map<ResourceLocation, List<Spot>> pieces = new HashMap<>();
-        Map<ResourceLocation, List<ResourceLocation>> structures = new TreeMap<>();
-        for (Map.Entry<ResourceLocation, Set<ResourceLocation>> structure : piecesByStructure.entrySet()) {
-            List<ResourceLocation> withSpots = new ArrayList<>();
-            for (ResourceLocation piece : new TreeSet<>(structure.getValue())) {
-                if (!pieces.computeIfAbsent(piece, id -> LoadedPieces.during(server, () -> spotsIn(server, resources, id))).isEmpty()) {
-                    withSpots.add(piece);
-                }
-            }
-            if (!withSpots.isEmpty()) {
-                structures.put(structure.getKey(), withSpots);
+        Map<ResourceLocation, CompletableFuture<List<Spot>>> reading = new HashMap<>();
+        for (Set<ResourceLocation> its : piecesByStructure.values()) {
+            for (ResourceLocation piece : its) {
+                reading.computeIfAbsent(piece, id -> CompletableFuture.supplyAsync(() -> LoadedPieces.during(server, () -> spotsIn(server, resources, id)), READERS));
             }
         }
-        pieces.values().removeIf(List::isEmpty);
-        return new Spots(true, structures, new TreeMap<>(pieces));
+        return CompletableFuture.allOf(reading.values().toArray(CompletableFuture[]::new)).thenApply(done -> {
+            Map<ResourceLocation, List<Spot>> pieces = new TreeMap<>();
+            reading.forEach((id, spots) -> {
+                if (!spots.join().isEmpty()) {
+                    pieces.put(id, spots.join());
+                }
+            });
+            Map<ResourceLocation, List<ResourceLocation>> structures = new TreeMap<>();
+            piecesByStructure.forEach((structure, its) -> {
+                List<ResourceLocation> withSpots = new TreeSet<>(its).stream().filter(pieces::containsKey).toList();
+                if (!withSpots.isEmpty()) {
+                    structures.put(structure, withSpots);
+                }
+            });
+            return new Spots(true, structures, pieces);
+        });
     }
 
     /** The spots in one piece's first palette, which is the one changes are made to; none if it can't be read. */

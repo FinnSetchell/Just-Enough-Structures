@@ -687,6 +687,11 @@ public final class LootIndexStore {
         return scan == null ? Set.of() : scan.entry(structure).templates();
     }
 
+    /** Goes up at each start, /reload and stop, so what's kept for one of them is known not to be for the next. */
+    public static int generation() {
+        return GENERATION.get();
+    }
+
     /**
      * The templates each structure's pieces can be, as the last scan found them, or, while the index is
      * built, the early one or the scan before; null before there's been a scan. Server thread only.

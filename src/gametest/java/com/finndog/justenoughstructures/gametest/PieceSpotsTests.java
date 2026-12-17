@@ -12,6 +12,7 @@ import com.finndog.justenoughstructures.network.PackToolsCodecs;
 import com.finndog.justenoughstructures.network.Requests;
 import com.finndog.justenoughstructures.network.ServerPackets;
 import com.finndog.justenoughstructures.server.LootIndexStore;
+import com.finndog.justenoughstructures.server.PackToolsServer;
 import com.finndog.justenoughstructures.server.PieceSpots;
 import com.finndog.justenoughstructures.server.ServerConfig;
 import java.lang.reflect.Field;
@@ -19,6 +20,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -51,34 +53,36 @@ public final class PieceSpotsTests {
         helper.assertTrue(scan != null, "the scan was cancelled");
         Map<ResourceLocation, Set<ResourceLocation>> pieces = new java.util.TreeMap<>(scan.templates());
         pieces.put(Ids.of("justenoughstructures_gametest", "nothing_here"), Set.of(Ids.of("justenoughstructures_gametest", "no/such/piece")));
-        PieceSpots.Spots spots = PieceSpots.read(server, pieces);
-
-        helper.assertTrue(spots.ready(), "the spots read say they aren't ready");
-        helper.assertTrue(!spots.structures().containsKey(Ids.of("justenoughstructures_gametest", "nothing_here")),
-                "a structure whose only piece can't be read has spots: " + spots.structures().get(Ids.of("justenoughstructures_gametest", "nothing_here")));
-        for (Map.Entry<ResourceLocation, List<ResourceLocation>> structure : spots.structures().entrySet()) {
-            for (ResourceLocation piece : structure.getValue()) {
-                helper.assertTrue(!spots.pieces().getOrDefault(piece, List.of()).isEmpty(), structure.getKey() + " lists " + piece + ", which has no spots");
+        CompletableFuture<PieceSpots.Spots> reading = PieceSpots.read(server, pieces);
+        helper.succeedWhen(() -> {
+            helper.assertTrue(reading.isDone(), "the pieces are still being read");
+            PieceSpots.Spots spots = reading.join();
+            helper.assertTrue(spots.ready(), "the spots read say they aren't ready");
+            helper.assertTrue(!spots.structures().containsKey(Ids.of("justenoughstructures_gametest", "nothing_here")),
+                    "a structure whose only piece can't be read has spots: " + spots.structures().get(Ids.of("justenoughstructures_gametest", "nothing_here")));
+            for (Map.Entry<ResourceLocation, List<ResourceLocation>> structure : spots.structures().entrySet()) {
+                for (ResourceLocation piece : structure.getValue()) {
+                    helper.assertTrue(!spots.pieces().getOrDefault(piece, List.of()).isEmpty(), structure.getKey() + " lists " + piece + ", which has no spots");
+                }
             }
-        }
-        List<PieceSpots.Spot> bastion = in(spots, BASTION);
-        helper.assertTrue(bastion.stream().anyMatch(spot -> spot.spawner() && spot.what().equals("minecraft:magma_cube")),
-                "the bastion's pieces have no magma cube spawner: " + bastion);
-        helper.assertTrue(bastion.stream().anyMatch(spot -> !spot.spawner() && spot.what().startsWith("minecraft:chests/bastion_")),
-                "the bastion's pieces have no chest with a bastion loot table: " + bastion);
-        if (TrialSpawners.exist()) {
-            List<PieceSpots.Spot> chambers = in(spots, CHAMBERS);
-            long trial = chambers.stream().filter(spot -> spot.spawner() && TrialSpawners.isBlock(spot.block())).count();
-            helper.assertTrue(trial >= 14, "the trial chambers' pieces have " + trial + " trial spawners, not one in each of the fourteen rooms at least");
-            helper.assertTrue(chambers.stream().anyMatch(spot -> !spot.spawner() && spot.what().contains("trial_chambers/reward")),
-                    "the trial chambers' pieces have no vault with a reward table");
-        }
+            List<PieceSpots.Spot> bastion = in(spots, BASTION);
+            helper.assertTrue(bastion.stream().anyMatch(spot -> spot.spawner() && spot.what().equals("minecraft:magma_cube")),
+                    "the bastion's pieces have no magma cube spawner: " + bastion);
+            helper.assertTrue(bastion.stream().anyMatch(spot -> !spot.spawner() && spot.what().startsWith("minecraft:chests/bastion_")),
+                    "the bastion's pieces have no chest with a bastion loot table: " + bastion);
+            if (TrialSpawners.exist()) {
+                List<PieceSpots.Spot> chambers = in(spots, CHAMBERS);
+                long trial = chambers.stream().filter(spot -> spot.spawner() && TrialSpawners.isBlock(spot.block())).count();
+                helper.assertTrue(trial >= 14, "the trial chambers' pieces have " + trial + " trial spawners, not one in each of the fourteen rooms at least");
+                helper.assertTrue(chambers.stream().anyMatch(spot -> !spot.spawner() && spot.what().contains("trial_chambers/reward")),
+                        "the trial chambers' pieces have no vault with a reward table");
+            }
 
-        FriendlyByteBuf buf = Blobs.buffer(server.registryAccess());
-        PackToolsCodecs.writeSpots(buf, spots);
-        PieceSpots.Spots read = PackToolsCodecs.readSpots(buf);
-        helper.assertTrue(read.equals(spots), "the spots came through the message changed");
-        helper.succeed();
+            FriendlyByteBuf buf = Blobs.buffer(server.registryAccess());
+            PackToolsCodecs.writeSpots(buf, spots);
+            PieceSpots.Spots read = PackToolsCodecs.readSpots(buf);
+            helper.assertTrue(read.equals(spots), "the spots came through the message changed");
+        });
     }
 
     /** Every spot in the pieces of one structure. */
@@ -111,28 +115,30 @@ public final class PieceSpotsTests {
                 }
             }
         });
-        // As Pack tools' message reads: from a user, from someone who can't use Pack tools, and from a user
-        // before there's a scan. Who may use Pack tools is decided as each is handled, on the server's
-        // thread, so the setting and the scan are put back before any other test runs.
-        try {
-            ServerConfig.set(packToolsFor(0));
-            ask(server, player, 61);
-            ServerConfig.set(packToolsFor(4));
-            ask(server, player, 62);
-            ServerConfig.set(packToolsFor(0));
-            withoutScan(() -> ask(server, player, 63));
-        } finally {
-            ServerConfig.set(settings);
-        }
+        // Someone who can't use Pack tools, as the server's settings are, sends the message as it comes.
+        byte[] asked = Blobs.toBytes(server.registryAccess(), new Requests.Spots(62)::write);
+        ServerPackets.handlers().get(JesNetwork.TOOLS_ACTION).handle(server, player, Blobs.fromBytes(server.registryAccess(), asked));
+        // A Pack tools user, and one before there's a scan. Those are handed the request straight, so
+        // the setting and the scan are put back before any other test runs.
+        asUser(settings, () -> PackToolsServer.onRequestSpots(player, 61));
+        asUser(settings, () -> withoutScan(() -> PackToolsServer.onRequestSpots(player, 63)));
+        boolean[] again = {false};
         helper.succeedWhen(() -> {
-            helper.assertTrue(replies.keySet().equals(Set.of(61, 62, 63)), "the spots were answered for the requests " + replies.keySet());
+            if (replies.containsKey(61) && !again[0]) {
+                // Asked again: answered with what was read.
+                again[0] = true;
+                asUser(settings, () -> PackToolsServer.onRequestSpots(player, 64));
+            }
+            helper.assertTrue(replies.keySet().equals(Set.of(61, 62, 63, 64)), "the spots were answered for the requests " + replies.keySet());
             JesNetwork.setServerSender(before);
             PieceSpots.Spots user = replies.get(61);
             helper.assertTrue(user.ready() == (known != null), "a Pack tools user was told the spots are " + (user.ready() ? "" : "not ")
                     + "ready, with the scan " + (known == null ? "not there" : "there"));
             if (known != null) {
+                helper.assertTrue(!user.pieces().isEmpty(), "a Pack tools user was sent no spots");
                 helper.assertTrue(known.keySet().containsAll(user.structures().keySet()), "spots were sent for structures the scan doesn't know");
             }
+            helper.assertTrue(replies.get(64).equals(user), "asking again brought different spots");
             PieceSpots.Spots refused = replies.get(62);
             helper.assertTrue(refused.ready() && refused.structures().isEmpty() && refused.pieces().isEmpty(),
                     "someone who can't use Pack tools was sent spots: " + refused.structures().keySet());
@@ -141,10 +147,14 @@ public final class PieceSpotsTests {
         });
     }
 
-    /** Pack tools' message asking for the spots, as {@code player} sends it. */
-    private static void ask(MinecraftServer server, ServerPlayer player, int requestId) {
-        byte[] asked = Blobs.toBytes(server.registryAccess(), new Requests.Spots(requestId)::write);
-        ServerPackets.handlers().get(JesNetwork.TOOLS_ACTION).handle(server, player, Blobs.fromBytes(server.registryAccess(), asked));
+    /** Runs {@code action} with everyone let into Pack tools, then puts {@code settings} back. */
+    private static void asUser(ServerConfig.Settings settings, Runnable action) {
+        ServerConfig.set(packToolsFor(0));
+        try {
+            action.run();
+        } finally {
+            ServerConfig.set(settings);
+        }
     }
 
     /** Runs {@code action} with the loot index store knowing no scan, then puts its scans back. */
