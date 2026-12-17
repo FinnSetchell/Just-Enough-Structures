@@ -251,7 +251,7 @@ public final class ChoicesScreen extends ReviewScreen<Misfits.Misfit> {
             }
             case SPAWNER -> {
                 SpawnerPatches.Patch patch = spawnerPatch(misfit);
-                return patch == null ? Side.of(nothing(), nothingTip()) : spawner(patch.block().toString(), patch.mob());
+                return patch == null ? Side.of(nothing(), nothingTip()) : spawner(patch.target().toString(), patch.mob());
             }
             default -> {
                 // Yours took the mob out.
@@ -300,9 +300,12 @@ public final class ChoicesScreen extends ReviewScreen<Misfits.Misfit> {
     }
 
     /** A spawner block making this mob, its egg over the spawner's corner. */
+    /** A spawner, or a trial spawner, by its block id, with its egg. */
     static Side spawner(String block, String mob) {
         ItemStack egg = ToolsSpawners.mobIcon(mob);
-        return new Side(new ItemStack(Items.SPAWNER), egg.is(Items.SPAWNER) ? ItemStack.EMPTY : egg, blockTip(Blocks.SPAWNER.getName(), block, null, null,
+        ResourceLocation id = ResourceLocation.tryParse(block);
+        Block shown = id != null && BuiltInRegistries.BLOCK.containsKey(id) ? Regs.value(BuiltInRegistries.BLOCK, id) : Blocks.SPAWNER;
+        return new Side(icon(shown, Items.SPAWNER), egg.is(Items.SPAWNER) ? ItemStack.EMPTY : egg, blockTip(shown.getName(), block, null, null,
                 Component.translatable("screen.justenoughstructures.review.spawns", StructureNames.mob(mob))));
     }
 

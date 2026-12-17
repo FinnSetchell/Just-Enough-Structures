@@ -2,6 +2,7 @@ package com.finndog.justenoughstructures.client.screen;
 
 import com.finndog.justenoughstructures.Nbt;
 import com.finndog.justenoughstructures.capture.StructureSnapshot;
+import com.finndog.justenoughstructures.capture.TrialSpawners;
 import com.finndog.justenoughstructures.client.PackToolsRequests;
 import com.finndog.justenoughstructures.client.render.SnapshotView;
 import com.finndog.justenoughstructures.network.EditCodecs;
@@ -100,11 +101,16 @@ public final class ChangesScreen extends ReviewScreen<ChangesScreen.Item> {
     }
 
     private static Tab tab(ChangeRows.Row row) {
-        if (row.before() == Blocks.SPAWNER || row.after() == Blocks.SPAWNER) {
+        if (spawner(row.before()) || spawner(row.after())) {
             return Tab.SPAWNERS;
         }
         boolean container = row.changes().stream().anyMatch(change -> holds(change.beforeData()) || holds(change.afterData()));
         return container ? Tab.CONTAINERS : Tab.BLOCKS;
+    }
+
+    /** A monster spawner, or from 1.21 a trial spawner. */
+    private static boolean spawner(net.minecraft.world.level.block.Block block) {
+        return block == Blocks.SPAWNER || TrialSpawners.is(block.defaultBlockState());
     }
 
     private static boolean holds(CompoundTag data) {
@@ -122,7 +128,11 @@ public final class ChangesScreen extends ReviewScreen<ChangesScreen.Item> {
         return tab == Tab.SPAWNERS ? spawnerMob(data) : "";
     }
 
+    /** A spawner's mob, or a trial spawner's main one, as the server describes it. */
     private static String spawnerMob(CompoundTag data) {
+        if (data != null && Nbt.hasList(data, TrialSpawners.TAG)) {
+            return SpawnerKind.of(data).mobs().entrySet().stream().max(Map.Entry.comparingByValue()).map(Map.Entry::getKey).orElse("");
+        }
         if (data == null || !Nbt.hasCompound(data, "SpawnData")) {
             return "";
         }

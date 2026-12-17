@@ -22,6 +22,7 @@ import static com.finndog.justenoughstructures.gametest.scripted.Screens.offset;
 import com.finndog.justenoughstructures.Ids;
 import com.finndog.justenoughstructures.JustEnoughStructures;
 import com.finndog.justenoughstructures.client.screen.ChangesScreen;
+import com.finndog.justenoughstructures.client.screen.StructureNames;
 import com.finndog.justenoughstructures.overrides.BlockPatches;
 import com.finndog.justenoughstructures.overrides.LootOverrides;
 import com.finndog.justenoughstructures.overrides.MobPatches;
@@ -99,6 +100,10 @@ final class ChangesListScenario {
                 .then(check(() -> tabs(mc).contains("MOBS"), () -> "no Mobs tab for the zombie: " + describe(mc)))
                 .then(check(() -> goldGroup(mc) != null && Review.items(goldGroup(mc)).size() == GOLD && Review.decided(list(mc), goldGroup(mc), true) == GOLD,
                         () -> "the gold row isn't " + GOLD + " blocks kept: " + describe(mc)))
+                // A trial spawner is filed with the spawners, under its mob.
+                .then(check(() -> !MADE.containsKey("trial") || Review.groups(list(mc)).stream().anyMatch(group -> String.valueOf(Review.part(group, "tab")).equals("SPAWNERS")
+                                && Review.name(group).contains(StructureNames.mob("minecraft:breeze").getString())),
+                        () -> "no Spawners row for the breeze trial spawner: " + Review.groups(list(mc)).stream().map(group -> Review.part(group, "tab") + " " + Review.name(group)).toList()))
                 .then(pause(30))
                 .then(shoot("cl01_list"))
                 // At GUI scale 4 on a 1920 by 1080 window, the view buttons' labels show in full.
@@ -240,11 +245,17 @@ final class ChangesListScenario {
                 .then(moveTo(() -> Review.tabSpot(list(mc), "SPAWNERS"), 10))
                 .then(click())
                 .then(pause(10))
-                .then(moveTo(() -> Review.slot(list(mc), 0, true), 10))
+                .then(moveTo(() -> Review.slot(list(mc), Review.row(list(mc), label("entity.minecraft.zombie")), true), 10))
                 .then(pause(10))
                 .then(check(() -> Review.tab(list(mc)).equals("SPAWNERS") && Review.tooltip(list(mc)).contains("minecraft:spawner")
                         && Review.tooltip(list(mc)).stream().anyMatch(line -> line.contains(label("entity.minecraft.zombie"))),
                         () -> "the Spawners tab has " + describe(mc) + ", its spawner's tooltip " + Review.tooltip(list(mc))))
+                // From 1.21, the trial spawner beside it, as a trial spawner making breezes.
+                .then(skipIf(() -> !MADE.containsKey("trial"), Director.chain(
+                        moveTo(() -> Review.slot(list(mc), Review.row(list(mc), label("entity.minecraft.breeze")), true), 10),
+                        pause(10),
+                        check(() -> Review.tooltip(list(mc)).contains("minecraft:trial_spawner"), () -> "the trial spawner's tooltip is " + Review.tooltip(list(mc))),
+                        shoot("cl_trial_spawner"))))
                 .then(shoot("cl13_spawner_tooltip"))
                 .then(run(() -> mc.options.advancedItemTooltips = advanced))
                 // The zombie: its tab, Discard refused, and its tour in the piece as it is now.
@@ -458,6 +469,11 @@ final class ChangesListScenario {
         setblock(server, level, spots.get(GOLD + 2), "minecraft:spawner{SpawnData:{entity:{id:\"minecraft:zombie\"}}}");
         MADE.put("chest", common);
         MADE.put("spawner", common);
+        // From 1.21 a trial spawner too, making breezes.
+        //? if >=1.21 {
+        /*setblock(server, level, spots.get(GOLD + 3), "minecraft:trial_spawner{normal_config:{spawn_potentials:[{weight:1,data:{entity:{id:\"minecraft:breeze\"}}}]}}");
+        MADE.put("trial", common);
+        *///?}
         String mainPiece = main;
         byPiece.entrySet().stream().filter(piece -> !piece.getKey().equals(mainPiece)).findFirst().ifPresent(other -> {
             Map.Entry<Block, Map<PlacedStructure.Spot, BlockPos>> block = other.getValue().entrySet().iterator().next();

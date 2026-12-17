@@ -23,6 +23,7 @@ import static com.finndog.justenoughstructures.gametest.scripted.Screens.tools;
 import com.finndog.justenoughstructures.Ids;
 import com.finndog.justenoughstructures.JustEnoughStructures;
 import com.finndog.justenoughstructures.client.FoundIn;
+import com.finndog.justenoughstructures.capture.TrialSpawners;
 import com.finndog.justenoughstructures.client.screen.ChoicesScreen;
 import com.mojang.blaze3d.platform.InputConstants;
 import com.finndog.justenoughstructures.client.screen.NeedsLook;
@@ -42,6 +43,7 @@ import java.util.Map;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
@@ -323,7 +325,9 @@ final class ChoicesScenario {
                 .then(pause(10))
                 .then(moveTo(() -> Review.slot(choices(mc), 0, false), 10))
                 .then(pause(10))
-                .then(check(() -> Review.tab(choices(mc)).equals("SPAWNERS") && Review.tooltip(choices(mc)).contains("minecraft:spawner"),
+                // From 1.21 yours makes it a trial spawner, which shows as one.
+                .then(check(() -> Review.tab(choices(mc)).equals("SPAWNERS") && Review.tooltip(choices(mc)).contains(yourSpawner().getName().getString())
+                                && Review.tooltip(choices(mc)).contains(BuiltInRegistries.BLOCK.getKey(yourSpawner()).toString()),
                         () -> "the Spawners tab has " + describe(mc) + ", your spawner's tooltip " + Review.tooltip(choices(mc))))
                 .then(shoot("ch14_spawner"))
                 .then(run(() -> mc.options.advancedItemTooltips = false))
@@ -427,8 +431,8 @@ final class ChoicesScenario {
                     {"template": "%s", "pos": %s, "block": "%s", "original": "minecraft:chests/simple_dungeon", "table": "%s"}
                     """.formatted(WRECK, pos(plain.get(0).pos()), LOOT, TOWER, pos(towerChest.pos()), SpawnerPatches.blockOf(towerChest), LOOT) + "]}");
             Files.writeString(dir.resolve("spawners.json"), "{\"patches\": [" + """
-                    {"template": "%s", "pos": %s, "block": "minecraft:spawner", "original": "", "mob": "minecraft:skeleton"}
-                    """.formatted(WRECK, pos(plain.get(0).pos())) + "]}");
+                    {"template": "%s", "pos": %s, "block": "minecraft:spawner", "original": "", "mob": "minecraft:skeleton"%s}
+                    """.formatted(WRECK, pos(plain.get(0).pos()), TrialSpawners.exist() ? ", \"to\": \"minecraft:trial_spawner\"" : "") + "]}");
             Files.writeString(dir.resolve("mobs.json"), "{\"patches\": [" + """
                     {"template": "%s", "pos": [1, 1, 1], "type": "minecraft:zombie", "at": [1.5, 1.0, 1.5]}
                     """.formatted(WRECK) + "]}");
@@ -489,6 +493,15 @@ final class ChoicesScenario {
         PackToolsState state = (PackToolsState) Reflect.get(tools(mc), "state");
         ContainerPatches.Patch patch = state.patches().get(0);
         return "chest:" + patch.template() + "@" + patch.pos().toShortString();
+    }
+
+    /** The spawner yours makes: from 1.21 a trial spawner. */
+    private static net.minecraft.world.level.block.Block yourSpawner() {
+        //? if >=1.21 {
+        /*return net.minecraft.world.level.block.Blocks.TRIAL_SPAWNER;
+        *///?} else {
+        return net.minecraft.world.level.block.Blocks.SPAWNER;
+        //?}
     }
 
     /** The key Your edits selects the changed spawner by. */

@@ -6,6 +6,7 @@ import com.finndog.justenoughstructures.Threads;
 import com.finndog.justenoughstructures.capture.EditLayout;
 import com.finndog.justenoughstructures.capture.LoadedPieces;
 import com.finndog.justenoughstructures.capture.StructureCapture;
+import com.finndog.justenoughstructures.capture.TrialSpawners;
 import com.finndog.justenoughstructures.overrides.BlockPatches;
 import com.finndog.justenoughstructures.overrides.MobPatches;
 import com.finndog.justenoughstructures.overrides.Outcome;
@@ -271,11 +272,30 @@ public final class EditSessions {
         PlacedStructure.Changes all = allChanges(player);
         BoundingBox shown = plot.placed.shown();
         // The copies in the grid beside the structure aren't shown, so they aren't sent.
-        EditCodecs.Changes changes = new EditCodecs.Changes(structure(player), shown, all.listed(),
+        // A trial spawner's mobs are often in a config only the server can read, so they're written on its data.
+        List<PlacedStructure.Listed> listed = all.listed().stream().map(change -> describedTrial(change, Players.server(player).getResourceManager())).toList();
+        EditCodecs.Changes changes = new EditCodecs.Changes(structure(player), shown, listed,
                 all.copies().stream().filter(copy -> shown.isInside(copy.world())).toList(), mobChanges(player), update);
         JesServer.sendBlob(player, JesNetwork.KIND_EDIT_CHANGES, 0,
                 Blobs.deflate(Blobs.toBytes(player.level().registryAccess(), buf -> EditCodecs.write(buf, changes))));
         return new Result(true, null);
+    }
+
+    /** The change, with a trial spawner's mobs and loot written on each side's data. */
+    private static PlacedStructure.Listed describedTrial(PlacedStructure.Listed change, net.minecraft.server.packs.resources.ResourceManager resources) {
+        CompoundTag before = describedTrial(change.beforeData(), resources);
+        CompoundTag after = describedTrial(change.afterData(), resources);
+        return before == change.beforeData() && after == change.afterData() ? change
+                : new PlacedStructure.Listed(change.world(), change.spot(), change.kind(), change.before(), before, change.after(), after, change.inPiece(), change.wasInPiece());
+    }
+
+    private static CompoundTag describedTrial(CompoundTag data, net.minecraft.server.packs.resources.ResourceManager resources) {
+        if (data == null || !Nbt.string(data, "id").equals(TrialSpawners.ID)) {
+            return data;
+        }
+        CompoundTag copy = data.copy();
+        TrialSpawners.describe(copy, resources);
+        return copy;
     }
 
     /**
