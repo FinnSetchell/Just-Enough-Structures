@@ -126,6 +126,7 @@ public final class PackToolsTests {
         try {
             ServerConfig.Settings asked = new ServerConfig.Settings(Set.of(IGLOO), Set.of("examplemod"), 0, 4, false,
                     new ServerConfig.PackTools(List.of("Steve"), 4), !before.containerChanges());
+            int waitingBefore = PackToolsServer.state(server).waiting();
             Component reply = PackToolsServer.saveRules(server, asked);
             helper.assertTrue(key(reply).endsWith("tools.rules_saved"), "saving the rules got " + reply.getString());
 
@@ -141,11 +142,14 @@ public final class PackToolsTests {
             Component refused = PackToolsServer.saveHidden(server, Set.of(), Set.of("examplemod", "Not A Mod!"));
             helper.assertTrue(key(refused).endsWith("override.save_failed") && Files.readString(ServerConfig.file()).equals(saved),
                     "hiding a mod id that can't be one got " + refused.getString());
-            helper.assertTrue(PackToolsServer.state(server).pending().contains(PackToolsState.RULES),
+            // The switch waits for a /reload, but isn't counted as waiting: Your edits has nothing to list for it.
+            helper.assertTrue(PackToolsServer.containerChangesInUse() == before.containerChanges(),
                     "switching changed containers should wait for a /reload");
+            helper.assertTrue(PackToolsServer.state(server).waiting() == waitingBefore,
+                    "switching changed containers changed the waiting count from " + waitingBefore + " to " + PackToolsServer.state(server).waiting());
 
             PackToolsServer.saveRules(server, before);
-            helper.assertTrue(!PackToolsServer.state(server).pending().contains(PackToolsState.RULES),
+            helper.assertTrue(PackToolsServer.containerChangesInUse() == before.containerChanges() && PackToolsServer.state(server).waiting() == waitingBefore,
                     "switching changed containers back should leave nothing waiting");
             helper.assertTrue(PackToolsServer.state(server).hidden().stream().allMatch(entry -> before.hides(entry.id())),
                     "a structure shown again is still listed as hidden");
@@ -210,8 +214,11 @@ public final class PackToolsTests {
             if (!pending.contains(PackToolsState.chestKey(TOWER, chest.pos()))) {
                 wrong.add("the undone container stopped waiting for a /reload");
             }
-            if (!pending.contains(PackToolsState.RULES)) {
+            if (!PackToolsServer.containerChangesInUse()) {
                 wrong.add("switching changed containers off isn't waiting for a /reload");
+            }
+            if (pending.size() != 2) {
+                wrong.add("the count waiting isn't the two edits Your edits lists");
             }
             if (!original.equals(ContainerPatches.ownTable(TOWER, chest.pos(), IGLOO_TABLE.toString()))) {
                 wrong.add("the undone patch was forgotten");

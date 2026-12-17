@@ -83,9 +83,9 @@ public final class PackToolsServer {
         PENDING.add(key);
     }
 
-    /** Whether anything saved is waiting for a /reload to take effect. */
+    /** Whether anything saved, an edit or the container switch, is waiting for a /reload to take effect. */
     public static boolean anyWaiting() {
-        return !PENDING.isEmpty();
+        return !PENDING.isEmpty() || containerChangesKept != null;
     }
 
     /** When a player leaves: their loot editor draft still rolling stops. */
@@ -214,18 +214,13 @@ public final class PackToolsServer {
 
     /**
      * Rules newly read from server.json5: a change to using changed containers and spawners waits for
-     * the next /reload, as templates are only read then.
+     * the next /reload, as templates are only read then. It isn't counted with the edits waiting for
+     * one, as Your edits has no row for a setting: the settings screen says it's used after /reload.
      */
     static void rulesRead(ServerConfig.Settings before, ServerConfig.Settings now) {
         if (before.containerChanges() != now.containerChanges()) {
-            if (PENDING.contains(PackToolsState.RULES)) {
-                // Switched back before a /reload: nothing's waiting any more.
-                PENDING.remove(PackToolsState.RULES);
-                containerChangesKept = null;
-            } else {
-                containerChangesKept = before.containerChanges();
-                PENDING.add(PackToolsState.RULES);
-            }
+            // Switched back before a /reload, nothing's waiting any more.
+            containerChangesKept = containerChangesKept != null ? null : before.containerChanges();
         }
     }
 

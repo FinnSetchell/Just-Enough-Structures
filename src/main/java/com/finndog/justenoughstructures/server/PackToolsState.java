@@ -20,7 +20,7 @@ import net.minecraft.resources.ResourceLocation;
  * each structure, and what's waiting for a /reload.
  *
  * @param settings   the server's rules, as server.json5 has them
- * @param pending    changes saved since the last /reload, as {@link #tableKey}, {@link #chestKey}, {@link #spawnerKey} and {@link #RULES}
+ * @param pending    edits saved since the last /reload, as {@link #tableKey}, {@link #chestKey}, {@link #spawnerKey}, {@link #blockKey} and {@link #mobKey}
  * @param overrides  each loot table with an override, and how it stands
  * @param patches    each container pointed at another loot table, used or not
  * @param spawners   each spawner given another mob, used or not
@@ -44,9 +44,6 @@ public record PackToolsState(ServerConfig.Settings settings, Set<String> pending
     public static final String PREDICATES = "predicates";
     public static final String ITEM_MODIFIERS = "item_modifiers";
     public static final String CLOCKS = "clocks";
-
-    /** The server.json5 setting that only applies from the next /reload: using changed containers and spawners. */
-    public static final String RULES = "rules";
 
     /** What's written about a structure, and whether it's in the JES pack rather than from its mod. */
     public record Written(StructureInfo info, boolean fromPack) {
