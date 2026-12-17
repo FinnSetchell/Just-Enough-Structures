@@ -341,6 +341,63 @@ final class Review {
         return lines == null ? List.of() : lines.stream().map(Component::getString).toList();
     }
 
+    /**
+     * Lays the open screen out {@code width} by {@code height}, as GUI scale 4 does on a 1920 by 1080
+     * window (480 by 270), on whatever window the run has. Only the layout is checked like this: the
+     * window still draws at its own scale. {@link #layoutBack} puts it back.
+     */
+    static void layoutAs(net.minecraft.client.Minecraft mc, int width, int height) {
+        //? if >=26.1 {
+        /*mc.screen.resize(width, height);
+        *///?} else {
+        mc.screen.resize(mc, width, height);
+        //?}
+    }
+
+    static void layoutBack(net.minecraft.client.Minecraft mc) {
+        com.mojang.blaze3d.platform.Window window = mc.getWindow();
+        layoutAs(mc, window.getGuiScaledWidth(), window.getGuiScaledHeight());
+    }
+
+    /**
+     * What's wrong with the review screen's view buttons as laid out: a label wider than its button, which
+     * vanilla then scrolls, or a button over another or off the screen. Null when nothing is.
+     */
+    @SuppressWarnings("unchecked")
+    static String viewButtonsProblem(Object screen) {
+        net.minecraft.client.gui.screens.Screen shown = (net.minecraft.client.gui.screens.Screen) screen;
+        net.minecraft.client.gui.Font font = net.minecraft.client.Minecraft.getInstance().font;
+        List<Button> views = (List<Button>) Reflect.get(screen, "viewButtons");
+        for (Button view : views) {
+            String label = view.getMessage().getString();
+            if (font.width(label) > view.getWidth() - 4) {
+                return "'" + label + "' needs " + font.width(label) + " but its button is " + view.getWidth() + " wide, at " + shown.width + " by " + shown.height;
+            }
+            if (view.getX() < 0 || view.getX() + view.getWidth() > shown.width || view.getY() + view.getHeight() > shown.height) {
+                return "'" + label + "' is off the screen";
+            }
+            for (var child : shown.children()) {
+                if (child != view && child instanceof net.minecraft.client.gui.components.AbstractWidget other && other.visible
+                        && view.getX() < other.getX() + other.getWidth() && other.getX() < view.getX() + view.getWidth()
+                        && view.getY() < other.getY() + other.getHeight() && other.getY() < view.getY() + view.getHeight()) {
+                    return "'" + label + "' is over '" + other.getMessage().getString() + "'";
+                }
+            }
+        }
+        return null;
+    }
+
+    /** The text cut short in the last frame drawn, in full. */
+    static List<String> clippedText() {
+        try {
+            java.lang.reflect.Field field = com.finndog.justenoughstructures.client.screen.Gui.class.getDeclaredField("CLIPPED");
+            field.setAccessible(true);
+            return ((List<?>) field.get(null)).stream().map(clipped -> (String) Reflect.get(clipped, "text")).toList();
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
     /** Sets the GUI scale and lays the screen out again. Returns the scale it had. */
     static int guiScale(net.minecraft.client.Minecraft mc, int scale) {
         int was = mc.options.guiScale().get();

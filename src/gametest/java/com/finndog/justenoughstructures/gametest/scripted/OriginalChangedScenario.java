@@ -27,6 +27,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.stream.Stream;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
@@ -73,6 +74,14 @@ final class OriginalChangedScenario {
                 .then(shoot("oc01b_overview_big_gui"))
                 .then(run(() -> Review.guiScale(mc, scale[0])))
                 .then(pause(10))
+                // At GUI scale 4 on a 1920 by 1080 window, the menu's names show in full beside their counts.
+                .then(run(() -> Review.layoutAs(mc, 480, 270)))
+                .then(pause(3))
+                .then(EditReview.check(() -> Stream.of("overview", "loot", "chests", "spawners", "structures")
+                        .map(key -> Component.translatable("screen.justenoughstructures.tools.section." + key).getString()).noneMatch(Review.clippedText()::contains),
+                        () -> "at 480 by 270 the menu cuts short " + Review.clippedText()))
+                .then(run(() -> Review.layoutBack(mc)))
+                .then(pause(3))
                 // A search on Loot tables: the edited table first, then the others that match.
                 .then(run(() -> tools(mc).showSection("loot")))
                 .then(pause(10))

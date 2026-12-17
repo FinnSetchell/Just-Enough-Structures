@@ -101,6 +101,12 @@ final class ChangesListScenario {
                         () -> "the gold row isn't " + GOLD + " blocks kept: " + describe(mc)))
                 .then(pause(30))
                 .then(shoot("cl01_list"))
+                // At GUI scale 4 on a 1920 by 1080 window, the view buttons' labels show in full.
+                .then(run(() -> Review.layoutAs(mc, 480, 270)))
+                .then(pause(3))
+                .then(check(() -> Review.viewButtonsProblem(list(mc)) == null, () -> "at 480 by 270, " + Review.viewButtonsProblem(list(mc))))
+                .then(run(() -> Review.layoutBack(mc)))
+                .then(pause(3))
                 // The tooltip of the gold row's second slot: the gold block alone, with its id.
                 .then(run(() -> mc.options.advancedItemTooltips = true))
                 .then(moveTo(() -> Review.slot(list(mc), goldRow(mc), true), 12))

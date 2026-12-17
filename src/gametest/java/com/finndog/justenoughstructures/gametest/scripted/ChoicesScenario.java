@@ -222,6 +222,13 @@ final class ChoicesScenario {
                         && !doneActive(mc), () -> "the shipwreck's choices are " + describe(mc)))
                 .then(pause(30))
                 .then(shoot("ch02_choices"))
+                // At GUI scale 4 on a 1920 by 1080 window, the view buttons' labels show in full.
+                .then(run(() -> Review.layoutAs(mc, 480, 270)))
+                .then(pause(3))
+                .then(check(() -> Review.viewButtonsProblem(choices(mc)) == null, () -> "at 480 by 270, " + Review.viewButtonsProblem(choices(mc))))
+                .then(run(() -> Review.layoutBack(mc)))
+                .then(pause(3))
+                .then(check(() -> Review.viewButtonsProblem(choices(mc)) == null, () -> "back at the run's own size, " + Review.viewButtonsProblem(choices(mc))))
                 .then(moveTo(() -> Review.viewButton(choices(mc), 0), 10))
                 .then(click())
                 .then(pause(10))
