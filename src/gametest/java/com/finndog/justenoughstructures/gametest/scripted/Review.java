@@ -387,6 +387,33 @@ final class Review {
         return null;
     }
 
+    /** The line under each row's name in the open tab, as last drawn. */
+    @SuppressWarnings("unchecked")
+    static List<String> rowLines(Object screen) {
+        return List.copyOf((List<String>) Reflect.get(screen, "rowLines"));
+    }
+
+    /** A tab whose count isn't the number of things in its rows, or null when none is. */
+    static String tabCountProblem(Object screen) {
+        for (Map.Entry<?, ?> entry : ((Map<?, ?>) Reflect.get(screen, "tabCounts")).entrySet()) {
+            int things = groups(screen).stream().filter(group -> part(group, "tab") == entry.getKey()).mapToInt(group -> items(group).size()).sum();
+            if (!String.valueOf(things).equals(entry.getValue())) {
+                return "the " + entry.getKey() + " tab says " + entry.getValue() + " for " + things + " changes";
+            }
+        }
+        return null;
+    }
+
+    /** Two pieces, such as two palettes of one template, under headers with the same name; null when there are none. */
+    static String headerProblem(Object screen) {
+        Map<String, java.util.Set<String>> pieces = new java.util.HashMap<>();
+        for (Object group : groups(screen)) {
+            pieces.computeIfAbsent(((Component) part(group, "pieceName")).getString(), name -> new java.util.TreeSet<>()).add((String) part(group, "piece"));
+        }
+        return pieces.entrySet().stream().filter(entry -> entry.getValue().size() > 1).map(entry -> "'" + entry.getKey() + "' heads " + entry.getValue())
+                .findFirst().orElse(null);
+    }
+
     /** The text cut short in the last frame drawn, in full. */
     static List<String> clippedText() {
         try {

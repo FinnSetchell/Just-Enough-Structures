@@ -37,6 +37,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Stream;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceLocation;
@@ -106,6 +107,11 @@ final class ChangesListScenario {
                         () -> "no Spawners row for the breeze trial spawner: " + Review.groups(list(mc)).stream().map(group -> Review.part(group, "tab") + " " + Review.name(group)).toList()))
                 .then(pause(30))
                 .then(shoot("cl01_list"))
+                // Rows say why in a few words, whole, and each tab counts the changes in it.
+                .then(check(() -> Stream.of("jigsaw", "outside", "code_built").map(key -> label("screen.justenoughstructures.changes." + key)).noneMatch(Review.clippedText()::contains),
+                        () -> "a row cuts its reason short: " + Review.clippedText()))
+                .then(check(() -> Review.tabCountProblem(list(mc)) == null, () -> Review.tabCountProblem(list(mc))))
+                .then(check(() -> Review.headerProblem(list(mc)) == null, () -> Review.headerProblem(list(mc))))
                 // At GUI scale 4 on a 1920 by 1080 window, the view buttons' labels show in full.
                 .then(run(() -> Review.layoutAs(mc, 480, 270)))
                 .then(pause(3))

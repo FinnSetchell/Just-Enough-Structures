@@ -224,6 +224,9 @@ final class ChoicesScenario {
                         && !doneActive(mc), () -> "the shipwreck's choices are " + describe(mc)))
                 .then(pause(30))
                 .then(shoot("ch02_choices"))
+                // Each tab counts the changes in it, and two palettes of a piece have headers of their own.
+                .then(check(() -> Review.tabCountProblem(choices(mc)) == null, () -> Review.tabCountProblem(choices(mc))))
+                .then(check(() -> Review.headerProblem(choices(mc)) == null, () -> Review.headerProblem(choices(mc))))
                 // At GUI scale 4 on a 1920 by 1080 window, the view buttons' labels show in full.
                 .then(run(() -> Review.layoutAs(mc, 480, 270)))
                 .then(pause(3))
@@ -292,6 +295,9 @@ final class ChoicesScenario {
                 .then(check(() -> !Review.rowButton(choices(mc), refusedRow(mc), mine).acts() && !Review.tooltip(choices(mc)).isEmpty(),
                         () -> "the row Mine can't be had for has Mine " + Review.rowButton(choices(mc), refusedRow(mc), mine) + ", tooltip " + Review.tooltip(choices(mc))))
                 .then(shoot("ch07_cant_keep"))
+                // The row says why in a few words, whole; the full reason is for its tooltip and tour.
+                .then(check(() -> !Review.clippedText().contains(label("screen.justenoughstructures.choices.cant_keep")),
+                        () -> "a row cuts its reason short: " + Review.clippedText()))
                 // The mob's tab, its tour shown in the piece.
                 .then(moveTo(() -> Review.tabSpot(choices(mc), "MOBS"), 10))
                 .then(click())
@@ -366,6 +372,9 @@ final class ChoicesScenario {
                 .then(pause(20))
                 .then(check(() -> choices(mc) != null && Review.tab(choices(mc)).equals("REMOVED") && !doneActive(mc)
                         && !Review.rowButton(choices(mc), 0, mine).acts(), () -> "the gone piece's choices are " + describe(mc)))
+                // Its row says how many changes go, not again that the piece is gone.
+                .then(check(() -> !Review.rowLines(choices(mc)).isEmpty() && !Review.rowLines(choices(mc)).get(0).equals(label("screen.justenoughstructures.choices.gone_piece")),
+                        () -> "the gone piece's row says " + Review.rowLines(choices(mc))))
                 .then(moveTo(() -> Review.rowButton(choices(mc), 0, mods).centre(), 10))
                 .then(click())
                 .then(pause(4))

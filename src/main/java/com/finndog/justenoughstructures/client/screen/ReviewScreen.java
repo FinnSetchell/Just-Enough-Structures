@@ -8,6 +8,7 @@ import com.mojang.blaze3d.platform.InputConstants;
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import it.unimi.dsi.fastutil.longs.LongSet;
 import java.util.ArrayList;
+import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -136,6 +137,9 @@ abstract class ReviewScreen<T> extends BackdropScreen {
     private int previewBottom;
     /** The middle of each row drawn last frame, in list order. Read by the scripted scenarios to click one. */
     private final List<int[]> rowSpots = new ArrayList<>();
+    /** The line under each row's name drawn last frame, and each tab's count, also for the scenarios. */
+    private final List<String> rowLines = new ArrayList<>();
+    private final Map<Tab, String> tabCounts = new EnumMap<>(Tab.class);
 
     protected ReviewScreen(Component title) {
         super(title);
@@ -147,6 +151,21 @@ abstract class ReviewScreen<T> extends BackdropScreen {
 
     /** The rows, worked out again from the use's own data. */
     protected abstract List<Group<T>> makeGroups();
+
+    /** The rows, with the palette added to a piece's name where two palettes of it would read the same. */
+    private static <T> List<Group<T>> withPalettes(List<Group<T>> made) {
+        Map<String, Set<String>> pieces = new HashMap<>();
+        made.forEach(group -> pieces.computeIfAbsent(group.pieceName().getString(), name -> new HashSet<>()).add(group.piece()));
+        List<Group<T>> out = new ArrayList<>();
+        for (Group<T> group : made) {
+            int hash = group.piece().lastIndexOf('#');
+            Component name = pieces.get(group.pieceName().getString()).size() > 1 && hash >= 0
+                    ? Component.translatable("screen.justenoughstructures.review.piece_palette", group.pieceName(), group.piece().substring(hash + 1))
+                    : group.pieceName();
+            out.add(new Group<>(group.tab(), group.piece(), name, group.name(), group.items(), group.id()));
+        }
+        return out;
+    }
 
     /** What a thing's choice is kept by, which stays the same when the list comes again. */
     protected abstract Object key(T item);
@@ -176,6 +195,9 @@ abstract class ReviewScreen<T> extends BackdropScreen {
     protected Component reason(T item) {
         return null;
     }
+
+    /** The same in a few words, under a row's name, where there's little room; null to show the row's count. */
+    protected abstract Component rowReason(T item);
 
     /** The names of the ways the preview shows a piece, on their buttons. */
     protected abstract List<Component> viewNames();
@@ -271,7 +293,7 @@ abstract class ReviewScreen<T> extends BackdropScreen {
     @Override
     protected void init() {
         if (tab == null) {
-            groups = makeGroups();
+            groups = withPalettes(makeGroups());
             tab = firstTab();
         }
         int y = buttonsY();
@@ -344,7 +366,7 @@ abstract class ReviewScreen<T> extends BackdropScreen {
      * camera where it is, and the tour goes on through what's left of its row.
      */
     protected void refresh() {
-        groups = makeGroups();
+        groups = withPalettes(makeGroups());
         Set<Object> keys = new HashSet<>();
         groups.forEach(group -> group.items().forEach(item -> keys.add(key(item))));
         chosen.keySet().retainAll(keys);
@@ -779,7 +801,8 @@ abstract class ReviewScreen<T> extends BackdropScreen {
             }
             List<Group<T>> in = groups.stream().filter(group -> group.tab() == each).toList();
             g.renderItem(tabIcon(in.get(0)), tx + 4, tabsY() + 3);
-            String count = String.valueOf(in.size());
+            String count = String.valueOf(in.stream().mapToInt(group -> group.items().size()).sum());
+            tabCounts.put(each, count);
             Gui.push(g);
             Gui.lift(g, 200);
             g.drawString(font, count, tx + 22 - font.width(count), tabsY() + 12, WHITE, true);
@@ -793,6 +816,7 @@ abstract class ReviewScreen<T> extends BackdropScreen {
         int lh = h - 8;
         Gui.inset(g, lx, ly, lw, lh, Gui.Tone.SLOT);
         rowSpots.clear();
+        rowLines.clear();
         if (groups.isEmpty()) {
             Gui.wrapped(g, font, emptyText(), lx + 5, ly + 5, lw - 10, WHITE);
             return;
@@ -858,9 +882,14 @@ abstract class ReviewScreen<T> extends BackdropScreen {
         sideButton(g, group, true, a, bx, y + 5, wa);
         int textW = bx - 3 - textX;
         Gui.drawClipped(g, font, group.name().getString(), textX, y + 3, textW, WHITE, true);
-        Component reason = reason(first);
+        Component reason = rowReason(first);
         Component under = reason != null ? reason : group.tab().count(group.items().size());
         Gui.drawClipped(g, font, under.getString(), textX, y + 12, textW, reason != null ? ORANGE : GREY, true);
+        Component full = reason(first);
+        if (reason != null && full != null && !full.getString().equals(reason.getString())) {
+            ui.tooltip(textX, y + 11, Math.min(textW, font.width(reason)), 10, full);
+        }
+        rowLines.add(under.getString());
         return ROW;
     }
 

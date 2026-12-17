@@ -129,6 +129,12 @@ public final class ChoicesScreen extends ReviewScreen<Misfits.Misfit> {
         return refusal(item, true);
     }
 
+    /** A gone piece's row says how many changes go: its tab and name already say the piece is gone. */
+    @Override
+    protected Component rowReason(Misfits.Misfit item) {
+        return item.reason() == Misfits.Reason.NO_PIECE || reason(item) == null ? null : Component.translatable("screen.justenoughstructures.choices.cant_place");
+    }
+
     @Override
     protected String between() {
         return Component.translatable("screen.justenoughstructures.review.or").getString();

@@ -199,6 +199,11 @@ public final class ChangesScreen extends ReviewScreen<ChangesScreen.Item> {
     }
 
     @Override
+    protected Component rowReason(Item item) {
+        return reason(item) == null ? null : Component.translatable("screen.justenoughstructures.changes.wont_save");
+    }
+
+    @Override
     protected Side side(Item item, boolean after) {
         if (item.mob() != null) {
             if (item.mob().added() != after) {

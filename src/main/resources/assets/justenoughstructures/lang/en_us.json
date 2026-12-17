@@ -1044,6 +1044,7 @@
   "screen.justenoughstructures.review.before_line": "Before: %s",
   "screen.justenoughstructures.review.now_line": "Now: %s",
   "screen.justenoughstructures.review.piece_removed": "Removed by the mod",
+  "screen.justenoughstructures.review.piece_palette": "%s, palette %s",
 
   "_comment.edit_changes": "The Your changes screen: each change made while editing a structure, to look over before saving",
   "screen.justenoughstructures.changes.title": "Your changes to %s",
@@ -1059,6 +1060,7 @@
   "screen.justenoughstructures.changes.outside": "Outside, won't be saved",
   "screen.justenoughstructures.changes.code_built": "Built by code, won't be saved",
   "screen.justenoughstructures.changes.jigsaw": "Locked jigsaw, won't be saved",
+  "screen.justenoughstructures.changes.wont_save": "Won't be saved",
   "screen.justenoughstructures.changes.no_piece_group": "In no piece",
   "screen.justenoughstructures.changes.no_piece": "There's no piece to show here",
   "screen.justenoughstructures.changes.keep": "Keep",
@@ -1084,6 +1086,7 @@
   "screen.justenoughstructures.choices.mine": "Mine",
   "screen.justenoughstructures.choices.theirs": "The mod's",
   "screen.justenoughstructures.choices.cant_keep": "Yours can't be placed here any more",
+  "screen.justenoughstructures.choices.cant_place": "Can't be placed",
   "screen.justenoughstructures.choices.all_mine": "Keep all mine",
   "screen.justenoughstructures.choices.all_mods": "Take all the mod's",
   "screen.justenoughstructures.choices.gone_piece": "The mod removed this piece",
