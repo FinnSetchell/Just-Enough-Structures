@@ -16,6 +16,7 @@ import com.finndog.justenoughstructures.capture.StructureSnapshot;
 import com.finndog.justenoughstructures.client.PackToolsRequests;
 import com.finndog.justenoughstructures.client.screen.JesScreen;
 import com.finndog.justenoughstructures.client.screen.StructureNames;
+import com.finndog.justenoughstructures.overrides.SpawnerPatches;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -24,6 +25,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import net.minecraft.client.Minecraft;
+import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 
@@ -43,6 +45,9 @@ final class ToolsSearchScenario {
     /** In the bastion's name and not in its pieces' ids, so only the structure's name finds a changed one by it. */
     private static final String REMNANT = "Remnant";
     private static final String BASTION_HEADING = StructureNames.structure(Ids.parse("bastion_remnant")) + " · " + StructureNames.mod("minecraft");
+    /** A spawner change to a piece no structure uses. */
+    private static final SpawnerPatches.Patch ORPHAN = new SpawnerPatches.Patch(Ids.of("justenoughstructures_gametest", "no_structure/room"),
+            new BlockPos(1, 2, 3), SpawnerPatches.SPAWNER, "minecraft:magma_cube", 0, "minecraft:husk");
     private static final String NOT_EDITED = Component.translatable("screen.justenoughstructures.tools.not_edited").getString();
 
     private ToolsSearchScenario() {
@@ -112,6 +117,8 @@ final class ToolsSearchScenario {
                 .then(until(() -> asked.stream().allMatch(CompletableFuture::isDone), WAIT))
                 .then(run(() -> {
                     asked.clear();
+                    // A change to a piece no structure uses, as one made before its mod was taken out.
+                    asked.add(onServer(mc, () -> SpawnerPatches.save(ORPHAN)));
                     asked.add(PackToolsRequests.containerAction(changedChest[0].template(), changedChest[0].pos(), IGLOO_TABLE));
                     asked.add(PackToolsRequests.spawnerAction(changedSpawner[0].template(), changedSpawner[0].pos(), "minecraft:zombie",
                             changedSpawner[0].block()));
@@ -204,11 +211,11 @@ final class ToolsSearchScenario {
                 // Spawners: by mob, then nothing.
                 .then(run(() -> tools(mc).showSection("spawners")))
                 .then(pause(10))
-                .then(run(() -> expect(mc, "Spawners, nothing typed", spawners.size() + 1)))
+                .then(run(() -> expect(mc, "Spawners, nothing typed", spawners.size() + 2)))
                 // The changed one still matches its mob from before.
                 .then(run(() -> tools(mc).typeSearch("Magma")))
                 .then(pause(10))
-                .then(run(() -> expect(mc, "Spawners, searched for Magma", count(spawners, "magma") + 1)))
+                .then(run(() -> expect(mc, "Spawners, searched for Magma", count(spawners, "magma") + 2)))
                 .then(shoot("ts05_spawners_mob"))
                 .then(run(() -> tools(mc).typeSearch("zombie")))
                 .then(pause(10))
@@ -220,6 +227,11 @@ final class ToolsSearchScenario {
                 .then(run(() -> expect(mc, "Spawners, searched for " + REMNANT, spawners.size() + 1)))
                 .then(run(() -> headed(mc, "Spawners, searched for " + REMNANT, BASTION_HEADING)))
                 .then(shoot("ts05c_spawners_structure"))
+                // The change to a piece no structure uses stays under the piece's mod.
+                .then(run(() -> tools(mc).typeSearch("husk")))
+                .then(pause(10))
+                .then(run(() -> expect(mc, "Spawners, searched for husk", 1)))
+                .then(run(() -> headed(mc, "Spawners, searched for husk", mod(ORPHAN.template().toString()))))
                 .then(run(() -> tools(mc).typeSearch(NOTHING)))
                 .then(pause(10))
                 .then(run(() -> expect(mc, "Spawners, searched for nothing there is", 0)))
@@ -248,6 +260,7 @@ final class ToolsSearchScenario {
                     asked.clear();
                     asked.add(PackToolsRequests.containerAction(changedChest[0].template(), changedChest[0].pos(), null));
                     asked.add(PackToolsRequests.undoSpawner(changedSpawner[0].template(), changedSpawner[0].pos()));
+                    asked.add(onServer(mc, () -> SpawnerPatches.remove(ORPHAN.template(), ORPHAN.pos())));
                 }))
                 .then(until(() -> asked.stream().allMatch(CompletableFuture::isDone), WAIT))
                 .then(run(() -> answered(asked, "putting the chest and spawner back")));
@@ -267,6 +280,11 @@ final class ToolsSearchScenario {
             }
         }
         return tables.size() >= 2 && snapshot.spawners().stream().anyMatch(s -> s.source() != null);
+    }
+
+    /** Runs {@code work} on the integrated server's thread. */
+    private static CompletableFuture<?> onServer(Minecraft mc, Runnable work) {
+        return mc.getSingleplayerServer().submit(work);
     }
 
     private static void answered(List<CompletableFuture<?>> asked, String what) {
