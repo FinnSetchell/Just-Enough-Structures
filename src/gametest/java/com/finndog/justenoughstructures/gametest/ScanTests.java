@@ -2,10 +2,12 @@ package com.finndog.justenoughstructures.gametest;
 
 import com.finndog.justenoughstructures.Ids;
 import com.finndog.justenoughstructures.capture.StructureCapture;
+import com.finndog.justenoughstructures.capture.TrialSpawners;
 import com.finndog.justenoughstructures.loot.KnownLoot;
 import com.finndog.justenoughstructures.loot.LootIndex;
 import com.finndog.justenoughstructures.loot.StructureScan;
 import com.finndog.justenoughstructures.loot.StructureScanner;
+import com.finndog.justenoughstructures.mixin.StructureTemplateAccessor;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -21,6 +23,7 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.level.levelgen.LegacyRandomSource;
 import net.minecraft.world.level.levelgen.WorldgenRandom;
 import net.minecraft.world.level.levelgen.structure.Structure;
+import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate;
 
 /**
  * The loot index's scan of the structures, which goes through them twice: first what is found
@@ -168,6 +171,47 @@ public final class ScanTests {
         List<ResourceLocation> pieces = List.of(Ids.parse("igloo/top"), Ids.parse("igloo/middle"), Ids.parse("igloo/bottom"));
         Map<ResourceLocation, List<ResourceLocation>> using = scan.structuresUsing(pieces);
         helper.assertTrue(pieces.stream().allMatch(piece -> using.get(piece).equals(List.of(igloo))), "the structures using the igloo's pieces came out as " + using);
+        helper.succeed();
+    }
+
+    /** The trial chambers' spawner rooms, each picked through one of the structure's pool aliases. */
+    private static final List<String> SPAWNER_ROOMS = List.of("breeze/breeze", "melee/husk", "melee/spider", "melee/zombie",
+            "ranged/poison_skeleton", "ranged/skeleton", "ranged/stray", "slow_ranged/poison_skeleton", "slow_ranged/skeleton",
+            "slow_ranged/stray", "small_melee/baby_zombie", "small_melee/cave_spider", "small_melee/silverfish", "small_melee/slime");
+
+    /**
+     * Trial chambers pick their spawner rooms through pool aliases, a different set for each one. The
+     * scan follows every alias to all the pools it can stand for, so it knows all fourteen rooms, not
+     * only those the layout it generated picked, and the loot their trial spawners drop is in the index.
+     */
+    public static void piecesBehindPoolAliasesAreScanned(GameTestHelper helper) {
+        MinecraftServer server = helper.getLevel().getServer();
+        ResourceLocation chambers = Ids.parse("trial_chambers");
+        StructureScan scan = StructureScanner.scan(server, List.of(chambers), done -> {
+        }, () -> false, new AtomicInteger());
+        helper.assertTrue(scan != null, "the scan was cancelled");
+        Set<ResourceLocation> templates = scan.templates().getOrDefault(chambers, Set.of());
+        List<String> missing = new ArrayList<>();
+        for (String room : SPAWNER_ROOMS) {
+            if (!templates.contains(Ids.parse("trial_chambers/spawner/" + room))) {
+                missing.add(room);
+            }
+        }
+        helper.assertTrue(missing.isEmpty(), "the scan of the trial chambers misses " + missing.size() + " of their " + SPAWNER_ROOMS.size()
+                + " spawner rooms: " + missing);
+        Set<ResourceLocation> tables = scan.tables().getOrDefault(chambers, Set.of());
+        Set<String> dropped = new TreeSet<>();
+        for (String room : SPAWNER_ROOMS) {
+            StructureTemplate template = server.getStructureManager().get(Ids.parse("trial_chambers/spawner/" + room)).orElseThrow();
+            for (StructureTemplate.StructureBlockInfo info : ((StructureTemplateAccessor) template).justenoughstructures$palettes().get(0).blocks()) {
+                if (info.nbt() != null && TrialSpawners.is(info.state())) {
+                    dropped.addAll(TrialSpawners.lootOf(info.nbt(), server.getResourceManager()));
+                }
+            }
+        }
+        helper.assertTrue(!dropped.isEmpty(), "the spawner rooms' trial spawners drop nothing");
+        List<String> lost = dropped.stream().filter(table -> !tables.contains(ResourceLocation.tryParse(table))).toList();
+        helper.assertTrue(lost.isEmpty(), "loot the spawner rooms drop isn't in the trial chambers' scan: " + lost);
         helper.succeed();
     }
 

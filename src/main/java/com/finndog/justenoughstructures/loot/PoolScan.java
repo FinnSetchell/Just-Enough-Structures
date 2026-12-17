@@ -118,6 +118,10 @@ final class PoolScan {
         if (starts.isEmpty()) {
             return null;
         }
+        // Jigsaw blocks can name a pool alias instead of a pool, which the structure binds to one of
+        // the pools it lists each time it's generated, as the trial chambers pick their spawner rooms.
+        // Every pool an alias can stand for is followed.
+        aliasTargets(json, starts::add);
         Set<ResourceLocation> tables = new HashSet<>();
         Set<ResourceLocation> templates = new HashSet<>();
         Set<ResourceLocation> items = new HashSet<>();
@@ -253,6 +257,23 @@ final class PoolScan {
         } else if (tag instanceof ListTag list) {
             for (Tag element : list) {
                 nbt(element, parent, tables, pools);
+            }
+        }
+    }
+
+    /** The pools a structure's pool aliases can stand for, wherever its JSON lists them. */
+    private static void aliasTargets(JsonElement json, Consumer<ResourceLocation> out) {
+        if (json instanceof JsonArray array) {
+            array.forEach(e -> aliasTargets(e, out));
+        } else if (json instanceof JsonObject object) {
+            for (Map.Entry<String, JsonElement> e : object.entrySet()) {
+                if (e.getKey().equals("pool_aliases")) {
+                    // A direct alias names its "target"; a random one lists them under "data".
+                    strings(e.getValue(), "target", out);
+                    strings(e.getValue(), "data", out);
+                } else {
+                    aliasTargets(e.getValue(), out);
+                }
             }
         }
     }

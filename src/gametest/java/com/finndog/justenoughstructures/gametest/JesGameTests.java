@@ -1652,6 +1652,11 @@ public final class JesGameTests {
         SpawnerTests.spawnersSwitchKind(helper);
     }
 
+    @GameTest(template = EMPTY_STRUCTURE, timeoutTicks = 1200)
+    public void piecesBehindPoolAliasesAreScanned(GameTestHelper helper) {
+        ScanTests.piecesBehindPoolAliasesAreScanned(helper);
+    }
+
     // Loads the lava basin again with a patch, so it runs on its own rather than alongside other tests.
     @GameTest(template = EMPTY_STRUCTURE, batch = "spawner_switch", timeoutTicks = 1200)
     public void switchedSpawnersAreCaptured(GameTestHelper helper) {

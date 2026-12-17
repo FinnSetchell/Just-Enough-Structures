@@ -221,7 +221,8 @@ public final class SavedLootTests {
 
     /**
      * What the scan, its rolls, the kept chances and the saved first views are kept under is what it
-     * was before 1.4.0, and so is the hash of each template pool, processor list, structure and template.
+     * was before 1.4.0, but for the scan's format in the scan and first views, 9 since pool aliases are followed, and so is the hash of
+     * each template pool, processor list, structure and template.
      */
     public static void savedLootIsKeptUnderTheSameKeys(GameTestHelper helper) {
         MinecraftServer server = helper.getLevel().getServer();
@@ -232,7 +233,7 @@ public final class SavedLootTests {
         //?}
         Map<String, String> mods = new TreeMap<>(JustEnoughStructures.modVersions());
 
-        StringBuilder pack = new StringBuilder("8|" + game + "|" + mods.get("justenoughstructures") + "|");
+        StringBuilder pack = new StringBuilder("9|" + game + "|" + mods.get("justenoughstructures") + "|");
         mods.keySet().forEach(mod -> pack.append(mod).append('|'));
         same(helper, "the scan", Hashing.sha256().hashString(pack, StandardCharsets.UTF_8).toString(), CacheKeys.scan());
 
@@ -249,7 +250,7 @@ public final class SavedLootTests {
         same(helper, "the kept chances", odds.hash().toString(), CacheKeys.odds(server));
 
         Hasher fingerprint = Hashing.sha256().newHasher();
-        text(fingerprint, "8|" + game + "|");
+        text(fingerprint, "9|" + game + "|");
         mods.forEach((id, version) -> text(fingerprint, id + "@" + version + "|"));
         files(server, fingerprint, Folders.STRUCTURES, "worldgen/structure", "worldgen/template_pool", "worldgen/processor_list", "loot_modifiers");
         try {
