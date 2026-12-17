@@ -381,7 +381,7 @@ public final class PackToolsScreen extends BackdropScreen implements Nav.Page {
             refresh();
         }
         // On a small screen the menu is only as wide as its names need, leaving the rest to the section.
-        int menuW = Math.max(Math.min(110, width / 6), Math.min(84, menuNeeds()));
+        int menuW = Math.max(Math.min(110, width / 6), Math.min(96, menuNeeds()));
         int menuX = PAD + 5;
         contentX = menuX + menuW + 9;
         // The page's outline is as far below the top row's buttons as the screen's is above them.
@@ -392,12 +392,12 @@ public final class PackToolsScreen extends BackdropScreen implements Nav.Page {
         current().init(contentX, contentY, contentW, contentH);
     }
 
-    /** How wide the menu has to be for every section's name, and its count, to fit. */
+    /** How wide the menu has to be for every section's name, and its count, to fit beside the icon in its tab. */
     private int menuNeeds() {
         int widest = 0;
         for (Section s : Section.values()) {
             String count = state == null ? "" : sections.get(s).count();
-            widest = Math.max(widest, font.width(s.label()) + 10 + (count.isEmpty() ? 0 : Gui.fineWidth(font, count) + 4));
+            widest = Math.max(widest, font.width(s.label()) + 22 + (count.isEmpty() ? 0 : Gui.fineWidth(font, count) + 4));
         }
         return widest;
     }

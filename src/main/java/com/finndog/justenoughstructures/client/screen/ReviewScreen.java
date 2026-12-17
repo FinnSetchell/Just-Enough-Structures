@@ -132,6 +132,8 @@ abstract class ReviewScreen<T> extends BackdropScreen {
     /** Why the last thing asked of the server wasn't done, shown over the preview, or null. */
     protected Component notice;
     private final List<Button> viewButtons = new ArrayList<>();
+    /** The preview's bottom edge: above the view buttons when they have a row of their own. */
+    private int previewBottom;
     /** The middle of each row drawn last frame, in list order. Read by the scripted scenarios to click one. */
     private final List<int[]> rowSpots = new ArrayList<>();
 
@@ -272,7 +274,6 @@ abstract class ReviewScreen<T> extends BackdropScreen {
             groups = makeGroups();
             tab = firstTab();
         }
-        preview.setBounds(previewX(), previewY(), previewW(), contentBottom() - previewY());
         int y = buttonsY();
         int x = listX();
         for (boolean first : new boolean[]{true, false}) {
@@ -282,18 +283,29 @@ abstract class ReviewScreen<T> extends BackdropScreen {
             x += w + 2;
         }
         int footerLeft = addFooter(right(), y);
-        // The view buttons share what room is left before the bottom right ones, each as wide as its label where they fit.
-        x = previewX() - 1;
-        int room = footerLeft - 4 - x;
+        // The view buttons go in what room is left before the bottom right ones, each as wide as its label.
+        // Where their labels don't fit there, they get a row of their own under the preview.
         List<Component> names = viewNames();
         int wanted = names.stream().mapToInt(name -> font.width(name) + 12 + 2).sum();
+        int room = footerLeft - 4 - (previewX() - 1);
+        int viewY = wanted <= room ? y : y - 22;
+        if (viewY != y) {
+            room = right() + 2 - (previewX() - 1);
+        }
+        previewBottom = viewY == y ? contentBottom() : viewY - 6;
+        preview.setBounds(previewX(), previewY(), previewW(), previewBottom - previewY());
+        x = previewX() - 1;
         viewButtons.clear();
         for (int i = 0; i < names.size(); i++) {
             int index = i;
             int w = wanted <= room ? font.width(names.get(i)) + 12 : Math.max(20, room / names.size() - 2);
-            Button button = addRenderableWidget(Button.builder(names.get(i), b -> showView(index)).bounds(x, y, w, 20).build());
+            Button button = addRenderableWidget(Button.builder(names.get(i), b -> showView(index)).bounds(x, viewY, w, 20).build());
             viewButtons.add(button);
             x += w + 2;
+        }
+        if (viewY != y) {
+            // The slider's end, before it, lines up with the view buttons above.
+            x = previewX() - 3;
         }
         x += 2 + StructurePreview.LAYERS_ICON_ROOM;
         int sliderRight = footerLeft - 4;
@@ -681,7 +693,7 @@ abstract class ReviewScreen<T> extends BackdropScreen {
         preview.renderBackdrop(g);
         if (preview.view() != null) {
             preview.render(g, partialTick, List.of());
-            g.drawString(font, viewCaption(view), previewX() + 4, contentBottom() - 12, WHITE, true);
+            g.drawString(font, viewCaption(view), previewX() + 4, previewBottom - 12, WHITE, true);
         } else if (shownPiece != null) {
             Gui.wrapped(g, font, waiting ? Component.translatable("screen.justenoughstructures.tools.loading") : noPreview(), previewX() + 6,
                     previewY() + 6, previewW() - 12, WHITE);
