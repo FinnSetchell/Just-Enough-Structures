@@ -9,11 +9,17 @@
 - A Pack tools switch to hold EMI reloads while you make changes
 - Simplified Chinese translation, thanks to GreatFood404
 - Players without JES can join a server that has it
+- Review an edit before saving it
+- When a mod update changes something you edited, Pack tools shows both sides so you can keep yours or use the mod's
 
 ### Changed
 - A new mod icon
 - Updating a modpack only rescans the structures that changed, so loot chances are ready much sooner
 - EMI loads once on a new world's first start, instead of twice
+- Pack tools has a new look
+- The Server rules tab is gone, use the config file on dedicated servers
+- A settings file with a mistake is left as it is: JES uses its defaults and the log says what to fix
+- The fly button is now called Free camera, with a new icon
 
 ### Fixed
 - Structures that only generate where two biomes meet, like Integrated Villages' pirate village, now show a preview
