@@ -14,10 +14,12 @@ import com.finndog.justenoughstructures.network.ServerPackets;
 import com.finndog.justenoughstructures.server.LootIndexStore;
 import com.finndog.justenoughstructures.server.PieceSpots;
 import com.finndog.justenoughstructures.server.ServerConfig;
+import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.FriendlyByteBuf;
@@ -97,8 +99,7 @@ public final class PieceSpotsTests {
         ServerPlayer player = TestPlayers.mock(helper);
         ServerConfig.Settings settings = ServerConfig.get();
         Map<ResourceLocation, Set<ResourceLocation>> known = LootIndexStore.piecesByStructure();
-        List<PieceSpots.Spots> replies = new ArrayList<>();
-        List<Integer> requests = new ArrayList<>();
+        Map<Integer, PieceSpots.Spots> replies = new ConcurrentHashMap<>();
         JesNetwork.ServerSender before = JesNetwork.serverSender();
         JesNetwork.setServerSender((target, to, buf) -> {
             if (target != player) {
@@ -106,36 +107,65 @@ public final class PieceSpotsTests {
             } else if (to.equals(JesNetwork.TRANSFER)) {
                 Blobs.Part part = Blobs.Part.read(buf);
                 if (part.kind() == JesNetwork.KIND_SPOTS && part.count() == 1) {
-                    requests.add(part.requestId());
-                    replies.add(PackToolsCodecs.readSpots(Blobs.fromBytes(server.registryAccess(), Blobs.inflate(part.data()))));
+                    replies.put(part.requestId(), PackToolsCodecs.readSpots(Blobs.fromBytes(server.registryAccess(), Blobs.inflate(part.data()))));
                 }
             }
         });
-        // As Pack tools' message reads, from a user, then from someone who can't use Pack tools.
-        ServerConfig.set(packToolsFor(0));
-        byte[] asked = Blobs.toBytes(server.registryAccess(), new Requests.Spots(61)::write);
-        ServerPackets.handlers().get(JesNetwork.TOOLS_ACTION).handle(server, player, Blobs.fromBytes(server.registryAccess(), asked));
-        boolean[] second = {false};
-        helper.succeedWhen(() -> {
-            if (replies.size() == 1 && !second[0]) {
-                second[0] = true;
-                ServerConfig.set(packToolsFor(4));
-                ServerPackets.handlers().get(JesNetwork.TOOLS_ACTION).handle(server, player,
-                        Blobs.fromBytes(server.registryAccess(), Blobs.toBytes(server.registryAccess(), new Requests.Spots(62)::write)));
-            }
-            helper.assertTrue(replies.size() == 2, "the server has answered " + replies.size() + " of the two requests for spots");
-            JesNetwork.setServerSender(before);
+        // As Pack tools' message reads: from a user, from someone who can't use Pack tools, and from a user
+        // before there's a scan. Who may use Pack tools is decided as each is handled, on the server's
+        // thread, so the setting and the scan are put back before any other test runs.
+        try {
+            ServerConfig.set(packToolsFor(0));
+            ask(server, player, 61);
+            ServerConfig.set(packToolsFor(4));
+            ask(server, player, 62);
+            ServerConfig.set(packToolsFor(0));
+            withoutScan(() -> ask(server, player, 63));
+        } finally {
             ServerConfig.set(settings);
-            helper.assertTrue(requests.equals(List.of(61, 62)), "the spots were answered for the requests " + requests);
-            PieceSpots.Spots user = replies.get(0);
+        }
+        helper.succeedWhen(() -> {
+            helper.assertTrue(replies.keySet().equals(Set.of(61, 62, 63)), "the spots were answered for the requests " + replies.keySet());
+            JesNetwork.setServerSender(before);
+            PieceSpots.Spots user = replies.get(61);
             helper.assertTrue(user.ready() == (known != null), "a Pack tools user was told the spots are " + (user.ready() ? "" : "not ")
                     + "ready, with the scan " + (known == null ? "not there" : "there"));
             if (known != null) {
                 helper.assertTrue(known.keySet().containsAll(user.structures().keySet()), "spots were sent for structures the scan doesn't know");
             }
-            PieceSpots.Spots refused = replies.get(1);
+            PieceSpots.Spots refused = replies.get(62);
             helper.assertTrue(refused.ready() && refused.structures().isEmpty() && refused.pieces().isEmpty(),
                     "someone who can't use Pack tools was sent spots: " + refused.structures().keySet());
+            PieceSpots.Spots early = replies.get(63);
+            helper.assertTrue(!early.ready() && early.pieces().isEmpty(), "with no scan yet, the spots weren't sent as not ready");
         });
+    }
+
+    /** Pack tools' message asking for the spots, as {@code player} sends it. */
+    private static void ask(MinecraftServer server, ServerPlayer player, int requestId) {
+        byte[] asked = Blobs.toBytes(server.registryAccess(), new Requests.Spots(requestId)::write);
+        ServerPackets.handlers().get(JesNetwork.TOOLS_ACTION).handle(server, player, Blobs.fromBytes(server.registryAccess(), asked));
+    }
+
+    /** Runs {@code action} with the loot index store knowing no scan, then puts its scans back. */
+    private static void withoutScan(Runnable action) {
+        try {
+            Field scan = LootIndexStore.class.getDeclaredField("scan");
+            Field last = LootIndexStore.class.getDeclaredField("lastScan");
+            scan.setAccessible(true);
+            last.setAccessible(true);
+            Object kept = scan.get(null);
+            Object keptLast = last.get(null);
+            scan.set(null, null);
+            last.set(null, null);
+            try {
+                action.run();
+            } finally {
+                scan.set(null, kept);
+                last.set(null, keptLast);
+            }
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException("the loot index store has no scan fields to clear", e);
+        }
     }
 }
