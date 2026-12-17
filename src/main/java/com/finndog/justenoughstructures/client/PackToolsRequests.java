@@ -9,6 +9,7 @@ import com.finndog.justenoughstructures.overrides.Choices;
 import com.finndog.justenoughstructures.overrides.LootOverrides;
 import com.finndog.justenoughstructures.overrides.StructureNameFiles;
 import com.finndog.justenoughstructures.server.PackToolsState;
+import com.finndog.justenoughstructures.server.PieceSpots;
 import com.finndog.justenoughstructures.server.ServerConfig;
 import java.util.HashMap;
 import java.util.List;
@@ -32,6 +33,10 @@ public final class PackToolsRequests {
     private static final Map<Integer, CompletableFuture<PackToolsCodecs.TableReply>> TABLES = new HashMap<>();
     private static final Map<Integer, CompletableFuture<PackToolsCodecs.Piece>> PIECES = new HashMap<>();
     private static final Map<Integer, CompletableFuture<EditReply>> EDITS = new HashMap<>();
+    private static final Map<Integer, CompletableFuture<PieceSpots.Spots>> SPOTS = new HashMap<>();
+    /** The containers and spawners in the structures' pieces: asked for once, then kept until the loot index changes. */
+    private static CompletableFuture<PieceSpots.Spots> spots;
+    private static int spotsFor;
     /** Pending request for the Pack tools state, and the last state received. */
     private static CompletableFuture<PackToolsState> tools;
     private static PackToolsState lastTools;
@@ -50,6 +55,8 @@ public final class PackToolsRequests {
         ClientRequests.cancelAll(TABLES);
         ClientRequests.cancelAll(EDITS);
         ClientRequests.cancelAll(PIECES);
+        ClientRequests.cancelAll(SPOTS);
+        spots = null;
         if (tools != null) {
             tools.cancel(false);
         }
@@ -143,6 +150,23 @@ public final class PackToolsRequests {
      */
     public static CompletableFuture<EditReply> undoEdits(List<BlockPos> places) {
         return ClientRequests.ask(EDITS, requestId -> sendUpload(JesNetwork.KIND_UNDO_EDITS, requestId, buf -> PackToolsCodecs.writePlaces(buf, places)));
+    }
+
+    /**
+     * The containers and spawners in every structure's pieces, or null while they're on their way. Asked
+     * for the first time this is called, and again once the loot index has changed, as a /reload or an
+     * update can change the pieces.
+     */
+    public static PieceSpots.Spots spots() {
+        if (spots == null || spotsFor != FoundIn.changes()) {
+            spotsFor = FoundIn.changes();
+            spots = ClientRequests.ask(SPOTS, requestId -> ClientRequests.send(new Requests.Spots(requestId)));
+        }
+        return spots.getNow(null);
+    }
+
+    static void onSpots(int requestId, FriendlyByteBuf buf) {
+        ClientRequests.answer(SPOTS, requestId, PackToolsCodecs.readSpots(buf));
     }
 
     /** Gets one palette of a piece as the server has it loaded, for the choices' preview. */

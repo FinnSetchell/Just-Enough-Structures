@@ -706,6 +706,11 @@ public final class PackToolsScreen extends BackdropScreen implements Nav.Page {
         return current().listed();
     }
 
+    /** How many rows the shown section's Not edited list showed when last drawn, or -1 when it wasn't shown or was waiting. */
+    public int notEdited() {
+        return current() instanceof ToolsPatches<?, ?> patches ? patches.notEditedListed() : -1;
+    }
+
     /** The shown section's list headings when last drawn, top to bottom: mods, and any sections above them. */
     public List<String> headings() {
         return List.copyOf(current().headings);

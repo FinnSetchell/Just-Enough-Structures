@@ -1,9 +1,13 @@
 package com.finndog.justenoughstructures.client.screen;
 
+import com.finndog.justenoughstructures.client.PackToolsRequests;
 import com.finndog.justenoughstructures.server.PackToolsState;
+import com.finndog.justenoughstructures.server.PieceSpots;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
@@ -50,6 +54,14 @@ abstract class ToolsPatches<P, R extends ToolsPatches.Ref<P>> extends ToolsSecti
     private final ToolsSearch search;
     /** How many rows the list showed when last drawn. */
     private int listed;
+    /** How many rows Not edited showed when last drawn, or -1 when it wasn't shown or was still waiting. */
+    private int notEditedRows = -1;
+    /** The Not edited rows, and what they were found for: the search, the spots, the changes and the structure opened for. */
+    private List<Grouped<R>> unchanged = List.of();
+    private String unchangedQuery;
+    private Object unchangedSpots;
+    private Object unchangedState;
+    private Object unchangedFocus;
     /** Whether the list and the selected one were last shown one at a time instead of side by side. */
     private boolean single;
     protected R selected;
@@ -89,6 +101,9 @@ abstract class ToolsPatches<P, R extends ToolsPatches.Ref<P>> extends ToolsSecti
 
     /** Ids a row is also found by, besides its structure, piece and what its row says: like its loot table or mob, now and before a change. */
     abstract List<String> searchIds(R ref, P patch);
+
+    /** One in a spot of a piece, if it's of this section's kind: a container with a loot table, or a spawner. */
+    abstract R spotRef(ResourceLocation piece, PieceSpots.Spot spot);
 
     /** What a change here does, while nothing is selected. Returns the y below it. */
     abstract int intro(GuiGraphics g, int x, int y, int w);
@@ -181,8 +196,8 @@ abstract class ToolsPatches<P, R extends ToolsPatches.Ref<P>> extends ToolsSecti
                 || (!single || selected != null) && detail.scroll(mouseX, mouseY, delta);
     }
 
-    /** A changed one in the list, under the heading of the group it's in. */
-    private record Grouped<P>(String group, P patch) {
+    /** A row in the list, under the heading of the group it's in: a changed one, or in Not edited, one nobody changed. */
+    private record Grouped<T>(String group, T patch) {
     }
 
     /**
@@ -213,6 +228,86 @@ abstract class ToolsPatches<P, R extends ToolsPatches.Ref<P>> extends ToolsSecti
         }
         out.sort(Comparator.comparing(Grouped::group, String.CASE_INSENSITIVE_ORDER));
         return out;
+    }
+
+    /**
+     * The Not edited section while searching: the ones in every structure's pieces that nobody has changed,
+     * under each structure the search finds, or whose own row it finds. Those of the structure Pack tools
+     * was opened for that are listed above already aren't listed again. Only the rows in sight are drawn,
+     * as a big modpack can have thousands. Returns the y below it.
+     */
+    private int notEdited(GuiGraphics g, ToolsUi ui, int x, int cy, int rw, List<R> focused, int visibleTop, int visibleBottom) {
+        PieceSpots.Spots spots = PackToolsRequests.spots();
+        String waiting = spots == null ? "screen.justenoughstructures.tools.reading_pieces" : !spots.ready() ? "screen.justenoughstructures.indexing" : null;
+        List<Grouped<R>> rows = waiting == null ? unchanged(spots, focused) : List.of();
+        if (waiting == null && rows.isEmpty()) {
+            notEditedRows = 0;
+            return cy;
+        }
+        cy += 4 + listHeading(g, x, cy + 4, Component.translatable("screen.justenoughstructures.tools.not_edited").getString(), Gui.labelSoft());
+        if (waiting != null) {
+            return Gui.fineWrapped(g, font, Component.translatable(waiting), x + 4, cy, rw - 8, Gui.labelSoft()) + 4;
+        }
+        notEditedRows = rows.size();
+        String group = null;
+        int rowH = 0;
+        for (Grouped<R> grouped : rows) {
+            if (!grouped.group().equals(group)) {
+                group = grouped.group();
+                cy += modHeader(g, x + 1, cy, rw, group, rw - 6);
+            }
+            R ref = grouped.patch();
+            if (rowH > 0 && (cy + rowH < visibleTop || cy > visibleBottom)) {
+                cy += rowH;
+                continue;
+            }
+            Line line = browserLine(ref);
+            String name = Component.translatable("screen.justenoughstructures.tools.chest_name", templateName(ref.template()), line.what()).getString();
+            rowH = row(g, ui, x + 1, cy, rw, Icon.item(line.icon()), name, null, 0, line.detail(), List.of(), () -> screen.pick(ref), 0, ref.sameSpot(selected));
+            cy += rowH;
+        }
+        return cy;
+    }
+
+    /** The Not edited rows for the search, found again only when the search, the spots, the changes or the structure opened for change. */
+    private List<Grouped<R>> unchanged(PieceSpots.Spots spots, List<R> focused) {
+        PackToolsState state = screen.state();
+        if (search.query().equals(unchangedQuery) && spots == unchangedSpots && state == unchangedState && screen.focus() == unchangedFocus) {
+            return unchanged;
+        }
+        Set<String> changed = new HashSet<>();
+        for (P patch : patches(state)) {
+            changed.add(templateOf(patch) + " " + posOf(patch).asLong());
+        }
+        List<Grouped<R>> out = new ArrayList<>();
+        spots.structures().forEach((structure, pieces) -> {
+            boolean whole = search.matches(StructureNames.structure(structure), structure.toString());
+            String heading = structureHeading(structure);
+            for (ResourceLocation piece : pieces) {
+                for (PieceSpots.Spot spot : spots.pieces().getOrDefault(piece, List.of())) {
+                    R ref = spotRef(piece, spot);
+                    if (ref == null || changed.contains(piece + " " + spot.pos().asLong()) || focused.stream().anyMatch(ref::sameSpot)) {
+                        continue;
+                    }
+                    if (whole || found(ref, null, browserLine(ref))) {
+                        out.add(new Grouped<>(heading, ref));
+                    }
+                }
+            }
+        });
+        out.sort(Comparator.comparing((Grouped<R> row) -> row.group(), String.CASE_INSENSITIVE_ORDER)
+                .thenComparing(row -> templateName(row.patch().template())));
+        unchanged = out;
+        unchangedQuery = search.query();
+        unchangedSpots = spots;
+        unchangedState = state;
+        unchangedFocus = screen.focus();
+        return out;
+    }
+
+    /** How many rows Not edited showed when last drawn, or -1 when it wasn't shown or was still waiting. Test hook for the scripted scenarios. */
+    int notEditedListed() {
+        return notEditedRows;
     }
 
     /** A structure's heading in the list, as {@link #where} names it. */
@@ -320,6 +415,10 @@ abstract class ToolsPatches<P, R extends ToolsPatches.Ref<P>> extends ToolsSecti
                 detailText += " " + Component.translatable("screen.justenoughstructures.tools.after_reload_brackets").getString();
             }
             cy += row(g, ui, x + 1, cy, rw, Icon.item(line.icon()), name, null, 0, detailText, List.of(), () -> screen.pick(ref), 0, isSelected);
+        }
+        notEditedRows = -1;
+        if (!search.blank()) {
+            cy = notEdited(g, ui, x, cy, rw, focused, listTop, y + h);
         }
         list.end(g, ui, cy - top + 2);
         if (single) {

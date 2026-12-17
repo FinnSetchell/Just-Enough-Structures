@@ -25,6 +25,7 @@ import com.finndog.justenoughstructures.overrides.Misfits;
 import com.finndog.justenoughstructures.overrides.MobPatches;
 import com.finndog.justenoughstructures.overrides.SpawnerPatches;
 import com.finndog.justenoughstructures.server.PackToolsState;
+import com.finndog.justenoughstructures.server.PieceSpots;
 import com.finndog.justenoughstructures.server.ServerConfig;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -307,6 +308,56 @@ public final class PackToolsCodecs {
         int palette = buf.readVarInt();
         Vec3i size = new Vec3i(buf.readVarInt(), buf.readVarInt(), buf.readVarInt());
         return new Piece(template, palette, size, readList(buf, b -> new PieceBlock(b.readBlockPos(), readState(b), readNullableNbt(b))));
+    }
+
+    /** The containers and spawners in each structure's pieces, for Pack tools' Not edited lists. */
+    public static void writeSpots(FriendlyByteBuf buf, PieceSpots.Spots spots) {
+        buf.writeBoolean(spots.ready());
+        buf.writeVarInt(spots.structures().size());
+        spots.structures().forEach((structure, pieces) -> {
+            buf.writeResourceLocation(structure);
+            buf.writeVarInt(pieces.size());
+            pieces.forEach(buf::writeResourceLocation);
+        });
+        buf.writeVarInt(spots.pieces().size());
+        spots.pieces().forEach((piece, list) -> {
+            buf.writeResourceLocation(piece);
+            buf.writeVarInt(list.size());
+            for (PieceSpots.Spot spot : list) {
+                buf.writeBlockPos(spot.pos());
+                buf.writeResourceLocation(spot.block());
+                buf.writeBoolean(spot.spawner());
+                buf.writeUtf(spot.what());
+                buf.writeVarInt(spot.others());
+            }
+        });
+    }
+
+    public static PieceSpots.Spots readSpots(FriendlyByteBuf buf) {
+        boolean ready = buf.readBoolean();
+        Map<ResourceLocation, List<ResourceLocation>> structures = new TreeMap<>();
+        int count = buf.readVarInt();
+        for (int i = 0; i < count; i++) {
+            ResourceLocation structure = buf.readResourceLocation();
+            int size = buf.readVarInt();
+            List<ResourceLocation> pieces = new ArrayList<>(size);
+            for (int p = 0; p < size; p++) {
+                pieces.add(buf.readResourceLocation());
+            }
+            structures.put(structure, pieces);
+        }
+        Map<ResourceLocation, List<PieceSpots.Spot>> pieces = new TreeMap<>();
+        count = buf.readVarInt();
+        for (int i = 0; i < count; i++) {
+            ResourceLocation piece = buf.readResourceLocation();
+            int size = buf.readVarInt();
+            List<PieceSpots.Spot> list = new ArrayList<>(size);
+            for (int s = 0; s < size; s++) {
+                list.add(new PieceSpots.Spot(buf.readBlockPos(), buf.readResourceLocation(), buf.readBoolean(), buf.readUtf(), buf.readVarInt()));
+            }
+            pieces.put(piece, list);
+        }
+        return new PieceSpots.Spots(ready, structures, pieces);
     }
 
     /** Text of any length, or null. Loot tables can be longer than a string packet field allows. */

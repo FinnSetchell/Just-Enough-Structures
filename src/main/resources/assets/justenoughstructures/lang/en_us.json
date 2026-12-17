@@ -329,6 +329,7 @@
   "screen.justenoughstructures.tools.filter.edited": "Edited",
   "screen.justenoughstructures.tools.filter.all": "All",
   "screen.justenoughstructures.tools.not_edited": "Not edited",
+  "screen.justenoughstructures.tools.reading_pieces": "Looking through every structure's pieces...",
   "screen.justenoughstructures.tools.new_table": "+ New",
   "screen.justenoughstructures.tools.no_match": "Nothing matches",
   "screen.justenoughstructures.tools.remove_edit": "Remove edit",

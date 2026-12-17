@@ -95,6 +95,8 @@ public final class JesNetwork {
      * An upload, as a row can hold more places than one packet can.
      */
     public static final int KIND_UNDO_EDITS = 12;
+    /** The containers and spawners in every structure's pieces, for Pack tools' Not edited lists. */
+    public static final int KIND_SPOTS = 13;
 
     /** Actions for {@link #TABLE_ACTION}. */
     public static final int ACTION_KEEP = 0;
@@ -108,6 +110,8 @@ public final class JesNetwork {
     public static final int TOOLS_NAME = 3;
     /** Asks for one palette of a piece, which comes back as a {@link #KIND_PIECE} transfer. */
     public static final int TOOLS_PIECE = 4;
+    /** Asks for the containers and spawners in every structure's pieces, which come back as a {@link #KIND_SPOTS} transfer. */
+    public static final int TOOLS_SPOTS = 5;
 
     private static ServerSender serverSender = (player, channel, buf) -> {
     };

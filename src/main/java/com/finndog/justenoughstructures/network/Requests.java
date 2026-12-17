@@ -218,7 +218,7 @@ public final class Requests {
      * A Pack tools action on {@link JesNetwork#TOOLS_ACTION}: the request id, which action, then its
      * fields. {@link #read} gives null for an action this version doesn't know, which gets no reply.
      */
-    public sealed interface ToolsAction extends Request permits SaveRules, SaveStructure, Reload, SaveName, Piece {
+    public sealed interface ToolsAction extends Request permits SaveRules, SaveStructure, Reload, SaveName, Piece, Spots {
         int requestId();
 
         int action();
@@ -251,6 +251,8 @@ public final class Requests {
                         buf.readUtf(StructureNameFiles.MAX_NAME));
             } else if (action == JesNetwork.TOOLS_PIECE) {
                 return new Piece(requestId, buf.readResourceLocation(), buf.readVarInt());
+            } else if (action == JesNetwork.TOOLS_SPOTS) {
+                return new Spots(requestId);
             }
             return null;
         }
@@ -322,6 +324,18 @@ public final class Requests {
         public void writeFields(FriendlyByteBuf buf) {
             buf.writeResourceLocation(template);
             buf.writeVarInt(palette);
+        }
+    }
+
+    /** Asks for the containers and spawners in every structure's pieces. */
+    public record Spots(int requestId) implements ToolsAction {
+        @Override
+        public int action() {
+            return JesNetwork.TOOLS_SPOTS;
+        }
+
+        @Override
+        public void writeFields(FriendlyByteBuf buf) {
         }
     }
 }

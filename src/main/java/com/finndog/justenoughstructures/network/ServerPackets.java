@@ -88,6 +88,8 @@ public final class ServerPackets {
                 server.execute(() -> PackToolsServer.onSaveName(player, name.requestId(), name.id(), name.language(), name.name()));
             } else if (action instanceof Requests.Piece piece) {
                 server.execute(() -> PackToolsServer.onRequestPiece(player, piece.requestId(), piece.template(), piece.palette()));
+            } else if (action instanceof Requests.Spots spots) {
+                server.execute(() -> PackToolsServer.onRequestSpots(player, spots.requestId()));
             }
         });
 

@@ -1580,6 +1580,16 @@ public final class JesGameTests {
         MisfitTests.choicesFromPlayersWithoutPackToolsAreRefused(helper);
     }
 
+    @GameTest(template = EMPTY_STRUCTURE, timeoutTicks = 1200)
+    public void spotsAreReadFromThePieces(GameTestHelper helper) {
+        PieceSpotsTests.spotsAreReadFromThePieces(helper);
+    }
+
+    @GameTest(template = EMPTY_STRUCTURE, timeoutTicks = 1200)
+    public void spotsAreSentToPackToolsUsers(GameTestHelper helper) {
+        PieceSpotsTests.spotsAreSentToPackToolsUsers(helper);
+    }
+
     @GameTest(template = EMPTY_STRUCTURE)
     public void uploadsAndPiecesAreAnswered(GameTestHelper helper) {
         MisfitTests.uploadsAndPiecesAreAnswered(helper);

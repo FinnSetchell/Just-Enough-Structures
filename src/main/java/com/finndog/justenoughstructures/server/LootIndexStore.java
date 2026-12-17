@@ -688,6 +688,15 @@ public final class LootIndexStore {
     }
 
     /**
+     * The templates each structure's pieces can be, as the last scan found them, or, while the index is
+     * built, the early one or the scan before; null before there's been a scan. Server thread only.
+     */
+    public static Map<ResourceLocation, Set<ResourceLocation>> piecesByStructure() {
+        StructureScan known = scan != null ? scan : lastScan;
+        return known == null ? null : known.templates();
+    }
+
+    /**
      * For each of {@code templates}, the structures whose pieces can be it, as the last scan found them:
      * none before there's been a scan, or for a piece no structure uses any more. While the index is built,
      * the early one, or the scan before, says, as which structures use a piece seldom changes. Server thread only.

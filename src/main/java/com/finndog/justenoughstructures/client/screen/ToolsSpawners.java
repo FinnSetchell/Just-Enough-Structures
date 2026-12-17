@@ -5,6 +5,7 @@ import com.finndog.justenoughstructures.capture.StructureSnapshot;
 import com.finndog.justenoughstructures.capture.TrialSpawners;
 import com.finndog.justenoughstructures.overrides.SpawnerPatches;
 import com.finndog.justenoughstructures.server.PackToolsState;
+import com.finndog.justenoughstructures.server.PieceSpots;
 import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.client.gui.GuiGraphics;
@@ -82,6 +83,11 @@ final class ToolsSpawners extends ToolsPatches<SpawnerPatches.Patch, ToolsSpawne
             ids.add(patch.original());
         }
         return ids;
+    }
+
+    @Override
+    SpawnerRef spotRef(ResourceLocation piece, PieceSpots.Spot spot) {
+        return spot.spawner() ? new SpawnerRef(null, 0, null, spot.what(), spot.others(), spot.block(), piece, spot.pos(), null) : null;
     }
 
     @Override

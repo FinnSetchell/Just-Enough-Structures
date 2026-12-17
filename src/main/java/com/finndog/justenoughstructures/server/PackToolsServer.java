@@ -2,6 +2,7 @@ package com.finndog.justenoughstructures.server;
 
 import com.finndog.justenoughstructures.JesLog;
 import com.finndog.justenoughstructures.JustEnoughStructures;
+import com.finndog.justenoughstructures.Threads;
 import com.finndog.justenoughstructures.Players;
 import com.finndog.justenoughstructures.Regs;
 import com.finndog.justenoughstructures.capture.LoadedPieces;
@@ -37,7 +38,9 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutorService;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
@@ -69,6 +72,8 @@ import net.minecraft.resources.ResourceKey;
  */
 public final class PackToolsServer {
     /** Changes saved since the last /reload, which only apply from the next one. */
+    /** Reads the containers and spawners in the structures' pieces for Pack tools, one request at a time. */
+    private static final ExecutorService SPOTS = Threads.single("Just Enough Structures piece spots", Thread.MIN_PRIORITY);
     private static final Set<String> PENDING = ConcurrentHashMap.newKeySet();
     /** Whether changed containers and spawners are used, as it was at the last /reload, while a change to it waits for the next; else null. */
     private static volatile Boolean containerChangesKept;
@@ -491,6 +496,36 @@ public final class PackToolsServer {
         // Within what may be sent to one player, as the browser's structures are.
         if (JesServer.maySend(player, compressed)) {
             JesServer.sendBlob(player, JesNetwork.KIND_PIECE, requestId, compressed);
+        }
+    }
+
+    /**
+     * Sends the containers and spawners in every structure's pieces, read off the server thread, or that
+     * the loot index hasn't found the pieces yet. Someone who can't use Pack tools gets none.
+     */
+    public static void onRequestSpots(ServerPlayer player, int requestId) {
+        MinecraftServer server = Players.server(player);
+        if (!PackToolsAccess.allowed(player)) {
+            sendSpots(player, requestId, PieceSpots.Spots.NONE);
+            return;
+        }
+        Map<ResourceLocation, Set<ResourceLocation>> pieces = LootIndexStore.piecesByStructure();
+        if (pieces == null) {
+            sendSpots(player, requestId, PieceSpots.Spots.NOT_YET);
+            return;
+        }
+        CompletableFuture.supplyAsync(() -> PieceSpots.read(server, pieces), SPOTS)
+                .exceptionally(e -> {
+                    JesLog.warnOnce("piece-spots", "Couldn't read the containers and spawners in the structures' pieces", e);
+                    return PieceSpots.Spots.NONE;
+                })
+                .thenAccept(spots -> server.execute(() -> sendSpots(player, requestId, spots)));
+    }
+
+    private static void sendSpots(ServerPlayer player, int requestId, PieceSpots.Spots spots) {
+        byte[] compressed = Blobs.deflate(Blobs.toBytes(player.level().registryAccess(), buf -> PackToolsCodecs.writeSpots(buf, spots)));
+        if (JesServer.maySend(player, compressed)) {
+            JesServer.sendBlob(player, JesNetwork.KIND_SPOTS, requestId, compressed);
         }
     }
 

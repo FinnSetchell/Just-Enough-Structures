@@ -6,6 +6,7 @@ import com.finndog.justenoughstructures.client.ClientRequests;
 import com.finndog.justenoughstructures.overrides.ContainerPatches;
 import com.finndog.justenoughstructures.overrides.LootOverrides;
 import com.finndog.justenoughstructures.server.PackToolsState;
+import com.finndog.justenoughstructures.server.PieceSpots;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.ThreadLocalRandom;
@@ -97,6 +98,15 @@ final class ToolsChests extends ToolsPatches<ContainerPatches.Patch, ToolsChests
             ids.add(patch.original());
         }
         return ids;
+    }
+
+    @Override
+    ChestRef spotRef(ResourceLocation piece, PieceSpots.Spot spot) {
+        if (spot.spawner()) {
+            return null;
+        }
+        Block block = Regs.value(BuiltInRegistries.BLOCK, spot.block());
+        return new ChestRef(null, 0, null, false, spot.block().toString(), piece, spot.pos(), spot.what(), block.getName(), sizeOf(block));
     }
 
     @Override

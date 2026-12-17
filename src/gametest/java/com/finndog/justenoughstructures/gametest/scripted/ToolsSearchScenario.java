@@ -13,6 +13,7 @@ import static com.finndog.justenoughstructures.gametest.scripted.Screens.tools;
 import com.finndog.justenoughstructures.Ids;
 import com.finndog.justenoughstructures.capture.CaptureResult;
 import com.finndog.justenoughstructures.capture.StructureSnapshot;
+import com.finndog.justenoughstructures.capture.TrialSpawners;
 import com.finndog.justenoughstructures.client.PackToolsRequests;
 import com.finndog.justenoughstructures.client.screen.JesScreen;
 import com.finndog.justenoughstructures.client.screen.StructureNames;
@@ -165,6 +166,8 @@ final class ToolsSearchScenario {
                 .then(run(() -> expect(mc, "Chests, nothing typed", chests.size() + 1)))
                 .then(shoot("ts02_chests_all"))
                 .then(run(() -> tools(mc).typeSearch(table[0])))
+                // The first search asks the server for what's in every structure's pieces.
+                .then(until(() -> tools(mc).notEdited() >= 0, WAIT))
                 .then(pause(10))
                 // The changed one is found by its table from before as well, in the bastion's list and among the changed.
                 .then(run(() -> expect(mc, "Chests, searched for " + table[0], count(chests, table[0]) + 1)))
@@ -196,6 +199,9 @@ final class ToolsSearchScenario {
                 .then(pause(10))
                 .then(run(() -> expect(mc, "Chests, searched for " + REMNANT, chests.size() + 1)))
                 .then(run(() -> headed(mc, "Chests, searched for " + REMNANT, BASTION_HEADING)))
+                // And under Not edited, the bastion's chests in its other pieces, under the bastion.
+                .then(run(() -> atLeast(mc, "Chests, searched for " + REMNANT, 1)))
+                .then(run(() -> headed(mc, "Chests, searched for " + REMNANT, NOT_EDITED)))
                 .then(shoot("ts03c_chests_structure"))
                 .then(run(() -> tools(mc).typeSearch(NOTHING)))
                 .then(pause(10))
@@ -227,6 +233,16 @@ final class ToolsSearchScenario {
                 .then(run(() -> expect(mc, "Spawners, searched for " + REMNANT, spawners.size() + 1)))
                 .then(run(() -> headed(mc, "Spawners, searched for " + REMNANT, BASTION_HEADING)))
                 .then(shoot("ts05c_spawners_structure"))
+                // From 1.21 the trial chambers' spawners, none of them in this world, all under Not edited.
+                .then(run(() -> tools(mc).typeSearch(TrialSpawners.exist() ? "Trial Chambers" : REMNANT)))
+                .then(pause(10))
+                .then(run(() -> {
+                    if (TrialSpawners.exist()) {
+                        atLeast(mc, "Spawners, searched for Trial Chambers", 14);
+                        headed(mc, "Spawners, searched for Trial Chambers", StructureNames.structure(Ids.parse("trial_chambers")) + " · " + StructureNames.mod("minecraft"));
+                    }
+                }))
+                .then(shoot("ts05d_spawners_not_edited"))
                 // The change to a piece no structure uses stays under the piece's mod.
                 .then(run(() -> tools(mc).typeSearch("husk")))
                 .then(pause(10))
@@ -322,6 +338,14 @@ final class ToolsSearchScenario {
     private static void headed(Minecraft mc, String what, String heading) {
         if (!tools(mc).headings().contains(heading)) {
             throw new IllegalStateException(what + ": no " + heading + " heading in " + tools(mc).headings());
+        }
+    }
+
+    /** That Not edited listed at least {@code rows} rows. */
+    private static void atLeast(Minecraft mc, String what, int rows) {
+        int listed = tools(mc).notEdited();
+        if (listed < rows) {
+            throw new IllegalStateException(what + ": Not edited showed " + listed + " rows, not at least " + rows);
         }
     }
 
