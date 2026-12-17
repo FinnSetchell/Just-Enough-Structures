@@ -1687,6 +1687,12 @@ public final class JesGameTests {
     public void trialSpawnersKnowTheirTemplate(GameTestHelper helper) {
         SpawnerTests.trialSpawnersKnowTheirTemplate(helper);
     }
+
+    // Reloads the server's datapacks twice, so it runs on its own rather than alongside other tests.
+    @GameTest(template = EMPTY_STRUCTURE, batch = "spawner_piece_reload", timeoutTicks = 2400)
+    public void spawnerChangesReachEveryCopyOfTheirPiece(GameTestHelper helper) {
+        SpawnerTests.spawnerChangesReachEveryCopyOfTheirPiece(helper);
+    }
     *///?}
 
     @GameTest(template = EMPTY_STRUCTURE, batch = "capture", timeoutTicks = 400)

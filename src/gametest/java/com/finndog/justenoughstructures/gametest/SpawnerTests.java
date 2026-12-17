@@ -9,6 +9,7 @@ import static com.finndog.justenoughstructures.gametest.TestSupport.packToolsFor
 import static com.finndog.justenoughstructures.gametest.TestSupport.reload;
 
 import com.finndog.justenoughstructures.Ids;
+import com.finndog.justenoughstructures.JustEnoughStructures;
 import com.finndog.justenoughstructures.Nbt;
 import com.finndog.justenoughstructures.capture.SpawnerPools;
 import com.finndog.justenoughstructures.capture.StructureSnapshot;
@@ -27,6 +28,8 @@ import io.netty.buffer.Unpooled;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -52,10 +55,16 @@ import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.packs.resources.ResourceManager;
+import net.minecraft.util.RandomSource;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.SpawnerBlockEntity;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.levelgen.structure.templatesystem.StructurePlaceSettings;
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate;
 
 /**
@@ -69,6 +78,8 @@ public final class SpawnerTests {
     private static final String MAGMA_CUBE = "minecraft:magma_cube";
     private static final String HUSK = "minecraft:husk";
     private static final String ZOMBIE = "minecraft:zombie";
+    private static final String PIGLIN = "minecraft:piglin";
+    private static final ResourceLocation CHAMBERS = Ids.parse("trial_chambers");
     /** One of the trial chambers' zombie trial spawners, from 1.21. */
     private static final ResourceLocation ZOMBIE_TRIAL = Ids.parse("trial_chambers/spawner/melee/zombie");
     /** Bastion layouts to try for one with the treasure room, which about a quarter have. */
@@ -590,6 +601,155 @@ public final class SpawnerTests {
         helper.assertTrue(trials > 0, "the trial chambers had no trial spawners");
         helper.assertTrue(armed > 0, "no trial spawner gave its ominous mobs gear");
         helper.succeed();
+    }
+
+    // Changing one spawner changes its spot in its piece, so every spawner placed from that spot
+    // changes with it. The trial chambers place each trial spawner from a small piece of its own, one
+    // per kind (trial_chambers/spawner/ranged/skeleton and so on), so changing one changes every
+    // spawner of that kind, in this chamber and every other. A spawner from any other piece keeps its
+    // mob, even one making the same mob, like the slow skeleton spawners beside the quick ones. The
+    // change goes through the server call that both the preview's spawner popup and Pack tools use.
+    public static void spawnerChangesReachEveryCopyOfTheirPiece(GameTestHelper helper) {
+        MinecraftServer server = helper.getLevel().getServer();
+        freshFolder();
+        long seed = 0;
+        StructureSnapshot before = null;
+        StructureSnapshot.Spawner chosen = null;
+        StructureSnapshot.Spawner twin = null;
+        // A layout where one spawner piece is used more than once, and another piece makes the same mob.
+        for (int i = 0; i < TRIES && twin == null; i++) {
+            seed = CaptureTests.SEED + i;
+            before = capture(server, CHAMBERS, seed);
+            for (StructureSnapshot.Spawner spawner : before.spawners()) {
+                if (spawner.source() == null || copies(before, spawner.source()) < 2) {
+                    continue;
+                }
+                twin = before.spawners().stream().filter(o -> o.source() != null && o.mob().equals(spawner.mob()) && !sameSpot(o.source(), spawner.source()))
+                        .findFirst().orElse(null);
+                if (twin != null) {
+                    chosen = spawner;
+                    break;
+                }
+            }
+        }
+        if (twin == null) {
+            leaveFolder();
+            helper.fail("none of " + TRIES + " trial chamber layouts used a spawner piece twice beside another piece making the same mob");
+            return;
+        }
+        StructureSnapshot.Source source = chosen.source();
+        StructureSnapshot.Source other = twin.source();
+        String original = chosen.mob();
+        ServerPlayer player = TestPlayers.mock(helper);
+        ServerConfig.Settings settings = ServerConfig.get();
+        ServerConfig.set(packToolsFor(0));
+        Component saved = PackToolsServer.patchSpawner(player, source.template(), source.pos(), PIGLIN);
+        ServerConfig.set(settings);
+        if (!key(saved).endsWith("spawner.saved")) {
+            leaveFolder();
+            helper.fail("saving the change got " + saved.getString());
+            return;
+        }
+        long layout = seed;
+        StructureSnapshot was = before;
+        BlockPos at = helper.absolutePos(new BlockPos(0, 1, 0));
+        CompletableFuture<Void> first = reload(server);
+        AtomicReference<CompletableFuture<Void>> second = new AtomicReference<>();
+        String[] problem = new String[2];
+        helper.succeedWhen(() -> {
+            helper.assertTrue(first.isDone(), "still reloading");
+            if (second.get() == null) {
+                problem[0] = spreadOfOneChange(helper.getLevel(), at, was, capture(server, CHAMBERS, layout), source, other, original);
+                SpawnerPatches.remove(source.template(), source.pos());
+                second.set(reload(server));
+            }
+            helper.assertTrue(second.get().isDone(), "still reloading");
+            if (problem[1] == null) {
+                problem[1] = "";
+                leaveFolder();
+            }
+            helper.assertTrue(problem[0].isEmpty(), problem[0]);
+        });
+    }
+
+    // What changed after one spawner's change: "" when exactly the spawners from its piece's spot
+    // did, in the preview and in the piece placed in the world, or what went otherwise.
+    private static String spreadOfOneChange(ServerLevel level, BlockPos at, StructureSnapshot was, StructureSnapshot now,
+                                            StructureSnapshot.Source changed, StructureSnapshot.Source other, String original) {
+        Map<BlockPos, String> after = new HashMap<>();
+        now.spawners().forEach(s -> after.put(s.pos(), s.mob()));
+        int changedCopies = 0;
+        int kept = 0;
+        int keptSameMob = 0;
+        List<String> wrong = new ArrayList<>();
+        for (StructureSnapshot.Spawner spawner : was.spawners()) {
+            boolean fromIt = spawner.source() != null && sameSpot(spawner.source(), changed);
+            String expected = fromIt ? PIGLIN : spawner.mob();
+            String mob = after.get(spawner.pos());
+            if (!expected.equals(mob)) {
+                wrong.add(spawner.pos().toShortString() + " from " + (spawner.source() == null ? "code" : spawner.source().template()) + " makes " + mob + ", not " + expected);
+            } else if (fromIt) {
+                changedCopies++;
+            } else {
+                kept++;
+                if (spawner.mob().equals(original)) {
+                    keptSameMob++;
+                }
+            }
+        }
+        String inWorld = placedMob(level, at, changed.template());
+        String otherInWorld = placedMob(level, at.east(4), other.template());
+        JustEnoughStructures.LOGGER.info("In the test of one spawner's change: changing {}'s {} spawner to {} changed {} of {} spawners in the layout, all placed from that piece;"
+                        + " {} kept their mob, {} of them {} spawners from other pieces such as {}. Placed in the world, the piece makes {} and {} makes {}",
+                changed.template(), original, PIGLIN, changedCopies, was.spawners().size(), kept, keptSameMob, original, other.template(), inWorld, other.template(), otherInWorld);
+        if (!wrong.isEmpty()) {
+            return "in the preview after /reload: " + wrong;
+        }
+        if (changedCopies < 2 || keptSameMob < 1) {
+            return "the layout had " + changedCopies + " spawners from the changed piece and " + keptSameMob + " making its mob from others, so this test proves nothing";
+        }
+        if (!PIGLIN.equals(inWorld)) {
+            return "the changed piece placed in the world makes " + inWorld;
+        }
+        if (!original.equals(otherInWorld)) {
+            return other.template() + " placed in the world makes " + otherInWorld + ", not its own " + original;
+        }
+        return "";
+    }
+
+    // The mob of the spawner in a piece placed at {@code at} as /place template does, which is cleared away after.
+    private static String placedMob(ServerLevel level, BlockPos at, ResourceLocation id) {
+        StructureTemplate piece = level.getServer().getStructureManager().get(id).orElse(null);
+        if (piece == null) {
+            return "nothing, as " + id + " didn't load";
+        }
+        BlockPos far = at.offset(piece.getSize()).offset(-1, -1, -1);
+        try {
+            if (!piece.placeInWorld(level, at, at, new StructurePlaceSettings(), RandomSource.create(0), Block.UPDATE_CLIENTS)) {
+                return "nothing, as " + id + " couldn't be placed";
+            }
+            for (BlockPos pos : BlockPos.betweenClosed(at, far)) {
+                BlockState state = level.getBlockState(pos);
+                BlockEntity entity = level.getBlockEntity(pos);
+                if (entity != null && (TrialSpawners.is(state) || state.is(Blocks.SPAWNER))) {
+                    return String.valueOf(SpawnerPatches.mobOf(new StructureTemplate.StructureBlockInfo(pos.immutable(), state,
+                            entity.saveWithoutMetadata(level.registryAccess())), level.getServer().getResourceManager()));
+                }
+            }
+            return "nothing, as " + id + " placed no spawner";
+        } finally {
+            for (BlockPos pos : BlockPos.betweenClosed(at, far)) {
+                level.setBlock(pos, Blocks.AIR.defaultBlockState(), Block.UPDATE_CLIENTS);
+            }
+        }
+    }
+
+    private static boolean sameSpot(StructureSnapshot.Source a, StructureSnapshot.Source b) {
+        return a.template().equals(b.template()) && a.pos().equals(b.pos());
+    }
+
+    private static int copies(StructureSnapshot snapshot, StructureSnapshot.Source source) {
+        return (int) snapshot.spawners().stream().filter(s -> s.source() != null && sameSpot(s.source(), source)).count();
     }
 
     private static List<String> mobs(CompoundTag config) {
