@@ -20,7 +20,9 @@ import net.minecraft.ChatFormatting;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.AbstractSliderButton;
 import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.narration.NarrationSupplier;
 import net.minecraft.core.BlockPos;
+import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.FormattedCharSequence;
@@ -95,6 +97,7 @@ abstract class ReviewScreen<T> extends BackdropScreen {
                 g.fill(x + 1, y + 1, x + 17, y + 17, 0x80FFFFFF);
             }
             ui.tooltip(x, y, 18, 18, tip.toArray(Component[]::new));
+            ui.row(x, y, 18, 18, null, CommonComponents.joinForNarration(tip.toArray(Component[]::new)));
             return x + 18;
         }
     }
@@ -618,6 +621,18 @@ abstract class ReviewScreen<T> extends BackdropScreen {
 
     // ------------------------------------------------------------------ input
 
+    // Reads the control under the mouse: the tour popup's when it's over it, else the list's tabs,
+    // rows, slots and buttons. The vanilla buttons along the bottom read themselves.
+    @Override
+    NarrationSupplier narrationAt(double mouseX, double mouseY) {
+        if (popup != null && popup.contains(mouseX, mouseY, font)) {
+            NarrationSupplier button = popupUi.narrationAt(mouseX, mouseY);
+            List<Component> tip = popup.tip();
+            return button != null || tip == null ? button : Narration.row(CommonComponents.joinForNarration(tip.toArray(Component[]::new)));
+        }
+        return getChildAt(mouseX, mouseY).isPresent() ? null : ui.narrationAt(mouseX, mouseY);
+    }
+
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
         if (popup != null && popup.contains(mouseX, mouseY, font)) {
@@ -863,9 +878,12 @@ abstract class ReviewScreen<T> extends BackdropScreen {
         } else if (ui.hovered(x, y, w, ROW)) {
             Gui.toneFaint(g, x, y, x + w, y + ROW, Gui.Tone.LIGHT, 64);
         }
-        ui.row(x, y, w, ROW, () -> startTour(group), group.name());
-        rowSpots.add(new int[]{x + w / 3, y + ROW / 2});
         T first = group.items().get(0);
+        Component reason = rowReason(first);
+        Component under = reason != null ? reason : group.tab().count(group.items().size());
+        Component full = reason(first);
+        ui.row(x, y, w, ROW, () -> startTour(group), CommonComponents.joinForNarration(group.name(), full != null ? full : under));
+        rowSpots.add(new int[]{x + w / 3, y + ROW / 2});
         int sx = side(first, false).drawSlot(g, ui, x + 2, y + 2);
         String between = between();
         int bw = font.width(between) + 4;
@@ -882,10 +900,7 @@ abstract class ReviewScreen<T> extends BackdropScreen {
         sideButton(g, group, true, a, bx, y + 5, wa);
         int textW = bx - 3 - textX;
         Gui.drawClipped(g, font, group.name().getString(), textX, y + 3, textW, WHITE, true);
-        Component reason = rowReason(first);
-        Component under = reason != null ? reason : group.tab().count(group.items().size());
         Gui.drawClipped(g, font, under.getString(), textX, y + 12, textW, reason != null ? ORANGE : GREY, true);
-        Component full = reason(first);
         if (reason != null && full != null && !full.getString().equals(reason.getString())) {
             ui.tooltip(textX, y + 11, Math.min(textW, font.width(reason)), 10, full);
         }

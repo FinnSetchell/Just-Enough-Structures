@@ -227,6 +227,13 @@ final class ChoicesScenario {
                 // Each tab counts the changes in it, and two palettes of a piece have headers of their own.
                 .then(check(() -> Review.tabCountProblem(choices(mc)) == null, () -> Review.tabCountProblem(choices(mc))))
                 .then(check(() -> Review.headerProblem(choices(mc)) == null, () -> Review.headerProblem(choices(mc))))
+                // The narrator reads what's under the mouse: a tab, a row, a slot's tooltip and a side's button.
+                .then(narrates(mc, "the Blocks tab", () -> Review.tabSpot(choices(mc), "BLOCKS"),
+                        () -> Component.translatable("gui.narrate.tab", Review.tooltip(choices(mc)).get(0)).getString()))
+                .then(narrates(mc, "the first row", () -> Review.rowSpot(choices(mc), 0), () -> Review.name(Review.shown(choices(mc)).get(0))))
+                .then(narrates(mc, "the first row's slot", () -> Review.slot(choices(mc), 0, false), () -> Review.tooltip(choices(mc)).get(0)))
+                .then(narrates(mc, "the first row's Mine", () -> Review.rowButton(choices(mc), 0, mine).centre(),
+                        () -> Component.translatable("gui.narrate.button", mine).getString()))
                 // At GUI scale 4 on a 1920 by 1080 window, the view buttons' labels show in full.
                 .then(run(() -> Review.layoutAs(mc, 480, 270)))
                 .then(pause(3))
@@ -264,9 +271,12 @@ final class ChoicesScenario {
                         && Review.tooltip(choices(mc)).stream().noneMatch(line -> line.equals("minecraft:gold_block")),
                         () -> "the mod's slot's tooltip is " + Review.tooltip(choices(mc))))
                 .then(shoot("ch05_tour_tooltip"))
+                .then(check(() -> choices(mc).narration().contains(Review.tooltip(choices(mc)).get(0)),
+                        () -> "the tour's slot is narrated as \"" + choices(mc).narration() + "\", its tooltip is " + Review.tooltip(choices(mc))))
                 .then(run(() -> mc.options.advancedItemTooltips = false))
                 // Mine for that block alone, from the tour.
-                .then(moveTo(() -> Review.popupButton(choices(mc), mine), 10))
+                .then(narrates(mc, "the tour's Mine", () -> Review.popupButton(choices(mc), mine),
+                        () -> Component.translatable("gui.narrate.button", mine).getString()))
                 .then(click())
                 .then(pause(6))
                 .then(check(() -> Review.decidedAll(choices(mc), true) == 1 && doneActive(mc), () -> "Mine in the tour left " + describe(mc)))
@@ -643,6 +653,13 @@ final class ChoicesScenario {
     private static int[] popupSlot(Minecraft mc, boolean after) {
         Object popup = Review.popup(choices(mc));
         return new int[]{Reflect.getInt(popup, "x") + (after ? 44 : 8) + 8, Reflect.getInt(popup, "y") + 18 + 8};
+    }
+
+    /** Moves to a spot and checks the narrator would read {@code expected} there. */
+    private static Director.Action narrates(Minecraft mc, String what, java.util.function.Supplier<int[]> where, java.util.function.Supplier<String> expected) {
+        return Director.chain(moveTo(where, 10), pause(6),
+                check(() -> choices(mc).narration().contains(expected.get()),
+                        () -> what + " is narrated as \"" + choices(mc).narration() + "\", not with \"" + expected.get() + "\""));
     }
 
     private static String label(String key) {
