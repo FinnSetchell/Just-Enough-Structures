@@ -1,6 +1,7 @@
 package com.finndog.justenoughstructures.gametest;
 
 import com.finndog.justenoughstructures.Ids;
+import com.finndog.justenoughstructures.JesLog;
 import com.finndog.justenoughstructures.loot.LootIndex;
 import com.finndog.justenoughstructures.loot.LootIntegrations;
 import com.finndog.justenoughstructures.loot.LootTables;
@@ -157,6 +158,9 @@ public final class LootIntegrationsTests {
         helper.succeed();
     }
 
+    /** What LootIntegrations warns under when it can't put back what Loot Integrations keeps. */
+    private static final String CACHE_WARNING = "loot-integrations-cache";
+
     /** As in 4.7, which keeps nothing between rolls. */
     static final class KeepsNothing {
         int fillSize = 27;
@@ -171,14 +175,19 @@ public final class LootIntegrationsTests {
 
     /**
      * A modifier without the fields, as in 4.7, or with them changed, is left alone in JES's rolls, and
-     * so is Loot Integrations' random, and rolls go on as they would without this.
+     * so is Loot Integrations' random, and rolls go on as they would without this. Only fields that
+     * changed are worth a warning in the game's log, and only once: 4.7 keeps nothing, so it needs none.
      */
     public static void otherLootIntegrationsAreLeftAlone(GameTestHelper helper) {
         Random random = LootintegrationsMod.rand;
         KeepsNothing nothing = new KeepsNothing();
         OtherTypes other = new OtherTypes();
         LootIntegrations.beforeApply(nothing);
+        helper.assertFalse(JesLog.reportedToGameLog(CACHE_WARNING), "a modifier that keeps nothing between rolls was warned about in the game's log");
         LootIntegrations.beforeApply(other);
+        helper.assertTrue(JesLog.reportedToGameLog(CACHE_WARNING), "fields of other types weren't warned about in the game's log");
+        // Looked up once per class, so a second roll doesn't look or warn again.
+        LootIntegrations.beforeApply(new OtherTypes());
         helper.assertTrue(LootintegrationsMod.rand == random, "Loot Integrations' random was swapped without the fields to put back");
         helper.assertTrue(other.lootCounter == 2 && other.lastLootCreation == 3, "fields of other types were changed");
         LootIntegrations.afterRoll();
