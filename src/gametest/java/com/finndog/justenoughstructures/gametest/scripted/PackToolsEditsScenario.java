@@ -9,6 +9,7 @@ import static com.finndog.justenoughstructures.gametest.scripted.Director.pressK
 import static com.finndog.justenoughstructures.gametest.scripted.Director.run;
 import static com.finndog.justenoughstructures.gametest.scripted.Director.shoot;
 import static com.finndog.justenoughstructures.gametest.scripted.Director.until;
+import static com.finndog.justenoughstructures.gametest.scripted.Director.wheel;
 import static com.finndog.justenoughstructures.gametest.scripted.Screens.browser;
 import static com.finndog.justenoughstructures.gametest.scripted.Screens.editor;
 import static com.finndog.justenoughstructures.gametest.scripted.Screens.tools;
@@ -85,7 +86,12 @@ final class PackToolsEditsScenario {
                 .then(click())
                 .then(until(() -> !ServerConfig.get().hides(IGLOO), 100))
                 .then(run(() -> expect(!ServerConfig.get().hides(IGLOO), "showing the igloo again didn't reach the server's settings")))
-                // The whole of Minecraft hidden by its header's toggle, then shown again.
+                // The whole of Minecraft hidden by its header's toggle, then shown again. Picking the igloo scrolled the
+                // list to it, and with enough structures above it the header is out of sight: back to the top first.
+                .then(moveTo(() -> listBar(mc), 10))
+                .then(wheel(100))
+                .then(until(() -> tools(mc).buttonAt(StructureNames.mod("minecraft")) != null, 40))
+                .then(run(() -> expect(tools(mc).buttonAt(StructureNames.mod("minecraft")) != null, "Minecraft's header isn't in sight at the top of the list")))
                 .then(moveTo(() -> at(mc, StructureNames.mod("minecraft")), 10))
                 .then(click())
                 .then(until(() -> ServerConfig.get().hiddenMods().contains("minecraft"), 100))
@@ -135,6 +141,12 @@ final class PackToolsEditsScenario {
         if (!ok) {
             throw new IllegalStateException(problem);
         }
+    }
+
+    /** A point on the structure list's scroll bar, the first one drawn, where the wheel scrolls the list. */
+    private static int[] listBar(Minecraft mc) {
+        int[] bar = tools(mc).scrollBar(0, 0.5f);
+        return bar != null ? bar : new int[]{0, 0};
     }
 
     private static int[] at(Minecraft mc, String label) {
