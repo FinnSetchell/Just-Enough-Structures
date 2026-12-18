@@ -215,7 +215,7 @@ final class LeftOutMinecartScenario {
 
     /** Whether the preview, as last drawn, tints where {@code container} is. */
     private static boolean highlighted(Minecraft mc, StructureSnapshot.Container container) {
-        Highlight highlight = (Highlight) Reflect.get(browser(mc), "highlight");
+        Highlight highlight = Screens.highlight(browser(mc));
         return highlight != null && highlight.contains(container.pos());
     }
 

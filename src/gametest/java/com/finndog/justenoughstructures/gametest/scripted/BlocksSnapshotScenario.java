@@ -80,7 +80,7 @@ final class BlocksSnapshotScenario {
                 .then(until(this::buildStarted, 200))
                 .then(run(() -> {
                     Object building = staticField("building");
-                    if (building == null || call(building, "owner") != Reflect.get(browser(mc), "highlight")) {
+                    if (building == null || call(building, "owner") != Screens.highlight(browser(mc))) {
                         throw new IllegalStateException("hovering " + row + " in the " + STRUCTURE + " started no tint");
                     }
                     caught = !((CompletableFuture<?>) call(building, "result")).isDone();
@@ -93,7 +93,7 @@ final class BlocksSnapshotScenario {
                     }
                 }));
         if (leaveFirst) {
-            d.then(until(() -> Reflect.get(browser(mc), "highlight") == null, 20))
+            d.then(until(() -> Screens.highlight(browser(mc)) == null, 20))
                     .then(run(() -> caught &= !buildOver()))
                     .then(pressKey(InputConstants.KEY_ESCAPE));
         }
@@ -137,7 +137,7 @@ final class BlocksSnapshotScenario {
     /** Whether a tint's build has started for the highlight shown now. */
     private boolean buildStarted() {
         Object building = staticField("building");
-        return building != null && call(building, "owner") == Reflect.get(browser(mc), "highlight");
+        return building != null && call(building, "owner") == Screens.highlight(browser(mc));
     }
 
     /** Whether no tint is being built. One that has ended but not been taken in yet counts as over. */

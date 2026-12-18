@@ -1,8 +1,10 @@
 package com.finndog.justenoughstructures.gametest.scripted;
 
+import com.finndog.justenoughstructures.client.render.Highlight;
 import com.finndog.justenoughstructures.client.screen.JesScreen;
 import com.finndog.justenoughstructures.client.screen.LootEditorScreen;
 import com.finndog.justenoughstructures.client.screen.PackToolsScreen;
+import com.finndog.justenoughstructures.client.screen.StructurePreview;
 import com.finndog.justenoughstructures.client.screen.TablePickerScreen;
 import net.minecraft.client.Minecraft;
 
@@ -25,6 +27,11 @@ final class Screens {
 
     static TablePickerScreen tablePicker(Minecraft mc) {
         return mc.screen instanceof TablePickerScreen s ? s : null;
+    }
+
+    /** The tint the browser's preview shows now, or null. */
+    static Highlight highlight(JesScreen browser) {
+        return ((StructurePreview) Reflect.get(browser, "preview")).highlight();
     }
 
     /** Whether the browser is showing a structure, with nothing left to load. */
