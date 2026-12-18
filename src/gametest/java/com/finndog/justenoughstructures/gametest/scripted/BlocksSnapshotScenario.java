@@ -75,16 +75,17 @@ final class BlocksSnapshotScenario {
                     watched = new WeakReference<>(browser(mc).result().snapshot());
                     screen = new WeakReference<>(browser(mc));
                     int[] at = browser(mc).highlightRow(row).orElseThrow(() -> new IllegalStateException(row + " has no row on screen"));
+                    highlight = new WeakReference<>(null);
                     d.moveMouse(at[0], at[1]);
                 }))
                 .then(until(this::buildStarted, 200))
                 .then(run(() -> {
-                    Object building = staticField("building");
-                    if (building == null || call(building, "owner") != Screens.highlight(browser(mc))) {
+                    if (highlight.get() == null) {
                         throw new IllegalStateException("hovering " + row + " in the " + STRUCTURE + " started no tint");
                     }
-                    caught = !((CompletableFuture<?>) call(building, "result")).isDone();
-                    highlight = new WeakReference<>(call(building, "owner"));
+                    // A tick after it was seen to start, a quick build may have ended and been taken in already.
+                    Object building = staticField("building");
+                    caught = building != null && call(building, "owner") == highlight.get() && !((CompletableFuture<?>) call(building, "result")).isDone();
                     if (leaveFirst) {
                         int[] away = browser(mc).searchBox();
                         d.moveMouse(away[0], away[1]);
@@ -134,10 +135,21 @@ final class BlocksSnapshotScenario {
                 }));
     }
 
-    /** Whether a tint's build has started for the highlight shown now. */
+    /**
+     * Whether the highlight shown now has a tint being built, or already built: a quick build can start and be
+     * taken in between two ticks, as on 26.2 in 1.4.0's pass. That highlight is then the one {@link #highlight} watches.
+     */
     private boolean buildStarted() {
+        Highlight shown = Screens.highlight(browser(mc));
+        if (shown == null) {
+            return false;
+        }
         Object building = staticField("building");
-        return building != null && call(building, "owner") == Screens.highlight(browser(mc));
+        if (building != null && call(building, "owner") == shown || Reflect.get(shown, "find") == null) {
+            highlight = new WeakReference<>(shown);
+            return true;
+        }
+        return false;
     }
 
     /** Whether no tint is being built. One that has ended but not been taken in yet counts as over. */
