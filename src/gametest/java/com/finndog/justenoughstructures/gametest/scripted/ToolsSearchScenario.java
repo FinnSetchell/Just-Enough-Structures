@@ -20,10 +20,12 @@ import com.finndog.justenoughstructures.client.screen.StructureNames;
 import com.finndog.justenoughstructures.overrides.SpawnerPatches;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
@@ -68,6 +70,8 @@ final class ToolsSearchScenario {
         StructureSnapshot.Source[] changedChest = new StructureSnapshot.Source[1];
         StructureSnapshot.Source[] changedSpawner = new StructureSnapshot.Source[1];
         List<CompletableFuture<?>> asked = new ArrayList<>();
+        // The spots this check changes, so changes the pack already had are told apart from them.
+        Set<String> ours = new HashSet<>(Set.of(spot(ORPHAN.template(), ORPHAN.pos())));
         d.then(pressBrowserKey())
                 .then(until(() -> browser(mc) != null, 40))
                 .then(until(() -> {
@@ -110,6 +114,8 @@ final class ToolsSearchScenario {
                     changedChest[0] = chests.keySet().iterator().next();
                     table[0] = chests.get(changedChest[0]);
                     changedSpawner[0] = spawners.keySet().iterator().next();
+                    ours.add(spot(changedChest[0].template(), changedChest[0].pos()));
+                    ours.add(spot(changedSpawner[0].template(), changedSpawner[0].pos()));
                     browser(mc).setSpin(false);
                     // Put back first, in case an earlier run stopped with them changed.
                     asked.add(PackToolsRequests.containerAction(changedChest[0].template(), changedChest[0].pos(), null));
@@ -141,7 +147,7 @@ final class ToolsSearchScenario {
                 .then(run(() -> all[0] = tools(mc).listed()))
                 .then(run(() -> tools(mc).typeSearch(table[0])))
                 .then(pause(10))
-                .then(run(() -> expect(mc, "Loot tables, searched for " + table[0], 1)))
+                .then(run(() -> expect(mc, ours, "Loot tables, searched for " + table[0], 1)))
                 .then(run(() -> atMost(mc, "Loot tables", all[0], table[0])))
                 // Under its mod, and under Not edited, as nothing in this world edits it.
                 .then(run(() -> headed(mc, "Loot tables, searched for " + table[0], mod(table[0]))))
@@ -163,21 +169,21 @@ final class ToolsSearchScenario {
                 // Chests: every one of the layout's, then only those with that table.
                 .then(run(() -> tools(mc).showSection("chests")))
                 .then(pause(10))
-                .then(run(() -> expect(mc, "Chests, nothing typed", chests.size() + 1)))
+                .then(run(() -> expect(mc, ours, "Chests, nothing typed", chests.size() + 1)))
                 .then(shoot("ts02_chests_all"))
                 .then(run(() -> tools(mc).typeSearch(table[0])))
                 // The first search asks the server for what's in every structure's pieces.
                 .then(until(() -> tools(mc).notEdited() >= 0, WAIT))
                 .then(pause(10))
                 // The changed one is found by its table from before as well, in the bastion's list and among the changed.
-                .then(run(() -> expect(mc, "Chests, searched for " + table[0], count(chests, table[0]) + 1)))
+                .then(run(() -> expect(mc, ours, "Chests, searched for " + table[0], count(chests, table[0]) + 1)))
                 .then(shoot("ts03_chests_table"))
                 // Still there after a visit to another section, and after the screen is laid out again.
                 .then(run(() -> tools(mc).showSection("spawners")))
                 .then(pause(5))
                 .then(run(() -> tools(mc).showSection("chests")))
                 .then(pause(5))
-                .then(run(() -> kept(mc, "Chests, back from Spawners", table[0], count(chests, table[0]) + 1)))
+                .then(run(() -> kept(mc, ours, "Chests, back from Spawners", table[0], count(chests, table[0]) + 1)))
                 // As when the window changes size.
                 .then(run(() -> {
                     //? if >=26.1 {
@@ -187,17 +193,17 @@ final class ToolsSearchScenario {
                     //?}
                 }))
                 .then(pause(5))
-                .then(run(() -> kept(mc, "Chests, after a resize", table[0], count(chests, table[0]) + 1)))
+                .then(run(() -> kept(mc, ours, "Chests, after a resize", table[0], count(chests, table[0]) + 1)))
                 .then(run(() -> tools(mc).typeSearch(IGLOO_TABLE.getPath())))
                 .then(pause(10))
-                .then(run(() -> expect(mc, "Chests, searched for the table it was changed to", 2)))
+                .then(run(() -> expect(mc, ours, "Chests, searched for the table it was changed to", 2)))
                 // While searching, under the structure that uses its piece rather than the mod.
                 .then(run(() -> headed(mc, "Chests, searched for the table it was changed to", BASTION_HEADING)))
                 .then(shoot("ts03b_chests_changed"))
                 // The structure's name finds the changed one too, though its piece's id doesn't hold it.
                 .then(run(() -> tools(mc).typeSearch(REMNANT)))
                 .then(pause(10))
-                .then(run(() -> expect(mc, "Chests, searched for " + REMNANT, chests.size() + 1)))
+                .then(run(() -> expect(mc, ours, "Chests, searched for " + REMNANT, chests.size() + 1)))
                 .then(run(() -> headed(mc, "Chests, searched for " + REMNANT, BASTION_HEADING)))
                 // And under Not edited, the bastion's chests in its other pieces, under the bastion.
                 .then(run(() -> atLeast(mc, "Chests, searched for " + REMNANT, 1)))
@@ -205,32 +211,32 @@ final class ToolsSearchScenario {
                 .then(shoot("ts03c_chests_structure"))
                 .then(run(() -> tools(mc).typeSearch(NOTHING)))
                 .then(pause(10))
-                .then(run(() -> expect(mc, "Chests, searched for nothing there is", 0)))
+                .then(run(() -> expect(mc, ours, "Chests, searched for nothing there is", 0)))
                 .then(run(() -> noHeadings(mc, "Chests, searched for nothing there is")))
                 .then(shoot("ts04_chests_none"))
                 .then(run(() -> tools(mc).typeSearch("")))
                 .then(pause(5))
-                .then(run(() -> expect(mc, "Chests, the search cleared", chests.size() + 1)))
+                .then(run(() -> expect(mc, ours, "Chests, the search cleared", chests.size() + 1)))
                 // With nothing typed, the changed ones are under their mod again.
                 .then(run(() -> headed(mc, "Chests, the search cleared", mod(changedChest[0].template().toString()))))
 
                 // Spawners: by mob, then nothing.
                 .then(run(() -> tools(mc).showSection("spawners")))
                 .then(pause(10))
-                .then(run(() -> expect(mc, "Spawners, nothing typed", spawners.size() + 2)))
+                .then(run(() -> expect(mc, ours, "Spawners, nothing typed", spawners.size() + 2)))
                 // The changed one still matches its mob from before.
                 .then(run(() -> tools(mc).typeSearch("Magma")))
                 .then(pause(10))
-                .then(run(() -> expect(mc, "Spawners, searched for Magma", count(spawners, "magma") + 2)))
+                .then(run(() -> expect(mc, ours, "Spawners, searched for Magma", count(spawners, "magma") + 2)))
                 .then(shoot("ts05_spawners_mob"))
                 .then(run(() -> tools(mc).typeSearch("zombie")))
                 .then(pause(10))
-                .then(run(() -> expect(mc, "Spawners, searched for the mob it was changed to", 2)))
+                .then(run(() -> expect(mc, ours, "Spawners, searched for the mob it was changed to", 2)))
                 .then(run(() -> headed(mc, "Spawners, searched for the mob it was changed to", BASTION_HEADING)))
                 .then(shoot("ts05b_spawners_changed"))
                 .then(run(() -> tools(mc).typeSearch(REMNANT)))
                 .then(pause(10))
-                .then(run(() -> expect(mc, "Spawners, searched for " + REMNANT, spawners.size() + 1)))
+                .then(run(() -> expect(mc, ours, "Spawners, searched for " + REMNANT, spawners.size() + 1)))
                 .then(run(() -> headed(mc, "Spawners, searched for " + REMNANT, BASTION_HEADING)))
                 .then(shoot("ts05c_spawners_structure"))
                 // From 1.21 the trial chambers' spawners, none of them in this world, all under Not edited.
@@ -246,11 +252,11 @@ final class ToolsSearchScenario {
                 // The change to a piece no structure uses stays under the piece's mod.
                 .then(run(() -> tools(mc).typeSearch("husk")))
                 .then(pause(10))
-                .then(run(() -> expect(mc, "Spawners, searched for husk", 1)))
+                .then(run(() -> expect(mc, ours, "Spawners, searched for husk", 1)))
                 .then(run(() -> headed(mc, "Spawners, searched for husk", mod(ORPHAN.template().toString()))))
                 .then(run(() -> tools(mc).typeSearch(NOTHING)))
                 .then(pause(10))
-                .then(run(() -> expect(mc, "Spawners, searched for nothing there is", 0)))
+                .then(run(() -> expect(mc, ours, "Spawners, searched for nothing there is", 0)))
                 .then(run(() -> noHeadings(mc, "Spawners, searched for nothing there is")))
                 .then(shoot("ts06_spawners_none"))
 
@@ -260,7 +266,7 @@ final class ToolsSearchScenario {
                 .then(run(() -> all[0] = tools(mc).listed()))
                 .then(run(() -> tools(mc).typeSearch("bastion")))
                 .then(pause(10))
-                .then(run(() -> expect(mc, "Structures, searched for bastion", 1)))
+                .then(run(() -> expect(mc, ours, "Structures, searched for bastion", 1)))
                 .then(run(() -> atMost(mc, "Structures", all[0], "bastion")))
                 .then(shoot("ts07_structures"))
                 // Your edits has a list and a search of its own, empty after the others were searched.
@@ -324,11 +330,37 @@ final class ToolsSearchScenario {
         return (int) spots.values().stream().filter(v -> v.toLowerCase(Locale.ROOT).contains(text.toLowerCase(Locale.ROOT))).count();
     }
 
-    private static void expect(Minecraft mc, String what, int rows) {
+    /**
+     * That the list showed {@code rows} rows besides the changes the pack had before this check, which it lists
+     * among the changed ones too: Finn's own 1.20.1 Fabric instance had a barrel changed in a grave yard.
+     */
+    private static void expect(Minecraft mc, Set<String> ours, String what, int rows) {
         int listed = tools(mc).listed();
-        if (listed != rows) {
-            throw new IllegalStateException(what + ": the list showed " + listed + " rows, not " + rows);
+        int others = others(mc, ours);
+        if (listed - others != rows) {
+            throw new IllegalStateException(what + ": the list showed " + listed + " rows, " + others + " of them changes the pack had before, not "
+                    + rows + " besides those");
         }
+    }
+
+    /** How many rows the shown list has among the changed ones for changes this check didn't make. */
+    private static int others(Minecraft mc, Set<String> ours) {
+        Object section = Reflect.call(tools(mc), "current");
+        if (!section.getClass().getSuperclass().getSimpleName().equals("ToolsPatches")) {
+            return 0;
+        }
+        int others = 0;
+        for (Object row : (List<?>) Reflect.invoke(section, "changedRows", Reflect.call(tools(mc), "state"))) {
+            Object patch = Reflect.call(row, "patch");
+            if (!ours.contains(spot((ResourceLocation) Reflect.call(patch, "template"), (BlockPos) Reflect.call(patch, "pos")))) {
+                others++;
+            }
+        }
+        return others;
+    }
+
+    private static String spot(ResourceLocation template, BlockPos pos) {
+        return template + " " + pos.asLong();
     }
 
     /** That a query left fewer rows than there were, with some there to leave out. */
@@ -364,10 +396,10 @@ final class ToolsSearchScenario {
         }
     }
 
-    private static void kept(Minecraft mc, String what, String query, int rows) {
+    private static void kept(Minecraft mc, Set<String> ours, String what, String query, int rows) {
         if (!query.equals(tools(mc).searchText())) {
             throw new IllegalStateException(what + ": the search box holds " + tools(mc).searchText() + ", not " + query);
         }
-        expect(mc, what, rows);
+        expect(mc, ours, what, rows);
     }
 }
