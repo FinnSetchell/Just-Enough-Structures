@@ -1,0 +1,7 @@
+{
+  "loot_table": "justenoughstructures_gametest:chests/real_li_source",
+  "max_result_itemcount": 27,
+  "integrated_loot_tables": {
+    "justenoughstructures_gametest:chests/real_li_chest": 1
+  }
+}

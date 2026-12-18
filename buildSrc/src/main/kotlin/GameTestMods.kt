@@ -1,4 +1,5 @@
 import java.io.File
+import java.net.URI
 import java.security.MessageDigest
 import org.gradle.api.GradleException
 import org.gradle.api.Project
@@ -85,6 +86,32 @@ val integratedForGameTests = mapOf(
 )
 
 /**
+ * A mod's file on CurseForge, for mods that aren't on Modrinth: its download link and the SHA-512 of
+ * the file, which is the copy in the 1.20.1 Fabric modpack Prominence II, as CurseForge lists only an
+ * MD5 and a SHA-1.
+ */
+class CurseForgeFile(val url: String, val sha512: String) {
+    val name = url.substringAfterLast('/')
+}
+
+/**
+ * Loot Integrations and the library it needs, for -Plootintegrations: JES makes it roll afresh in
+ * JES's rolls, which the game tests check against the real mod. On 1.20.1 Fabric only, where it was
+ * reported and most players are. It isn't on Modrinth. Its game tests' stand-ins for it are left out
+ * of the run, and like -Pintegrated the run has only its own tests (IntegratedOnlyMixin).
+ */
+val lootIntegrationsForGameTests = mapOf(
+    "1.20.1-fabric" to listOf(
+        // Loot Integrations 4.9
+        CurseForgeFile("https://mediafilez.forgecdn.net/files/9815/129/lootintegrations-fabric-1.20.1-4.9.jar",
+            "0ac67d543fe2bebd4cb5d2ce43242e10379402b892ea1bacbd49266720531b54db2e45120a5c477963d8f627245fe43116c675ea338d40a2e0998a14fca4f2d3"),
+        // Cupboard 4.2
+        CurseForgeFile("https://mediafilez.forgecdn.net/files/8888/918/cupboard-fabric-1.20.1-4.2.jar",
+            "c580b8780f6e054ad6b2a377cc5c58c816eca747f76e47385dd7aa4ec201d0f82be436b05c88198301dc34bd080c54d8550efc5afd6323d5fb03525d41e1d797"),
+    ),
+)
+
+/**
  * The other mods a node's game test run was asked for. -Pc2me gives it the real C2ME, loaded in the
  * order a real Fabric instance loads mods in, sorted by id; -Pc2me=shuffled leaves the development
  * game's own random order, which on Fabric changes from run to run. Without it the run has none.
@@ -105,6 +132,12 @@ class GameTestMods(project: Project) {
     private val integrated = project.hasProperty("integrated")
     private val pinned = c2meForGameTests[node]
 
+    /** Whether -Plootintegrations gives the run Loot Integrations. */
+    val lootIntegrations = project.hasProperty("lootintegrations")
+    private val curseForge = if (lootIntegrations) lootIntegrationsForGameTests[node].orEmpty() else listOf()
+    /** Where files from CurseForge are kept between runs. */
+    private val downloads = File(project.gradle.gradleUserHomeDir, "caches/jes-gametest-mods")
+
     /** Each mod for the mods folder with its jar. */
     private val files: List<Pair<ModrinthFile, FileCollection>> =
         ((if (c2me && pinned != null) listOf(pinned) else listOf()) + (if (integrated) integratedForGameTests[node].orEmpty() else listOf()))
@@ -121,17 +154,33 @@ class GameTestMods(project: Project) {
         if (c2me && pinned == null) {
             throw GradleException("C2ME has no build for $node, so its game tests can't have it")
         }
+        if (lootIntegrations && curseForge.isEmpty()) {
+            throw GradleException("Loot Integrations' game tests run on 1.20.1-fabric only, not $node")
+        }
         if (!folder.deleteRecursively() || !folder.mkdirs()) {
             throw GradleException("Couldn't clear $folder")
         }
         for ((file, jars) in files) {
             for (jar in jars) {
-                val sha512 = MessageDigest.getInstance("SHA-512").digest(jar.readBytes()).joinToString("") { "%02x".format(it) }
-                if (sha512 != file.sha512) {
+                if (sha512(jar.readBytes()) != file.sha512) {
                     throw GradleException("$jar isn't the file Modrinth lists for ${file.project} ${file.version}")
                 }
                 jar.copyTo(File(folder, jar.name))
             }
         }
+        for (file in curseForge) {
+            val jar = File(downloads, file.name)
+            if (!jar.exists() || sha512(jar.readBytes()) != file.sha512) {
+                val bytes = URI(file.url).toURL().openStream().use { it.readBytes() }
+                if (sha512(bytes) != file.sha512) {
+                    throw GradleException("${file.url} isn't the file its hash was taken from")
+                }
+                jar.parentFile.mkdirs()
+                jar.writeBytes(bytes)
+            }
+            jar.copyTo(File(folder, jar.name))
+        }
     }
+
+    private fun sha512(bytes: ByteArray) = MessageDigest.getInstance("SHA-512").digest(bytes).joinToString("") { "%02x".format(it) }
 }

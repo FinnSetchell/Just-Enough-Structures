@@ -519,6 +519,16 @@ public final class JesGameTests {
         LootIntegrationsTests.listsWhatLootIntegrationsAdds(helper);
     }
 
+    @GameTest(template = EMPTY_STRUCTURE, timeoutTicks = 400)
+    public void realLootIntegrationsRollsAfreshForChances(GameTestHelper helper) {
+        RealLootIntegrationsTests.rollsAfreshForChances(helper);
+    }
+
+    @GameTest(template = EMPTY_STRUCTURE)
+    public void realLootIntegrationsChestsAfterJesRollsAreUnchanged(GameTestHelper helper) {
+        RealLootIntegrationsTests.chestsAfterJesRollsAreUnchanged(helper);
+    }
+
     @GameTest(template = EMPTY_STRUCTURE)
     public void containerNamesAreNeverMadePlural(GameTestHelper helper) {
         ChanceTextTests.containerNamesAreNeverMadePlural(helper);

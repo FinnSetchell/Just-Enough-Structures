@@ -39,6 +39,20 @@ val gametest: SourceSet = sourceSets.create("gametest") {
     runtimeClasspath += sourceSets.main.get().runtimeClasspath + sourceSets.main.get().output
 }
 
+// With -Plootintegrations the run has the real Loot Integrations, so the tests' stand-ins for its classes
+// and its tag only compile the tests, in a set of their own, and never load beside it.
+if (hasProperty("lootintegrations")) {
+    val lootIntegrationsStandIns = sourceSets.create("lootIntegrationsStandIns") {
+        java.setSrcDirs(listOf<Any>())
+        java.srcDir(provider { gametest.java.srcDirs })
+        java.include("com/lootintegrations/**")
+        compileClasspath += sourceSets.main.get().compileClasspath
+    }
+    gametest.java.exclude("com/lootintegrations/**")
+    gametest.resources.exclude("data/lootintegrations/tags/**")
+    gametest.compileClasspath += lootIntegrationsStandIns.output
+}
+
 repositories {
     maven("https://maven.terraformersmc.com/releases") { name = "TerraformersMC" }
     maven("https://maven.shedaniel.me/") { name = "Shedaniel" }
@@ -273,6 +287,8 @@ loom {
             vmArg("-Djes.gametest.ftbquests=${has("ftbquests")}")
             // And Integrated Villages, with -Pintegrated.
             vmArg("-Djes.gametest.integrated=${hasProperty("integrated")}")
+            // And Loot Integrations, with -Plootintegrations.
+            vmArg("-Djes.gametest.lootintegrations=${gameTestMods.lootIntegrations}")
             // A real instance loads mods sorted by id; the dev game shuffles them. The order decides
             // whether C2ME's hook or JES's runs first, so with C2ME the run uses the real order unless
             // -Pc2me=shuffled.
