@@ -63,7 +63,8 @@ import net.minecraft.server.level.ServerPlayer;
  *
  * <p>With no old index, a build sends an early one first: every structure's template pools plus
  * the structures without pools, which is most of the loot. Players see progress for the rest and
- * get the finished index when it's done.
+ * get the finished index when it's done. A start that reads a saved scan but has to roll its loot
+ * tables again sends what the scan reads as an early index too, before the rolls.
  */
 public final class LootIndexStore {
     // The index captures every structure, so it runs on a separate thread and never holds up previews.
@@ -264,6 +265,13 @@ public final class LootIndexStore {
                 if (ready != null) {
                     JesLog.debug("The loot index is up to date in {} ms, with {} loot tables to roll", millis, toRoll.size());
                     lastToRoll = Set.copyOf(toRoll.keySet());
+                    if (!toRoll.isEmpty() && (index == null || partial)) {
+                        // The rolls can take minutes, after any mod's update, so players with no finished index
+                        // get what the saved scan reads as an early one meanwhile, as on a build from nothing.
+                        total = server.registryAccess().registryOrThrow(Registries.STRUCTURE).size();
+                        done = total;
+                        useEarly(server, readyIndex, ready);
+                    }
                     rollThenPublish(server, generation, ready, readyIndex, toRoll, packKey, dir);
                     return;
                 }
