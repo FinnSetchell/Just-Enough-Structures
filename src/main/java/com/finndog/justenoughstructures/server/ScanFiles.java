@@ -186,7 +186,7 @@ public final class ScanFiles {
             }
             parts.put(structure, of);
         }
-        // What rolling each table never gave, which scans saved before 1.4.0 don't have.
+        // What rolling each table gives at most 0.1% of the time or never, which scans saved before 1.4.0 don't have.
         if (buf.isReadable()) {
             readIdMap(buf).forEach((table, never) -> {
                 StructureScan.Rolled r = rolled.get(table);

@@ -32,10 +32,10 @@ public final class LootIntegrationsTests {
      * vanilla chest tables, one of which is the chest again. The chest then lists what those give, and
      * their named books and potions, less the items in the ignored tag (bones, in the game tests' data)
      * and exploration maps; what rolls of a vanilla table find later reaches the chest too. On Fabric
-     * before 26.1, where other mods' loot code is listed, the chest is listed as needing only a few
-     * rolls, and a table it only takes stacks out of is rolled in full; elsewhere every table is rolled
-     * in full. Every check runs in one go on the server thread, and the map is emptied at the end, so
-     * no other test sees it.
+     * before 26.1, where other mods' loot code is listed, the chest isn't named as changed by mod code,
+     * and a table it only takes stacks out of is rolled in full; elsewhere every table is rolled in full.
+     * Every check runs in one go on the server thread, and the map is emptied at the end, so no other
+     * test sees it.
      */
     public static void listsWhatLootIntegrationsAdds(GameTestHelper helper) {
         MinecraftServer server = helper.getLevel().getServer();
@@ -90,13 +90,13 @@ public final class LootIntegrationsTests {
             LootHooks.Found found = LootHooks.find(server);
             //? if fabric && >=26.1 {
             /*// From 26.1 the test mod listens to Fabric's drops event, which can change any table, so every table is rolled in full.
-            helper.assertTrue(found.anyTable() && !found.listed(ruin), "the ruin's chest is listed, though the drops event may change any table");
+            helper.assertTrue(found.anyTable() && found.touches(ruin), "the ruin's chest isn't rolled in full, though the drops event may change any table");
             *///?} else if fabric {
-            helper.assertTrue(found.listed(ruin) && !found.touches(ruin), "the ruin's chest is rolled in full, though what's added to it is listed");
-            helper.assertTrue(found.touches(trimmed) && !found.listed(trimmed), "a table Loot Integrations may take stacks out of isn't rolled in full");
+            helper.assertTrue(!found.touches(ruin), "the ruin's chest is rolled in full from the start, though Loot Integrations only adds to it");
+            helper.assertTrue(found.touches(trimmed), "a table Loot Integrations may take stacks out of isn't rolled in full");
             //?} else {
             /*// The test mod's ice-box loot modifier names its table only in its code, so every table is rolled in full there.
-            helper.assertTrue(found.anyTable() && !found.listed(ruin), "the ruin's chest is listed, though the ice-box loot modifier may change any table");
+            helper.assertTrue(found.anyTable() && found.touches(ruin), "the ruin's chest isn't rolled in full, though the ice-box loot modifier may change any table");
             *///?}
         } finally {
             map.clear();

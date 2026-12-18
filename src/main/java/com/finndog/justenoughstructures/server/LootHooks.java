@@ -24,9 +24,9 @@ import net.minecraft.server.MinecraftServer;
  * Prominence II), read by {@link LootModifiers}. Each names its table with a loot_table_id condition,
  * or acts on none in a chest, as its conditions need something a chest never has. Any other could act
  * on every table.</li>
- * <li>Loot Integrations' map of the tables it adds to. Where it only adds, the loot index lists what
- * it adds from the map ({@link LootIntegrations}), so a few rolls that give nothing more are enough.
- * Where it may only take stacks out, the table is rolled in full.</li>
+ * <li>Loot Integrations' map of the tables it adds to. Where it only adds, what it adds shows in the
+ * first rolls, which then don't fit the table worked out, so the table is rolled in full. Where it may
+ * only take stacks out, the table is rolled in full from the start.</li>
  * </ul>
  *
  * <p>Fabric's MODIFY_DROPS event (from 26.1) and LootJS aren't listed here, so with either of them
@@ -41,11 +41,6 @@ public final class LootHooks {
     public record Found(Set<ResourceLocation> tables, boolean anyTable, LootIntegrations.Listing integrations, LootModifiers.Listing modifiers) {
         public boolean touches(ResourceLocation table) {
             return anyTable || tables.contains(table);
-        }
-
-        /** Whether all that's changed in the table as it's rolled is what Loot Integrations adds, which the index lists. */
-        public boolean listed(ResourceLocation table) {
-            return !touches(table) && integrations.onlyAdds(table);
         }
 
         /**

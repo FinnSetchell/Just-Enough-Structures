@@ -488,9 +488,9 @@ public final class LootIndexStore {
     }
 
     /**
-     * The scan with what rolling each of these tables gave and never gave kept with it ({@code seen},
-     * {@code never}, from {@link IndexRolls}), and the index {@code read} from it before the rolls, with
-     * what reading doesn't show added and what rolling never gave taken out.
+     * The scan with what rolling each of these tables gave, and gives at most 0.1% of the time or never,
+     * kept with it ({@code seen}, {@code never}, from {@link IndexRolls}), and the index {@code read} from
+     * it before the rolls, with what reading doesn't show added and what's that rare taken out.
      */
     private static Rolls afterRolls(StructureScan scanned, LootIndex read, Map<ResourceLocation, String> unrolled,
                                     Map<ResourceLocation, Set<ResourceLocation>> seen, Map<ResourceLocation, Set<ResourceLocation>> never) {
@@ -504,7 +504,7 @@ public final class LootIndexStore {
                 added.put(table, unread);
             }
         });
-        JesLog.debug("Rolling found items that reading doesn't show in {} loot tables {}, and never gave some it does show in {} {}",
+        JesLog.debug("Rolling found items that reading doesn't show in {} loot tables {}, and gave some it does show at most 0.1% of the time in {} {}",
                 added.size(), added, never.size(), never);
         return new Rolls(scanned.withRolled(rolled), read.withItems(added, never, LootIntegrations.read()));
     }

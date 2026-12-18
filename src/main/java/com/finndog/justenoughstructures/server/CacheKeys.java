@@ -35,8 +35,8 @@ import net.minecraft.server.packs.resources.ResourceManager;
  * </ul>
  */
 public final class CacheKeys {
-    /** Bump when the saved scan's format or what goes in it changes, so old files aren't read as new. 9: pool aliases followed. */
-    private static final String SCAN_FORMAT = "9";
+    /** Bump when the saved scan's format or what goes in it changes, so old files aren't read as new. 10: what rolls give at most 0.1% of the time kept with them, not only what they never give. */
+    private static final String SCAN_FORMAT = "10";
     /** Bump when the odds kept, or how they're rolled, change. 3: items by name, not by number. */
     private static final String ODDS_FORMAT = "3";
     // Loot modifiers are Forge's and NeoForge's, listed in forge/ or neoforge/ except on NeoForge from 26.1.

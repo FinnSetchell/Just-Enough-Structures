@@ -52,9 +52,9 @@ public record StructureScan(Map<ResourceLocation, Entry> entries,
     }
 
     /**
-     * What rolling a loot table gave that reading it doesn't show, what reading it shows that rolling it
-     * never gave ({@code never}), and the hash of the table it was rolled as. Scans saved before
-     * {@code never} was kept read with none.
+     * What rolling a loot table gave that reading it doesn't show, what the index lists it gives that
+     * rolling it gives at most 0.1% of the time or never ({@code never}, see {@link LootIndex#tooRare}),
+     * and the hash of the table it was rolled as. Scans saved before {@code never} was kept read with none.
      */
     public record Rolled(String hash, Set<ResourceLocation> items, Set<ResourceLocation> never) {
         public Rolled(String hash, Set<ResourceLocation> items) {

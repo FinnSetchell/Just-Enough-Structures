@@ -95,8 +95,8 @@ public record LootIndex(Map<ResourceLocation, Set<ResourceLocation>> tablesByStr
                 }
             });
             addIntegrations(server, items, kinds);
-            // What reading a table shows and rolling it as it is now never gave is left out, as the
-            // structure's own loot list leaves it out.
+            // What the table's rolls as it is now give at most 0.1% of the time, or never, is left out
+            // (tooRare), as Found in doesn't list loot that rare.
             scan.rolled().forEach((table, rolled) -> {
                 Set<ResourceLocation> given = items.get(table);
                 if (given != null && !rolled.never().isEmpty() && LootTables.sameTable(rolled.hash(), hashes.get(table))) {
@@ -163,25 +163,33 @@ public record LootIndex(Map<ResourceLocation, Set<ResourceLocation>> tablesByStr
     }
 
     /**
-     * What reading a table shows it gives ({@code read}) that rolling it never gave: none if no roll of
-     * it worked ({@link LootOdds#rolls}), as that says nothing. {@code odds} are its rolled odds, and
-     * any worked out from them, whose items count too.
+     * The chance per container at or under which Found in leaves a structure out for an item: most
+     * players don't need to know of loot that rare. 0.1% itself is left out, as is loot rolls never gave.
      */
-    public static Set<ResourceLocation> neverRolled(Set<ResourceLocation> read, LootOdds... odds) {
-        if (odds.length == 0 || odds[0].rolls() == 0) {
+    public static final double FOUND_IN_LEAST = 0.001;
+
+    /**
+     * What the index lists a table gives ({@code listed}) that its odds give at most {@link #FOUND_IN_LEAST}
+     * of the time, never included: none if no roll of it worked ({@link LootOdds#rolls}), as that says
+     * nothing. {@code odds} are the ones the table's loot list shows, so the two agree.
+     */
+    public static Set<ResourceLocation> tooRare(Set<ResourceLocation> listed, LootOdds odds) {
+        if (odds.rolls() == 0) {
             return Set.of();
         }
-        Set<ResourceLocation> never = new TreeSet<>(read);
-        for (LootOdds o : odds) {
-            o.rows().forEach(row -> never.remove(BuiltInRegistries.ITEM.getKey(row.example().getItem())));
+        Set<ResourceLocation> out = new TreeSet<>(listed);
+        for (LootOdds.Row row : odds.rows()) {
+            if ((double) row.hits() / odds.rolls() > FOUND_IN_LEAST) {
+                out.remove(BuiltInRegistries.ITEM.getKey(row.example().getItem()));
+            }
         }
-        return never;
+        return out;
     }
 
     /**
      * The index with these items, which rolls found, added to what each of its tables can give, and to
      * what each table Loot Integrations rolls one of them into can give, and with {@code never}, which
-     * rolls never gave, taken out (see {@link #of}).
+     * rolls give at most 0.1% of the time or never ({@link #tooRare}), taken out (see {@link #of}).
      */
     public LootIndex withItems(Map<ResourceLocation, Set<ResourceLocation>> more, Map<ResourceLocation, Set<ResourceLocation>> never,
                                LootIntegrations.Listing integrations) {

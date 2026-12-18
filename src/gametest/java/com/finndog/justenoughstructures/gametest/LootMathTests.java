@@ -246,27 +246,6 @@ public final class LootMathTests {
         });
     }
 
-    /**
-     * A table Loot Integrations adds to is rolled no further than its first rolls when they give only what
-     * the index lists, and in full when they give more. Here the index lists nothing, so the first is a
-     * table that gives nothing itself.
-     */
-    public static void indexRollsInFullWhatGivesMoreThanListed(GameTestHelper helper) {
-        MinecraftServer server = helper.getLevel().getServer();
-        ResourceLocation empty = Ids.parse("justenoughstructures_gametest:chests/empty");
-        LootIntegrations.Listing listing = new LootIntegrations.Listing(Map.of(EXACT, List.of(new LootIntegrations.Source(empty, 1)),
-                empty, List.of(new LootIntegrations.Source(NOT_WORKED_OUT, 1))), Set.of());
-        LootHooks.Found hooks = new LootHooks.Found(Set.of(), false, listing, LootModifiers.Listing.NONE);
-        AtomicReference<Map<ResourceLocation, Boolean>> inFull = new AtomicReference<>();
-        IndexRolls.rollAsTheIndexDoes(server, Set.of(EXACT, empty, NOT_WORKED_OUT), hooks, inFull::set);
-        helper.succeedWhen(() -> {
-            Map<ResourceLocation, Boolean> rolled = inFull.get();
-            helper.assertTrue(rolled != null, "the tables haven't all been rolled yet");
-            helper.assertTrue(Boolean.TRUE.equals(rolled.get(EXACT)), EXACT + " gives more than is listed, yet it was " + how(rolled.get(EXACT)));
-            helper.assertTrue(Boolean.FALSE.equals(rolled.get(empty)), empty + " gives nothing that isn't listed, yet it was " + how(rolled.get(empty)));
-        });
-    }
-
     /** JES's own code failing on one table keeps no rolls of it, and the other tables are still rolled. */
     public static void indexRollsGoOnAfterOneThatBreaks(GameTestHelper helper) {
         MinecraftServer server = helper.getLevel().getServer();

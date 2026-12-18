@@ -1378,11 +1378,6 @@ public final class JesGameTests {
     }
 
     @GameTest(template = EMPTY_STRUCTURE, timeoutTicks = 400)
-    public void indexRollsInFullWhatGivesMoreThanListed(GameTestHelper helper) {
-        LootMathTests.indexRollsInFullWhatGivesMoreThanListed(helper);
-    }
-
-    @GameTest(template = EMPTY_STRUCTURE, timeoutTicks = 400)
     public void indexRollsGoOnAfterOneThatBreaks(GameTestHelper helper) {
         LootMathTests.indexRollsGoOnAfterOneThatBreaks(helper);
     }

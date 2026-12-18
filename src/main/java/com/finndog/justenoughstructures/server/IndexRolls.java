@@ -6,10 +6,8 @@ import com.finndog.justenoughstructures.loot.LootMath;
 import com.finndog.justenoughstructures.loot.LootOdds;
 import com.finndog.justenoughstructures.loot.LootRolls;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.HashSet;
 import java.util.Iterator;
-import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
@@ -25,23 +23,20 @@ import net.minecraft.server.MinecraftServer;
 /**
  * Rolls loot tables on the server thread in the time its ticks leave over ({@link SpareTime}),
  * then hands {@code done} the items each one gave, and what the index lists each one gives that its
- * rolls never gave ({@link LootIndex#neverRolled}). Loot modifiers and other mods' loot code run in
+ * rolls give at most 0.1% of the time, never included ({@link LootIndex#tooRare}). The odds that
+ * decides by are the ones the table's loot list then shows, so Found in and the loot list agree, even
+ * for a table Loot Integrations adds to, whose picks no seed reaches. Loot modifiers and other mods' loot code run in
  * the rolls as they do when a chest is filled, and some of them touch the world, so the rolls can't
  * run on the index's thread. Stops once {@code stale} is true, without calling {@code done}.
  */
 public final class IndexRolls implements SpareTime.Job {
-    /**
-     * How many times each loot table is rolled for the index. The odds players see are rolled more
-     * times from the same seed in the same level, so whatever these rolls find has a chance there too,
-     * unless the table reads something that changed in between, like the weather.
-     */
-    private static final int ROLLS = 500;
     /** The most of the server's time one table's rolls take. A table some mod makes slow to roll gets fewer. */
     private static final long TABLE_NANOS = TimeUnit.MILLISECONDS.toNanos(250);
     /**
      * How many times each table is rolled first. A table whose first rolls fit what it gives worked out
      * ({@link LootMath#check}) has nothing changing it as it's rolled, so it's rolled no further: what it
-     * can give is read from it, and its chances are worked out. The rest are rolled {@link #ROLLS} times.
+     * can give is read from it, and its chances are worked out. The rest are rolled as many times as a
+     * player's odds are ({@link JesServer#ODDS_ROLLS}), and those rolls are the odds players get.
      */
     private static final int FIRST_ROLLS = 32;
 
@@ -51,14 +46,14 @@ public final class IndexRolls implements SpareTime.Job {
     private final BooleanSupplier stale;
     private final BiConsumer<Map<ResourceLocation, Set<ResourceLocation>>, Map<ResourceLocation, Set<ResourceLocation>>> done;
     private final Map<ResourceLocation, Set<ResourceLocation>> seen = new TreeMap<>();
-    /** What the index lists each table gives that its rolls never gave, where that's anything. */
-    private final Map<ResourceLocation, Set<ResourceLocation>> never = new TreeMap<>();
+    /** Each table's odds as its loot list shows them, which decide what the index leaves out. */
+    private final Map<ResourceLocation, LootOdds> shown = new TreeMap<>();
     /** The tables other mods' code changes as they're rolled, which are rolled in full. */
     private final LootHooks.Found hooks;
     /** What the index lists each table gives before these rolls. */
     private final Map<ResourceLocation, Set<ResourceLocation>> read;
     private final long started = System.nanoTime();
-    /** Whether odds kept from an earlier start are used instead of rolling. */
+    /** Whether odds kept for players from an earlier start are used instead of rolling. */
     private final boolean reuseKept;
     /** Each table rolled, and whether it was rolled in full rather than stopped after its first rolls. */
     private final Map<ResourceLocation, Boolean> inFull = new TreeMap<>();
@@ -83,24 +78,10 @@ public final class IndexRolls implements SpareTime.Job {
         this.hooks = hooks;
         this.reuseKept = reuseKept;
         this.read = read.itemsByTable();
-        // Tables Loot Integrations adds to go last, after the tables it rolls into them (givesOnlyListed).
-        List<ResourceLocation> ordered = new ArrayList<>(tables);
-        ordered.sort(Comparator.comparing(hooks::listed));
-        this.tables = ordered.iterator();
+        this.tables = new ArrayList<>(tables).iterator();
         this.count = tables.size();
         this.stale = stale;
         this.done = done;
-    }
-
-    /**
-     * Whether a table Loot Integrations adds to gave nothing in its first rolls that the index
-     * doesn't list already: what reading it shows, and what the tables Loot Integrations rolls into
-     * it give, including what their own rolls here found, like loot modifiers' items.
-     */
-    private boolean givesOnlyListed(ResourceLocation table, LootOdds odds) {
-        Set<ResourceLocation> listed = new HashSet<>(read.getOrDefault(table, Set.of()));
-        hooks.integrations().addFrom(table, source -> seen.getOrDefault(source, Set.of()), listed);
-        return listed.containsAll(itemsOf(odds));
     }
 
     @Override
@@ -115,12 +96,11 @@ public final class IndexRolls implements SpareTime.Job {
                 if (!tables.hasNext()) {
                     rollingNanos += System.nanoTime() - sliceStarted;
                     JesLog.debug("Rolled {} loot tables {} times in all for the loot index, in {} ms of the server's time over {} ms; "
-                                    + "{} stopped after their first {} rolls fit what they give, {} named by other mods' loot code{}, {} with what "
-                                    + "Loot Integrations adds listed; {} kept from an earlier start",
+                                    + "{} stopped after their first {} rolls fit what they give, {} named by other mods' loot code{}; "
+                                    + "{} kept from an earlier start",
                             count, rolls, rollingNanos / 1_000_000L, (System.nanoTime() - started) / 1_000_000L, stoppedEarly, FIRST_ROLLS,
-                            hooks.tables().size(), hooks.anyTable() ? ", which may change any table" : "",
-                            hooks.integrations().map().keySet().stream().filter(hooks::listed).count(), reused);
-                    done.accept(seen, never);
+                            hooks.tables().size(), hooks.anyTable() ? ", which may change any table" : "", reused);
+                    done.accept(seen, tooRare());
                     return true;
                 }
                 table = tables.next();
@@ -132,20 +112,20 @@ public final class IndexRolls implements SpareTime.Job {
             boolean broke = false;
             try {
                 if (roller == null) {
-                    LootOdds kept = reuseKept ? OddsStore.any(server, table) : null;
+                    LootOdds kept = reuseKept ? OddsStore.forPlayers(server, table) : null;
                     if (kept != null) {
-                        // Rolled before, as it is now, on an earlier start: those rolls are used again. A
-                        // player asking for its odds gets them from OddsStore too, if they're good enough.
+                        // Rolled before, as it is now, on an earlier start, as the odds players get: those
+                        // rolls are used again, as a player asking for its odds gets them from OddsStore too.
                         reused++;
                         seen.put(table, itemsOf(kept));
-                        noteNever(table, kept);
+                        shown.put(table, kept);
                         table = null;
                         continue;
                     }
                     // From the seed and in the level the odds are rolled with. A table other mods' code
                     // changes as it's rolled is rolled in full from the start.
                     first = !hooks.touches(table);
-                    roller = new LootRolls.Roller(LootRolls.level(server), table, first ? FIRST_ROLLS : ROLLS, table.hashCode());
+                    roller = new LootRolls.Roller(LootRolls.level(server), table, first ? FIRST_ROLLS : JesServer.ODDS_ROLLS, table.hashCode());
                 }
                 finished = roller.rollFor(Math.min(left, TABLE_NANOS - tableNanos));
             } catch (RuntimeException | LinkageError | StackOverflowError e) {
@@ -157,10 +137,10 @@ public final class IndexRolls implements SpareTime.Job {
             }
             tableNanos += System.nanoTime() - before;
             if (first && finished && !broke) {
-                if (hooks.listed(table) ? !givesOnlyListed(table, roller.odds()) : !LootMath.check(server, roller.odds()).fits()) {
+                if (!LootMath.check(server, roller.odds()).fits()) {
                     // Something may change the table as it's rolled: rolled in full, from the same
                     // seed, so the first rolls are among them.
-                    roller = new LootRolls.Roller(LootRolls.level(server), table, ROLLS, table.hashCode());
+                    roller = new LootRolls.Roller(LootRolls.level(server), table, JesServer.ODDS_ROLLS, table.hashCode());
                     first = false;
                     continue;
                 }
@@ -172,17 +152,21 @@ public final class IndexRolls implements SpareTime.Job {
                     // Where the rolls fit what the table gives, its chances are worked out from it, and
                     // players get those without the table being rolled again for them. Not where the odds
                     // show items as these few rolls gave them, like the kinds of potion and book: a player's
-                    // odds roll the table in full, which lists every kind and each named item as it comes.
+                    // odds roll the table in full, which lists every kind and each named item as it comes,
+                    // with the same chances worked out. Where they don't fit, these full rolls are what a
+                    // player's odds would be, so players get them: something may change the table at random
+                    // as it's rolled, and its loot list then shows what Found in went by.
                     LootMath.Checked checked = LootMath.check(server, odds);
-                    boolean forPlayers = checked.fits() && !checked.variants();
+                    LootOdds players = checked.fits() ? checked.odds() : odds;
+                    boolean forPlayers = !checked.fits() || !checked.variants();
                     if (forPlayers) {
-                        JesServer.keepOdds(checked.odds());
+                        JesServer.keepOdds(players);
                     }
-                    OddsStore.keep(server, forPlayers ? checked.odds() : odds, forPlayers);
+                    OddsStore.keep(server, forPlayers ? players : odds, forPlayers);
                     inFull.put(table, !first);
                     rolls += odds.rolls();
                     seen.put(table, itemsOf(odds));
-                    noteNever(table, odds, checked.fits() ? checked.odds() : odds);
+                    shown.put(table, players);
                 }
                 table = null;
             }
@@ -206,18 +190,22 @@ public final class IndexRolls implements SpareTime.Job {
     }
 
     /**
-     * Notes what the index lists a table gives that these odds of it never gave. Not for a table Loot
-     * Integrations adds to: it picks what to add at random each roll, and in the real chest's place,
-     * so the index lists what it can add rather than what these rolls gave.
+     * For each table rolled, what the index will list it gives that its odds give at most 0.1% of the
+     * time, where that's anything: what reading it shows, what its rolls gave, and what Loot
+     * Integrations rolls into it from tables whose rolls here gave more ({@link LootIndex#withItems}).
      */
-    private void noteNever(ResourceLocation table, LootOdds... odds) {
-        if (!hooks.integrations().sourcesOf(table).isEmpty()) {
-            return;
-        }
-        Set<ResourceLocation> left = LootIndex.neverRolled(read.getOrDefault(table, Set.of()), odds);
-        if (!left.isEmpty()) {
-            never.put(table, left);
-        }
+    private Map<ResourceLocation, Set<ResourceLocation>> tooRare() {
+        Map<ResourceLocation, Set<ResourceLocation>> out = new TreeMap<>();
+        shown.forEach((table, odds) -> {
+            Set<ResourceLocation> listed = new HashSet<>(read.getOrDefault(table, Set.of()));
+            listed.addAll(seen.getOrDefault(table, Set.of()));
+            hooks.integrations().addFrom(table, source -> seen.getOrDefault(source, Set.of()), listed);
+            Set<ResourceLocation> left = LootIndex.tooRare(listed, odds);
+            if (!left.isEmpty()) {
+                out.put(table, left);
+            }
+        });
+        return out;
     }
 
     /** The items a table's odds list. */

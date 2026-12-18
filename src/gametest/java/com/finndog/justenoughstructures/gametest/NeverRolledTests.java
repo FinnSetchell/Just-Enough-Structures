@@ -8,6 +8,7 @@ import com.finndog.justenoughstructures.loot.StructureScan;
 import com.finndog.justenoughstructures.server.LootIndexStore;
 import com.lootintegrations.loot.GlobalLootModifierIntegration;
 import com.lootintegrations.loot.LootModifierManager;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -98,19 +99,30 @@ public final class NeverRolledTests {
     }
 
     /**
-     * Odds whose rolls gave an item once keep it, and odds none of whose rolls worked take nothing out,
-     * as they say nothing about what the table gives.
+     * Odds that give an item more than 0.1% of the time keep it; at 0.1% itself, under it or never, it's
+     * taken out. Odds none of whose rolls worked take nothing out, as they say nothing about the table.
      */
     public static void onlyRollsThatWorkedTakeItemsOut(GameTestHelper helper) {
         Set<ResourceLocation> read = Set.of(EYE, STICK);
-        LootOdds once = new LootOdds(NEVER, 5000, 0, List.of(new LootOdds.Row(new ItemStack(Items.STICK), 4999, 4999, 1, 1, Map.of()),
-                new LootOdds.Row(new ItemStack(Items.ENDER_EYE), 1, 1, 1, 1, Map.of())));
-        helper.assertTrue(LootIndex.neverRolled(read, once).isEmpty(), "an eye rolled once is taken out: " + LootIndex.neverRolled(read, once));
-        LootOdds never = new LootOdds(NEVER, 500, 0, List.of(new LootOdds.Row(new ItemStack(Items.STICK), 500, 500, 1, 1, Map.of())));
-        helper.assertTrue(LootIndex.neverRolled(read, never).equals(Set.of(EYE)), "500 rolls without an eye take out " + LootIndex.neverRolled(read, never));
+        LootOdds more = odds(2000, 3);
+        helper.assertTrue(LootIndex.tooRare(read, more).isEmpty(), "an eye 3 times in 2,000 is taken out: " + LootIndex.tooRare(read, more));
+        // 0.1% exactly, as 1 in 1,000 and as 2 in 2,000, under it, and never.
+        for (LootOdds rare : List.of(odds(1000, 1), odds(2000, 2), odds(5000, 1), odds(500, 0))) {
+            helper.assertTrue(LootIndex.tooRare(read, rare).equals(Set.of(EYE)),
+                    "an eye " + (rare.rows().size() > 1 ? rare.rows().get(1).hits() : 0) + " times in " + rare.rolls() + " takes out " + LootIndex.tooRare(read, rare));
+        }
         LootOdds failed = new LootOdds(NEVER, 0, 0, List.of(), 500);
-        helper.assertTrue(failed.unrollable() && LootIndex.neverRolled(read, failed).isEmpty(),
-                "rolls that all failed take out " + LootIndex.neverRolled(read, failed));
+        helper.assertTrue(failed.unrollable() && LootIndex.tooRare(read, failed).isEmpty(),
+                "rolls that all failed take out " + LootIndex.tooRare(read, failed));
         helper.succeed();
+    }
+
+    /** {@code rolls} rolls, each giving a stick, and an eye of ender in {@code eyes} of them, if any. */
+    private static LootOdds odds(int rolls, int eyes) {
+        List<LootOdds.Row> rows = new ArrayList<>(List.of(new LootOdds.Row(new ItemStack(Items.STICK), rolls, rolls, 1, 1, Map.of())));
+        if (eyes > 0) {
+            rows.add(new LootOdds.Row(new ItemStack(Items.ENDER_EYE), eyes, eyes, 1, 1, Map.of()));
+        }
+        return new LootOdds(NEVER, rolls, 0, rows);
     }
 }
