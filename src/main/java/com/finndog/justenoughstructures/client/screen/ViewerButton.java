@@ -58,7 +58,9 @@ public final class ViewerButton extends JesButton {
 
     /** Called as any screen opens or is resized: adds the button to a container screen, if a recipe viewer is installed. */
     public static void afterInit(Screen screen, Consumer<AbstractWidget> addWidget) {
-        if (!(screen instanceof AbstractContainerScreen<?> container) || !viewerInstalled()) {
+        // In creative the inventory switches to the creative one in its own init, so its after-init comes
+        // after the creative screen's, for a screen that never shows: only the shown screen gets the button.
+        if (!(screen instanceof AbstractContainerScreen<?> container) || !viewerInstalled() || Minecraft.getInstance().screen != screen) {
             return;
         }
         ClientState.load();
