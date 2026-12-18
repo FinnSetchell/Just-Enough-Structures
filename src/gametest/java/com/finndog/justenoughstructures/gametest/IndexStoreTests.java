@@ -356,6 +356,98 @@ public final class IndexStoreTests {
     }
 
     /**
+     * A start whose saved scan is still right but whose rolls aren't kept, as after any mod's update,
+     * as each mod's version is part of what they're kept under, sends an early index straight away, read
+     * from the saved scan, then the finished one once its tables are rolled again. Otherwise recipe
+     * viewers would have nothing to show for as long as the rolls take, which in a big pack is minutes.
+     * The test mod owns no structure, so its new version generates none again: only the rolls are made again.
+     */
+    public static void aSavedScanSendsAnEarlyIndexWhileItsTablesRoll(GameTestHelper helper) {
+        MinecraftServer server = helper.getLevel().getServer();
+        RegistryAccess registries = server.registryAccess();
+        Map<String, String> real = Map.copyOf(JustEnoughStructures.modVersions());
+        ServerPlayer player = TestPlayers.mock(helper);
+        List<Sent> sent = new CopyOnWriteArrayList<>();
+        JesNetwork.ServerSender before = JesNetwork.serverSender();
+        int[] stage = {0};
+        CompletableFuture<?>[] saved = new CompletableFuture<?>[1];
+        String[] verdict = {null};
+        LootIndexStore.stop();
+        forgetSaved(JustEnoughStructures.cacheDir().resolve("loot-index"), CacheKeys.scan());
+        LootIndexStore.refresh(server);
+        Pace pace = new Pace(server);
+        helper.succeedWhen(() -> {
+            if (stage[0] == 0) {
+                boolean ready = LootIndexStore.ready();
+                if (!ready) {
+                    pace.keep();
+                }
+                helper.assertTrue(ready, "the build from nothing isn't finished yet");
+                saved[0] = LootIndexStore.workSoFarDone();
+                stage[0] = 1;
+            }
+            if (stage[0] == 1) {
+                if (!saved[0].isDone()) {
+                    pace.keep();
+                }
+                helper.assertTrue(saved[0].isDone(), "the build from nothing is still saving what it found");
+                // As on the next start after the test mod's update: nothing kept in memory, the rolls' key changed.
+                LootIndexStore.stop();
+                Map<String, String> bumped = new TreeMap<>(real);
+                bumped.put(TEST_MOD, real.get(TEST_MOD) + "-bumped");
+                JustEnoughStructures.setModVersions(() -> bumped);
+                JesNetwork.setServerSender(recorder(player, registries, before, sent, progress -> {
+                }));
+                LootIndexStore.refresh(server);
+                JesServer.onRequestIndex(player);
+                stage[0] = 2;
+                helper.assertTrue(false, "the start after the test mod's update has only just begun");
+            }
+            if (stage[0] == 2) {
+                boolean ready = LootIndexStore.ready();
+                if (!ready) {
+                    pace.keep();
+                }
+                helper.assertTrue(ready, "the index isn't finished after the test mod's update");
+                List<Sent> indexes = sent.stream().filter(s -> s.index() != null).toList();
+                Set<ResourceLocation> stale = LootIndexStore.lastStale();
+                Set<ResourceLocation> rolled = LootIndexStore.lastToRoll();
+                if (stale == null || !stale.isEmpty()) {
+                    verdict[0] = "the test mod's update generated " + stale + " again, so this doesn't show a start that only rolls again";
+                } else if (rolled == null || rolled.isEmpty()) {
+                    verdict[0] = "the test mod's update rolled no table again, though the rolls are kept under every mod's version";
+                } else if (indexes.size() < 2 || !Boolean.TRUE.equals(indexes.get(0).early())
+                        || !Boolean.FALSE.equals(indexes.get(indexes.size() - 1).early())) {
+                    verdict[0] = "while " + rolled.size() + " tables were rolled again the player was sent " + described(sent)
+                            + ", marked early " + indexes.stream().map(Sent::early).toList() + ", not an early index first and the finished one last";
+                } else {
+                    JustEnoughStructures.LOGGER.info("In the test of a saved scan rolled again: an early index, then the finished one after {} tables were rolled",
+                            rolled.size());
+                }
+                JesNetwork.setServerSender(before);
+                JesServer.left(player);
+                JustEnoughStructures.setModVersions(() -> real);
+                // The index and the kept odds are brought back to the game as it is, not kept under the bumped version.
+                LootIndexStore.refresh(server);
+                stage[0] = 3;
+                helper.assertTrue(false, "the start after undoing the test mod's update has only just begun");
+            }
+            boolean back = LootIndexStore.ready();
+            if (back && saved[0] != null && stage[0] == 3) {
+                saved[0] = LootIndexStore.workSoFarDone();
+                stage[0] = 4;
+            }
+            if (!back || stage[0] != 4 || !saved[0].isDone()) {
+                pace.keep();
+            }
+            helper.assertTrue(back && stage[0] == 4 && saved[0].isDone(), "the index isn't up to date again after undoing the test mod's update");
+            if (verdict[0] != null) {
+                helper.assertTrue(false, verdict[0]);
+            }
+        });
+    }
+
+    /**
      * A changed input generates again only the structures made from it. The saved scan is changed as
      * if two files had changed since it was saved: a template only one structure places, and a pool
      * some structures share but not all. Only the structures made from them are generated again.

@@ -1784,6 +1784,12 @@ public final class JesGameTests {
         IndexStoreTests.aModsNewVersionRescansOnlyItsStructures(helper);
     }
 
+    // Builds the whole loot index, then starts again with its rolls not kept, so it runs on its own.
+    @GameTest(template = EMPTY_STRUCTURE, batch = "loot_index_rolled_again", timeoutTicks = 6000)
+    public void aSavedScanSendsAnEarlyIndexWhileItsTablesRoll(GameTestHelper helper) {
+        IndexStoreTests.aSavedScanSendsAnEarlyIndexWhileItsTablesRoll(helper);
+    }
+
     // Builds the whole loot index, then brings it up to date after a changed input, so it runs on its own.
     @GameTest(template = EMPTY_STRUCTURE, batch = "loot_index_inputs", timeoutTicks = 6000)
     public void aChangedInputRescansOnlyItsStructures(GameTestHelper helper) {
