@@ -1428,6 +1428,11 @@ public final class JesGameTests {
     }
 
     @GameTest(template = EMPTY_STRUCTURE)
+    public void viewerKnowsItShowsAnEarlyIndex(GameTestHelper helper) {
+        IndexArrivalTests.viewerKnowsItShowsAnEarlyIndex(helper);
+    }
+
+    @GameTest(template = EMPTY_STRUCTURE)
     public void earlyIndexIsHandedOverAtOnce(GameTestHelper helper) {
         IndexArrivalTests.earlyIndexIsHandedOverAtOnce(helper);
     }

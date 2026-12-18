@@ -49,6 +49,8 @@ public final class ScriptRun {
         if (folder == null || folder.isBlank() || mode.equals("gallery")) {
             return null;
         }
+        // Before the world is made, as a vanilla loot index takes seconds.
+        EarlyMarkScenario.holdIfPlayed(mode);
         return new ScriptRun(Path.of(folder), Boolean.parseBoolean(System.getProperty("jes.autoshot.hidden", "true")), mode);
     }
 

@@ -8,6 +8,7 @@ import static com.finndog.justenoughstructures.gametest.scripted.Director.until;
 
 import com.finndog.justenoughstructures.JustEnoughStructures;
 import com.finndog.justenoughstructures.client.ClientIndex;
+import com.finndog.justenoughstructures.compat.foundin.EarlyMark;
 import com.finndog.justenoughstructures.compat.foundin.FoundInRow;
 import com.finndog.justenoughstructures.compat.jei.JesJeiPlugin;
 import com.finndog.justenoughstructures.compat.rei.JesReiPlugin;
@@ -131,6 +132,7 @@ final class WaitingScenario {
                     first[0] = FoundInRow.waitingDrawn(since[0]);
                     expect(first[0] != null, "No waiting row was drawn on a saddle's page");
                     expectCount(first[0]);
+                    expect(!EarlyMark.drawnSince(since[0]), "A waiting row's page had the early results mark, with no index here");
                     JustEnoughStructures.LOGGER.info("The waiting row says \"{}\"", first[0]);
                     // A few more structures, so the count goes up.
                     ALLOWED.set(6);

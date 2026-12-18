@@ -111,10 +111,38 @@ public final class IndexArrivalTests {
         viewer.coming(early);
         helper.assertTrue(viewer.waitsForFinished(true, false), "a viewer about to load an early index took the next one sent, restarting its load");
         viewer.coming(null);
-        viewer.showing(early);
+        viewer.showing(early, true);
         helper.assertTrue(viewer.waitsForFinished(true, false), "a viewer showing an early index took the next one sent as the build went on");
         helper.assertFalse(viewer.waitsForFinished(false, false), "a viewer showing an early index didn't take the finished one");
         helper.assertFalse(viewer.waitsForFinished(true, true), "after a failed build, a viewer kept the first early index instead of the latest");
+        helper.succeed();
+    }
+
+    /**
+     * A viewer knows whether it shows an early index, for the mark on its pages: until it takes the
+     * finished one, or until a finished one comes that holds just what it shows, as then it takes
+     * nothing new. A finished one that differs, held back as EMI's reloads can be, leaves it early.
+     */
+    public static void viewerKnowsItShowsAnEarlyIndex(GameTestHelper helper) {
+        ShownIndex viewer = new ShownIndex();
+        helper.assertFalse(viewer.showsEarly(), "a viewer showing nothing showed an early index");
+        LootIndex early = index("diamond", Set.of());
+        viewer.showing(early, true);
+        helper.assertTrue(viewer.showsEarly(), "a viewer showing an early index didn't know it");
+        viewer.arrived(index("diamond", Set.of()), true);
+        helper.assertTrue(viewer.showsEarly(), "another early index arriving made the one shown finished");
+        viewer.arrived(index("emerald", Set.of()), false);
+        helper.assertTrue(viewer.showsEarly(), "a finished index that differs, not yet taken, made the one shown finished");
+        viewer.showing(index("emerald", Set.of()), false);
+        helper.assertFalse(viewer.showsEarly(), "a viewer that took the finished index still showed an early one");
+
+        viewer.showing(early, true);
+        viewer.arrived(index("diamond", Set.of()), false);
+        helper.assertTrue(!viewer.isNew(index("diamond", Set.of())) && !viewer.showsEarly(),
+                "a finished index holding just what the early one did left the viewer showing an early one");
+        viewer.showing(early, true);
+        viewer.showing(null, true);
+        helper.assertFalse(viewer.showsEarly(), "a viewer showing nothing showed an early index");
         helper.succeed();
     }
 
@@ -144,7 +172,7 @@ public final class IndexArrivalTests {
         helper.assertTrue(!shown.isNew(null), "no index at all was one to take");
         helper.assertTrue(shown.isNew(index) && shown.shown() == null, "a viewer showing no index wouldn't take one");
 
-        shown.showing(index);
+        shown.showing(index, false);
         LootIndex again = index("diamond", Set.of());
         helper.assertTrue(again != index && again.equals(index), "the copy of the index isn't a separate, equal one, so this shows nothing");
         helper.assertTrue(!shown.isNew(again) && shown.shown() == index, "the same index, sent again, was taken again");
@@ -158,11 +186,11 @@ public final class IndexArrivalTests {
         helper.assertTrue(!shown.isNew(index("emerald", Set.of())) && !shown.isNew(again), "an index on its way, or the one shown, was taken again");
         helper.assertTrue(shown.isNew(index("gold_ingot", Set.of())), "a third index wasn't taken while another was on its way");
         shown.coming(null);
-        shown.showing(changed);
+        shown.showing(changed, false);
         helper.assertTrue(shown.isNew(again) && !shown.isNew(index("emerald", Set.of())), "after the load, the old index wasn't taken or the loaded one was");
 
         // A viewer that has restarted shows no index, so even the same one is to be taken.
-        shown.showing(null);
+        shown.showing(null, false);
         helper.assertTrue(shown.isNew(index("emerald", Set.of())), "a viewer that had restarted wouldn't take the index it had before");
         helper.succeed();
     }
