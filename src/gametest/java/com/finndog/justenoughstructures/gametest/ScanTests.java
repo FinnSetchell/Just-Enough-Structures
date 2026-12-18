@@ -8,13 +8,19 @@ import com.finndog.justenoughstructures.loot.LootIndex;
 import com.finndog.justenoughstructures.loot.StructureScan;
 import com.finndog.justenoughstructures.loot.StructureScanner;
 import com.finndog.justenoughstructures.mixin.StructureTemplateAccessor;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import java.lang.reflect.Constructor;
+import java.lang.reflect.Method;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
 import net.minecraft.core.Registry;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -212,6 +218,38 @@ public final class ScanTests {
         helper.assertTrue(!dropped.isEmpty(), "the spawner rooms' trial spawners drop nothing");
         List<String> lost = dropped.stream().filter(table -> !tables.contains(ResourceLocation.tryParse(table))).toList();
         helper.assertTrue(lost.isEmpty(), "loot the spawner rooms drop isn't in the trial chambers' scan: " + lost);
+        helper.succeed();
+    }
+
+    /**
+     * A pool alias of a type from another mod is followed too, to every pool it names or names a tag of.
+     * Lithostitched gives the trial chambers aliases of its own that name tags of pools, and the scan
+     * of a pack with it knew 4 of their 14 spawner rooms. Read from the aliases as Lithostitched 1.8.0
+     * writes them, whose own list of the pools they can stand for is empty.
+     */
+    public static void aliasesOfOtherModsAreFollowed(GameTestHelper helper) {
+        JsonObject structure = JsonParser.parseString("""
+                {"type": "minecraft:jigsaw", "pool_aliases": [
+                  {"type": "lithostitched:internal/random_entries", "aliases": ["minecraft:trial_chambers/spawner/contents/ranged"],
+                   "pools": ["#justenoughstructures_gametest:alias_targets"]},
+                  {"type": "lithostitched:internal/random_entries", "aliases": ["minecraft:trial_chambers/spawner/contents/melee"],
+                   "pools": ["minecraft:bastion/starts"], "weight": 2, "note": "Not a pool!"}]}
+                """).getAsJsonObject();
+        Set<ResourceLocation> found = new TreeSet<>();
+        try {
+            Class<?> scans = Class.forName("com.finndog.justenoughstructures.loot.PoolScan");
+            Constructor<?> make = scans.getDeclaredConstructor(MinecraftServer.class);
+            make.setAccessible(true);
+            Object scan = make.newInstance(helper.getLevel().getServer());
+            Method aliases = Arrays.stream(scans.getDeclaredMethods()).filter(m -> m.getName().equals("aliasTargets")).findFirst().orElseThrow();
+            aliases.setAccessible(true);
+            Consumer<ResourceLocation> out = found::add;
+            aliases.invoke(scan, structure, out);
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException(e);
+        }
+        Set<ResourceLocation> expected = new TreeSet<>(List.of(Ids.parse("village/plains/houses"), Ids.parse("village/desert/houses"), Ids.parse("bastion/starts")));
+        helper.assertTrue(found.equals(expected), "the aliases were followed to " + found + ", not " + expected);
         helper.succeed();
     }
 

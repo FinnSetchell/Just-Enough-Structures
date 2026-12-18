@@ -36,6 +36,7 @@ import net.minecraft.nbt.Tag;
 import net.minecraft.resources.RegistryOps;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.tags.TagKey;
 import net.minecraft.world.level.levelgen.structure.Structure;
 import net.minecraft.world.level.levelgen.structure.pools.StructureTemplatePool;
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructureProcessorList;
@@ -262,18 +263,43 @@ final class PoolScan {
     }
 
     /** The pools a structure's pool aliases can stand for, wherever its JSON lists them. */
-    private static void aliasTargets(JsonElement json, Consumer<ResourceLocation> out) {
+    private void aliasTargets(JsonElement json, Consumer<ResourceLocation> out) {
         if (json instanceof JsonArray array) {
             array.forEach(e -> aliasTargets(e, out));
         } else if (json instanceof JsonObject object) {
             for (Map.Entry<String, JsonElement> e : object.entrySet()) {
                 if (e.getKey().equals("pool_aliases")) {
-                    // A direct alias names its "target"; a random one lists them under "data".
-                    strings(e.getValue(), "target", out);
-                    strings(e.getValue(), "data", out);
+                    poolsNamed(e.getValue(), out);
                 } else {
                     aliasTargets(e.getValue(), out);
                 }
+            }
+        }
+    }
+
+    /**
+     * Every pool, or tag of pools, named anywhere in some aliases. The game's own alias types name their
+     * pools as "target" or "data", but other mods' types have keys of their own: Lithostitched replaces the
+     * trial chambers' aliases with ones that name tags of pools, and whose own list of the pools they can
+     * stand for is empty. The aliases' own names and types aren't pools, so they're left out.
+     */
+    private void poolsNamed(JsonElement json, Consumer<ResourceLocation> out) {
+        if (json instanceof JsonArray array) {
+            array.forEach(e -> poolsNamed(e, out));
+        } else if (json instanceof JsonObject object) {
+            object.entrySet().forEach(e -> poolsNamed(e.getValue(), out));
+        } else if (json.isJsonPrimitive() && json.getAsJsonPrimitive().isString()) {
+            Registry<StructureTemplatePool> registry = server.registryAccess().registryOrThrow(Registries.TEMPLATE_POOL);
+            String value = json.getAsString();
+            ResourceLocation id = ResourceLocation.tryParse(value.startsWith("#") ? value.substring(1) : value);
+            if (id == null) {
+                return;
+            }
+            if (value.startsWith("#")) {
+                Regs.tag(registry, TagKey.create(Registries.TEMPLATE_POOL, id))
+                        .ifPresent(pools -> pools.forEach(pool -> pool.unwrapKey().ifPresent(key -> out.accept(Ids.of(key)))));
+            } else if (Regs.value(registry, id) != null) {
+                out.accept(id);
             }
         }
     }

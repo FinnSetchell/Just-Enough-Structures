@@ -1672,6 +1672,11 @@ public final class JesGameTests {
         ScanTests.piecesBehindPoolAliasesAreScanned(helper);
     }
 
+    @GameTest(template = EMPTY_STRUCTURE)
+    public void aliasesOfOtherModsAreFollowed(GameTestHelper helper) {
+        ScanTests.aliasesOfOtherModsAreFollowed(helper);
+    }
+
     // Loads the lava basin again with a patch, so it runs on its own rather than alongside other tests.
     @GameTest(template = EMPTY_STRUCTURE, batch = "spawner_switch", timeoutTicks = 1200)
     public void switchedSpawnersAreCaptured(GameTestHelper helper) {
