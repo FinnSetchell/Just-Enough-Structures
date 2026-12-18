@@ -37,6 +37,7 @@ public final class EarlyMark {
     private static volatile long drawnAt;
     private static volatile long tooltipAt;
     private static volatile int[] drawnWhere;
+    private static volatile String tooltipKey;
 
     private EarlyMark() {
     }
@@ -76,11 +77,13 @@ public final class EarlyMark {
     /** The tooltip, drawn from the screen's corner so it stays on screen as other tooltips do. */
     private static void tooltip(GuiGraphics g, float[] origin, double mouseX, double mouseY) {
         Font font = Minecraft.getInstance().font;
-        List<FormattedCharSequence> lines = font.split(Component.translatable("viewer.justenoughstructures.early"), TOOLTIP_WIDTH);
+        String key = "viewer.justenoughstructures.early";
+        List<FormattedCharSequence> lines = font.split(Component.translatable(key), TOOLTIP_WIDTH);
         Gui.push(g);
         Gui.translate(g, -origin[0], -origin[1]);
         g.renderTooltip(font, lines, Math.round(origin[0] + (float) mouseX), Math.round(origin[1] + (float) mouseY));
         Gui.pop(g);
+        tooltipKey = key;
         tooltipAt = System.nanoTime();
     }
 
@@ -92,6 +95,11 @@ public final class EarlyMark {
     /** Whether the mark's tooltip has been drawn since {@code nanos}. Test hook for the scripted scenarios. */
     public static boolean tooltipSince(long nanos) {
         return tooltipAt != 0 && tooltipAt - nanos > 0;
+    }
+
+    /** The lang key of the tooltip's text when it was last drawn, or null if it never has been. Test hook for the scripted scenarios. */
+    public static String tooltipKey() {
+        return tooltipKey;
     }
 
     /** The middle of the mark on screen when it was last drawn, or null if it never has been. Test hook for the scripted scenarios. */

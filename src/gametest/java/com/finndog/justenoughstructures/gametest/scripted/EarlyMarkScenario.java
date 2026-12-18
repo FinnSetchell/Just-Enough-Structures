@@ -148,6 +148,8 @@ final class EarlyMarkScenario {
                 .then(shoot("m02_" + viewer + "_early_tooltip"))
                 .then(run(() -> {
                     expect(EarlyMark.tooltipSince(since[0]), "The early results mark's tooltip didn't show with the mouse on it");
+                    expect("viewer.justenoughstructures.early".equals(EarlyMark.tooltipKey()),
+                            "The early results mark's tooltip says " + EarlyMark.tooltipKey() + ", not that the full list is still building");
                     expect(ClientIndex.indexFilling(), "The finished index came before the early page could be looked at");
                 }));
 
@@ -176,6 +178,20 @@ final class EarlyMarkScenario {
                         expect(EarlyMark.drawnSince(since[0]) == differs, differs
                                 ? "The early results mark went while EMI, its reloads held, still showed the early index"
                                 : "The early results mark stayed though the finished index holds just what EMI shows");
+                        since[0] = System.nanoTime();
+                    }));
+            // With the finished index held from EMI, the mark's tooltip says the full list is ready.
+            d.then(moveTo(EarlyMark::where, 10))
+                    .then(pause(20))
+                    .then(shoot("m03b_emi_held_tooltip"))
+                    .then(run(() -> {
+                        if (EarlyMark.drawnSince(since[0])) {
+                            expect(EmiHold.behind(), "EMI wasn't behind with the finished index held");
+                            expect(EarlyMark.tooltipSince(since[0]), "The early results mark's tooltip didn't show with the mouse on it while held");
+                            expect("viewer.justenoughstructures.early.held".equals(EarlyMark.tooltipKey()),
+                                    "With the finished index held from EMI the mark's tooltip says " + EarlyMark.tooltipKey() + ", not that the full list is ready");
+                            JustEnoughStructures.LOGGER.info("Early results mark: held tooltip shown");
+                        }
                         EmiHold.set(holdBefore[0]);
                         mc.setScreen(null);
                     }));
