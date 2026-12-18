@@ -83,6 +83,8 @@ final class EmiHoldScenario {
                     EmiHold.set(false);
                     ChestLootTabs.choose(ChestLoot.BOTH);
                 }))
+                // A game with nothing saved builds its first index for a while: EMI takes the finished one.
+                .then(until(JesEmiPlugin::showsLatestIndex, 20 * 60 * 20))
                 .then(settled())
                 .then(run(() -> expect(JesEmiPlugin.showsLatestIndex(), "EMI didn't show the newest loot index to start with", before)));
 
