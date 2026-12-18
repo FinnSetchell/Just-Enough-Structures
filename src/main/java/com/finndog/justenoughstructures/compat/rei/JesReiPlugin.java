@@ -144,6 +144,11 @@ public class JesReiPlugin implements REIClientPlugin {
                 && ClientIndex.chestItems().contains(BuiltInRegistries.ITEM.getKey(stack.getItem()));
     }
 
+    /** Whether REI shows an early loot index, so its pages say more is coming. */
+    static boolean showsEarly() {
+        return INDEX.showsEarly();
+    }
+
     /** Whether REI has the structures to show. Test hook for the scripted scenarios. */
     public static boolean ready() {
         return !all.isEmpty();
@@ -178,13 +183,14 @@ public class JesReiPlugin implements REIClientPlugin {
 
     /** Forgets the index and rows of the world left. */
     private static void forget() {
-        INDEX.showing(null);
+        INDEX.showing(null, false);
         INDEX.coming(null);
         all = List.of();
         byItem = Map.of();
     }
 
     private static void arrived(LootIndex index) {
+        INDEX.arrived(index, ClientIndex.indexEarly());
         if (!INDEX.isNew(index)) {
             return;
         }
@@ -201,6 +207,6 @@ public class JesReiPlugin implements REIClientPlugin {
         grouped.replaceAll((item, list) -> List.copyOf(list));
         byItem = grouped;
         all = displays;
-        INDEX.showing(index);
+        INDEX.showing(index, ClientIndex.indexEarly());
     }
 }

@@ -93,7 +93,7 @@ public final class JesJeiPlugin implements IModPlugin {
     public void onRuntimeAvailable(IJeiRuntime jeiRuntime) {
         runtime = jeiRuntime;
         shown = List.of();
-        INDEX.showing(null);
+        INDEX.showing(null, false);
         hiddenOthers.clear();
         hiddenOwn = false;
         if (!listening) {
@@ -130,7 +130,7 @@ public final class JesJeiPlugin implements IModPlugin {
     public void onRuntimeUnavailable() {
         runtime = null;
         shown = List.of();
-        INDEX.showing(null);
+        INDEX.showing(null, false);
         hiddenOthers.clear();
         hiddenOwn = false;
     }
@@ -173,6 +173,11 @@ public final class JesJeiPlugin implements IModPlugin {
         }
     }
 
+    /** Whether JEI shows an early loot index, so its pages say more is coming. */
+    static boolean showsEarly() {
+        return INDEX.showsEarly();
+    }
+
     /** Whether JEI shows rows from a loot index. Test hook for the scripted scenarios. */
     public static boolean ready() {
         return runtime != null && INDEX.shown() != null;
@@ -203,12 +208,13 @@ public final class JesJeiPlugin implements IModPlugin {
      * of those and then waits for the finished one, as each set of rows it replaces stays hidden in it.
      */
     private static void show(LootIndex index) {
+        INDEX.arrived(index, ClientIndex.indexEarly());
         if (INDEX.waitsForFinished(ClientIndex.indexEarly(), ClientIndex.indexFailed())) {
             return;
         }
         if (runtime != null && INDEX.isNew(index)) {
             replace(FoundInRecipe.fromIndex(index, StructureNames::structure));
-            INDEX.showing(index);
+            INDEX.showing(index, ClientIndex.indexEarly());
         }
     }
 

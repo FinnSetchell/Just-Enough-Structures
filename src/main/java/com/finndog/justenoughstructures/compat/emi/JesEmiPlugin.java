@@ -105,13 +105,14 @@ public final class JesEmiPlugin implements EmiPlugin {
                 registry.removeRecipes(JesEmiPlugin::otherChestLoot);
             }
             if (!ChestLootTabs.showsOwn()) {
-                INDEX.showing(null);
+                INDEX.showing(null, false);
                 waitingRows = 0;
                 tableRows = 0;
                 return;
             }
             LootIndex index = ClientIndex.awaitIndex(INDEX_WAIT_MS, FIRST_INDEX_WAIT_MS);
-            INDEX.showing(index);
+            // Read after the index, so it's this index's or a later one's.
+            INDEX.showing(index, ClientIndex.indexEarly());
             // Waiting rows only come with a load: reloading EMI for them would take longer than many
             // indexes take to arrive.
             List<FoundInRecipe> recipes = index != null ? FoundInRecipe.fromIndex(index, StructureNames::structure)
@@ -221,6 +222,7 @@ public final class JesEmiPlugin implements EmiPlugin {
     }
 
     private static void arrived(LootIndex index) {
+        INDEX.arrived(index, ClientIndex.indexEarly());
         // With JES's rows left out, an index changes nothing.
         if (!ChestLootTabs.showsOwn()) {
             return;
@@ -244,6 +246,11 @@ public final class JesEmiPlugin implements EmiPlugin {
             return;
         }
         reload(index);
+    }
+
+    /** Whether EMI shows an early loot index, so its pages say more is coming. */
+    static boolean showsEarly() {
+        return INDEX.showsEarly();
     }
 
     /** The loot index EMI last loaded with, or null. Test hook for the scripted scenarios. */

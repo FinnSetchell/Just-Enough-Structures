@@ -4,6 +4,7 @@ package com.finndog.justenoughstructures.compat.rei;
 //~ !identifier
 
 import com.finndog.justenoughstructures.client.screen.Gui;
+import com.finndog.justenoughstructures.compat.foundin.EarlyMark;
 import com.finndog.justenoughstructures.compat.foundin.FoundInRecipe;
 import com.finndog.justenoughstructures.compat.foundin.FoundInRow;
 import com.mojang.blaze3d.platform.InputConstants;
@@ -95,7 +96,9 @@ final class FoundInReiCategory implements DisplayCategory<FoundInDisplay> {
             }
             Gui.push(g);
             Gui.translate(g, bounds.x, bounds.y);
-            FoundInRow.draw(g, recipe, mouseX - bounds.x, mouseY - bounds.y, REIRuntime.getInstance().isDarkThemeEnabled());
+            boolean dark = REIRuntime.getInstance().isDarkThemeEnabled();
+            FoundInRow.draw(g, recipe, mouseX - bounds.x, mouseY - bounds.y, dark);
+            EarlyMark.underRow(g, JesReiPlugin.showsEarly(), mouseX - bounds.x, mouseY - bounds.y, PAD, dark);
             Gui.pop(g);
             if (containsMouse(mouseX, mouseY)) {
                 Tooltip.create(new Point(mouseX, mouseY), FoundInRow.tooltip(recipe)).queue();

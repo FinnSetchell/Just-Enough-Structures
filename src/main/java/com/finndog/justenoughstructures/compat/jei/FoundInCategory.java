@@ -1,6 +1,7 @@
 package com.finndog.justenoughstructures.compat.jei;
 
 import com.finndog.justenoughstructures.client.FoundIn;
+import com.finndog.justenoughstructures.compat.foundin.EarlyMark;
 import com.finndog.justenoughstructures.compat.foundin.FoundInRecipe;
 import com.finndog.justenoughstructures.compat.foundin.FoundInRow;
 import com.mojang.blaze3d.platform.InputConstants;
@@ -91,6 +92,7 @@ final class FoundInCategory implements IRecipeCategory<FoundInRecipe> {
     @Override
     public void draw(FoundInRecipe recipe, IRecipeSlotsView slots, GuiGraphics g, double mouseX, double mouseY) {
         FoundInRow.draw(g, recipe, mouseX, mouseY, false);
+        EarlyMark.underRow(g, JesJeiPlugin.showsEarly(), mouseX, mouseY, 0, false);
     }
 
     //? if >=26.1 {

@@ -2,6 +2,7 @@ package com.finndog.justenoughstructures.compat.emi;
 
 import com.finndog.justenoughstructures.JustEnoughStructures;
 import com.finndog.justenoughstructures.client.FoundIn;
+import com.finndog.justenoughstructures.compat.foundin.EarlyMark;
 import com.finndog.justenoughstructures.compat.foundin.FoundInRecipe;
 import com.finndog.justenoughstructures.compat.foundin.FoundInRow;
 import com.mojang.blaze3d.platform.InputConstants;
@@ -112,6 +113,8 @@ final class FoundInEmiRecipe implements EmiRecipe {
 
     /** The structure's part of the row, which EMI hands mouse positions from the recipe's corner. */
     private static final class Row extends Widget {
+        // How far EMI's frame around a recipe reaches past it.
+        private static final int FRAME = 4;
         private final FoundInRecipe recipe;
 
         Row(FoundInRecipe recipe) {
@@ -131,6 +134,7 @@ final class FoundInEmiRecipe implements EmiRecipe {
                 firstRow = new int[]{(int) corner.x() + 30, (int) corner.y() + FoundInRow.HEIGHT / 2};
             }
             FoundInRow.draw(g, recipe, mouseX, mouseY, false);
+            EarlyMark.underRow(g, JesEmiPlugin.showsEarly(), mouseX, mouseY, FRAME, false);
         }
 
         @Override

@@ -440,7 +440,7 @@ public final class Gui {
      * colour at a quarter brightness, as vanilla shadows button text. On a light panel, where the icon is
      * dark, it's a soft translucent black, so the icon stands out on any panel a pack draws.
      */
-    static void icon(GuiGraphics g, ResourceLocation texture, int x, int y, int w, int h, int colour, boolean onButton) {
+    public static void icon(GuiGraphics g, ResourceLocation texture, int x, int y, int w, int h, int colour, boolean onButton) {
         int shadow = onButton ? (colour & 0xFCFCFC) >> 2 | colour & 0xFF000000
                 : (int) (SOFT_SHADOW_ALPHA * ((colour >>> 24) / 255f)) << 24;
         tinted(g, texture, x + 1, y + 1, w, h, shadow);
@@ -547,6 +547,16 @@ public final class Gui {
         /*g.pose().scale(scale, scale);
         *///?} else {
         g.pose().scale(scale, scale, 1);
+        //?}
+    }
+
+    /** Where the point that's drawn at 0, 0 now is on screen, as x and y. */
+    public static float[] origin(GuiGraphics g) {
+        //? if >=26.1 {
+        /*return new float[]{g.pose().m20(), g.pose().m21()};
+        *///?} else {
+        org.joml.Matrix4f pose = g.pose().last().pose();
+        return new float[]{pose.m30(), pose.m31()};
         //?}
     }
 

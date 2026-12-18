@@ -1126,6 +1126,7 @@
   "viewer.justenoughstructures.unknown_chance": "Its loot couldn't be rolled, so the chance isn't known",
   "viewer.justenoughstructures.open": "Click to open it in the structure browser",
   "viewer.justenoughstructures.indexing_count": "Looking through every structure's loot... %s of %s",
+  "viewer.justenoughstructures.early": "Early results while the full loot list builds. It'll be ready in a few minutes.",
 
   "_comment.explorers_compass": "Explorer's Compass",
   "screen.justenoughstructures.field.compass": "Your compass",

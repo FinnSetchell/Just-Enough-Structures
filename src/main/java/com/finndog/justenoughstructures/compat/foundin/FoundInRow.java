@@ -47,6 +47,8 @@ public final class FoundInRow {
     // The text a waiting row last drew and when, for the scripted scenarios.
     private static volatile String waitingDrawn;
     private static volatile long waitingDrawnAt;
+    // When a structure's row was last drawn, for the scripted scenarios.
+    private static volatile long rowDrawnAt;
 
     private FoundInRow() {
     }
@@ -63,6 +65,7 @@ public final class FoundInRow {
             drawWaiting(g, font, text);
             return;
         }
+        rowDrawnAt = System.nanoTime();
         String chance = recipe.isTable() ? "" : recipe.onlyPlaced() ? FoundIn.placedText()
                 : FoundIn.percent(FoundIn.chance(recipe.item().getItem(), recipe.tables()));
         int chanceX = WIDTH - 22 - font.width(chance);
@@ -103,6 +106,11 @@ public final class FoundInRow {
     /** The text a waiting row last drew, or null if none has been since {@code nanos}. Test hook for the scripted scenarios. */
     public static String waitingDrawn(long nanos) {
         return waitingDrawn != null && waitingDrawnAt - nanos >= 0 ? waitingDrawn : null;
+    }
+
+    /** Whether a structure's row has been drawn since {@code nanos}. Test hook for the scripted scenarios. */
+    public static boolean rowDrawnSince(long nanos) {
+        return rowDrawnAt != 0 && rowDrawnAt - nanos > 0;
     }
 
     /** Whether a point is over the structure's part of the row, which opens it when clicked. */

@@ -16,15 +16,35 @@ import com.finndog.justenoughstructures.loot.LootIndex;
 public final class ShownIndex {
     private volatile LootIndex shown;
     private volatile LootIndex coming;
+    private volatile boolean shownEarly;
 
     /** Whether {@code index} is one to take: there is one, and it's neither the one shown nor the one on its way. */
     public boolean isNew(LootIndex index) {
         return index != null && !index.equals(shown) && !index.equals(coming);
     }
 
-    /** The viewer now shows {@code index}, or no index for null, as after it restarts. */
-    public void showing(LootIndex index) {
+    /**
+     * The viewer now shows {@code index}, or no index for null, as after it restarts. {@code early}:
+     * it's an early index, with the finished one still to come.
+     */
+    public void showing(LootIndex index, boolean early) {
         shown = index;
+        shownEarly = index != null && early;
+    }
+
+    /**
+     * An index has come from the server. A finished one that holds what the viewer shows makes that
+     * finished too, as the viewer has no reason to take it again.
+     */
+    public void arrived(LootIndex index, boolean early) {
+        if (!early && index != null && index.equals(shown)) {
+            shownEarly = false;
+        }
+    }
+
+    /** Whether the viewer shows an early index, so its pages say more is coming. */
+    public boolean showsEarly() {
+        return shownEarly;
     }
 
     /**
