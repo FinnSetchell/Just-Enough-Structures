@@ -280,6 +280,15 @@ final class ToolsSearchScenario {
                 }))
                 .then(until(() -> asked.stream().allMatch(CompletableFuture::isDone), WAIT))
                 .then(run(() -> answered(asked, "putting the chest and spawner back")));
+        // A check that fails part way still puts them back, or the next start of a kept game folder
+        // finds the bastion changed and sends a new loot index, which reloads EMI (emi_once).
+        d.ifStopped(() -> {
+            if (changedChest[0] != null) {
+                PackToolsRequests.containerAction(changedChest[0].template(), changedChest[0].pos(), null);
+                PackToolsRequests.undoSpawner(changedSpawner[0].template(), changedSpawner[0].pos());
+            }
+            onServer(mc, () -> SpawnerPatches.remove(ORPHAN.template(), ORPHAN.pos()));
+        });
         return d;
     }
 

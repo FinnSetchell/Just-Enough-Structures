@@ -93,6 +93,18 @@ public final class Director {
         return this;
     }
 
+    /** What puts back what the script changed, run if it stops before its end. */
+    private final List<Runnable> putBacks = new ArrayList<>();
+
+    /**
+     * Runs {@code putBack} if the script fails or runs out of time while played in a suite, so what it
+     * changed doesn't carry over into later scripts, or into the next start of a kept game folder.
+     */
+    public Director ifStopped(Runnable putBack) {
+        putBacks.add(putBack);
+        return this;
+    }
+
     boolean done() {
         return current == null && next >= actions.size();
     }
@@ -137,6 +149,16 @@ public final class Director {
             JustEnoughStructures.LOGGER.info("SUITE {} {}", name, result);
             if (d.innerFailure != null && !(d.innerFailure instanceof UnsupportedOperationException)) {
                 JustEnoughStructures.LOGGER.error("SUITE {} failed", name, d.innerFailure);
+            }
+            if (d.inner != null && !d.inner.done()) {
+                for (Runnable putBack : d.inner.putBacks) {
+                    try {
+                        putBack.run();
+                        JustEnoughStructures.LOGGER.info("SUITE {} stopped early, so what it changed is put back", name);
+                    } catch (RuntimeException e) {
+                        JustEnoughStructures.LOGGER.error("SUITE {} couldn't put back what it changed", name, e);
+                    }
+                }
             }
             d.inner = null;
             return true;
