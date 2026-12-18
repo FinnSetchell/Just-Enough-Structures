@@ -27,6 +27,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
@@ -266,7 +267,7 @@ final class ToolsSearchScenario {
                 .then(run(() -> all[0] = tools(mc).listed()))
                 .then(run(() -> tools(mc).typeSearch("bastion")))
                 .then(pause(10))
-                .then(run(() -> expect(mc, ours, "Structures, searched for bastion", 1)))
+                .then(run(() -> bastions(mc)))
                 .then(run(() -> atMost(mc, "Structures", all[0], "bastion")))
                 .then(shoot("ts07_structures"))
                 // Your edits has a list and a search of its own, empty after the others were searched.
@@ -364,6 +365,17 @@ final class ToolsSearchScenario {
     }
 
     /** That a query left fewer rows than there were, with some there to leave out. */
+    /** The vanilla bastion and no more than the pack's other structures with bastion in their name or id, as mods add their own. */
+    private static void bastions(Minecraft mc) {
+        long pack = mc.getSingleplayerServer().registryAccess().registryOrThrow(Registries.STRUCTURE).keySet().stream()
+                .filter(id -> id.toString().contains("bastion") || StructureNames.structure(id).toLowerCase(Locale.ROOT).contains("bastion"))
+                .count();
+        int listed = tools(mc).listed();
+        if (listed < 1 || listed > pack) {
+            throw new IllegalStateException("Structures, searched for bastion: the list showed " + listed + " rows, not 1 to the " + pack + " the pack has");
+        }
+    }
+
     private static void atMost(Minecraft mc, String what, int before, String query) {
         int listed = tools(mc).listed();
         if (before > 1 && listed >= before) {
