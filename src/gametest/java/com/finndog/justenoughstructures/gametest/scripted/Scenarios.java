@@ -110,6 +110,7 @@ public final class Scenarios {
             case "emi_early" -> EmiScenario.early(mc);
             case "emi_quiet" -> EmiScenario.quiet(mc);
             case "emi_first" -> EmiScenario.first(mc);
+            case "emi_hold" -> EmiHoldScenario.build(mc);
             case "jei_same" -> JeiIndexScenario.same(mc);
             case "jei_reload" -> JeiIndexScenario.reload(mc);
             case "index_filling" -> IndexFillingScenario.build(mc);
