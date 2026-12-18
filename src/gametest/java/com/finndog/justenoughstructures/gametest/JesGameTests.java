@@ -1335,8 +1335,8 @@ public final class JesGameTests {
     }
 
     @GameTest(template = EMPTY_STRUCTURE, timeoutTicks = 400)
-    public void indexLeavesOutWhatRollsNeverGive(GameTestHelper helper) {
-        NeverRolledTests.indexLeavesOutWhatRollsNeverGive(helper);
+    public void indexLeavesOutRareLoot(GameTestHelper helper) {
+        NeverRolledTests.indexLeavesOutRareLoot(helper);
     }
 
     @GameTest(template = EMPTY_STRUCTURE)

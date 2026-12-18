@@ -6,6 +6,8 @@ import com.finndog.justenoughstructures.loot.LootIndex;
 import com.finndog.justenoughstructures.loot.LootOdds;
 import com.finndog.justenoughstructures.loot.StructureScan;
 import com.finndog.justenoughstructures.server.LootIndexStore;
+import com.lootintegrations.loot.GlobalLootModifierIntegration;
+import com.lootintegrations.loot.LootModifierManager;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -17,9 +19,10 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 
 /**
- * An item a loot table names but rolling it never gives, like one a loot modifier adds only where the
- * rolls can't reach, isn't in the loot index, so Found in leaves the structure out, as the structure's
- * own loot list does. An item rolling gave at all stays, however rare.
+ * Found in leaves a structure out for an item its loot gives at most 0.1% of the time, never included,
+ * as most players don't need to know of it: the loot index leaves the item out of the tables that give
+ * it that rarely, going by the odds the structure's own loot list shows. An item one of the
+ * structure's tables gives more often stays.
  */
 public final class NeverRolledTests {
     private static final ResourceLocation STRUCTURE = Ids.of("justenoughstructures_gametest", "never_rolled_tower");
@@ -27,39 +30,59 @@ public final class NeverRolledTests {
     private static final ResourceLocation NEVER = Ids.of("justenoughstructures_gametest", "chests/never_rolled");
     /** A diamond once in 5,000 rolls. */
     private static final ResourceLocation RARE = Ids.of("justenoughstructures_gametest", "chests/rare_loot");
+    /** A diamond once in 1,000 rolls, 0.1% itself, and an emerald twice in 1,000. */
+    private static final ResourceLocation CUT = Ids.of("justenoughstructures_gametest", "chests/found_in_cut");
+    /**
+     * A stick, with what Loot Integrations picks from {@link #SOURCE} added, as Integrated Villages'
+     * Pirate Village chests get End Remastered's eyes through its categories. Its picks come from a
+     * source rolled again only every few ticks, so JES's rolls of the chest hardly ever see them, and
+     * the chest's loot list doesn't show them; the stand-in for Loot Integrations adds none.
+     */
+    private static final ResourceLocation INTEGRATED = Ids.of("justenoughstructures_gametest", "chests/integrated_chest");
+    /** An eye of ender 30% of the time, as End Remastered adds its eyes to vanilla chests. */
+    private static final ResourceLocation SOURCE = Ids.of("justenoughstructures_gametest", "chests/integrated_source");
     private static final ResourceLocation EYE = Ids.parse("ender_eye");
     private static final ResourceLocation STICK = Ids.parse("stick");
     private static final ResourceLocation DIAMOND = Ids.parse("diamond");
+    private static final ResourceLocation EMERALD = Ids.parse("emerald");
 
     private NeverRolledTests() {
     }
 
     /**
-     * After the loot index's rolls, the eye is out of the index and its Found in rows, and kept with
-     * the scan, so a later start's index leaves it out too. The stick and the rare diamond stay.
+     * After the loot index's rolls, the eyes and both diamonds are out of the index and its Found in
+     * rows, and kept out with the scan, so a later start's index leaves them out too. The stick and
+     * the emerald stay.
      */
-    public static void indexLeavesOutWhatRollsNeverGive(GameTestHelper helper) {
+    public static void indexLeavesOutRareLoot(GameTestHelper helper) {
         MinecraftServer server = helper.getLevel().getServer();
-        StructureScan scan = StructureScan.of(Map.of(STRUCTURE, Set.of(NEVER, RARE)), Map.of(), Map.of(), Set.of(), Map.of(), Map.of(), "", Map.of());
-        LootIndex before = LootIndex.of(server, scan);
-        helper.assertTrue(before.itemsByTable().getOrDefault(NEVER, Set.of()).containsAll(Set.of(EYE, STICK)),
-                "reading " + NEVER + " lists " + before.itemsByTable().get(NEVER) + ", not the eye and the stick, so this test shows nothing");
+        StructureScan scan = StructureScan.of(Map.of(STRUCTURE, Set.of(NEVER, RARE, CUT, INTEGRATED)), Map.of(), Map.of(), Set.of(), Map.of(), Map.of(), "", Map.of());
+        Map<ResourceLocation, List<GlobalLootModifierIntegration>> map = LootModifierManager.lootOptionsMap;
+        map.put(INTEGRATED, List.of(new GlobalLootModifierIntegration(SOURCE, Map.of(INTEGRATED, 2))));
         AtomicReference<LootIndexStore.Rolls> done = new AtomicReference<>();
-        LootIndexStore.rollAsTheIndexDoes(server, scan, done::set);
+        try {
+            LootIndex before = LootIndex.of(server, scan);
+            helper.assertTrue(before.itemsByTable().getOrDefault(NEVER, Set.of()).containsAll(Set.of(EYE, STICK))
+                            && before.itemsByTable().getOrDefault(INTEGRATED, Set.of()).containsAll(Set.of(EYE, STICK)),
+                    "reading lists " + before.itemsByTable() + ", without the eyes and sticks, so this test shows nothing");
+            LootIndexStore.rollAsTheIndexDoes(server, scan, done::set);
+        } finally {
+            // Only while the index is read and its rolls set out, so other tests' indexes don't see it.
+            map.remove(INTEGRATED);
+        }
         helper.succeedWhen(() -> {
             LootIndexStore.Rolls rolls = done.get();
             helper.assertTrue(rolls != null, "the tables haven't all been rolled yet");
-            StructureScan.Rolled kept = rolls.scan().rolled().get(NEVER);
-            check(helper, "the loot index after its rolls, which kept " + kept + " from them,", rolls.index());
-            helper.assertTrue(kept != null && kept.never().contains(EYE) && !kept.never().contains(STICK),
-                    "the scan keeps what rolling " + NEVER + " never gave as " + (kept == null ? null : kept.never()));
+            check(helper, "the loot index after its rolls, which kept " + rolls.scan().rolled() + " from them,", rolls.index());
             // As a later start reads it, from the scan saved after the rolls.
             check(helper, "the loot index read from the scan saved after its rolls", LootIndex.of(server, rolls.scan()));
             List<FoundInRecipe> rows = FoundInRecipe.fromIndex(rolls.index(), ResourceLocation::toString).stream()
                     .filter(r -> STRUCTURE.equals(r.structure())).toList();
-            helper.assertTrue(rows.stream().noneMatch(r -> r.item().is(Items.ENDER_EYE)), "Found in lists the structure for the eye of ender");
-            helper.assertTrue(rows.stream().anyMatch(r -> r.item().is(Items.STICK)) && rows.stream().anyMatch(r -> r.item().is(Items.DIAMOND)),
-                    "Found in lists the structure for " + rows.stream().map(r -> r.item().getItem().toString()).toList() + ", not the stick and the diamond");
+            List<String> items = rows.stream().map(r -> r.item().getItem().toString()).toList();
+            helper.assertTrue(rows.stream().noneMatch(r -> r.item().is(Items.ENDER_EYE) || r.item().is(Items.DIAMOND)),
+                    "Found in lists the structure for " + items + ", with the eye of ender or the diamond");
+            helper.assertTrue(rows.stream().anyMatch(r -> r.item().is(Items.STICK)) && rows.stream().anyMatch(r -> r.item().is(Items.EMERALD)),
+                    "Found in lists the structure for " + items + ", not the stick and the emerald");
         });
     }
 
@@ -67,7 +90,11 @@ public final class NeverRolledTests {
         Set<ResourceLocation> never = index.itemsByTable().getOrDefault(NEVER, Set.of());
         helper.assertTrue(!never.contains(EYE) && never.contains(STICK), what + " lists " + NEVER + " as giving " + never);
         Set<ResourceLocation> rare = index.itemsByTable().getOrDefault(RARE, Set.of());
-        helper.assertTrue(rare.contains(DIAMOND), what + " lists " + RARE + " as giving " + rare + ", without its rare diamond");
+        helper.assertTrue(!rare.contains(DIAMOND) && rare.contains(STICK), what + " lists " + RARE + " as giving " + rare);
+        Set<ResourceLocation> cut = index.itemsByTable().getOrDefault(CUT, Set.of());
+        helper.assertTrue(cut.equals(Set.of(EMERALD)), what + " lists " + CUT + " as giving " + cut + ", not only the emerald");
+        Set<ResourceLocation> integrated = index.itemsByTable().getOrDefault(INTEGRATED, Set.of());
+        helper.assertTrue(integrated.equals(Set.of(STICK)), what + " lists " + INTEGRATED + " as giving " + integrated + ", not only the stick");
     }
 
     /**
