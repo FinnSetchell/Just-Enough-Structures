@@ -1000,8 +1000,13 @@ public final class JesGameTests {
     }
 
     @GameTest(template = EMPTY_STRUCTURE)
-    public void viewerButtonSitsBesideTheSearchBar(GameTestHelper helper) {
-        ViewerButtonTests.viewerButtonSitsBesideTheSearchBar(helper);
+    public void viewerButtonSitsBesideEmisButtons(GameTestHelper helper) {
+        ViewerButtonTests.viewerButtonSitsBesideEmisButtons(helper);
+    }
+
+    @GameTest(template = EMPTY_STRUCTURE)
+    public void viewerButtonSitsInReisCorner(GameTestHelper helper) {
+        ViewerButtonTests.viewerButtonSitsInReisCorner(helper);
     }
 
     @GameTest(template = EMPTY_STRUCTURE)

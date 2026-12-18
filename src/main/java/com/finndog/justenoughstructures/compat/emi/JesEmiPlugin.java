@@ -7,6 +7,7 @@ import com.finndog.justenoughstructures.client.ClientRequests;
 import com.finndog.justenoughstructures.client.EmiHold;
 import com.finndog.justenoughstructures.client.ShownIndex;
 import com.finndog.justenoughstructures.client.screen.StructureNames;
+import com.finndog.justenoughstructures.client.screen.ViewerButton;
 import com.finndog.justenoughstructures.compat.foundin.ChestLootPages;
 import com.finndog.justenoughstructures.compat.foundin.ChestLootTabs;
 import com.finndog.justenoughstructures.compat.foundin.FoundInRecipe;
@@ -19,6 +20,7 @@ import dev.emi.emi.api.EmiRegistry;
 import dev.emi.emi.api.recipe.EmiRecipe;
 import dev.emi.emi.api.recipe.EmiRecipeCategory;
 import dev.emi.emi.api.stack.EmiStack;
+import dev.emi.emi.api.widget.Bounds;
 import dev.emi.emi.runtime.EmiReloadManager;
 import java.util.List;
 import java.util.Set;
@@ -89,6 +91,12 @@ public final class JesEmiPlugin implements EmiPlugin {
         INDEX.coming(null);
         // This load reads the newest index and setting, so nothing held is left behind.
         EmiHold.loading();
+        // Keeps EMI's lists off the button beside its own two, or above them where their row has no room.
+        registry.addGenericExclusionArea((screen, add) -> {
+            for (int[] a : ViewerButton.area(screen)) {
+                add.accept(new Bounds(a[0], a[1], a[2], a[3]));
+            }
+        });
         try {
             registry.addCategory(FOUND_IN);
             // EMI drops these once every plugin has added its recipes, so other mods' tabs go

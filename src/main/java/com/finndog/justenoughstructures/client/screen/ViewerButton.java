@@ -37,8 +37,7 @@ import com.finndog.justenoughstructures.compat.rei.JesReiPlugin;
  * spot wins, then JEI's. Until it's first clicked it has a yellow "!".
  *
  * <p>The viewers have no way for another mod to put a button in their overlay, so this is JES's own
- * widget, added as the screen opens, and JEI and REI are told to keep their lists off it. EMI keeps the
- * whole row left of the container clear for its own buttons already.
+ * widget, added as the screen opens, and each viewer is told to keep its lists off it.
  */
 public final class ViewerButton extends JesButton {
     private static final int SIZE = ViewerButtonSpot.SIZE;
@@ -100,11 +99,14 @@ public final class ViewerButton extends JesButton {
             setX(ViewerButtonSpot.jeiX(leftPos));
             setY(ViewerButtonSpot.jeiY(screen.height, leftPos));
             fits = ViewerButtonSpot.fitsJei(leftPos);
+        } else if (viewer == Viewer.REI) {
+            setX(ViewerButtonSpot.reiX());
+            setY(ViewerButtonSpot.reiY(screen.height));
+            fits = ViewerButtonSpot.fitsRei(leftPos);
         } else {
-            int x = ViewerButtonSpot.x(screen.width, leftPos);
-            setX(x);
-            setY(ViewerButtonSpot.y(screen.height));
-            fits = ViewerButtonSpot.fits(x);
+            setX(ViewerButtonSpot.emiX(screen.width, leftPos));
+            setY(ViewerButtonSpot.emiY(screen.width, screen.height, leftPos));
+            fits = ViewerButtonSpot.fitsEmi(leftPos);
         }
         visible = viewer != Viewer.NONE && fits && ClientState.viewerButton && !ClientState.isCommandOnly();
     }
@@ -173,8 +175,8 @@ public final class ViewerButton extends JesButton {
             }
             //?}
         } catch (RuntimeException | LinkageError e) {
-            // A viewer that changed beyond what JES knows: the button stays, beside the search bar, rather
-            // than never showing.
+            // A viewer that changed beyond what JES knows: the button stays, in EMI's spot, rather than
+            // never showing.
             JesLog.warnOnce("viewer-button-shown", "Couldn't ask the recipe viewer whether it's shown, so the button beside it always is", e);
             return Viewer.EMI;
         }

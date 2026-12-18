@@ -15,26 +15,43 @@ public final class ViewerButtonTests {
     }
 
     /**
-     * It sits on the bottom row left of the container, or left of EMI's centred search bar once the
-     * recipe book has pushed the container past it, and not where EMI's own buttons are.
+     * With EMI it sits third in the row of EMI's own two buttons in the bottom-left corner, at x 2 and 24
+     * and 22 up from the bottom, 2 from the second as they are from each other. Where the row would reach
+     * the container, or EMI's centred search bar once the recipe book has pushed the container past it, it
+     * sits just above EMI's first button instead.
      */
-    public static void viewerButtonSitsBesideTheSearchBar(GameTestHelper helper) {
+    public static void viewerButtonSitsBesideEmisButtons(GameTestHelper helper) {
         // The inventory at 1280 x 720, GUI scale 3: 427 x 240, the container 176 wide from x 125.
-        helper.assertTrue(ViewerButtonSpot.x(427, 125) == 103, "beside the container it's at x " + ViewerButtonSpot.x(427, 125));
-        helper.assertTrue(ViewerButtonSpot.y(240) == 218, "on the bottom row it's at y " + ViewerButtonSpot.y(240));
+        helper.assertTrue(ViewerButtonSpot.emiX(427, 125) == 24 + 20 + 2, "beside EMI's buttons it's at x " + ViewerButtonSpot.emiX(427, 125));
+        helper.assertTrue(ViewerButtonSpot.emiY(427, 240, 125) == 240 - 22, "on EMI's row it's at y " + ViewerButtonSpot.emiY(427, 240, 125));
+        helper.assertTrue(ViewerButtonSpot.fitsEmi(125), "it doesn't fit beside EMI's buttons at 427 x 240");
         // The recipe book open moves the container to x 202; EMI's search bar stays at (427 - 160) / 2 = 133.
-        int withBook = ViewerButtonSpot.x(427, 202);
-        helper.assertTrue(withBook == 111 && withBook + ViewerButtonSpot.SIZE <= 133,
-                "with the recipe book open it's at x " + withBook + ", over EMI's search bar from x 133");
-        helper.assertTrue(ViewerButtonSpot.fits(103) && ViewerButtonSpot.fits(46), "a button right of x 46 doesn't fit");
-        helper.assertTrue(!ViewerButtonSpot.fits(45) && !ViewerButtonSpot.fits(-22), "a button over the viewers' own buttons fits");
+        helper.assertTrue(ViewerButtonSpot.emiX(427, 202) == 46 && ViewerButtonSpot.emiY(427, 240, 202) == 218,
+                "with the recipe book open it's at " + ViewerButtonSpot.emiX(427, 202) + ", " + ViewerButtonSpot.emiY(427, 240, 202));
+        // 854 x 480 at GUI scale 3: 284 x 160, the inventory from x 54. No room in the row, so over EMI's first button.
+        helper.assertTrue(ViewerButtonSpot.emiX(284, 54) == 2 && ViewerButtonSpot.emiY(284, 160, 54) == 160 - 22 - 22,
+                "in a small window it's at " + ViewerButtonSpot.emiX(284, 54) + ", " + ViewerButtonSpot.emiY(284, 160, 54) + ", not over EMI's first button");
+        helper.assertTrue(ViewerButtonSpot.fitsEmi(54), "it doesn't fit beside EMI's buttons at 284 x 160");
+        // The row takes a third button up to 2 short of x 68 (2 + 3 * 20 + 3 * 2), from the container or the search bar.
+        helper.assertTrue(ViewerButtonSpot.emiX(640, 68) == 46 && ViewerButtonSpot.emiX(640, 67) == 2, "the row's last fit by the container isn't at x 68");
+        helper.assertTrue(ViewerButtonSpot.emiX(296, 200) == 46 && ViewerButtonSpot.emiX(295, 200) == 2, "the row's last fit by the search bar isn't at x 68");
+        helper.assertTrue(ViewerButtonSpot.fitsEmi(24) && !ViewerButtonSpot.fitsEmi(23), "the last fit beside EMI isn't at x 24");
+        helper.succeed();
+    }
+
+    /** REI has no buttons in the bottom-left corner, so it sits in the corner, on the row of REI's search field. */
+    public static void viewerButtonSitsInReisCorner(GameTestHelper helper) {
+        // 427 x 240 as above: REI's search field is 18 high from y 218, left of it the corner is free.
+        helper.assertTrue(ViewerButtonSpot.reiX() == 2 && ViewerButtonSpot.reiY(240) == 240 - 22,
+                "beside REI it's at " + ViewerButtonSpot.reiX() + ", " + ViewerButtonSpot.reiY(240));
+        helper.assertTrue(ViewerButtonSpot.fitsRei(125) && ViewerButtonSpot.fitsRei(54), "it doesn't fit beside REI");
+        helper.assertTrue(ViewerButtonSpot.fitsRei(24) && !ViewerButtonSpot.fitsRei(23), "the last fit beside REI isn't at x 24");
         helper.succeed();
     }
 
     /**
      * With JEI it sits third in the row of JEI's own two buttons in the bottom-left corner, 2 from the
      * second as they are from each other, or just above the first where the row would reach the container.
-     * In the smallest windows EMI's and REI's spot has no room and hides, while JEI's still has.
      */
     public static void viewerButtonSitsBesideJeisButtons(GameTestHelper helper) {
         // 1920 x 1080 at GUI scale 3: 640 x 360, the inventory from x 232. JEI's buttons are at x 6 and 28, 20 wide.
@@ -45,7 +62,6 @@ public final class ViewerButtonTests {
         helper.assertTrue(ViewerButtonSpot.jeiX(54) == 6 && ViewerButtonSpot.jeiY(160, 54) == 160 - 26 - 22,
                 "in a small window it's at " + ViewerButtonSpot.jeiX(54) + ", " + ViewerButtonSpot.jeiY(160, 54) + ", not over JEI's first button");
         helper.assertTrue(ViewerButtonSpot.fitsJei(54), "it doesn't fit beside JEI's buttons at 284 x 160");
-        helper.assertTrue(!ViewerButtonSpot.fits(ViewerButtonSpot.x(284, 54)), "beside EMI's search bar it fits at 284 x 160, over EMI's own buttons");
         // The row takes a third button from a container at x 76 (6 + 3 * 20 + 2 * 2 + 6); none fits below 32.
         helper.assertTrue(ViewerButtonSpot.jeiX(76) == 50 && ViewerButtonSpot.jeiX(75) == 6, "the row's last fit isn't at x 76");
         helper.assertTrue(ViewerButtonSpot.fitsJei(32) && !ViewerButtonSpot.fitsJei(31), "the last fit beside JEI isn't at x 32");
