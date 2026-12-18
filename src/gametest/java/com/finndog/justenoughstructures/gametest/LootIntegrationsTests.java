@@ -6,16 +6,21 @@ import com.finndog.justenoughstructures.loot.LootIntegrations;
 import com.finndog.justenoughstructures.loot.LootTables;
 import com.finndog.justenoughstructures.loot.StructureScan;
 import com.finndog.justenoughstructures.server.LootHooks;
+import com.lootintegrations.LootintegrationsMod;
 import com.lootintegrations.loot.GlobalLootModifierIntegration;
 import com.lootintegrations.loot.LootModifierManager;
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Random;
 import java.util.Set;
 import java.util.TreeSet;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 
 /**
  * The loot index lists what Loot Integrations adds to a table, read from its map, instead of what a
@@ -119,6 +124,65 @@ public final class LootIntegrationsTests {
         helper.assertTrue(rolled.itemsByTable().get(table).equals(Set.of(map)), "the table lists " + rolled.itemsByTable().get(table));
         helper.assertTrue(!rolled.kindsByTable().containsKey(table), "the table kept kinds for items rolls never gave: " + rolled.kindsByTable());
         helper.assertTrue(index.kindsByTable().containsKey(table), "the index rolls started from lost its kinds");
+        helper.succeed();
+    }
+
+    /**
+     * In a JES roll each modifier that runs gets its count of rolls set to 0, however often it runs,
+     * and Loot Integrations' random is swapped for JES's own; when the roll ends, the time of its last
+     * roll, the count and the very list of stacks it kept are put back, and so is its random. Between
+     * rolls nothing is left to put back. What the real mod does with them is checked with the real mod
+     * (RealLootIntegrationsTests), in runs given it.
+     */
+    public static void jesRollsPutLootIntegrationsBack(GameTestHelper helper) {
+        GlobalLootModifierIntegration modifier = new GlobalLootModifierIntegration(Ids.parse("chests/simple_dungeon"), Map.of());
+        List<ItemStack> kept = new ArrayList<>(List.of(new ItemStack(Items.ENDER_EYE)));
+        modifier.keep(40L, 2, kept);
+        Random random = LootintegrationsMod.rand;
+        LootIntegrations.beforeApply(modifier);
+        helper.assertTrue(modifier.lootCounter() == 0, "the count of rolls is " + modifier.lootCounter() + " in a JES roll, not 0");
+        helper.assertTrue(LootintegrationsMod.rand != random, "Loot Integrations' own random is used in a JES roll");
+        // As its own roll leaves it, then it runs again in the same JES roll.
+        modifier.keep(41L, 1, new ArrayList<>());
+        LootIntegrations.beforeApply(modifier);
+        helper.assertTrue(modifier.lootCounter() == 0, "the count of rolls is " + modifier.lootCounter() + " the second time in a JES roll");
+        LootIntegrations.afterRoll();
+        helper.assertTrue(modifier.lastLootCreation() == 40L && modifier.lootCounter() == 2 && modifier.extraItems() == kept,
+                "after the roll it keeps " + modifier.lastLootCreation() + ", " + modifier.lootCounter() + " and " + modifier.extraItems()
+                        + ", not what it kept before");
+        helper.assertTrue(LootintegrationsMod.rand == random, "its random wasn't put back");
+        modifier.keep(50L, 1, kept);
+        LootIntegrations.afterRoll();
+        helper.assertTrue(modifier.lastLootCreation() == 50L && modifier.lootCounter() == 1, "a second end of the roll put old values back");
+        helper.succeed();
+    }
+
+    /** As in 4.7, which keeps nothing between rolls. */
+    static final class KeepsNothing {
+        int fillSize = 27;
+    }
+
+    /** Fields by the names 4.9 uses but of other types, as a later version might have them. */
+    static final class OtherTypes {
+        int lastLootCreation = 3;
+        long lootCounter = 2;
+        List<ItemStack> extraItems = List.of();
+    }
+
+    /**
+     * A modifier without the fields, as in 4.7, or with them changed, is left alone in JES's rolls, and
+     * so is Loot Integrations' random, and rolls go on as they would without this.
+     */
+    public static void otherLootIntegrationsAreLeftAlone(GameTestHelper helper) {
+        Random random = LootintegrationsMod.rand;
+        KeepsNothing nothing = new KeepsNothing();
+        OtherTypes other = new OtherTypes();
+        LootIntegrations.beforeApply(nothing);
+        LootIntegrations.beforeApply(other);
+        helper.assertTrue(LootintegrationsMod.rand == random, "Loot Integrations' random was swapped without the fields to put back");
+        helper.assertTrue(other.lootCounter == 2 && other.lastLootCreation == 3, "fields of other types were changed");
+        LootIntegrations.afterRoll();
+        helper.assertTrue(LootintegrationsMod.rand == random && nothing.fillSize == 27, "the end of the roll changed something");
         helper.succeed();
     }
 }

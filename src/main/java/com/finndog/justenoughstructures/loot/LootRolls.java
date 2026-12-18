@@ -89,7 +89,10 @@ public final class LootRolls {
         //?}
     }
 
-    /** Runs {@code roll} as one of JES's rolls. */
+    /**
+     * Runs {@code roll} as one of JES's rolls. Once it's over, Loot Integrations is put back as it was
+     * before it (LootIntegrations).
+     */
     private static <T> T asRoll(Supplier<T> roll) {
         boolean before = ROLLING.get();
         ROLLING.set(true);
@@ -97,6 +100,9 @@ public final class LootRolls {
             return roll.get();
         } finally {
             ROLLING.set(before);
+            if (!before) {
+                LootIntegrations.afterRoll();
+            }
         }
     }
 

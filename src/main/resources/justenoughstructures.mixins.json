@@ -20,6 +20,7 @@
     "ExplorationMapFunctionMixin",
     "LegacyRandomSourceMixin",
     "LevelTicksMixin",
+    "LootIntegrationsCacheMixin",
     "ListPoolElementAccessor",
     "PackRepositoryMixin",
     "PlayerListAccessor",

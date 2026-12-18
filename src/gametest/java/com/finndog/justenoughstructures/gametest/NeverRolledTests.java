@@ -34,10 +34,10 @@ public final class NeverRolledTests {
     /** A diamond once in 1,000 rolls, 0.1% itself, and an emerald twice in 1,000. */
     private static final ResourceLocation CUT = Ids.of("justenoughstructures_gametest", "chests/found_in_cut");
     /**
-     * A stick, with what Loot Integrations picks from {@link #SOURCE} added, as Integrated Villages'
-     * Pirate Village chests get End Remastered's eyes through its categories. Its picks come from a
-     * source rolled again only every few ticks, so JES's rolls of the chest hardly ever see them, and
-     * the chest's loot list doesn't show them; the stand-in for Loot Integrations adds none.
+     * A stick, with what Loot Integrations picks from {@link #SOURCE} listed, as Integrated Villages'
+     * Pirate Village chests get End Remastered's eyes through its categories. The stand-in for Loot
+     * Integrations adds none, so the rolls never give them, and they're left out as any item is that
+     * rolls never give. The real mod's picks are checked in RealLootIntegrationsTests.
      */
     private static final ResourceLocation INTEGRATED = Ids.of("justenoughstructures_gametest", "chests/integrated_chest");
     /** An eye of ender 30% of the time, as End Remastered adds its eyes to vanilla chests. */

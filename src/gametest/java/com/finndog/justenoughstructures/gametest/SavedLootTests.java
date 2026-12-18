@@ -222,8 +222,8 @@ public final class SavedLootTests {
     /**
      * What the scan, its rolls, the kept chances and the saved first views are kept under is what it
      * was before 1.4.0, but for the scan's format in the scan and first views, 10 since rare loot is
-     * kept with the rolls, and so is the hash of each template pool, processor list, structure and
-     * template.
+     * kept with the rolls, and the kept chances' format, 4 since Loot Integrations rolls afresh in JES's
+     * rolls, and so is the hash of each template pool, processor list, structure and template.
      */
     public static void savedLootIsKeptUnderTheSameKeys(GameTestHelper helper) {
         MinecraftServer server = helper.getLevel().getServer();
@@ -244,7 +244,7 @@ public final class SavedLootTests {
         same(helper, "the scan's rolls", rolls.hash().toString(), CacheKeys.rolls(server));
 
         Hasher odds = Hashing.sha256().newHasher();
-        text(odds, "3|" + game + "|");
+        text(odds, "4|" + game + "|");
         mods.forEach((id, version) -> text(odds, id + "@" + version + "|"));
         files(server, odds, "loot_modifiers", "loot");
         text(odds, RemovedItems.fingerprint());
