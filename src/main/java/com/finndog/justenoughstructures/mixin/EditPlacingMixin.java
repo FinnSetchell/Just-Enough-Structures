@@ -13,7 +13,8 @@ import org.spongepowered.asm.mixin.injection.At;
 /**
  * JES's own writes into the structure edit dimension leave the blocks as written, as world generation
  * does, instead of as a player's placing would (see EditCopies.placesInertly and leavesUnstarted). On
- * the server, from 1.20.1 to 26.4 and on every loader, LevelChunk.setBlockState calls the new block's
+ * the server, from 1.20.1 to 26.4 and on every loader (and on 1.21.11, which takes 26.x's int flags),
+ * LevelChunk.setBlockState calls the new block's
  * onPlace whatever the update flags (only Forge's block snapshots skip it, and 26.x's flag 512, which
  * one hook here makes unneeded), and a block entity starts in addAndRegisterBlockEntity: its ticker, which
  * Lootr hooks to swap loot chests, and on Forge onLoad, which NeoForge queues through
@@ -25,7 +26,7 @@ import org.spongepowered.asm.mixin.injection.At;
  */
 @Mixin(LevelChunk.class)
 abstract class EditPlacingMixin {
-    //? if >=26.1 {
+    //? if >=1.21.11 {
     /*@WrapWithCondition(method = "setBlockState(Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/block/state/BlockState;I)Lnet/minecraft/world/level/block/state/BlockState;",
             require = 0, at = @At(value = "INVOKE",
             target = "Lnet/minecraft/world/level/block/state/BlockState;onPlace(Lnet/minecraft/world/level/Level;Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/block/state/BlockState;Z)V"))
@@ -38,7 +39,7 @@ abstract class EditPlacingMixin {
         return !EditCopies.placesInertly(level);
     }
 
-    //? if >=26.1 {
+    //? if >=1.21.11 {
     /*@WrapWithCondition(method = {"addAndRegisterBlockEntity", "setBlockState(Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/block/state/BlockState;I)Lnet/minecraft/world/level/block/state/BlockState;"},
             require = 0, at = @At(value = "INVOKE",
             target = "Lnet/minecraft/world/level/chunk/LevelChunk;updateBlockEntityTicker(Lnet/minecraft/world/level/block/entity/BlockEntity;)V"))

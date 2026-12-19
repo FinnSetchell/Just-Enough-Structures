@@ -253,7 +253,7 @@ public final class EditInertTests {
 
     /** An entity's data as a template keeps it. */
     private static CompoundTag save(ItemFrame frame) {
-        //? if >=26.1 {
+        //? if >=1.21.11 {
         /*net.minecraft.world.level.storage.TagValueOutput output = net.minecraft.world.level.storage.TagValueOutput.createWithContext(
                 net.minecraft.util.ProblemReporter.DISCARDING, frame.level().registryAccess());
         frame.saveWithoutId(output);
