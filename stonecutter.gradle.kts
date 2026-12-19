@@ -58,16 +58,6 @@ stonecutter parameters {
             replace("g.renderComponentTooltip(", "g.setComponentTooltipForNextFrame(")
         }
 
-        // On 1.21.11 a vanilla button's renderWidget is final and draws through renderContents, so the
-        // buttons here draw in renderButton (see JesButton). From 26.1 renderWidget is gone and the name is
-        // free again. Only the files that draw a JesButton turn this on, with `//~ button_hook`. Every node
-        // has the flag, as a file can't turn on one its node lacks; elsewhere it runs backwards, which does
-        // nothing, as those files never say renderButton.
-        string(current.parsed >= "1.21.11" && current.parsed < "26.1", "button_hook") {
-            replace("void renderWidget(GuiGraphics", "void renderButton(GuiGraphics")
-            replace("super.renderWidget(", "super.renderButton(")
-        }
-
         // Where 1.21.11 has what 26.1 has under another name, in code 1.21.11 shares with 26.1. Only on
         // this node, as elsewhere Stonecutter would run the rules backwards.
         if (current.parsed >= "1.21.11" && current.parsed < "26.1") string(true) {

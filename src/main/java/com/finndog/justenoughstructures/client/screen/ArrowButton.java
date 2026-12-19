@@ -1,8 +1,5 @@
 package com.finndog.justenoughstructures.client.screen;
 
-// On 1.21.11 renderWidget below is renderButton; see JesButton.
-//~ button_hook
-
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.network.chat.Component;
@@ -28,8 +25,17 @@ final class ArrowButton extends JesButton {
     }
 
     @Override
+    // On 1.21.11 a vanilla button draws through renderButton (see JesButton).
+    //? if >=1.21.11 && <26.1 {
+    /*protected void renderButton(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
+    *///?} else {
     protected void renderWidget(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
+    //?}
+        //? if >=1.21.11 && <26.1 {
+        /*super.renderButton(g, mouseX, mouseY, partialTick);
+        *///?} else {
         super.renderWidget(g, mouseX, mouseY, partialTick);
+        //?}
         Gui.icon(g, icon, getX() + 2, getY() + 2, Icons.SMALL);
     }
 }

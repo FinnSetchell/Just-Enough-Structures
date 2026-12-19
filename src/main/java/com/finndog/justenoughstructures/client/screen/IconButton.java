@@ -1,8 +1,5 @@
 package com.finndog.justenoughstructures.client.screen;
 
-// On 1.21.11 renderWidget below is renderButton; see JesButton.
-//~ button_hook
-
 import java.util.function.Supplier;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Tooltip;
@@ -53,7 +50,12 @@ final class IconButton extends JesButton {
     }
 
     @Override
+    // On 1.21.11 a vanilla button draws through renderButton (see JesButton).
+    //? if >=1.21.11 && <26.1 {
+    /*protected void renderButton(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
+    *///?} else {
     protected void renderWidget(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
+    //?}
         if (on != null && on.get()) {
             Gui.pressedButton(g, getX(), getY(), width, height, isHoveredOrFocused());
             Gui.push(g);
@@ -62,7 +64,11 @@ final class IconButton extends JesButton {
             Gui.pop(g);
             return;
         }
+        //? if >=1.21.11 && <26.1 {
+        /*super.renderButton(g, mouseX, mouseY, partialTick);
+        *///?} else {
         super.renderWidget(g, mouseX, mouseY, partialTick);
+        //?}
         icon.draw(g, getX() + 2, getY() + 2);
     }
 }

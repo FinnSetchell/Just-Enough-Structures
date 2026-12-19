@@ -47,8 +47,7 @@ abstract class JesButton extends Button {
         extractDefaultLabel(g.textRendererForWidget(this, GuiGraphics.HoveredTextEffects.NONE));
     }
     *///?} else if >=1.21.11 {
-    /*// renderWidget is final here, so the buttons here draw in renderButton instead (a rule in
-    // stonecutter.gradle.kts renames theirs).
+    /*// renderWidget is final here, so the buttons here draw in renderButton instead.
     protected void renderButton(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
         renderDefaultSprite(g);
         renderString(g, Minecraft.getInstance().font, (active ? 0xFFFFFF : 0xA0A0A0) | Mth.ceil(alpha * 255) << 24);
