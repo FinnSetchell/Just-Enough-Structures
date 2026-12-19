@@ -338,7 +338,7 @@ public final class PackToolsServer {
             reply.accept(new DraftOdds(problem, null));
             return;
         }
-        LootRolls.Roller roller = new LootRolls.Roller(LootRolls.level(Players.server(player)), id, LootOverrides.parse(json), JesServer.ODDS_ROLLS, id.hashCode());
+        LootRolls.Roller roller = new LootRolls.Roller(LootRolls.level(Players.server(player)), id, LootOverrides.parse(json), LootOdds.FULL_ROLLS, id.hashCode());
         UUID playerId = player.getUUID();
         Object draft = new Object();
         LATEST_DRAFT.put(playerId, draft);

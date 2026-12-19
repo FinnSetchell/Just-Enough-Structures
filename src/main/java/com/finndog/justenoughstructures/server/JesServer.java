@@ -51,7 +51,6 @@ import net.minecraft.world.level.storage.loot.LootTable;
  */
 public final class JesServer {
     static final int MAX_CONTAINER_SLOTS = 54;
-    static final int ODDS_ROLLS = 2000;
     /** How long one table's odds roll in all. A table some mod makes slow to roll gets fewer rolls. */
     static final long ODDS_BUDGET_NANOS = TimeUnit.SECONDS.toNanos(3);
     private static final AtomicInteger TRANSFER_IDS = new AtomicInteger();
@@ -452,7 +451,7 @@ public final class JesServer {
         // Only tables that exist are kept, so made-up names from a client can't fill the cache. One
         // that doesn't exist would only ever roll nothing, so that's the answer, without rolling it.
         if (!LootOverrides.exists(server, table)) {
-            reply.accept(new LootOdds(table, ODDS_ROLLS, ODDS_ROLLS, List.of()));
+            reply.accept(new LootOdds(table, LootOdds.FULL_ROLLS, LootOdds.FULL_ROLLS, List.of()));
             return;
         }
         odds(server, table, LootRolls.table(server, table), reply);
@@ -506,7 +505,7 @@ public final class JesServer {
         }
         List<Consumer<LootOdds>> these = new ArrayList<>(List.of(reply));
         ROLLING.put(table, these);
-        LootRolls.Roller roller = new LootRolls.Roller(LootRolls.level(server), table, loot, ODDS_ROLLS, table.hashCode());
+        LootRolls.Roller roller = new LootRolls.Roller(LootRolls.level(server), table, loot, LootOdds.FULL_ROLLS, table.hashCode());
         rollInSlices(server, roller, ODDS_BUDGET_NANOS, () -> false, (rolled, keep) -> {
             LootOdds odds = loaded ? LootMath.withWorkedOutChances(server, rolled) : rolled;
             JesLog.debug("Answered the odds of {} with new rolls: {} rows from {} rolls{}", table, odds.rows().size(), odds.rolls(),

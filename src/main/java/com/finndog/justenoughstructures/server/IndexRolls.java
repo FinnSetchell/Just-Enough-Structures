@@ -36,7 +36,7 @@ public final class IndexRolls implements SpareTime.Job {
      * How many times each table is rolled first. A table whose first rolls fit what it gives worked out
      * ({@link LootMath#check}) has nothing changing it as it's rolled, so it's rolled no further: what it
      * can give is read from it, and its chances are worked out. The rest are rolled as many times as a
-     * player's odds are ({@link JesServer#ODDS_ROLLS}), and those rolls are the odds players get.
+     * player's odds are ({@link LootOdds#FULL_ROLLS}), and those rolls are the odds players get.
      */
     private static final int FIRST_ROLLS = 32;
 
@@ -125,7 +125,7 @@ public final class IndexRolls implements SpareTime.Job {
                     // From the seed and in the level the odds are rolled with. A table other mods' code
                     // changes as it's rolled is rolled in full from the start.
                     first = !hooks.touches(table);
-                    roller = new LootRolls.Roller(LootRolls.level(server), table, first ? FIRST_ROLLS : JesServer.ODDS_ROLLS, table.hashCode());
+                    roller = new LootRolls.Roller(LootRolls.level(server), table, first ? FIRST_ROLLS : LootOdds.FULL_ROLLS, table.hashCode());
                 }
                 finished = roller.rollFor(Math.min(left, TABLE_NANOS - tableNanos));
             } catch (RuntimeException | LinkageError | StackOverflowError e) {
@@ -140,7 +140,7 @@ public final class IndexRolls implements SpareTime.Job {
                 if (!LootMath.check(server, roller.odds()).fits()) {
                     // Something may change the table as it's rolled: rolled in full, from the same
                     // seed, so the first rolls are among them.
-                    roller = new LootRolls.Roller(LootRolls.level(server), table, JesServer.ODDS_ROLLS, table.hashCode());
+                    roller = new LootRolls.Roller(LootRolls.level(server), table, LootOdds.FULL_ROLLS, table.hashCode());
                     first = false;
                     continue;
                 }

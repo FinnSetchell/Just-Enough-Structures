@@ -170,11 +170,13 @@ public record LootIndex(Map<ResourceLocation, Set<ResourceLocation>> tablesByStr
 
     /**
      * What the index lists a table gives ({@code listed}) that its odds give at most {@link #FOUND_IN_LEAST}
-     * of the time, never included: none if no roll of it worked ({@link LootOdds#rolls}), as that says
-     * nothing. {@code odds} are the ones the table's loot list shows, so the two agree.
+     * of the time, never included. None if fewer of its rolls worked ({@link LootOdds#rolls}) than a
+     * player's odds have ({@link LootOdds#FULL_ROLLS}), as a table slow to roll gets: an item near 1% can
+     * miss all of a few hundred rolls, so everything stays listed, as in no roll of it working at all.
+     * {@code odds} are the ones the table's loot list shows, so the two agree.
      */
     public static Set<ResourceLocation> tooRare(Set<ResourceLocation> listed, LootOdds odds) {
-        if (odds.rolls() == 0) {
+        if (odds.rolls() < LootOdds.FULL_ROLLS) {
             return Set.of();
         }
         Set<ResourceLocation> out = new TreeSet<>(listed);

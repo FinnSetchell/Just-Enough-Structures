@@ -99,22 +99,33 @@ public final class NeverRolledTests {
     }
 
     /**
-     * Odds that give an item more than 0.1% of the time keep it; at 0.1% itself, under it or never, it's
-     * taken out. Odds none of whose rolls worked take nothing out, as they say nothing about the table.
+     * Odds from a player's full 2,000 rolls or more that give an item more than 0.1% of the time keep it;
+     * at 0.1% itself, under it or never, it's taken out. Odds from fewer rolls, as a table slow to roll
+     * gets, take nothing out, as an item near 1% can miss all of them. Nor do odds none of whose rolls
+     * worked, as they say nothing about the table.
      */
     public static void onlyRollsThatWorkedTakeItemsOut(GameTestHelper helper) {
         Set<ResourceLocation> read = Set.of(EYE, STICK);
         LootOdds more = odds(2000, 3);
         helper.assertTrue(LootIndex.tooRare(read, more).isEmpty(), "an eye 3 times in 2,000 is taken out: " + LootIndex.tooRare(read, more));
-        // 0.1% exactly, as 1 in 1,000 and as 2 in 2,000, under it, and never.
-        for (LootOdds rare : List.of(odds(1000, 1), odds(2000, 2), odds(5000, 1), odds(500, 0))) {
+        // 0.1% exactly, as 2 in 2,000, under it, and never.
+        for (LootOdds rare : List.of(odds(2000, 2), odds(5000, 1), odds(2000, 0))) {
             helper.assertTrue(LootIndex.tooRare(read, rare).equals(Set.of(EYE)),
-                    "an eye " + (rare.rows().size() > 1 ? rare.rows().get(1).hits() : 0) + " times in " + rare.rolls() + " takes out " + LootIndex.tooRare(read, rare));
+                    "an eye " + hits(rare) + " times in " + rare.rolls() + " takes out " + LootIndex.tooRare(read, rare));
+        }
+        // Rolls cut short, as Loot Integrations' tables are at about 360: never, and 0.1% exactly.
+        for (LootOdds cutShort : List.of(odds(360, 0), odds(1999, 0), odds(1000, 1))) {
+            helper.assertTrue(LootIndex.tooRare(read, cutShort).isEmpty(),
+                    "an eye " + hits(cutShort) + " times in only " + cutShort.rolls() + " rolls takes out " + LootIndex.tooRare(read, cutShort));
         }
         LootOdds failed = new LootOdds(NEVER, 0, 0, List.of(), 500);
         helper.assertTrue(failed.unrollable() && LootIndex.tooRare(read, failed).isEmpty(),
                 "rolls that all failed take out " + LootIndex.tooRare(read, failed));
         helper.succeed();
+    }
+
+    private static int hits(LootOdds odds) {
+        return odds.rows().size() > 1 ? odds.rows().get(1).hits() : 0;
     }
 
     /** {@code rolls} rolls, each giving a stick, and an eye of ender in {@code eyes} of them, if any. */

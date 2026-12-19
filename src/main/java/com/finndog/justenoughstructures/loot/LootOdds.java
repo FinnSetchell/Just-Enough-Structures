@@ -14,6 +14,8 @@ import net.minecraft.world.item.ItemStack;
  * ({@link LootMath#withWorkedOutChances}), carried as counts out of {@link LootMath#WORKED_OUT_ROLLS}.
  */
 public record LootOdds(ResourceLocation tableId, int rolls, int emptyRolls, List<Row> rows, int failedRolls, boolean workedOut) {
+    /** How many times a table is rolled for a player's odds. A table some mod makes slow to roll gets fewer. */
+    public static final int FULL_ROLLS = 2000;
 
     /** Odds counted from rolls. */
     public LootOdds(ResourceLocation tableId, int rolls, int emptyRolls, List<Row> rows, int failedRolls) {
