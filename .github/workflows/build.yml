@@ -34,6 +34,7 @@ jobs:
         run: >-
           ./gradlew :1.20.1-fabric:runGameTest :1.20.1-forge:runGameTest
           :1.21.1-fabric:runGameTest :1.21.1-neoforge:runGameTest :1.21.1-forge:runGameTest
+          :1.21.11-fabric:runGameTest :1.21.11-neoforge:runGameTest :1.21.11-forge:runGameTest
           :26.1.2-fabric:runGameTest :26.1.2-neoforge:runGameTest :26.1.2-forge:runGameTest
           :26.2-fabric:runGameTest :26.2-neoforge:runGameTest :26.2-forge:runGameTest
           :26.3-fabric:runGameTest :26.3-neoforge:runGameTest :26.3-forge:runGameTest
@@ -54,7 +55,7 @@ jobs:
           if-no-files-found: ignore
 
   # The game tests again with the real C2ME in each run (-Pc2me, buildSrc/GameTestMods.kt), on the
-  # nine nodes C2ME has a build for. Forge has none. A job of its own, so the build above doesn't wait
+  # thirteen nodes C2ME has a build for. Forge has none. A job of its own, so the build above doesn't wait
   # for it, and the run fails if any of these fail.
   c2me:
     name: Game tests with C2ME
@@ -86,6 +87,7 @@ jobs:
           ./gradlew --continue -Pc2me
           :1.20.1-fabric:runGameTest
           :1.21.1-fabric:runGameTest :1.21.1-neoforge:runGameTest
+          :1.21.11-fabric:runGameTest :1.21.11-neoforge:runGameTest
           :26.1.2-fabric:runGameTest :26.1.2-neoforge:runGameTest
           :26.2-fabric:runGameTest :26.2-neoforge:runGameTest
           :26.3-fabric:runGameTest :26.3-neoforge:runGameTest

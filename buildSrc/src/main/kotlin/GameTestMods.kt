@@ -25,6 +25,12 @@ val c2meForGameTests = mapOf(
     // 0.4.0-alpha.0.123
     "1.21.1-neoforge" to ModrinthFile("c2me-neoforge", "avwWYPbG",
         "c7c485d856fa0118694ae8484e85a714db92ce7886195dbc355257d59d4254da2ce537ac18da8e05c9786c3a98f70cc5ffdfd089ad23b6822f854d72f3caa62d"),
+    // 0.4.0-alpha.0.28
+    "1.21.11-fabric" to ModrinthFile("c2me-fabric", "j1RWyU0M",
+        "035f1722ea7b23e8a78d28f159d57cae89222f64e611230f452095f4f9d023ebdacd0fb89f03ebd04581642f134ed284e4d82f376706e8835711771bb27f9e3e"),
+    // 0.3.6+alpha.0.80
+    "1.21.11-neoforge" to ModrinthFile("c2me-neoforge", "Uj6j6SzR",
+        "08e506b04fb7d44298c11c65709fcf42127d512040dc956d0e28e490cbfa134683b2fbf53e77e247104093f0423b5df0c7f6ec7db202bea8cd9adc148a277376"),
     // 0.4.0-alpha.0.65
     "26.1.2-fabric" to ModrinthFile("c2me-fabric", "to1sDRnG",
         "15c374f57ce6dc867ed7d3529bed43d2894b33a9f83cb0d73fb45e047ddef84b408bfbee7470b596a0afde4726205aac39a4b3ecc8f60ba7c0fe77e13943d97f"),
