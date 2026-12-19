@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+## [1.4.0] - 2026-12-19
 
 ### Added
 - Edit structures in the world (experimental, you may run into bugs): pick Edit in world in Pack tools, or type /jes edit load, to change a structure's blocks, chests, spawners and mobs in a separate creative dimension. Its pieces are laid out in a grid beside it, an edit to one piece shows on every copy of it, and structure voids are shown. Saved changes show up in newly generated copies after /reload
@@ -11,6 +11,7 @@
 - Players without JES can join a server that has it
 - Review an edit before saving it
 - When a mod update changes something you edited, Pack tools shows both sides so you can keep yours or use the mod's
+- Found in shows early results as soon as you join, marked with an i, and fills in the full list a few minutes later
 
 ### Changed
 - A new mod icon
@@ -20,11 +21,13 @@
 - The Server rules tab is gone, use the config file on dedicated servers
 - A settings file with a mistake is left as it is: JES uses its defaults and the log says what to fix
 - The fly button is now called Free camera, with a new icon
+- Found in leaves out loot a chest gives 0.1% of the time or less
 
 ### Fixed
 - Structures that only generate where two biomes meet, like Integrated Villages' pirate village, now show a preview
 - Chests list every kind of potion and enchanted book they can give
 - Loot chances now update when a modpack changes nested loot tables or tags
+- Trial chambers show all their spawner rooms in packs with Lithostitched
 - Lots of small fixes to loot chances and Pack tools
 
 ### Screenshots
