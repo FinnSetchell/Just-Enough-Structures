@@ -21,8 +21,8 @@ import org.spongepowered.asm.mixin.injection.At;
  * Level.addFreshBlockEntities. A block that stays but changes state restarts its ticker in setBlockState.
  *
  * <p>Each call is skipped where it is made, so nothing hooked into the method called runs either.
- * require = 0: a mod that rewrites these methods costs the edit plot its inert placing instead of
- * crashing, and JesMixinPlugin logs it. Elsewhere each costs one check of a flag.
+ * require = 0: a mod that rewrites these methods costs the edit plot its inert placing, which then
+ * shows as changes in the top bar, instead of crashing. Elsewhere each costs one check of a flag.
  */
 @Mixin(LevelChunk.class)
 abstract class EditPlacingMixin {
