@@ -201,7 +201,7 @@ public final class EditSessions {
         }
         // /jes edit load follows this with EditHelp's disclaimer, which says the feature isn't finished.
         return new Result(true, Component.translatableWithFallback(KEYS + "entered",
-                "Editing %s in creative, in a separate dimension. Type /jes edit leave to go back as you were", structure.toString()));
+                "Editing %s. %s has buttons to save, leave and more", structure.toString(), EditHelp.helpButton()));
     }
 
     /** {@code /jes edit leave}. */
@@ -988,7 +988,7 @@ public final class EditSessions {
             }
         }
         tellPlot(server, plot, Component.translatableWithFallback(KEYS + "placed",
-                "%s is placed. Its pieces are as their templates are, with structure voids where a piece leaves the ground as it is", structure.toString()));
+                "%s is placed", structure.toString()));
         if (placed.leftOut() > 0) {
             tellPlot(server, plot, Component.translatableWithFallback(KEYS + "grid_left_out",
                     "%s pieces didn't fit in the grid and are left out", placed.leftOut()).withStyle(ChatFormatting.YELLOW));

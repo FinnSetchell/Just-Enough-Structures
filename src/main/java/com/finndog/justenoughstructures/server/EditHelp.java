@@ -14,8 +14,8 @@ import net.minecraft.server.level.ServerPlayer;
 /**
  * What {@code /jes edit help} says: a button for each edit command, which runs that command when
  * clicked in chat and says what it does when hovered over, so the buttons and the typed commands go the
- * same way. Toggles show the way they'd switch now. Also the line players get as they start editing,
- * pointing them at the help.
+ * same way. Toggles show the way they'd switch now. Also the button for the help in the line players get as
+ * they start editing, and the disclaimer after it.
  */
 public final class EditHelp {
     private static final String KEYS = "commands.justenoughstructures.edit.help.";
@@ -64,10 +64,9 @@ public final class EditHelp {
                 : null;
     }
 
-    /** The line sent as a player starts editing: the help is there, with the command itself to click. */
-    public static Component hint() {
-        return Component.translatableWithFallback(KEYS + "hint", "Type %s for buttons to save, reroll, leave and more",
-                button("hint_command", "/jes edit help", "hint_hover", "Shows the buttons", "/jes edit help", false));
+    /** The button for the help itself, in the line sent as a player starts editing. */
+    public static Component helpButton() {
+        return button("hint_command", "/jes edit help", "hint_hover", "Shows the buttons", "/jes edit help", false);
     }
 
     /**
@@ -76,8 +75,8 @@ public final class EditHelp {
      */
     public static Component disclaimer() {
         return Component.translatableWithFallback(KEYS + "disclaimer",
-                "%s this feature is still a work in progress. If the top bar shows changes as soon as the structure loads, you didn't make them, "
-                        + "but saving would still apply them to new copies of this structure. Either leave this structure unedited, or use %s to keep only the changes you want",
+                "%s this feature is still a work in progress. Changes in the top bar that you didn't make would still be saved. "
+                        + "Leave this structure unedited, or keep only the changes you want with %s",
                 Component.translatableWithFallback(KEYS + "disclaimer_label", "Disclaimer:").withStyle(ChatFormatting.GOLD),
                 button("disclaimer_command", "/jes edit changes", "changes_hover", "Lists each change with a preview of it, to look over before saving",
                         "/jes edit changes", false));

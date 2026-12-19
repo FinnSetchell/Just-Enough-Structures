@@ -98,10 +98,10 @@ public final class EditControlsTests {
                             && !switched.contains("/jes edit voids hide") && !switched.contains("/jes edit voids hitbox on"),
                     "the toggles don't show the way they'd switch now: " + switched);
 
-            List<Click> hint = clicks(List.of(EditHelp.hint()));
+            List<Click> hint = clicks(List.of(entered.message()));
             helper.assertTrue(hint.size() == 1 && hint.get(0).command().equals("/jes edit help") && !hint.get(0).suggest()
                             && parses(server, source, "jes edit help"),
-                    "the line on starting to edit isn't a button for /jes edit help: " + hint);
+                    "the line on starting to edit doesn't have a button for /jes edit help: " + hint);
         } finally {
             EditSessions.leave(player);
             ServerConfig.set(before);
@@ -110,8 +110,9 @@ public final class EditControlsTests {
     }
 
     /**
-     * {@code /jes edit load}: after the line saying what's being edited comes a second, starting with a gold
-     * "Disclaimer:", that says the feature isn't finished and has a button for {@code /jes edit changes}.
+     * {@code /jes edit load}: after the line saying what's being edited, with its button for the help, comes a
+     * second, starting with a gold "Disclaimer:", that says the feature isn't finished and has a button for
+     * {@code /jes edit changes}. No third line points at the help again.
      */
     public static void editLoadSaysItIsAWorkInProgress(GameTestHelper helper) {
         ServerConfig.Settings before = ServerConfig.get();
@@ -122,8 +123,12 @@ public final class EditControlsTests {
         try {
             List<Component> told = told(server, player, "jes edit load " + OUTPOST);
             List<String> keys = told.stream().map(TestSupport::key).toList();
-            helper.assertTrue(keys.size() >= 2 && keys.get(0).equals(EDIT_KEYS + "entered") && keys.get(1).equals(EDIT_KEYS + "help.disclaimer"),
-                    "loading a structure to edit didn't say what's being edited, then the disclaimer: " + keys);
+            helper.assertTrue(keys.size() >= 2 && keys.get(0).equals(EDIT_KEYS + "entered") && keys.get(1).equals(EDIT_KEYS + "help.disclaimer")
+                            && keys.stream().noneMatch(key -> key.equals(EDIT_KEYS + "help.hint")),
+                    "loading a structure to edit didn't say what's being edited, then the disclaimer, and nothing more on the help: " + keys);
+            List<Click> help = clicks(List.of(told.get(0)));
+            helper.assertTrue(help.size() == 1 && help.get(0).command().equals("/jes edit help") && !help.get(0).suggest(),
+                    "the line saying what's being edited has no button for /jes edit help: " + help);
             Component disclaimer = told.get(1);
             Object label = ((TranslatableContents) disclaimer.getContents()).getArgs()[0];
             helper.assertTrue(label instanceof Component said && key(said).equals(EDIT_KEYS + "help.disclaimer_label")

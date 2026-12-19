@@ -162,7 +162,6 @@ public final class JesCommands {
         int entered = reply(source, EditSessions.enter(player, structure));
         if (entered == 1) {
             source.sendSuccess(EditHelp::disclaimer, false);
-            source.sendSuccess(EditHelp::hint, false);
         }
         return entered;
     }
