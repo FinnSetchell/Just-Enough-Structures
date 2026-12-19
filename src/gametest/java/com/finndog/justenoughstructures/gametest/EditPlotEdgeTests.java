@@ -357,7 +357,7 @@ public final class EditPlotEdgeTests {
                     for (int i = 0; i < rotations.length; i++) {
                         templates.add(new EditLayout.Template(base.id(), base.template(), base.offset().above(step * (i + 1)), rotations[i], mirrors[i], base.pivot()));
                     }
-                    PlacedStructure turned = PlacedStructure.in(EditSessions.plot(OUTPOST), new EditLayout(layout.snapshot(), templates, List.of()), Map.of());
+                    PlacedStructure turned = PlacedStructure.in(EditSessions.plot(OUTPOST), new EditLayout(layout.snapshot(), templates, List.of()), Map.of(), plot.level());
                     laidOut.add(turned);
                     for (PlacedStructure.Piece piece : turned.pieces()) {
                         BoundingBox box = piece.box();

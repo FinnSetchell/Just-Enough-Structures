@@ -5,12 +5,14 @@ import com.finndog.justenoughstructures.server.EditPlots;
 import com.finndog.justenoughstructures.server.EditSessions;
 import com.finndog.justenoughstructures.server.EditSwitches;
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
+import com.llamalad7.mixinextras.injector.v2.WrapWithCondition;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import java.util.function.BiConsumer;
 import java.util.function.BooleanSupplier;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.ticks.LevelTicks;
 import org.spongepowered.asm.mixin.Mixin;
@@ -24,7 +26,9 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  * melt, sand doesn't fall into the voids under it and water doesn't flow into the spots around it,
  * none of which a save should take for the pack maker's change. Only blocks that switch themselves off
  * again get their scheduled ticks, see {@link EditSwitches}. Entities still tick, so dropped items
- * are picked up. EditMobs is told while the dimension ticks, to turn away the mobs it spawns itself.
+ * are picked up, but for those a structure brought that aren't mobs ({@link EditMobs#still}): from
+ * 1.20.1 to 26.4 and on every loader, tickNonPassenger calls each entity's tick. EditMobs is told while
+ * the dimension ticks, to turn away the mobs it spawns itself.
  * Every other level ticks as before. In each version from 1.20.1 to 26.3, tickChunk asks
  * each chunk section whether it ticks randomly before running its random ticks, and tick runs the
  * level's scheduled block and fluid ticks through LevelTicks.tick.
@@ -50,6 +54,11 @@ abstract class EditTicksMixin {
     @Inject(method = "tick", at = @At("RETURN"))
     private void justenoughstructures$endTick(BooleanSupplier running, CallbackInfo ci) {
         EditMobs.ticking(false);
+    }
+
+    @WrapWithCondition(method = "tickNonPassenger", require = 0, at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/Entity;tick()V"))
+    private boolean justenoughstructures$stillInEditDimension(Entity entity) {
+        return !((ServerLevel) (Object) this).dimension().equals(EditPlots.LEVEL) || !EditMobs.still(entity);
     }
 
     @WrapOperation(method = "tick", at = @At(value = "INVOKE",

@@ -24,6 +24,7 @@ public final class EditCopies {
     /** The chunks those blocks are in, packed as the game packs a chunk's place, for EditSessions to keep loaded. */
     private static final LongOpenHashSet CHUNKS = new LongOpenHashSet();
     private static boolean quiet;
+    private static boolean asTemplates;
     /** What the copying has cost since it was last read, for the game tests: changes taken, blocks written, nanoseconds. */
     private static long edits;
     private static long writes;
@@ -87,6 +88,25 @@ public final class EditCopies {
         return quiet;
     }
 
+    /**
+     * Whether a block set in {@code level} now skips its placing code (rails turning, redstone working
+     * out its power, a pumpkin on snow making a golem): JES's own writes in the edit dimension do, so a
+     * block shows as it was written, as world generation leaves one. Called from EditPlacingMixin.
+     */
+    public static boolean placesInertly(Level level) {
+        return quiet && !level.isClientSide() && level.dimension().equals(EditPlots.LEVEL);
+    }
+
+    /**
+     * Whether a block entity added to {@code level} now is left unstarted: no ticker and, on Forge and
+     * NeoForge, no onLoad. So while JES puts its templates' blocks in a plot ({@link #asTemplates}), as
+     * world generation leaves a block entity until its chunk is loaded: a clock or hive stands still, and
+     * mods that start their work there, as Lootr swapping loot chests, see nothing. Called from EditPlacingMixin.
+     */
+    public static boolean leavesUnstarted(Level level) {
+        return asTemplates && placesInertly(level);
+    }
+
     /** Runs {@code write} without noting the blocks it changes, or letting them drop anything. Server thread only. */
     public static void quietly(Runnable write) {
         boolean was = quiet;
@@ -95,6 +115,21 @@ public final class EditCopies {
             write.run();
         } finally {
             quiet = was;
+        }
+    }
+
+    /**
+     * Runs {@code write} quietly, as putting back what the templates have: the block entities it adds
+     * are left unstarted ({@link #leavesUnstarted}). Not for copying a player's change, whose copies
+     * should work as the block they copy does, as a furnace burning. Server thread only.
+     */
+    static void asTemplates(Runnable write) {
+        boolean was = asTemplates;
+        asTemplates = true;
+        try {
+            quietly(write);
+        } finally {
+            asTemplates = was;
         }
     }
 

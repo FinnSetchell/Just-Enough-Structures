@@ -926,7 +926,7 @@ public final class EditSessions {
                     "%s couldn't be placed here: %s", structure.toString(), why));
             return;
         }
-        lay(level, plot, PlacedStructure.in(plot.index, capture.layout(), gridTemplates(server, structure, capture.layout())));
+        lay(level, plot, PlacedStructure.in(plot.index, capture.layout(), gridTemplates(server, structure, capture.layout()), level));
     }
 
     /**

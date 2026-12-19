@@ -1,5 +1,6 @@
 package com.finndog.justenoughstructures.server;
 
+import com.finndog.justenoughstructures.Levels;
 import com.finndog.justenoughstructures.Nbt;
 import com.finndog.justenoughstructures.capture.EditLayout;
 import com.finndog.justenoughstructures.capture.SandboxTerrain;
@@ -77,7 +78,12 @@ public final class PlacedStructure {
 
     private final EditLayout layout;
     private final int dx;
+    /** How far it's lifted, a whole number of chunk sections, so nothing is below the dimension's floor. */
+    private final int dy;
     private final int dz;
+    /** The lowest and highest y a block can be at in the edit dimension. */
+    private final int bottom;
+    private final int top;
     private final List<Piece> pieces;
     private final List<BoundingBox> codeBuilt;
     private final BoundingBox area;
@@ -143,23 +149,26 @@ public final class PlacedStructure {
     private record Rolled(CompoundTag before, CompoundTag after) {
     }
 
-    private PlacedStructure(EditLayout layout, int dx, int dz, Map<ResourceLocation, StructureTemplate> gridTemplates, BoundingBox plot) {
+    private PlacedStructure(EditLayout layout, int dx, int dy, int dz, int bottom, int top, Map<ResourceLocation, StructureTemplate> gridTemplates, BoundingBox plot) {
         this.layout = layout;
         this.dx = dx;
+        this.dy = dy;
         this.dz = dz;
+        this.bottom = bottom;
+        this.top = top;
         this.gridTemplates = gridTemplates;
         this.plot = plot;
         List<Piece> out = new ArrayList<>();
         for (EditLayout.Template template : layout.templates()) {
-            BlockPos offset = template.offset().offset(dx, 0, dz);
+            BlockPos offset = template.offset().offset(dx, dy, dz);
             int palettes = ((StructureTemplateAccessor) template.template()).justenoughstructures$palettes().size();
             long seed = Mth.getSeed(template.offset());
             int palette = palettes <= 1 ? 0 : RandomSource.create(seed).nextInt(palettes);
-            out.add(new Piece(template, offset, palette, template.box().moved(dx, 0, dz), seed));
+            out.add(new Piece(template, offset, palette, template.box().moved(dx, dy, dz), seed));
         }
-        this.codeBuilt = layout.codeBuilt().stream().map(box -> box.moved(dx, 0, dz)).toList();
+        this.codeBuilt = layout.codeBuilt().stream().map(box -> box.moved(dx, dy, dz)).toList();
         StructureSnapshot snapshot = layout.snapshot();
-        BlockPos min = snapshot.origin().offset(dx, 0, dz);
+        BlockPos min = snapshot.origin().offset(dx, dy, dz);
         BoundingBox all = new BoundingBox(min.getX(), min.getY(), min.getZ(),
                 min.getX() + snapshot.size().getX() - 1, min.getY() + snapshot.size().getY() - 1, min.getZ() + snapshot.size().getZ() - 1);
         for (Piece piece : out) {
@@ -180,21 +189,39 @@ public final class PlacedStructure {
 
     /**
      * The layout moved so its middle is over the middle of plot {@code index}, a whole number of chunks
-     * from where it was laid out, with a grid of {@code gridTemplates} beside it.
+     * from where it was laid out, with a grid of {@code gridTemplates} beside it, in {@code level}. Lifted
+     * by whole chunk sections where any of it, its floor included, would be below the level's floor.
      */
-    public static PlacedStructure in(int index, EditLayout layout, Map<ResourceLocation, StructureTemplate> gridTemplates) {
+    public static PlacedStructure in(int index, EditLayout layout, Map<ResourceLocation, StructureTemplate> gridTemplates, ServerLevel level) {
         StructureSnapshot snapshot = layout.snapshot();
         BlockPos middle = EditPlots.middle(index);
         int centreX = snapshot.origin().getX() + snapshot.size().getX() / 2;
         int centreZ = snapshot.origin().getZ() + snapshot.size().getZ() / 2;
         int dx = Math.round((middle.getX() - centreX) / 16.0F) * 16;
         int dz = Math.round((middle.getZ() - centreZ) / 16.0F) * 16;
-        return new PlacedStructure(layout, dx, dz, gridTemplates, EditPlots.bounds(index));
+        int bottom = Levels.minY(level);
+        int lowest = lowest(layout);
+        int dy = lowest >= bottom ? 0 : Math.floorDiv(bottom - lowest + 15, 16) * 16;
+        return new PlacedStructure(layout, dx, dy, dz, bottom, Levels.maxY(level), gridTemplates, EditPlots.bounds(index));
+    }
+
+    /** The lowest y anything of the layout is placed at as laid out: its templates, the preview's blocks, its floor. */
+    private static int lowest(EditLayout layout) {
+        StructureSnapshot snapshot = layout.snapshot();
+        int lowest = snapshot.origin().getY();
+        for (EditLayout.Template template : layout.templates()) {
+            lowest = Math.min(lowest, template.box().minY());
+        }
+        for (BoundingBox box : layout.codeBuilt()) {
+            lowest = Math.min(lowest, box.minY());
+        }
+        int surface = snapshot.terrain().surface();
+        return surface == Integer.MIN_VALUE ? lowest : Math.min(lowest, surface - 1);
     }
 
     /** The same layout and grid, to place again as they were. */
     public PlacedStructure again() {
-        return new PlacedStructure(layout, dx, dz, gridTemplates, plot);
+        return new PlacedStructure(layout, dx, dy, dz, bottom, top, gridTemplates, plot);
     }
 
     /** Every piece: the structure's own, in the order they were placed, then the grid's cells. */
@@ -240,8 +267,8 @@ public final class PlacedStructure {
                 BlockPos at = new BlockPos(x, y, z);
                 x += size.getX() + CELL_GAP;
                 rowDepth = Math.max(rowDepth, size.getZ());
-                EditLayout.Template cell = new EditLayout.Template(entry.getKey(), template, at.offset(-dx, 0, -dz), Rotation.NONE, Mirror.NONE, BlockPos.ZERO);
-                BoundingBox box = cell.box().moved(dx, 0, dz);
+                EditLayout.Template cell = new EditLayout.Template(entry.getKey(), template, at.offset(-dx, -dy, -dz), Rotation.NONE, Mirror.NONE, BlockPos.ZERO);
+                BoundingBox box = cell.box().moved(dx, dy, dz);
                 if (box.minX() < plot.minX() || box.maxX() > plot.maxX() || box.minZ() < plot.minZ() || box.maxZ() > plot.maxZ()) {
                     left[0]++;
                     continue;
@@ -372,20 +399,24 @@ public final class PlacedStructure {
 
     /** Where a player arrives: just outside the structure's north side, halfway along, facing it. */
     public BlockPos arrival() {
-        BlockPos min = layout.snapshot().origin().offset(dx, 0, dz);
+        BlockPos min = layout.snapshot().origin().offset(dx, dy, dz);
         return new BlockPos(min.getX() + layout.snapshot().size().getX() / 2, groundY() + 1, area.minZ() + GROUND_MARGIN / 2);
     }
 
     /** The height the structure stands at: the top of the preview's ground, or the structure's bottom if it's higher or there's none. */
     private int groundY() {
-        int bottom = layout.snapshot().origin().getY();
+        int base = layout.snapshot().origin().getY();
         int surface = layout.snapshot().terrain().surface();
-        return Math.max(bottom, surface == Integer.MIN_VALUE ? bottom : surface);
+        return Math.max(base, surface == Integer.MIN_VALUE ? base : surface) + dy;
     }
 
-    /** Places the structure, without noting its blocks as changes. Server thread only; the plot's chunks are already held. */
+    /**
+     * Places the structure, without noting its blocks as changes, and inertly, as world generation
+     * leaves a structure until its chunk loads (see EditCopies.asTemplates). Server thread only; the
+     * plot's chunks are already held.
+     */
     public void place(ServerLevel level) {
-        EditCopies.quietly(() -> {
+        EditCopies.asTemplates(() -> {
             ground(level);
             built(level);
         });
@@ -399,8 +430,7 @@ public final class PlacedStructure {
             StructurePlaceSettings settings = piece.settings().setKeepLiquids(false).setKnownShape(true).setRandom(RandomSource.create(piece.seed()));
             //?}
             StructureTemplate template = piece.template().template();
-            EditCopies.quietly(() -> template.placeInWorld(level, piece.offset(), piece.offset(), settings.setIgnoreEntities(true),
-                    RandomSource.create(piece.seed()), FLAGS));
+            EditCopies.asTemplates(() -> placeBlocks(level, piece));
             // The template's own mobs, then each one added to it.
             List<StructureTemplate.StructureEntityInfo> own = new ArrayList<>();
             List<StructureTemplate.StructureEntityInfo> added = new ArrayList<>();
@@ -417,7 +447,28 @@ public final class PlacedStructure {
                 covered.add(StructureTemplate.calculateRelativePosition(piece.settings(), info.pos()).offset(piece.offset()).asLong());
             }
         }
-        EditCopies.quietly(() -> voids(level, covered));
+        EditCopies.asTemplates(() -> voids(level, covered));
+    }
+
+    /**
+     * Puts a piece's blocks in the world as its template has them, turned as the piece is, in the order
+     * the template keeps them, which is what placing a template does with no processors, no liquids and
+     * no shape updates. A block's data is read into its block entity before that joins the world, as a
+     * chunk loading from disk does, so nothing hooked to a block entity in the world taking data (as
+     * Lootr on NeoForge is to a loot table) mistakes the template for something new there.
+     */
+    private static void placeBlocks(ServerLevel level, Piece piece) {
+        StructurePlaceSettings settings = piece.settings();
+        for (StructureTemplate.StructureBlockInfo info : blocks(piece)) {
+            BlockPos at = StructureTemplate.calculateRelativePosition(settings, info.pos()).offset(piece.offset());
+            if (!level.isInWorldBounds(at)) {
+                continue;
+            }
+            level.setBlock(at, info.state().mirror(settings.getMirror()).rotate(settings.getRotation()), FLAGS);
+            if (info.nbt() != null) {
+                BlockData.put(level, at, info.nbt());
+            }
+        }
     }
 
     /** Places mobs of a piece as the game places a template's, and gives back their ids. */
@@ -624,7 +675,7 @@ public final class PlacedStructure {
                     continue;
                 }
                 CompoundTag data = outsideData.get(key);
-                EditCopies.quietly(() -> {
+                EditCopies.asTemplates(() -> {
                     level.setBlock(world, placed, FLAGS);
                     if (data != null) {
                         BlockData.put(level, world, data);
@@ -653,7 +704,7 @@ public final class PlacedStructure {
         }
         BlockState state = expected(spot);
         CompoundTag data = expectedData(level, spot);
-        EditCopies.quietly(() -> {
+        EditCopies.asTemplates(() -> {
             level.setBlock(at, state, FLAGS);
             if (data != null) {
                 BlockData.put(level, at, data);
@@ -928,7 +979,8 @@ public final class PlacedStructure {
             net.minecraft.core.Vec3i size = piece.template().template().getSize();
             for (BlockPos local : BlockPos.betweenClosed(0, 0, 0, size.getX() - 1, size.getY() - 1, size.getZ() - 1)) {
                 BlockPos world = StructureTemplate.calculateRelativePosition(settings, local).offset(piece.offset());
-                if (inCodeBuilt(world)) {
+                // Nothing can be placed outside the world, so nothing there can change either.
+                if (world.getY() < bottom || world.getY() > top || inCodeBuilt(world)) {
                     continue;
                 }
                 StructureTemplate.StructureBlockInfo template = palette.get(local);
@@ -970,7 +1022,7 @@ public final class PlacedStructure {
                 if (state.equals(there.block()) && patch.nbt() == null) {
                     continue;
                 }
-                EditCopies.quietly(() -> {
+                EditCopies.asTemplates(() -> {
                     level.setBlock(at, state, FLAGS);
                     if (patch.nbt() != null) {
                         BlockData.put(level, at, patch.nbt());
@@ -1180,11 +1232,11 @@ public final class PlacedStructure {
         if (surface == Integer.MIN_VALUE) {
             return;
         }
-        int y = surface - 1;
-        BlockState top = terrain.stateAt(y);
-        if (top.isAir() || !top.getFluidState().isEmpty()) {
+        BlockState surfaceTop = terrain.stateAt(surface - 1);
+        if (surfaceTop.isAir() || !surfaceTop.getFluidState().isEmpty()) {
             return;
         }
+        int y = surface - 1 + dy;
         BlockState floor = Blocks.BARRIER.defaultBlockState();
         BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
         for (int x = area.minX(); x <= area.maxX(); x++) {
@@ -1201,7 +1253,7 @@ public final class PlacedStructure {
     /** What the preview built outside every template's box: the pieces the structure's code built. */
     private void built(ServerLevel level) {
         StructureSnapshot snapshot = layout.snapshot();
-        BlockPos origin = snapshot.origin().offset(dx, 0, dz);
+        BlockPos origin = snapshot.origin().offset(dx, dy, dz);
         BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
         for (int i = 0; i < snapshot.blockCount(); i++) {
             int packed = snapshot.packedPosition(i);

@@ -21,6 +21,10 @@ import net.minecraft.world.level.Level;
  * plot; the dimension's void biome spawns nothing by itself. So are the items and experience that fall
  * out of a block JES itself replaces, as the loot of a chest another piece is placed over does. Called
  * from EditMobsMixin as an entity is added, on the server thread.
+ *
+ * <p>Every other entity a structure brings, as a painting, an item frame, an armour stand or a cart, is
+ * frozen harder: it doesn't tick at all (EditTicksMixin), so it neither falls, drops off a wall a void
+ * leaves bare, nor lets another mod change it in its tick. A mob still ticks, so one a player kills goes.
  */
 public final class EditMobs {
     /** The tag on a frozen mob, and the start of the tags noting the flags it had of its own. */
@@ -63,16 +67,19 @@ public final class EditMobs {
     /**
      * An entity being added to a level. Says whether it may be: in the edit dimension, not a mob added
      * while it ticks, other than as JES places a structure, nor what a block JES replaces drops. A mob
-     * that may is frozen.
+     * that may is frozen, and so is any other entity JES places with a structure.
      */
     public static boolean joining(Entity entity, Level level) {
         if (!level.dimension().equals(EditPlots.LEVEL)) {
             return true;
         }
-        if (entity instanceof ItemEntity || entity instanceof ExperienceOrb) {
-            return !EditCopies.quiet();
+        if ((entity instanceof ItemEntity || entity instanceof ExperienceOrb) && EditCopies.quiet()) {
+            return false;
         }
         if (!(entity instanceof Mob mob)) {
+            if (placing) {
+                entity.addTag(FROZEN);
+            }
             return true;
         }
         if (ticking && !placing) {
@@ -104,12 +111,17 @@ public final class EditMobs {
         mob.setPersistenceRequired();
     }
 
-    private static Set<String> tags(Mob mob) {
+    private static Set<String> tags(Entity entity) {
         //? if >=26.1 {
-        /*return mob.entityTags();
+        /*return entity.entityTags();
         *///?} else {
-        return mob.getTags();
+        return entity.getTags();
         //?}
+    }
+
+    /** Whether the edit dimension skips the entity's tick: one a structure brought that isn't a mob. Called for every entity ticked in it. */
+    public static boolean still(Entity entity) {
+        return !(entity instanceof Mob) && tags(entity).contains(FROZEN);
     }
 
     /**

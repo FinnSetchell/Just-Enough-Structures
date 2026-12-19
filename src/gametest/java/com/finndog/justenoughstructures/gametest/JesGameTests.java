@@ -2274,6 +2274,31 @@ public final class JesGameTests {
         EditPlotEdgeTests.editMobsFaceTheWayTheyStood(helper);
     }
 
+    @GameTest(template = EMPTY_STRUCTURE, batch = "edit_inert_placing", timeoutTicks = 1800)
+    public void editPlacingDoesNotReact(GameTestHelper helper) {
+        EditInertTests.editPlacingDoesNotReact(helper);
+    }
+
+    @GameTest(template = EMPTY_STRUCTURE, batch = "edit_inert_loot", timeoutTicks = 1800)
+    public void editLootChestsStayAsPlaced(GameTestHelper helper) {
+        EditInertTests.editLootChestsStayAsPlaced(helper);
+    }
+
+    @GameTest(template = EMPTY_STRUCTURE, batch = "edit_inert_entities", timeoutTicks = 1800)
+    public void editTemplateEntitiesStayAsPlaced(GameTestHelper helper) {
+        EditInertTests.editTemplateEntitiesStayAsPlaced(helper);
+    }
+
+    @GameTest(template = EMPTY_STRUCTURE, batch = "edit_inert_cave_air", timeoutTicks = 1800)
+    public void editLeftoverCaveAirIsNoChange(GameTestHelper helper) {
+        EditInertTests.editLeftoverCaveAirIsNoChange(helper);
+    }
+
+    @GameTest(template = EMPTY_STRUCTURE, batch = "edit_inert_floor", timeoutTicks = 1800)
+    public void editStructuresStayAboveTheFloor(GameTestHelper helper) {
+        EditInertTests.editStructuresStayAboveTheFloor(helper);
+    }
+
     @GameTest(template = EMPTY_STRUCTURE, batch = "choices_reload", timeoutTicks = 1200)
     public void madeChoicesReload(GameTestHelper helper) {
         MisfitTests.madeChoicesReload(helper);

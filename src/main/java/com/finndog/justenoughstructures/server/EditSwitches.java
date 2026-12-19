@@ -55,9 +55,14 @@ public final class EditSwitches {
         return off;
     }
 
-    /** Whether two states are the same but for a block having switched itself on. */
+    /**
+     * Whether two states are the same but for a block having switched itself on. Air and cave air are
+     * the same too: a live chunk keeps no air of either kind in a section holding only air and reads
+     * plain air back there (LevelChunk.setBlockState and getBlockState, 1.20.1 to 26.4), so neither a
+     * template's cave air nor what the last structure in a plot left behind is anyone's change.
+     */
     static boolean same(BlockState first, BlockState second) {
-        return first.equals(second) || first.is(second.getBlock()) && off(first).equals(off(second));
+        return first.equals(second) || first.isAir() && second.isAir() || first.is(second.getBlock()) && off(first).equals(off(second));
     }
 
     private static <T extends Comparable<T>> BlockState with(BlockState state, Property<T> property, T value) {

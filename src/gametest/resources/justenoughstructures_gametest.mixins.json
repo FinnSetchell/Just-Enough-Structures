@@ -13,6 +13,8 @@
     "NearMiddleRegionMixin",
     "QuietProgressMixin",
     "RefusedTeleportsMixin",
+    "SwappedLootLoadMixin",
+    "SwappedLootTickerMixin",
     "ThrowingNamesMixin",
     "ThrowingShapesMixin"
   ],
