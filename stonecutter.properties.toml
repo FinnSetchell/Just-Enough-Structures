@@ -147,7 +147,7 @@ mod.java = "21"
 
 [fabric."1.21.11"]
 mod.mc_build = "1.21.11"
-mod.mc_compat = "~1.21.11"
+mod.mc_compat = ">=1.21.11 <1.21.12"
 mod.fabric_loader_dep = ">=0.17.2"
 deps.fabric_loader = "0.19.5"
 deps.fabric_api = "0.141.7+1.21.11"
