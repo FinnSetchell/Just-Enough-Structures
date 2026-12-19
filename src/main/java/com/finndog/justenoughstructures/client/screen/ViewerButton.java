@@ -107,8 +107,8 @@ public final class ViewerButton extends JesButton {
             setY(ViewerButtonSpot.jeiY(screen.height, leftPos));
             fits = ViewerButtonSpot.fitsJei(leftPos);
         } else if (viewer == Viewer.REI) {
-            setX(ViewerButtonSpot.reiX());
-            setY(ViewerButtonSpot.reiY(screen.height));
+            setX(ViewerButtonSpot.reiX(leftPos));
+            setY(ViewerButtonSpot.reiY(screen.height, leftPos));
             fits = ViewerButtonSpot.fitsRei(leftPos);
         } else {
             setX(ViewerButtonSpot.emiX(screen.width, leftPos));

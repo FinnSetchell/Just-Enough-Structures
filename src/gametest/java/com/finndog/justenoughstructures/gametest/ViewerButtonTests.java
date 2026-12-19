@@ -39,12 +39,19 @@ public final class ViewerButtonTests {
         helper.succeed();
     }
 
-    /** REI has no buttons in the bottom-left corner, so it sits in the corner, on the row of REI's search field. */
-    public static void viewerButtonSitsInReisCorner(GameTestHelper helper) {
-        // 427 x 240 as above: REI's search field is 18 high from y 218, left of it the corner is free.
-        helper.assertTrue(ViewerButtonSpot.reiX() == 2 && ViewerButtonSpot.reiY(240) == 240 - 22,
-                "beside REI it's at " + ViewerButtonSpot.reiX() + ", " + ViewerButtonSpot.reiY(240));
+    /**
+     * REI's one button in the bottom-left corner is its favourites "+", 16 wide from x 6, its top 23 up
+     * from the bottom (FavoritesTogglePanelButton). The button sits right of it, 2 apart, on the row of
+     * REI's search field, or just above it where that row would reach the container.
+     */
+    public static void viewerButtonSitsBesideReisFavouritesButton(GameTestHelper helper) {
+        // 427 x 240 as above: REI's search field is 18 high from y 218; the "+" is at 6 to 22, 217 to 233.
+        helper.assertTrue(ViewerButtonSpot.reiX(125) == 24 && ViewerButtonSpot.reiY(240, 125) == 240 - 22,
+                "beside REI it's at " + ViewerButtonSpot.reiX(125) + ", " + ViewerButtonSpot.reiY(240, 125) + ", not beside its \"+\"");
         helper.assertTrue(ViewerButtonSpot.fitsRei(125) && ViewerButtonSpot.fitsRei(54), "it doesn't fit beside REI");
+        // The row takes it from a container at x 46 (24 + 20 + 2); below that it goes just above the "+".
+        helper.assertTrue(ViewerButtonSpot.reiX(46) == 24 && ViewerButtonSpot.reiX(45) == 2, "the row's last fit beside REI isn't at x 46");
+        helper.assertTrue(ViewerButtonSpot.reiY(240, 45) == 240 - 23 - 2 - 20, "above REI's \"+\" it's at y " + ViewerButtonSpot.reiY(240, 45));
         helper.assertTrue(ViewerButtonSpot.fitsRei(24) && !ViewerButtonSpot.fitsRei(23), "the last fit beside REI isn't at x 24");
         helper.succeed();
     }

@@ -1025,8 +1025,8 @@ public final class JesGameTests {
     }
 
     @GameTest(template = EMPTY_STRUCTURE)
-    public void viewerButtonSitsInReisCorner(GameTestHelper helper) {
-        ViewerButtonTests.viewerButtonSitsInReisCorner(helper);
+    public void viewerButtonSitsBesideReisFavouritesButton(GameTestHelper helper) {
+        ViewerButtonTests.viewerButtonSitsBesideReisFavouritesButton(helper);
     }
 
     @GameTest(template = EMPTY_STRUCTURE)
