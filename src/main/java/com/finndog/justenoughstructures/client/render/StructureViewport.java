@@ -569,12 +569,21 @@ public final class StructureViewport implements AutoCloseable {
         return true;
     }
 
-    private void blit(GuiGraphics graphics) {
+    *///?}
+    //? if >=26.1 {
+    /*private void blit(GuiGraphics graphics) {
         // Drawn into the texture from the bottom up, so read from the top down.
         graphics.blit(target.getColorTextureView(), RenderSystem.getSamplerCache().getClampToEdge(FilterMode.NEAREST),
                 x, y, x + width, y + height, 0f, 1f, 1f, 0f);
     }
-    *///?} else {
+    *///?} else if >=1.21.11 {
+    /*private void blit(GuiGraphics graphics) {
+        // Drawn into the texture from the bottom up, so read from the top down.
+        ViewBlit.blit(graphics, target.getColorTextureView(), RenderSystem.getSamplerCache().getClampToEdge(FilterMode.NEAREST),
+                x, y, x + width, y + height, 0f, 1f, 1f, 0f);
+    }
+    *///?}
+    //? if <1.21.11 {
     /** With {@code everything}, every block entity and entity is drawn, even ones not drawn before. */
     private void drawScene(TextureTarget into, float partialTick, Collection<BlockPos> outlines, List<Highlight> highlights, boolean everything) {
         into.setClearColor(0f, 0f, 0f, 0f);
@@ -866,12 +875,22 @@ public final class StructureViewport implements AutoCloseable {
 
     // The byte buffers behind the game's buffer source, read by reflection to release what a failed
     // batch wrote.
-    private static final java.lang.reflect.Field SHARED_MEMORY = bufferMemory("sharedBuffer");
-    private static final java.lang.reflect.Field FIXED_MEMORY = bufferMemory("fixedBuffers");
+    private static final java.lang.reflect.Field SHARED_MEMORY = bufferMemory("sharedBuffer", com.mojang.blaze3d.vertex.ByteBufferBuilder.class);
+    private static final java.lang.reflect.Field FIXED_MEMORY = bufferMemory("fixedBuffers", java.util.SequencedMap.class);
 
-    private static java.lang.reflect.Field bufferMemory(String name) {
+    private static java.lang.reflect.Field bufferMemory(String name, Class<?> type) {
         try {
-            java.lang.reflect.Field field = MultiBufferSource.BufferSource.class.getDeclaredField(name);
+            java.lang.reflect.Field field;
+            try {
+                field = MultiBufferSource.BufferSource.class.getDeclaredField(name);
+            } catch (NoSuchFieldException e) {
+                // On 1.21.11 a Fabric game runs with the game's obfuscated names, so it's found by its type,
+                // the only field of that type there.
+                field = java.util.Arrays.stream(MultiBufferSource.BufferSource.class.getDeclaredFields())
+                        .filter(f -> f.getType() == type).reduce((a, b) -> {
+                            throw new IllegalStateException("more than one " + type.getSimpleName());
+                        }).orElseThrow(() -> e);
+            }
             field.setAccessible(true);
             return field;
         } catch (ReflectiveOperationException | RuntimeException e) {

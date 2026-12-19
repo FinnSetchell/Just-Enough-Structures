@@ -200,8 +200,8 @@ final class FtbQuestsScenario {
     private static void chapter(Minecraft mc, boolean add) {
         MinecraftServer server = mc.getSingleplayerServer();
         server.execute(() -> {
-            //? if >=1.21.11 {
-            /*Path folder = ServerQuestFile.getInstance().getFolder().resolve("chapters");
+            //? if >=26.1 {
+            /*Path folder = serverFile().getFolder().resolve("chapters");
             Path file = folder.resolve(CHAPTER + ".json5");
             String text = """
                     {
@@ -224,7 +224,8 @@ final class FtbQuestsScenario {
                     }
                     """;
             *///?} else {
-            Path folder = ServerQuestFile.INSTANCE.getFolder().resolve("chapters");
+            // FTB Quests keeps its quests in SNBT up to Minecraft 1.21.11.
+            Path folder = serverFile().getFolder().resolve("chapters");
             Path file = folder.resolve(CHAPTER + ".snbt");
             String text = """
                     {
@@ -260,6 +261,14 @@ final class FtbQuestsScenario {
             }
             server.getCommands().performPrefixedCommand(server.createCommandSourceStack(), "ftbquests reload");
         });
+    }
+
+    private static ServerQuestFile serverFile() {
+        //? if >=1.21.11 {
+        /*return ServerQuestFile.getInstance();
+        *///?} else {
+        return ServerQuestFile.INSTANCE;
+        //?}
     }
 
     private static String hex(long id) {

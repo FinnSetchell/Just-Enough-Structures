@@ -10,7 +10,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
-//? if fabric && <1.21.11 {
+//? if fabric && <26.1 {
 import net.fabricmc.loader.api.FabricLoader;
 //?}
 import net.minecraft.client.KeyMapping;
@@ -253,7 +253,7 @@ public final class Director {
      * window is focused, and a test game's window often isn't.
      */
     private void useWindow() {
-        //? if >=1.21.11 {
+        //? if >=26.1 {
         /*if (!mc.isWindowActive()) {
             Reflect.set(mc.getWindow(), "focused", true);
         }
@@ -319,8 +319,10 @@ public final class Director {
     }
 
     void typeChar(char c) {
-        //? if >=1.21.11 {
+        //? if >=26.1 {
         /*call("charTyped", mc.keyboardHandler, window(), new CharacterEvent(c));
+        *///?} else if >=1.21.11 {
+        /*call("charTyped", mc.keyboardHandler, window(), new CharacterEvent(c, 0));
         *///?} else {
         call("charTyped", mc.keyboardHandler, window(), (int) c, 0);
         //?}
@@ -375,7 +377,7 @@ public final class Director {
             if (onMove == null) {
                 //? if >=26.3 {
                 /*onMove = MouseHandler.class.getDeclaredMethod("onMove", long.class, double.class, double.class, double.class, double.class);
-                *///?} else if >=1.21.11 {
+                *///?} else if >=26.1 {
                 /*onMove = MouseHandler.class.getDeclaredMethod("onMove", long.class, double.class, double.class);
                 *///?} else if fabric {
                 // A real game's names are obfuscated, so the ones it has are looked up from their intermediary names.
@@ -383,9 +385,23 @@ public final class Director {
                 //?} else {
                 /*onMove = named(MouseHandler.class, "onMove", "m_91561_", long.class, double.class, double.class);
                 *///?}
-                //? if >=1.21.11 {
-                /*// From 26.1 buttons and keys are passed as event objects, and keyPress is private.
+                //? if >=26.1 {
+                /*// From 1.21.11 buttons and keys are passed as event objects, and keyPress is private.
                 onScroll = MouseHandler.class.getDeclaredMethod("onScroll", long.class, double.class, double.class);
+                onPress = MouseHandler.class.getDeclaredMethod("onButton", long.class, MouseButtonInfo.class, int.class);
+                charTyped = KeyboardHandler.class.getDeclaredMethod("charTyped", long.class, CharacterEvent.class);
+                keyPress = KeyboardHandler.class.getDeclaredMethod("keyPress", long.class, int.class, KeyEvent.class);
+                *///?} else if >=1.21.11 && fabric {
+                /*// 1.21.11 is the last version a real Fabric game runs with intermediary names.
+                onScroll = gameMethod(MouseHandler.class, "net.minecraft.class_312", "method_1598", "(JDD)V", long.class, double.class, double.class);
+                onPress = gameMethod(MouseHandler.class, "net.minecraft.class_312", "method_1601", "(JLnet/minecraft/class_11910;I)V",
+                        long.class, MouseButtonInfo.class, int.class);
+                charTyped = gameMethod(KeyboardHandler.class, "net.minecraft.class_309", "method_1457", "(JLnet/minecraft/class_11905;)V",
+                        long.class, CharacterEvent.class);
+                keyPress = gameMethod(KeyboardHandler.class, "net.minecraft.class_309", "method_1466", "(JILnet/minecraft/class_11908;)V",
+                        long.class, int.class, KeyEvent.class);
+                *///?} else if >=1.21.11 {
+                /*onScroll = MouseHandler.class.getDeclaredMethod("onScroll", long.class, double.class, double.class);
                 onPress = MouseHandler.class.getDeclaredMethod("onButton", long.class, MouseButtonInfo.class, int.class);
                 charTyped = KeyboardHandler.class.getDeclaredMethod("charTyped", long.class, CharacterEvent.class);
                 keyPress = KeyboardHandler.class.getDeclaredMethod("keyPress", long.class, int.class, KeyEvent.class);
@@ -430,7 +446,7 @@ public final class Director {
         }
     }
 
-    //? if fabric && <1.21.11 {
+    //? if fabric && <26.1 {
     /**
      * One of the game's own methods, by its intermediary name: in a dev game that's turned into the
      * name it has there, and a real game uses intermediary names already.

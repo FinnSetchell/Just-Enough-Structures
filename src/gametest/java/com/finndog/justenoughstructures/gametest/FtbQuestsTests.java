@@ -16,7 +16,7 @@ import org.objectweb.asm.tree.AnnotationNode;
 import org.objectweb.asm.tree.ClassNode;
 import org.objectweb.asm.tree.MethodInsnNode;
 import org.objectweb.asm.tree.MethodNode;
-//? if >=1.21.11 {
+//? if >=26.1 {
 /*import de.marhali.json5.Json5Object;
 *///?} else {
 import net.minecraft.nbt.CompoundTag;
@@ -84,7 +84,7 @@ public final class FtbQuestsTests {
     /** A Find Structure task as FTB Quests reads it from a quest file. */
     private static StructureTask structureTask(GameTestHelper helper, String structure) {
         StructureTask task = new StructureTask(1L, null);
-        //? if >=1.21.11 {
+        //? if >=26.1 {
         /*Json5Object json = new Json5Object();
         json.addProperty("structure", structure);
         task.readData(json, helper.getLevel().registryAccess());

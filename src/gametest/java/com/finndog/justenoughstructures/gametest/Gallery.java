@@ -818,13 +818,21 @@ public final class Gallery {
         return ready(mc) || menuTicks > 200;
     }
 
-    //? if >=1.21.11 {
+    //? if >=26.1 {
     /*// Stops the sun moving, so the world behind the screen stays still between shots. From 26.1 a new
     // world's rules can only be changed once it's open.
     private static void stopTheSun(Minecraft mc) {
         MinecraftServer server = mc.getSingleplayerServer();
         if (server != null) {
             server.execute(() -> server.getGameRules().set(GameRules.ADVANCE_TIME, false, server));
+        }
+    }
+    *///?} else if >=1.21.11 {
+    /*// Stops the sun moving, so the world behind the screen stays still between shots.
+    private static void stopTheSun(Minecraft mc) {
+        MinecraftServer server = mc.getSingleplayerServer();
+        if (server != null) {
+            server.execute(() -> server.overworld().getGameRules().set(GameRules.ADVANCE_TIME, false, server));
         }
     }
     *///?}
@@ -846,12 +854,20 @@ public final class Gallery {
         if (hide) {
             hideWindow(mc);
         }
-        //? if >=1.21.11 {
+        //? if >=26.1 {
         /*mc.options.guiScale().set(Integer.getInteger("jes.autoshot.gui", 2));
         mc.resizeGui();
         // The sun is stopped once the world is open, as its rules can't be set before.
         LevelSettings settings = new LevelSettings("JES autoshot", GameType.CREATIVE,
                 new LevelSettings.DifficultySettings(Difficulty.PEACEFUL, false, false), true, WorldDataConfiguration.DEFAULT);
+        mc.createWorldOpenFlows().createFreshLevel("jes-autoshot", settings, new WorldOptions(0L, structures, false),
+                registries -> registries.lookupOrThrow(Registries.WORLD_PRESET).getOrThrow(WorldPresets.FLAT).value().createWorldDimensions(), mc.screen);
+        *///?} else if >=1.21.11 {
+        /*mc.options.guiScale().set(Integer.getInteger("jes.autoshot.gui", 2));
+        mc.resizeDisplay();
+        // The sun is stopped once the world is open, as on 26.1.
+        LevelSettings settings = new LevelSettings("JES autoshot", GameType.CREATIVE, false, Difficulty.PEACEFUL, true,
+                new GameRules(WorldDataConfiguration.DEFAULT.enabledFeatures()), WorldDataConfiguration.DEFAULT);
         mc.createWorldOpenFlows().createFreshLevel("jes-autoshot", settings, new WorldOptions(0L, structures, false),
                 registries -> registries.lookupOrThrow(Registries.WORLD_PRESET).getOrThrow(WorldPresets.FLAT).value().createWorldDimensions(), mc.screen);
         *///?} else {

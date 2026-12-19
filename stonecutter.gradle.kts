@@ -67,6 +67,22 @@ stonecutter parameters {
             replace("super.renderWidget(", "super.renderButton(")
         }
 
+        // Where 1.21.11 has what 26.1 has under another name, in code 1.21.11 shares with 26.1. Only on
+        // this node, as elsewhere Stonecutter would run the rules backwards.
+        if (current.parsed >= "1.21.11" && current.parsed < "26.1") string(true) {
+            replace("import net.minecraft.client.renderer.ProjectionMatrixBuffer;", "import net.minecraft.client.renderer.PerspectiveProjectionMatrixBuffer;")
+            replace("ProjectionMatrixBuffer projectionBuffer", "PerspectiveProjectionMatrixBuffer projectionBuffer")
+            replace("new ProjectionMatrixBuffer(", "new PerspectiveProjectionMatrixBuffer(")
+            replace("net.minecraft.client.renderer.state.level.CameraRenderState", "net.minecraft.client.renderer.state.CameraRenderState")
+            // Its camera state has no rotation angles, only the orientation, which is set too.
+            replace("state.xRot = pitch;", "// No pitch angle on 1.21.11")
+            replace("state.yRot = yaw;", "// No yaw angle on 1.21.11")
+            replace("features.clearSubmitNodes();", "features.getSubmitNodeStorage().clear();")
+            // Game test environments take no type parameter, and a test has no padding around it.
+            replace("TestEnvironmentDefinition<?>", "TestEnvironmentDefinition")
+            replace("Rotation.NONE, false, 1, 1, false, 1)", "Rotation.NONE, false, 1, 1, false)")
+        }
+
         // 26.1 screens collect what to draw rather than drawing it, so the
         // graphics they're handed got a new name and its methods new names. These only catch calls
         // on a graphics named g, which every screen here uses. What changed more than its name is
@@ -251,12 +267,17 @@ stonecutter parameters {
                 replace("batch = \"", "environment = \"justenoughstructures_gametest:")
             }
         }
-        // Forge for 26.1 made ModList all static, and puts its own game test annotation where the game
-        // had one, with Fabric's settings. Only on these nodes, as elsewhere Stonecutter would run the
-        // rules backwards.
+        // Forge for 26.1 made ModList all static. Only on these nodes, as elsewhere Stonecutter would run
+        // the rules backwards.
         if (loader == "forge" && current.parsed >= "26.1") {
             string(true) {
                 replace("ModList.get().", "ModList.")
+            }
+        }
+        // Forge from 1.21.11 puts its own game test annotation where the game had one, with Fabric's
+        // settings. Only on these nodes, as elsewhere Stonecutter would run the rules backwards.
+        if (loader == "forge" && current.parsed >= "1.21.11") {
+            string(true) {
                 replace("import net.minecraft.gametest.framework.GameTest;", "import net.minecraftforge.gametest.GameTest;")
                 replace("@GameTest(template = ", "@GameTest(structure = ")
                 replace("timeoutTicks = ", "maxTicks = ")

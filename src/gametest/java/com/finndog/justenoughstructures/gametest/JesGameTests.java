@@ -12,7 +12,7 @@ import net.minecraft.gametest.framework.TestFunction;
 
 /**
  * Every game test, which each loader's test mod registers: Fabric through its fabric-gametest
- * entrypoint, Forge and NeoForge by the annotations here, and from 26.1 Forge through ForgeGameTests
+ * entrypoint, Forge and NeoForge by the annotations here, and from 1.21.11 Forge through ForgeGameTests
  * and NeoForge through NeoForgeGameTests. Each test runs in an empty 8x8x8 structure.
  */
 //? if forge && <1.21 {

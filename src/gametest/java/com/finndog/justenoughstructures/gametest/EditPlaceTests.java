@@ -337,9 +337,12 @@ public final class EditPlaceTests {
 
     /** Sets the server's random tick speed and gives back what it was. */
     private static int randomTickSpeed(MinecraftServer server, int speed) {
-        //? if >=1.21.11 {
+        //? if >=26.1 {
         /*int was = server.getGameRules().get(GameRules.RANDOM_TICK_SPEED);
         server.getGameRules().set(GameRules.RANDOM_TICK_SPEED, speed, server);
+        *///?} else if >=1.21.11 {
+        /*int was = server.overworld().getGameRules().get(GameRules.RANDOM_TICK_SPEED);
+        server.overworld().getGameRules().set(GameRules.RANDOM_TICK_SPEED, speed, server);
         *///?} else {
         int was = server.getGameRules().getInt(GameRules.RULE_RANDOMTICKING);
         server.getGameRules().getRule(GameRules.RULE_RANDOMTICKING).set(speed, server);

@@ -9,7 +9,7 @@ import net.minecraftforge.fml.loading.FMLEnvironment;
 
 /**
  * The test mod's entry class on Forge. Its tests are found by their annotation: by Forge itself
- * before 26.1, and from then by {@link ForgeGameTests}.
+ * before 1.21.11, and from then by {@link ForgeGameTests}.
  */
 @Mod("justenoughstructures_gametest")
 public final class JesGameTestMod {

@@ -49,9 +49,13 @@ public final class Autoshot implements ClientModInitializer {
             return;
         }
         ClientTickEvents.END_CLIENT_TICK.register(run::tick);
-        //? if >=1.21.11 {
+        //? if >=26.1 {
         /*ScreenEvents.AFTER_INIT.register((mc, screen, w, h) ->
                 ScreenEvents.afterExtract(screen).register((s, graphics, mouseX, mouseY, partial) -> run.afterScreen(graphics)));
+        HudElementRegistry.addLast(Ids.of("justenoughstructures_gametest", "director"), (graphics, delta) -> run.afterHud(graphics));
+        *///?} else if >=1.21.11 {
+        /*ScreenEvents.AFTER_INIT.register((mc, screen, w, h) ->
+                ScreenEvents.afterRender(screen).register((s, graphics, mouseX, mouseY, partial) -> run.afterScreen(graphics)));
         HudElementRegistry.addLast(Ids.of("justenoughstructures_gametest", "director"), (graphics, delta) -> run.afterHud(graphics));
         *///?} else {
         ScreenEvents.AFTER_INIT.register((mc, screen, w, h) ->

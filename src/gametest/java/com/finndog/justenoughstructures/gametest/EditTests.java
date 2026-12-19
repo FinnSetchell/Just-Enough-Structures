@@ -772,7 +772,7 @@ public final class EditTests {
         MinecraftServer server = helper.getLevel().getServer();
         ServerLevel overworld = server.overworld();
         ServerLevel edit = EditPlots.level(server);
-        //? if >=1.21.11 {
+        //? if >=26.1 {
         /*var clock = overworld.dimensionType().defaultClock().orElseThrow();
         long time = overworld.getDefaultClockTime();
         overworld.clockManager().setTotalTicks(clock, 18000);
@@ -799,7 +799,7 @@ public final class EditTests {
                 helper.assertTrue(edit.getTimeOfDay(1.0F) == 0.0F, "the edit dimension's time of day is " + edit.getTimeOfDay(1.0F) + ", not midday (0)");
                 //?}
             } finally {
-                //? if >=1.21.11 {
+                //? if >=26.1 {
                 /*overworld.clockManager().setTotalTicks(clock, time);
                 server.setWeatherParameters(0, 0, false, false);
                 *///?} else {

@@ -75,7 +75,7 @@ final class JsonScrollScenario {
                 }))
                 // As when the window changes size: the editor is laid out again, the JSON box made anew.
                 .then(run(() -> {
-                    //? if >=1.21.11 {
+                    //? if >=26.1 {
                     /*mc.resizeGui();
                     *///?} else {
                     mc.resizeDisplay();

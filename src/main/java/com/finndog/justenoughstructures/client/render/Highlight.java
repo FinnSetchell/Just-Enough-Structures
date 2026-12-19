@@ -25,10 +25,7 @@ import org.joml.Matrix4f;
 import com.mojang.blaze3d.buffers.GpuBuffer;
 import com.mojang.blaze3d.buffers.GpuBufferSlice;
 import com.mojang.blaze3d.pipeline.BlendFunction;
-import com.mojang.blaze3d.pipeline.ColorTargetState;
-import com.mojang.blaze3d.pipeline.DepthStencilState;
 import com.mojang.blaze3d.pipeline.RenderPipeline;
-import com.mojang.blaze3d.platform.CompareOp;
 import com.mojang.blaze3d.platform.DestFactor;
 import com.mojang.blaze3d.platform.SourceFactor;
 import com.mojang.blaze3d.shaders.UniformType;
@@ -45,6 +42,13 @@ import com.mojang.blaze3d.vertex.VertexBuffer;
 import net.minecraft.client.renderer.GameRenderer;
 import net.minecraft.client.renderer.ShaderInstance;
 //?}
+//? if >=26.1 {
+/*import com.mojang.blaze3d.pipeline.ColorTargetState;
+import com.mojang.blaze3d.pipeline.DepthStencilState;
+import com.mojang.blaze3d.platform.CompareOp;
+*///?} else if >=1.21.11 {
+/*import com.mojang.blaze3d.platform.DepthTestFunction;
+*///?}
 //? if >=26.2 {
 /*import net.minecraft.client.renderer.BindGroupLayouts;
 *///?}
@@ -234,7 +238,7 @@ public final class Highlight implements AutoCloseable {
                 .withDepthStencilState(depthTest ? Optional.of(new DepthStencilState(CompareOp.GREATER_THAN_OR_EQUAL, false)) : Optional.empty())
                 .build();
     }
-    *///?} else if >=1.21.11 {
+    *///?} else if >=26.1 {
     /*private static RenderPipeline pipeline(String name, VertexFormat.Mode mode, boolean depthTest) {
         return RenderPipeline.builder()
                 .withLocation(JustEnoughStructures.id("pipeline/highlight_" + name))
@@ -247,6 +251,22 @@ public final class Highlight implements AutoCloseable {
                 // Only the sides facing the camera, so a block's far faces don't stack on its near ones.
                 .withCull(true)
                 .withDepthStencilState(depthTest ? Optional.of(new DepthStencilState(CompareOp.LESS_THAN_OR_EQUAL, false)) : Optional.empty())
+                .build();
+    }
+    *///?} else if >=1.21.11 {
+    /*private static RenderPipeline pipeline(String name, VertexFormat.Mode mode, boolean depthTest) {
+        return RenderPipeline.builder()
+                .withLocation(JustEnoughStructures.id("pipeline/highlight_" + name))
+                .withUniform("DynamicTransforms", UniformType.UNIFORM_BUFFER)
+                .withUniform("Projection", UniformType.UNIFORM_BUFFER)
+                .withVertexShader("core/position_color")
+                .withFragmentShader("core/position_color")
+                .withBlend(GLASS)
+                .withVertexFormat(DefaultVertexFormat.POSITION_COLOR, mode)
+                // Only the sides facing the camera, so a block's far faces don't stack on its near ones.
+                .withCull(true)
+                .withDepthWrite(false)
+                .withDepthTestFunction(depthTest ? DepthTestFunction.LEQUAL_DEPTH_TEST : DepthTestFunction.NO_DEPTH_TEST)
                 .build();
     }
     *///?}

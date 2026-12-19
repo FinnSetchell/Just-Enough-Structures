@@ -263,7 +263,7 @@ final class FlyCameraScenario {
 
     /** As the window does when another one is clicked. The run gives the focus back in its next tick. */
     private static void loseFocus(Minecraft mc) {
-        //? if >=1.21.11 {
+        //? if >=26.1 {
         /*Reflect.set(mc.getWindow(), "focused", false);
         *///?} else {
         mc.setWindowActive(false);

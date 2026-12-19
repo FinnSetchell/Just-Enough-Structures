@@ -43,7 +43,7 @@ public record AddItemModifier(ResourceLocation table, ResourceLocation item) imp
         return CODEC;
     }
 
-    //? if >=1.21.11 {
+    //? if >=26.1 {
     /*@Override
     public int priority() {
         return DEFAULT_PRIORITY;

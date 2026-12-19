@@ -20,10 +20,10 @@ import net.minecraftforge.gametest.ForgeGameTestHooks;
 import net.minecraftforge.registries.DeferredRegister;
 
 /^*
- * Registers the tests in {@link JesGameTests} on Forge from 26.1, which finds them by its annotation
+ * Registers the tests in {@link JesGameTests} on Forge from 1.21.11, which finds them by its annotation
  * but leaves registering them to the mod. Each test's function goes in the game's registry for them,
- * and its settings in the registry of tests loaded with the world's data, as that registry is about
- * to be frozen, which the game test mixin reports.
+ * and its settings in the registry of tests loaded with the world's data, before that registry is
+ * frozen, which the game test mixins report.
  ^/
 public final class ForgeGameTests {
     private static Map<ResourceLocation, ForgeGameTestHooks.TestReference> tests = Map.of();
@@ -42,7 +42,7 @@ public final class ForgeGameTests {
         functions.register(modBus);
     }
 
-    /^* Called as each registry loaded with the world's data is about to be frozen. ^/
+    /^* Called for each registry loaded with the world's data, before it's frozen. ^/
     @SuppressWarnings("unchecked")
     public static void beforeFreeze(WritableRegistry<?> registry) {
         if (tests.isEmpty()) {

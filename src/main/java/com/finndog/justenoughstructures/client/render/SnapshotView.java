@@ -33,11 +33,17 @@ import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.lighting.LevelLightEngine;
 import net.minecraft.world.level.material.FluidState;
-//? if >=1.21.11 {
+//? if >=26.1 {
 /*import net.minecraft.client.renderer.block.BlockAndTintGetter;
 import net.minecraft.util.ProblemReporter;
 import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.level.CardinalLighting;
+import net.minecraft.world.level.storage.TagValueInput;
+*///?} else if >=1.21.11 {
+/*import net.minecraft.core.Direction;
+import net.minecraft.util.ProblemReporter;
+import net.minecraft.world.entity.EntitySpawnReason;
+import net.minecraft.world.level.BlockAndTintGetter;
 import net.minecraft.world.level.storage.TagValueInput;
 *///?} else {
 import net.minecraft.core.Direction;
@@ -268,7 +274,7 @@ public final class SnapshotView implements BlockAndTintGetter {
         return pos.getY() >= sliceY ? null : blockEntities.get(pos);
     }
 
-    //? if >=1.21.11 {
+    //? if >=26.1 {
     /*// How much darker each side of a block is drawn, as in the overworld.
     @Override
     public CardinalLighting cardinalLighting() {

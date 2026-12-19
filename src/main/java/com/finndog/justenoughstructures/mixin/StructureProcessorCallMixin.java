@@ -48,7 +48,7 @@ public abstract class StructureProcessorCallMixin {
         SpawnerPools.answered(processed);
         return processed;
     }
-    *///?} else if forge && >=1.21.11 {
+    *///?} else if forge && >=26.1 {
     /*// Forge 26.1: each processor runs through Forge's processBlock overload, which also takes the template.
     @ModifyReceiver(method = "processBlockInfos(Lnet/minecraft/world/level/ServerLevelAccessor;Lnet/minecraft/core/BlockPos;Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/levelgen/structure/templatesystem/StructurePlaceSettings;Ljava/util/List;Lnet/minecraft/world/level/levelgen/structure/templatesystem/StructureTemplate;)Ljava/util/List;",
             require = 0, at = @At(value = "INVOKE",

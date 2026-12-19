@@ -165,9 +165,12 @@ public final class Thumbnails {
         if (texture == null) {
             return false;
         }
-        //? if >=1.21.11 {
+        //? if >=26.1 {
         /*// Linear filtering, since it's drawn a little smaller than it was made.
         g.blit(texture.getTextureView(), RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR), x, y, x + size, y + size, 0f, 1f, 0f, 1f);
+        *///?} else if >=1.21.11 {
+        /*com.finndog.justenoughstructures.client.render.ViewBlit.blit(g, texture.getTextureView(),
+                RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR), x, y, x + size, y + size, 0f, 1f, 0f, 1f);
         *///?} else {
         StructureViewport.drawTexture(g, texture.getId(), x, y, size, size);
         //?}
