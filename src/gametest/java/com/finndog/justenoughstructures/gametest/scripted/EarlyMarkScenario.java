@@ -13,13 +13,17 @@ import com.finndog.justenoughstructures.compat.foundin.EarlyMark;
 import com.finndog.justenoughstructures.compat.foundin.FoundInRow;
 import com.finndog.justenoughstructures.loot.LootIndex;
 import com.finndog.justenoughstructures.server.LootIndexStore;
+import com.finndog.justenoughstructures.server.ServerConfig;
 import com.mojang.blaze3d.platform.InputConstants;
 import java.util.Arrays;
+import java.util.HashSet;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import net.minecraft.client.Minecraft;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 //? if emi {
@@ -44,6 +48,7 @@ import com.finndog.justenoughstructures.compat.rei.JesReiPlugin;
  */
 final class EarlyMarkScenario {
     private static final String MODE = "early_mark";
+    private static final ResourceLocation IGLOO = ResourceLocation.tryParse("minecraft:igloo");
     /** Whether the build waits once this game has the early index. */
     private static final AtomicBoolean AFTER_EARLY = new AtomicBoolean();
 
@@ -157,10 +162,19 @@ final class EarlyMarkScenario {
         // EMI with its reloads held: the finished index comes, but EMI still shows the early one, so the mark stays.
         if (held) {
             boolean[] holdBefore = new boolean[1];
+            ServerConfig.Settings[] rulesBefore = new ServerConfig.Settings[1];
             d.then(run(() -> {
                         holdBefore[0] = EmiHold.on();
                         EmiHold.set(true);
                         mc.setScreen(null);
+                        // The igloo hidden, without telling anyone, so the finished index always differs from
+                        // the early one EMI shows: in vanilla the early one often has all the loot already.
+                        rulesBefore[0] = ServerConfig.get();
+                        Set<ResourceLocation> hidden = new HashSet<>(rulesBefore[0].hiddenStructures());
+                        hidden.add(IGLOO);
+                        ServerConfig.set(new ServerConfig.Settings(hidden, rulesBefore[0].hiddenMods(), rulesBefore[0].locatePermission(),
+                                rulesBefore[0].teleportPermission(), rulesBefore[0].showLootLocations(), rulesBefore[0].packTools(),
+                                rulesBefore[0].containerChanges()));
                         letGo();
                     }))
                     .then(until(() -> ClientIndex.indexReady() && !ClientIndex.indexFilling(), 20 * 60 * 10))
@@ -173,11 +187,9 @@ final class EarlyMarkScenario {
                     .then(shoot("m03_emi_held"))
                     .then(run(() -> {
                         expect(ClientIndex.indexReady() && !ClientIndex.indexFilling(), "The finished loot index never came");
-                        boolean differs = !ClientIndex.latestIndex().equals(early[0]);
-                        JustEnoughStructures.LOGGER.info("The finished index {} the early one; EMI's reloads are held", differs ? "differs from" : "holds the same as");
-                        expect(EarlyMark.drawnSince(since[0]) == differs, differs
-                                ? "The early results mark went while EMI, its reloads held, still showed the early index"
-                                : "The early results mark stayed though the finished index holds just what EMI shows");
+                        ServerConfig.set(rulesBefore[0]);
+                        expect(!ClientIndex.latestIndex().equals(early[0]), "The finished index, without the igloo, holds the same as the early one");
+                        expect(EarlyMark.drawnSince(since[0]), "The early results mark went while EMI, its reloads held, still showed the early index");
                         since[0] = System.nanoTime();
                     }));
             // With the finished index held from EMI, the mark's tooltip says the full list is ready.
@@ -185,13 +197,11 @@ final class EarlyMarkScenario {
                     .then(pause(20))
                     .then(shoot("m03b_emi_held_tooltip"))
                     .then(run(() -> {
-                        if (EarlyMark.drawnSince(since[0])) {
-                            expect(EmiHold.behind(), "EMI wasn't behind with the finished index held");
-                            expect(EarlyMark.tooltipSince(since[0]), "The early results mark's tooltip didn't show with the mouse on it while held");
-                            expect("viewer.justenoughstructures.early.held".equals(EarlyMark.tooltipKey()),
-                                    "With the finished index held from EMI the mark's tooltip says " + EarlyMark.tooltipKey() + ", not that the full list is ready");
-                            JustEnoughStructures.LOGGER.info("Early results mark: held tooltip shown");
-                        }
+                        expect(EmiHold.behind(), "EMI wasn't behind with the finished index held");
+                        expect(EarlyMark.tooltipSince(since[0]), "The early results mark's tooltip didn't show with the mouse on it while held");
+                        expect("viewer.justenoughstructures.early.held".equals(EarlyMark.tooltipKey()),
+                                "With the finished index held from EMI the mark's tooltip says " + EarlyMark.tooltipKey() + ", not that the full list is ready");
+                        JustEnoughStructures.LOGGER.info("Early results mark: held tooltip shown");
                         EmiHold.set(holdBefore[0]);
                         mc.setScreen(null);
                     }));
