@@ -10,7 +10,7 @@ import net.minecraftforge.client.event.RenderGuiEvent;
 //?} else {
 /*import net.minecraftforge.client.event.CustomizeGuiOverlayEvent;
 *///?}
-//? if <26.1 {
+//? if <1.21.11 {
 import net.minecraftforge.common.MinecraftForge;
 //?}
 
@@ -29,7 +29,7 @@ final class ForgeAutoshot {
         // screen and the HUD.
         ScriptRun run = ScriptRun.fromProperties();
         if (run != null) {
-            //? if >=26.1 {
+            //? if >=1.21.11 {
             /*TickEvent.ClientTickEvent.Post.BUS.addListener(event -> run.tick(Minecraft.getInstance()));
             ScreenEvent.Render.Post.BUS.addListener(event -> run.afterScreen(ScriptRun.graphics(event)));
             CustomizeGuiOverlayEvent.Chat.BUS.addListener(event -> run.afterHud(ScriptRun.graphics(event)));
@@ -43,7 +43,7 @@ final class ForgeAutoshot {
             //?}
             //? if <1.21 {
             MinecraftForge.EVENT_BUS.addListener((RenderGuiEvent.Post event) -> run.afterHud(ScriptRun.graphics(event)));
-            //?} else if <26.1 {
+            //?} else if <1.21.11 {
             /*MinecraftForge.EVENT_BUS.addListener((CustomizeGuiOverlayEvent.Chat event) -> run.afterHud(ScriptRun.graphics(event)));
             *///?}
             return;
@@ -52,7 +52,7 @@ final class ForgeAutoshot {
         if (gallery == null) {
             return;
         }
-        //? if >=26.1 {
+        //? if >=1.21.11 {
         /*TickEvent.ClientTickEvent.Post.BUS.addListener(event -> gallery.tick(Minecraft.getInstance()));
         *///?} else {
         MinecraftForge.EVENT_BUS.addListener((TickEvent.ClientTickEvent event) -> {

@@ -22,7 +22,7 @@ import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
-//? if >=26.1 {
+//? if >=1.21.11 {
 /*import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.animal.pig.Pig;
 *///?} else {
@@ -214,7 +214,7 @@ public final class RealWorldTests {
         BlockPos real = helper.absolutePos(new BlockPos(1, 2, 1));
         BlockPos above = real.above();
         level.setBlock(real, Blocks.GOLD_BLOCK.defaultBlockState(), 3);
-        //? if >=26.1 {
+        //? if >=1.21.11 {
         /*ArmorStand stand = EntityType.ARMOR_STAND.create(level, EntitySpawnReason.COMMAND);
         stand.snapTo(above.getX() + 0.5, above.getY() + 1, above.getZ() + 0.5);
         level.addFreshEntity(stand);

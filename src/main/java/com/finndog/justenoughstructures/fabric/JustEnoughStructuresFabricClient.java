@@ -2,7 +2,7 @@ package com.finndog.justenoughstructures.fabric;
 
 import com.finndog.justenoughstructures.client.JesClient;
 import com.finndog.justenoughstructures.client.screen.ViewerButton;
-//? if <26.1 {
+//? if <1.21.11 {
 import com.finndog.justenoughstructures.client.render.EditOutlines;
 import com.mojang.blaze3d.vertex.PoseStack;
 import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderEvents;
@@ -23,7 +23,7 @@ public final class JustEnoughStructuresFabricClient implements ClientModInitiali
         KeyBindingHelper.registerKeyBinding(JesClient.OPEN);
         ClientTickEvents.END_CLIENT_TICK.register(JesClient::tick);
         // From 26.1 the outlines are gizmos, added each tick by JesClient.
-        //? if >=1.21 && <26.1 {
+        //? if >=1.21 && <1.21.11 {
         /*// From 1.21 the game turns the view by the camera itself, so the outlines start from a plain pose.
         WorldRenderEvents.BEFORE_DEBUG_RENDER.register(context -> EditOutlines.draw(Minecraft.getInstance(), new PoseStack(), context.camera().getPosition()));
         *///?}
@@ -34,7 +34,7 @@ public final class JustEnoughStructuresFabricClient implements ClientModInitiali
         //? if >=26.4 {
         /*net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry.addLast(com.finndog.justenoughstructures.JustEnoughStructures.id("edit_bar"),
                 g -> com.finndog.justenoughstructures.client.render.EditBar.draw(net.minecraft.client.Minecraft.getInstance(), g));
-        *///?} else if >=26.1 {
+        *///?} else if >=1.21.11 {
         /*net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry.addLast(com.finndog.justenoughstructures.JustEnoughStructures.id("edit_bar"),
                 (g, delta) -> com.finndog.justenoughstructures.client.render.EditBar.draw(net.minecraft.client.Minecraft.getInstance(), g));
         *///?} else {

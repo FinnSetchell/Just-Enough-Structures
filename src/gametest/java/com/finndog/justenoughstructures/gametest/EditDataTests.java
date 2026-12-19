@@ -218,7 +218,7 @@ public final class EditDataTests {
                     // As a player opening it does.
                     ((RandomizableContainerBlockEntity) plot.level().getBlockEntity(plot.first(spots.get(0)))).unpackLootTable(plot.player());
                     brush(plot, plot.first(spots.get(1)));
-                    //? if <26.1 {
+                    //? if <1.21.11 {
                     skin(plot, plot.first(spots.get(3)), "Yg==");
                     namelessSkin(plot, plot.first(spots.get(4)), "Yg==");
                     //?}
@@ -518,7 +518,7 @@ public final class EditDataTests {
     /** Brushes suspicious sand once, which rolls its loot, then puts its block back as it was. */
     private static void brush(Plot plot, BlockPos pos) {
         BrushableBlockEntity sand = (BrushableBlockEntity) plot.level().getBlockEntity(pos);
-        //? if >=26.1 {
+        //? if >=1.21.11 {
         /*sand.brush(plot.level().getGameTime(), plot.level(), plot.player(), Direction.UP, new ItemStack(Items.BRUSH));
         *///?} else {
         sand.brush(plot.level().getGameTime(), plot.player(), Direction.UP);
@@ -532,7 +532,7 @@ public final class EditDataTests {
      * No player can have this name, so the game finds no other skin.
      */
     static void skin(Plot plot, BlockPos pos, String texture) {
-        //? if <26.1 {
+        //? if <1.21.11 {
         com.mojang.authlib.GameProfile profile = new com.mojang.authlib.GameProfile(
                 java.util.UUID.nameUUIDFromBytes(String.valueOf(texture).getBytes(java.nio.charset.StandardCharsets.UTF_8)), "not-a-player");
         if (texture != null) {

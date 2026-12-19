@@ -30,7 +30,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
-//? if >=26.1 {
+//? if >=1.21.11 {
 /*import dev.ftb.mods.ftblibrary.client.gui.widget.Panel;
 import dev.ftb.mods.ftblibrary.client.gui.widget.ScreenWrapper;
 import dev.ftb.mods.ftblibrary.client.gui.widget.Widget;
@@ -200,7 +200,7 @@ final class FtbQuestsScenario {
     private static void chapter(Minecraft mc, boolean add) {
         MinecraftServer server = mc.getSingleplayerServer();
         server.execute(() -> {
-            //? if >=26.1 {
+            //? if >=1.21.11 {
             /*Path folder = ServerQuestFile.getInstance().getFolder().resolve("chapters");
             Path file = folder.resolve(CHAPTER + ".json5");
             String text = """
@@ -268,7 +268,7 @@ final class FtbQuestsScenario {
 
     /** The quests the client has, or null before any have come. */
     private static ClientQuestFile file() {
-        //? if >=26.1 {
+        //? if >=1.21.11 {
         /*return ClientQuestFile.exists() ? ClientQuestFile.getInstance() : null;
         *///?} else {
         return ClientQuestFile.exists() ? ClientQuestFile.INSTANCE : null;

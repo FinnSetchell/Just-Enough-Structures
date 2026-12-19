@@ -605,7 +605,7 @@ public final class OverrideTests {
             }
         }
         helper.assertTrue(broken.isEmpty(), "the game doesn't have these kinds of table: " + broken);
-        //? if >=26.1 {
+        //? if >=1.21.11 {
         /*helper.assertTrue(LootTypes.TABLE_TYPES.contains("minecraft:vault") && LootTypes.TABLE_TYPES.contains("minecraft:entity_interact"),
                 "a vault's kind of table, which 1.21 added, or the one 26.1 added for using something on a mob, isn't listed");
         *///?} else if >=1.21 {

@@ -43,7 +43,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
-//? if >=26.1 {
+//? if >=1.21.11 {
 /*import net.minecraft.world.entity.monster.zombie.Zombie;
 *///?} else {
 import net.minecraft.world.entity.monster.Zombie;

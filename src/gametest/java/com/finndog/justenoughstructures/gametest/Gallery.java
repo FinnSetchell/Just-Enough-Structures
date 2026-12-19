@@ -53,7 +53,7 @@ import net.minecraft.world.level.levelgen.presets.WorldPresets;
 import org.lwjgl.glfw.GLFW;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.packs.resources.ResourceManager;
-//? if >=26.1 {
+//? if >=1.21.11 {
 /*import net.minecraft.world.level.gamerules.GameRules;
 import net.minecraft.client.gui.components.toasts.ToastManager;
 *///?} else {
@@ -270,7 +270,7 @@ public final class Gallery {
     private int clearNotices(Minecraft mc) {
         //? if >=26.2 {
         /*ToastManager toasts = mc.gui.toastManager();
-        *///?} else if >=26.1 {
+        *///?} else if >=1.21.11 {
         /*ToastManager toasts = mc.getToastManager();
         *///?} else {
         ToastComponent toasts = mc.getToasts();
@@ -400,7 +400,7 @@ public final class Gallery {
                         JustEnoughStructures.LOGGER.info("Gallery: opening the browser {} ticks after joining, {}", inWorldTicks,
                                 quiet ? "with no notice showing" : "the longest a join waits");
                     }
-                    //? if >=26.1 {
+                    //? if >=1.21.11 {
                     /*stopTheSun(mc);
                     *///?}
                     MinecraftServer server = mc.getSingleplayerServer();
@@ -739,7 +739,7 @@ public final class Gallery {
 
     /** Saves what's on screen to {@code file} in the screenshots folder. */
     public static void grab(Minecraft mc, String file) {
-        //? if >=26.1 {
+        //? if >=1.21.11 {
         /*Screenshot.grab(mc.gameDirectory, file, mc.getMainRenderTarget(), 1, message -> {
         });
         *///?} else {
@@ -818,7 +818,7 @@ public final class Gallery {
         return ready(mc) || menuTicks > 200;
     }
 
-    //? if >=26.1 {
+    //? if >=1.21.11 {
     /*// Stops the sun moving, so the world behind the screen stays still between shots. From 26.1 a new
     // world's rules can only be changed once it's open.
     private static void stopTheSun(Minecraft mc) {
@@ -834,7 +834,7 @@ public final class Gallery {
      * in a launcher barely shows while the game loads and stays out of the way.
      */
     public static void hideWindow(Minecraft mc) {
-        //? if >=26.1 {
+        //? if >=1.21.11 {
         /*GLFW.glfwHideWindow(mc.getWindow().handle());
         *///?} else {
         GLFW.glfwHideWindow(mc.getWindow().getWindow());
@@ -846,7 +846,7 @@ public final class Gallery {
         if (hide) {
             hideWindow(mc);
         }
-        //? if >=26.1 {
+        //? if >=1.21.11 {
         /*mc.options.guiScale().set(Integer.getInteger("jes.autoshot.gui", 2));
         mc.resizeGui();
         // The sun is stopped once the world is open, as its rules can't be set before.
@@ -863,7 +863,7 @@ public final class Gallery {
         LevelSettings settings = new LevelSettings("JES autoshot", GameType.CREATIVE, false, Difficulty.PEACEFUL, true,
                 rules, WorldDataConfiguration.DEFAULT);
         //?}
-        //? if >=26.1 {
+        //? if >=1.21.11 {
         /*// World already created above.
         *///?} else if >=1.21 {
         /*mc.createWorldOpenFlows().createFreshLevel("jes-autoshot", settings, new WorldOptions(0L, structures, false),

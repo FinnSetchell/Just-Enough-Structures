@@ -14,7 +14,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
-//? if >=26.1 {
+//? if >=1.21.11 {
 /*import dev.ftb.mods.ftblibrary.client.gui.widget.Button;
 *///?} else {
 import dev.ftb.mods.ftblibrary.ui.Button;

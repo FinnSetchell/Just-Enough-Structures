@@ -187,7 +187,7 @@ final class ToolsSearchScenario {
                 .then(run(() -> kept(mc, ours, "Chests, back from Spawners", table[0], count(chests, table[0]) + 1)))
                 // As when the window changes size.
                 .then(run(() -> {
-                    //? if >=26.1 {
+                    //? if >=1.21.11 {
                     /*mc.resizeGui();
                     *///?} else {
                     mc.resizeDisplay();

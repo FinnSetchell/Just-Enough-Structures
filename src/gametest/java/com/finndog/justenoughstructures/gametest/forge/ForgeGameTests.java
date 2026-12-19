@@ -1,6 +1,6 @@
 package com.finndog.justenoughstructures.gametest.forge;
 
-//? if >=26.1 {
+//? if >=1.21.11 {
 /*import com.finndog.justenoughstructures.gametest.JesGameTests;
 import java.util.Map;
 import java.util.function.Consumer;

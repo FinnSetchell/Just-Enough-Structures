@@ -9,7 +9,7 @@ import dev.ftb.mods.ftbquests.quest.TeamData;
 import dev.ftb.mods.ftbquests.quest.task.Task;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
-//? if >=26.1 {
+//? if >=1.21.11 {
 /*import dev.ftb.mods.ftblibrary.client.gui.widget.Button;
 import dev.ftb.mods.ftbquests.quest.task.TaskClient;
 *///?} else {
@@ -28,7 +28,7 @@ import dev.ftb.mods.ftblibrary.ui.Button;
  */
 @Mixin(value = TaskButton.class, remap = false)
 public abstract class FtbQuestsTaskButtonMixin {
-    //? if >=26.1 {
+    //? if >=1.21.11 {
     /*// From 26.1 a task's click goes through the TaskClient its class picks.
     @WrapOperation(method = "onClicked", require = 0, at = @At(value = "INVOKE",
             target = "Ldev/ftb/mods/ftbquests/quest/task/TaskClient;onButtonClicked(Ldev/ftb/mods/ftbquests/quest/task/Task;Ldev/ftb/mods/ftblibrary/client/gui/widget/Button;Z)V"))

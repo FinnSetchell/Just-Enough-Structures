@@ -24,7 +24,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.levelgen.structure.Structure;
 // Stonecutter reads && and || left to right, so these stay apart.
-//? if neoforge && <26.1 {
+//? if neoforge && <1.21.11 {
 /*import java.util.List;
 *///?}
 //? if forge && >=1.21 {
@@ -107,7 +107,7 @@ public final class ExplorersCompassSearch implements CompassSearch {
             return Component.translatable("screen.justenoughstructures.compass_needs_levels", levels);
         }
         //?}
-        //? if neoforge && <26.1 {
+        //? if neoforge && <1.21.11 {
         /*// Its NeoForge build searches for a group of structures, here a group of one, as its screen does.
         compass.searchForStructure(level, player, structure, List.of(structure), player.blockPosition(), stack, false);
         *///?} else if forge && >=1.21 {

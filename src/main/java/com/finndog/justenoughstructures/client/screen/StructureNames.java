@@ -21,7 +21,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.alchemy.Potion;
-//? if >=26.1 {
+//? if >=1.21.11 {
 /*import net.minecraft.world.item.alchemy.PotionContents;
 *///?} else if >=1.21 {
 /*import java.util.Optional;
@@ -188,7 +188,7 @@ public final class StructureNames {
 
     /** An item's name. */
     public static Component item(Item item) {
-        //? if >=26.1 {
+        //? if >=1.21.11 {
         /*return item.getName(item.getDefaultInstance());
         *///?} else {
         return item.getDescription();
@@ -205,7 +205,7 @@ public final class StructureNames {
 
     /** A potion's name as its bottle shows it, like "Potion of Swiftness". */
     public static Component potion(Holder<Potion> potion) {
-        //? if >=26.1 {
+        //? if >=1.21.11 {
         /*return new PotionContents(potion).getName("item.minecraft.potion.effect.");
         *///?} else if >=1.21 {
         /*return Component.translatable(Potion.getName(Optional.of(potion), "item.minecraft.potion.effect."));

@@ -188,7 +188,7 @@ public final class EditOwnChangeTests {
 
     /** A furnace's data with two seconds left to burn and nothing to smelt. */
     private static String burning() {
-        //? if >=26.1 {
+        //? if >=1.21.11 {
         /*return " {lit_time_remaining:40s,lit_total_time:1600s}";
         *///?} else {
         return " {BurnTime:40s}";

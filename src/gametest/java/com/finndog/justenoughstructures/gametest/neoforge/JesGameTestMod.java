@@ -3,7 +3,7 @@ package com.finndog.justenoughstructures.gametest.neoforge;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.fml.common.Mod;
 import net.neoforged.fml.loading.FMLEnvironment;
-//? if >=26.1 {
+//? if >=1.21.11 {
 /*import net.neoforged.bus.api.IEventBus;
 *///?}
 
@@ -13,7 +13,7 @@ import net.neoforged.fml.loading.FMLEnvironment;
  */
 @Mod("justenoughstructures_gametest")
 public final class JesGameTestMod {
-    //? if >=26.1 {
+    //? if >=1.21.11 {
     /*public JesGameTestMod(IEventBus modBus) {
         NeoForgeGameTests.register(modBus);
         AddItemModifier.register(modBus);

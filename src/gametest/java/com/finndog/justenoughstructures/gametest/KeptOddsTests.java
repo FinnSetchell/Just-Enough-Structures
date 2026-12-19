@@ -474,7 +474,7 @@ public final class KeptOddsTests {
         int lateBefore = JesServer.lateReloads();
         AtomicReference<CompletableFuture<Void>> reloading = new AtomicReference<>();
         // Queued, as execute runs it at once on the server's thread.
-        //? if >=26.1 {
+        //? if >=1.21.11 {
         /*server.schedule(new TickTask(server.getTickCount(), () -> reloading.set(TestSupport.reload(server))));
         *///?} else {
         server.tell(new TickTask(server.getTickCount(), () -> reloading.set(TestSupport.reload(server))));
@@ -674,7 +674,7 @@ public final class KeptOddsTests {
         }
     }
 
-    //? if fabric && >=26.1 {
+    //? if fabric && >=1.21.11 {
     /*private static void remap(Object2IntMap<ResourceLocation> ids) {
         try {
             ((RemappableRegistry) BuiltInRegistries.ITEM).remap(ids, RemappableRegistry.RemapMode.AUTHORITATIVE);

@@ -11,7 +11,7 @@ import net.minecraft.world.level.storage.loot.LootContext;
 import net.minecraftforge.common.loot.IGlobalLootModifier;
 import net.minecraftforge.registries.DeferredRegister;
 import net.minecraftforge.registries.ForgeRegistries;
-//? if >=26.1 {
+//? if >=1.21.11 {
 /*import com.mojang.serialization.MapCodec;
 import net.minecraft.world.level.storage.loot.LootTable;
 import net.minecraftforge.eventbus.api.bus.BusGroup;
@@ -41,7 +41,7 @@ public record AddItemModifier(ResourceLocation table, ResourceLocation item) imp
     }
 
     /** Registers the modifier as justenoughstructures_gametest:add_item, and {@link AddTableModifier}. */
-    //? if >=26.1 {
+    //? if >=1.21.11 {
     /*static void register(BusGroup modBus) {
     *///?} else {
     static void register(IEventBus modBus) {
@@ -52,7 +52,7 @@ public record AddItemModifier(ResourceLocation table, ResourceLocation item) imp
         codecs.register(modBus);
     }
 
-    //? if >=26.1 {
+    //? if >=1.21.11 {
     /*@Override
     public ObjectArrayList<ItemStack> apply(LootTable lootTable, ObjectArrayList<ItemStack> loot, LootContext context) {
         return add(loot, context);

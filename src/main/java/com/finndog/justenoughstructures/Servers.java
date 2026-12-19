@@ -10,7 +10,7 @@ public final class Servers {
 
     /** Queues {@code task} for the server thread, which runs it between ticks, once the work of the tick going on now is done. */
     public static void nextTick(MinecraftServer server, Runnable task) {
-        //? if >=26.1 {
+        //? if >=1.21.11 {
         /*server.schedule(new TickTask(server.getTickCount(), task));
         *///?} else {
         server.tell(new TickTask(server.getTickCount(), task));

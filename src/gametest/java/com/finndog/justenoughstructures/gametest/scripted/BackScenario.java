@@ -20,7 +20,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import org.lwjgl.glfw.GLFW;
-//? if >=26.1 {
+//? if >=1.21.11 {
 /*import net.minecraft.client.input.KeyEvent;
 *///?}
 
@@ -93,7 +93,7 @@ final class BackScenario {
 
     // Shift+Backspace goes Forward.
     private static void shiftBackspace(Minecraft mc) {
-        //? if >=26.1 {
+        //? if >=1.21.11 {
         /*mc.screen.keyPressed(new KeyEvent(InputConstants.KEY_BACKSPACE, 0, GLFW.GLFW_MOD_SHIFT));
         *///?} else {
         mc.screen.keyPressed(InputConstants.KEY_BACKSPACE, 0, GLFW.GLFW_MOD_SHIFT);

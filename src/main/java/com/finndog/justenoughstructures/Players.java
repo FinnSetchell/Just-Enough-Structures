@@ -8,7 +8,7 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Player;
-//? if >=26.1 {
+//? if >=1.21.11 {
 /*import net.minecraft.server.permissions.Permission;
 import net.minecraft.server.permissions.PermissionLevel;
 *///?}
@@ -19,7 +19,7 @@ public final class Players {
     }
 
     public static ServerLevel level(ServerPlayer player) {
-        //? if >=26.1 {
+        //? if >=1.21.11 {
         /*return player.level();
         *///?} else {
         return player.serverLevel();
@@ -47,7 +47,7 @@ public final class Players {
      * above 4 matches no one, since 26.1's PermissionLevel.byId would clamp it to 4.
      */
     public static boolean hasPermission(Player player, int level) {
-        //? if >=26.1 {
+        //? if >=1.21.11 {
         /*return level <= PermissionLevel.OWNERS.id()
                 && player.permissions().hasPermission(new Permission.HasCommandLevel(PermissionLevel.byId(level)));
         *///?} else {
@@ -57,7 +57,7 @@ public final class Players {
 
     /** Whether a command's source has this command permission level: the server console and command blocks too. */
     public static boolean hasPermission(CommandSourceStack source, int level) {
-        //? if >=26.1 {
+        //? if >=1.21.11 {
         /*return level <= PermissionLevel.OWNERS.id()
                 && source.permissions().hasPermission(new Permission.HasCommandLevel(PermissionLevel.byId(level)));
         *///?} else {
@@ -67,7 +67,7 @@ public final class Players {
 
     /** Whether the player hosts this single player or LAN world. */
     public static boolean isSingleplayerOwner(MinecraftServer server, ServerPlayer player) {
-        //? if >=26.1 {
+        //? if >=1.21.11 {
         /*return server.isSingleplayerOwner(player.nameAndId());
         *///?} else {
         return server.isSingleplayerOwner(player.getGameProfile());

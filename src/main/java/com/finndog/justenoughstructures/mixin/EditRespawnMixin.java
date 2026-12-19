@@ -6,7 +6,7 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
-//? if <26.1 {
+//? if <1.21.11 {
 import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.level.Level;
@@ -19,7 +19,7 @@ import net.minecraft.world.level.Level;
  */
 @Mixin(ServerPlayer.class)
 abstract class EditRespawnMixin {
-    //? if >=26.1 {
+    //? if >=1.21.11 {
     /*@Inject(method = "setRespawnPosition", at = @At("HEAD"), cancellable = true)
     private void justenoughstructures$keepRespawnPoint(ServerPlayer.RespawnConfig respawn, boolean tell, CallbackInfo ci) {
         if (respawn != null && !respawn.forced() && respawn.respawnData().dimension().equals(EditPlots.LEVEL)) {

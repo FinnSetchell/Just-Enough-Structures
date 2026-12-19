@@ -11,7 +11,7 @@ import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.chunk.LevelChunkSection;
-//? if >=26.1 {
+//? if >=1.21.11 {
 /*import net.minecraft.gizmos.GizmoStyle;
 import net.minecraft.gizmos.Gizmos;
 import net.minecraft.world.phys.AABB;
@@ -126,7 +126,7 @@ public final class EditOutlines {
         return boxes;
     }
 
-    //? if >=26.1 {
+    //? if >=1.21.11 {
     /*/^*
      * Each client tick: adds the outlines to the game's own per-tick gizmos, which it draws every frame
      * until the next tick, the same on every loader.

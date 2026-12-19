@@ -29,7 +29,7 @@ abstract class WorldDimensionsMixin {
     @Final
     private Registry<LevelStem> dimensions;
     //?}
-    //? if >=1.21 && <26.1 {
+    //? if >=1.21 && <1.21.11 {
     /*@Shadow
     @Final
     private Map<ResourceKey<LevelStem>, LevelStem> dimensions;
@@ -40,7 +40,7 @@ abstract class WorldDimensionsMixin {
         return EditPlots.STEM.equals(key) ? Lifecycle.stable() : judged;
     }
 
-    //? if <26.1 {
+    //? if <1.21.11 {
     // Before 26.1 a world is also experimental unless it has exactly as many dimensions as vanilla,
     // so the edit dimension is left out of that count. From 26.1 the count is gone: the world is
     // stable when vanilla's three dimensions are all there and each dimension is stable.

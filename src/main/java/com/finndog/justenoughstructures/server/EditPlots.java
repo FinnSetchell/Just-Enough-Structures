@@ -79,7 +79,7 @@ public final class EditPlots {
         clear(level, index);
         hold(level, index, false);
         // And any held for a structure placed there, as a crash leaves them held.
-        //? if >=26.1 {
+        //? if >=1.21.11 {
         /*long[] forced = level.getForceLoadedChunks().toLongArray();
         *///?} else {
         long[] forced = level.getForcedChunks().toLongArray();

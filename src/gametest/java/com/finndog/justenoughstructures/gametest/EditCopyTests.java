@@ -152,7 +152,7 @@ public final class EditCopyTests {
                 set[0] = Blocks.OAK_STAIRS.defaultBlockState().setValue(StairBlock.FACING, Direction.NORTH);
                 if (inChunk) {
                     BlockPos at = t.owned().get(0);
-                    //? if >=26.1 {
+                    //? if >=1.21.11 {
                     /*level.getChunkAt(at).setBlockState(at, set[0], 0);
                     *///?} else {
                     level.getChunkAt(at).setBlockState(at, set[0], false);

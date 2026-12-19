@@ -307,7 +307,7 @@ final class Review {
     static void narrowGui(net.minecraft.client.Minecraft mc, int width) {
         com.mojang.blaze3d.platform.Window window = mc.getWindow();
         window.setGuiScale(Math.max(1, (int) Math.ceil((double) window.getWidth() / width)));
-        //? if >=26.1 {
+        //? if >=1.21.11 {
         /*mc.screen.resize(window.getGuiScaledWidth(), window.getGuiScaledHeight());
         *///?} else {
         mc.screen.resize(mc, window.getGuiScaledWidth(), window.getGuiScaledHeight());
@@ -347,7 +347,7 @@ final class Review {
      * window still draws at its own scale. {@link #layoutBack} puts it back.
      */
     static void layoutAs(net.minecraft.client.Minecraft mc, int width, int height) {
-        //? if >=26.1 {
+        //? if >=1.21.11 {
         /*mc.screen.resize(width, height);
         *///?} else {
         mc.screen.resize(mc, width, height);
@@ -429,7 +429,7 @@ final class Review {
     static int guiScale(net.minecraft.client.Minecraft mc, int scale) {
         int was = mc.options.guiScale().get();
         mc.options.guiScale().set(scale);
-        //? if >=26.1 {
+        //? if >=1.21.11 {
         /*mc.resizeGui();
         *///?} else {
         mc.resizeDisplay();

@@ -3,7 +3,7 @@ package com.finndog.justenoughstructures.gametest.forge;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.fml.loading.FMLEnvironment;
-//? if >=26.1 {
+//? if >=1.21.11 {
 /*import net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext;
 *///?}
 
@@ -13,7 +13,7 @@ import net.minecraftforge.fml.loading.FMLEnvironment;
  */
 @Mod("justenoughstructures_gametest")
 public final class JesGameTestMod {
-    //? if >=26.1 {
+    //? if >=1.21.11 {
     /*public JesGameTestMod(FMLJavaModLoadingContext context) {
         ForgeGameTests.register(context.getModBusGroup());
         AddItemModifier.register(context.getModBusGroup());

@@ -25,7 +25,7 @@ import net.minecraft.world.level.storage.loot.LootContext;
 import net.minecraft.world.level.storage.loot.LootTable;
 import net.minecraft.world.level.storage.loot.parameters.LootContextParamSets;
 import net.minecraft.world.level.storage.loot.parameters.LootContextParams;
-//? if neoforge && >=26.1 {
+//? if neoforge && >=1.21.11 {
 /*import net.neoforged.neoforge.resource.NeoForgeReloadListeners;
 *///?}
 
@@ -356,7 +356,7 @@ public final class LootModifiers {
             return null;
         }
         try {
-            //? if >=26.1 {
+            //? if >=1.21.11 {
             /*return LootContext.EntityTarget.getByName(name.getAsString()).contextParam();
             *///?} else {
             return LootContext.EntityTarget.getByName(name.getAsString()).getParam();
@@ -368,7 +368,7 @@ public final class LootModifiers {
 
     /** The parameters a chest's loot context can have. */
     static Set<Object> chestParams() {
-        //? if >=26.1 {
+        //? if >=1.21.11 {
         /*return new HashSet<>(LootContextParamSets.CHEST.allowed());
         *///?} else {
         return new HashSet<>(LootContextParamSets.CHEST.getAllowed());
@@ -416,7 +416,7 @@ public final class LootModifiers {
         /*Method get = net.minecraftforge.common.ForgeInternalHandler.class.getDeclaredMethod("getLootModifierManager");
         get.setAccessible(true);
         manager = get.invoke(null);
-        *///?} else if <26.1 {
+        *///?} else if <1.21.11 {
         /*Method get = net.neoforged.neoforge.common.NeoForgeEventHandler.class.getDeclaredMethod("getLootModifierManager");
         get.setAccessible(true);
         manager = get.invoke(null);

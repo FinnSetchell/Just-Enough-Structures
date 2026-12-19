@@ -9,7 +9,7 @@ import net.minecraft.client.sounds.SoundManager;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
-//? if >=26.1 {
+//? if >=1.21.11 {
 /*import net.minecraft.client.sounds.SoundEngine;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 *///?} else {
@@ -22,7 +22,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  */
 @Mixin(SoundManager.class)
 abstract class UiClicksMixin {
-    //? if >=26.1 {
+    //? if >=1.21.11 {
     /*@Inject(method = "play", at = @At("HEAD"))
     private void jesTest$play(SoundInstance sound, CallbackInfoReturnable<SoundEngine.PlayResult> cir) {
         UiClicks.played(sound.getIdentifier().getPath());

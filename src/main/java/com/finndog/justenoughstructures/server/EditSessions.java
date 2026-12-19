@@ -1164,7 +1164,7 @@ public final class EditSessions {
     }
 
     private static boolean toWorldSpawn(MinecraftServer server, ServerPlayer player) {
-        //? if >=26.1 {
+        //? if >=1.21.11 {
         /*net.minecraft.world.level.storage.LevelData.RespawnData spawn = server.getRespawnData();
         ServerLevel level = server.getLevel(spawn.dimension());
         if (level == null) {

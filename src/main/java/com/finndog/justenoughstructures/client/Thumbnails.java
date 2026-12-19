@@ -28,7 +28,7 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.renderer.texture.DynamicTexture;
 //?}
 import net.minecraft.resources.ResourceLocation;
-//? if >=26.1 {
+//? if >=1.21.11 {
 /*import com.mojang.blaze3d.buffers.GpuBuffer;
 import com.mojang.blaze3d.systems.CommandEncoder;
 import com.mojang.blaze3d.textures.FilterMode;
@@ -165,7 +165,7 @@ public final class Thumbnails {
         if (texture == null) {
             return false;
         }
-        //? if >=26.1 {
+        //? if >=1.21.11 {
         /*// Linear filtering, since it's drawn a little smaller than it was made.
         g.blit(texture.getTextureView(), RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR), x, y, x + size, y + size, 0f, 1f, 0f, 1f);
         *///?} else {
@@ -179,7 +179,7 @@ public final class Thumbnails {
      * render target is freed once the picture is read back from it.
      */
     public static void put(ResourceLocation id, TextureTarget target) {
-        //? if >=26.1 {
+        //? if >=1.21.11 {
         /*// The GPU returns the picture a frame or so later. Until then it counts as present, so it isn't drawn again.
         PENDING.add(id);
         int drawnIn = generation;
@@ -251,7 +251,7 @@ public final class Thumbnails {
      * once the frame is done.
      */
     private static void retire(DynamicTexture texture) {
-        //? if >=26.1 {
+        //? if >=1.21.11 {
         /*RenderSystem.queueFencedTask(texture::close);
         *///?} else {
         texture.close();
@@ -259,7 +259,7 @@ public final class Thumbnails {
     }
 
     private static DynamicTexture texture(NativeImage image) {
-        //? if >=26.1 {
+        //? if >=1.21.11 {
         /*return new DynamicTexture(() -> "Just Enough Structures thumbnail", image);
         *///?} else {
         DynamicTexture texture = new DynamicTexture(image);
@@ -302,7 +302,7 @@ public final class Thumbnails {
 
     // Alpha is the top byte in either colour order, which is all halve() relies on.
     public static int pixel(NativeImage image, int x, int y) {
-        //? if >=26.1 {
+        //? if >=1.21.11 {
         /*return image.getPixel(x, y);
         *///?} else {
         return image.getPixelRGBA(x, y);
@@ -310,7 +310,7 @@ public final class Thumbnails {
     }
 
     private static void setPixel(NativeImage image, int x, int y, int pixel) {
-        //? if >=26.1 {
+        //? if >=1.21.11 {
         /*image.setPixel(x, y, pixel);
         *///?} else {
         image.setPixelRGBA(x, y, pixel);
@@ -437,7 +437,7 @@ public final class Thumbnails {
         }
         try (InputStream in = Files.newInputStream(file)) {
             NativeImage image = NativeImage.read(in);
-            //? if <26.1 {
+            //? if <1.21.11 {
             // Stored the right way up; textures drawn into render targets are upside down.
             image.flipY();
             //?}
@@ -491,7 +491,7 @@ public final class Thumbnails {
             image.close();
             return;
         }
-        //? if <26.1 {
+        //? if <1.21.11 {
         image.flipY();
         //?}
         Util.ioPool().execute(() -> {

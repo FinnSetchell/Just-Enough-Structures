@@ -132,7 +132,7 @@ final class ToolsStructures extends ToolsSection {
         notesHeight = Math.max(28, Math.min(64, h / 5));
         if (shown != null && screen.state() != null) {
             // Positioned and shown by placeNotes and placeName as they're drawn.
-            //? if >=26.1 {
+            //? if >=1.21.11 {
             /*notesBox = screen.add(MultiLineEditBox.builder().setX(x).setY(y).setPlaceholder(Component.translatable("screen.justenoughstructures.tools.notes_hint"))
                     .build(font, detailWidth(w) - 8 - 10, notesHeight, Component.translatable("screen.justenoughstructures.tools.notes")));
             *///?} else {

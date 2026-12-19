@@ -159,7 +159,7 @@ public final class CacheKeys {
     }
 
     private static String game() {
-        //? if >=26.1 {
+        //? if >=1.21.11 {
         /*return SharedConstants.getCurrentVersion().name();
         *///?} else {
         return SharedConstants.getCurrentVersion().getName();

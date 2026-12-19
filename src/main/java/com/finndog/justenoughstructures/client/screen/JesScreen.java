@@ -78,7 +78,7 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.Property;
 import org.joml.Vector3f;
 import org.lwjgl.glfw.GLFW;
-//? if >=26.1 {
+//? if >=1.21.11 {
 /*import net.minecraft.nbt.NbtOps;
 *///?}
 
@@ -2677,7 +2677,7 @@ public class JesScreen extends BackdropScreen implements Nav.Page {
                     CompoundTag item = Nbt.compound(list, i);
                     int slot = Nbt.getByte(item, "Slot") & 255;
                     if (slot < items.size()) {
-                        //? if >=26.1 {
+                        //? if >=1.21.11 {
                         /*items.set(slot, ItemStack.OPTIONAL_CODEC.parse(minecraft.level.registryAccess().createSerializationContext(NbtOps.INSTANCE), item)
                                 .result().orElse(ItemStack.EMPTY));
                         *///?} else if >=1.21 {

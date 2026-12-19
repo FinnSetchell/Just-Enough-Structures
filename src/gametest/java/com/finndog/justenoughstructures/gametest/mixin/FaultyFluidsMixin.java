@@ -8,7 +8,7 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
-//? if >=26.1 {
+//? if >=1.21.11 {
 /*import net.minecraft.client.renderer.block.BlockAndTintGetter;
 import net.minecraft.client.renderer.block.FluidRenderer;
 import net.minecraft.client.renderer.chunk.ChunkSectionLayer;
@@ -19,7 +19,7 @@ import net.minecraft.world.level.BlockAndTintGetter;
 //?}
 
 /** Lets {@link FaultyFluids} fail the game's fluid drawing part way through a vertex. */
-//? if >=26.1 {
+//? if >=1.21.11 {
 /*@Mixin(FluidRenderer.class)
 abstract class FaultyFluidsMixin {
     @Inject(method = "tesselate", at = @At("HEAD"))

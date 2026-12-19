@@ -28,7 +28,7 @@ public final class KnownLoot {
             known("desert_pyramid", "desert_pyramid", tables("chests/desert_pyramid", "archaeology/desert_pyramid")),
             known("jungle_pyramid", "jungle_temple", tables("chests/jungle_temple", "chests/jungle_temple_dispenser")),
             known("igloo", "igloo", tables("chests/igloo_chest"), "splash_potion"),
-            //? if >=26.1 {
+            //? if >=1.21.11 {
             /*known("mansion", "woodland_mansion", tables("chests/woodland_mansion"), "allium", "dark_oak_sapling", "iron_axe"),
             *///?} else {
             known("mansion", "woodland_mansion", tables("chests/woodland_mansion"), "dark_oak_sapling", "iron_axe"),

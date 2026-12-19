@@ -148,7 +148,7 @@ public final class ExplorersCompassLink implements CompassLink {
         }
         ItemStack stack = ItemUtils.getHeldItem(player, ExplorersCompass.EXPLORERS_COMPASS_ITEM);
         ExplorersCompassItem compass = ExplorersCompass.EXPLORERS_COMPASS_ITEM;
-        //? if >=26.1 {
+        //? if >=1.21.11 {
         /*// Its 26.1 builds keep the target in the item's components, with no getters for them.
         String saved = stack.isEmpty() ? null : stack.get(ExplorersCompass.STRUCTURE_ID);
         // A compass whose saved target doesn't read as an id points at nothing.
@@ -167,7 +167,7 @@ public final class ExplorersCompassLink implements CompassLink {
         }
         return switch (compass.getState(stack)) {
             case SEARCHING -> Component.translatable("screen.justenoughstructures.compass_searching");
-            //? if >=26.1 {
+            //? if >=1.21.11 {
             /*case FOUND -> Component.translatable("screen.justenoughstructures.compass_found", String.format(Locale.ROOT, "%,d",
                     StructureUtils.getHorizontalDistanceToLocation(player, stack.getOrDefault(ExplorersCompass.FOUND_X, 0),
                             stack.getOrDefault(ExplorersCompass.FOUND_Z, 0))));

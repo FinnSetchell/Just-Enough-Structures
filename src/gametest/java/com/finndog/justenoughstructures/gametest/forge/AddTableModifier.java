@@ -38,7 +38,7 @@ public final class AddTableModifier extends LootModifier {
         this.table = table;
     }
 
-    //? if >=26.1 {
+    //? if >=1.21.11 {
     /*@Override
     protected ObjectArrayList<ItemStack> doApply(LootTable rolled, ObjectArrayList<ItemStack> loot, LootContext context) {
         context.getResolver().lookupOrThrow(Registries.LOOT_TABLE).get(ResourceKey.create(Registries.LOOT_TABLE, table))

@@ -21,7 +21,7 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
-//? if >=26.1 {
+//? if >=1.21.11 {
 /*import net.minecraft.world.entity.monster.zombie.Zombie;
 *///?} else {
 import net.minecraft.world.entity.monster.Zombie;

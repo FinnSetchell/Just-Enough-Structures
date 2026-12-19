@@ -188,7 +188,7 @@ public final class SavedLootTests {
      */
     public static void oddsSavedBeforeReadBack(GameTestHelper helper) {
         RegistryAccess registries = helper.getLevel().getServer().registryAccess();
-        //? if >=26.1 {
+        //? if >=1.21.11 {
         /*byte[] file = resource("odds_26_3.bin");
         *///?} else if >=1.21 {
         /*byte[] file = resource("odds_1_21_1.bin");
@@ -227,7 +227,7 @@ public final class SavedLootTests {
      */
     public static void savedLootIsKeptUnderTheSameKeys(GameTestHelper helper) {
         MinecraftServer server = helper.getLevel().getServer();
-        //? if >=26.1 {
+        //? if >=1.21.11 {
         /*String game = SharedConstants.getCurrentVersion().name();
         *///?} else {
         String game = SharedConstants.getCurrentVersion().getName();
@@ -347,7 +347,7 @@ public final class SavedLootTests {
         ResourceLocation igloo = Ids.parse("chests/igloo_chest");
         ResourceLocation earlier = Ids.parse("chests/earlier");
         ResourceLocation unsaved = Ids.parse("chests/unsaved");
-        //? if >=26.1 {
+        //? if >=1.21.11 {
         /*byte[] file = resource("odds_26_3.bin");
         *///?} else if >=1.21 {
         /*byte[] file = resource("odds_1_21_1.bin");

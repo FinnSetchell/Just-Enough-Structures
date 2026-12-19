@@ -41,7 +41,7 @@ import net.minecraft.core.RegistryAccess;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.gametest.framework.GameTestHelper;
-//? if >=26.1 {
+//? if >=1.21.11 {
 /*import net.minecraft.util.ProblemReporter;
 import net.minecraft.world.level.storage.TagValueInput;
 *///?}
@@ -764,7 +764,7 @@ public final class SpawnerTests {
     }
     *///?}
 
-    //? if >=26.1 {
+    //? if >=1.21.11 {
     /*// A trial spawner's data as the game itself reads it and saves it again, dropping what it can't read.
     private static CompoundTag roundTrip(StructureTemplate.StructureBlockInfo info, RegistryAccess registries) {
         TrialSpawnerBlockEntity spawner = new TrialSpawnerBlockEntity(BlockPos.ZERO, info.state());
@@ -826,7 +826,7 @@ public final class SpawnerTests {
     private static List<String> nextMobs(CompoundTag data, RegistryAccess registries) {
         CompoundTag tag = data.copy();
         SpawnerBlockEntity spawner = new SpawnerBlockEntity(BlockPos.ZERO, Blocks.SPAWNER.defaultBlockState());
-        //? if >=26.1 {
+        //? if >=1.21.11 {
         /*spawner.loadWithComponents(TagValueInput.create(ProblemReporter.DISCARDING, registries, tag));
         ListTag potentials = Nbt.list(spawner.saveWithoutMetadata(registries), "SpawnPotentials", Tag.TAG_COMPOUND);
         *///?} else if >=1.21 {

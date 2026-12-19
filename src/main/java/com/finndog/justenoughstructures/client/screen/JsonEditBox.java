@@ -4,7 +4,7 @@ import com.mojang.blaze3d.platform.InputConstants;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.components.MultiLineEditBox;
 import net.minecraft.network.chat.Component;
-//? if <26.1 {
+//? if <1.21.11 {
 import com.finndog.justenoughstructures.mixin.MultiLineEditBoxAccessor;
 import net.minecraft.client.gui.screens.Screen;
 //?}
@@ -16,7 +16,7 @@ import net.minecraft.client.gui.screens.Screen;
  * it's a plain box. For a box shown with a {@link BoxBar}, it also reads and sets the scroll offset,
  * and hides the box's built-in bar where it can.
  */
-//? if >=26.1 {
+//? if >=1.21.11 {
 /*final class JsonEditBox {
     private JsonEditBox() {
     }

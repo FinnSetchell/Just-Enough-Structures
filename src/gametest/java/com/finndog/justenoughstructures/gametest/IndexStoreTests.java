@@ -793,7 +793,7 @@ public final class IndexStoreTests {
      * event, so there the test passes at once.
      */
     public static void lootModifierItemsAreListed(GameTestHelper helper) {
-        //? if fabric && <26.1 {
+        //? if fabric && <1.21.11 {
         JustEnoughStructures.LOGGER.info("In the test of loot modifiers in Found in: nothing to check on Fabric before 26.1");
         helper.succeed();
         //?} else {
@@ -1237,7 +1237,7 @@ public final class IndexStoreTests {
 
     /** Runs {@code task} on the server thread once this tick is over, before the next one starts. */
     private static void betweenTicks(MinecraftServer server, Runnable task) {
-        //? if >=26.1 {
+        //? if >=1.21.11 {
         /*server.schedule(new TickTask(server.getTickCount(), task));
         *///?} else {
         server.tell(new TickTask(server.getTickCount(), task));

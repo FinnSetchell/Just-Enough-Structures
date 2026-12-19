@@ -77,7 +77,7 @@ public final class LootTables {
 
     /** Every loot table the server has loaded. */
     public static List<ResourceLocation> tableIds(MinecraftServer server) {
-        //? if >=26.1 {
+        //? if >=1.21.11 {
         /*return server.reloadableRegistries().lookup().lookupOrThrow(Registries.LOOT_TABLE).listElementIds().map(Ids::of).toList();
         *///?} else if >=1.21 {
         /*return List.copyOf(server.reloadableRegistries().getKeys(Registries.LOOT_TABLE));

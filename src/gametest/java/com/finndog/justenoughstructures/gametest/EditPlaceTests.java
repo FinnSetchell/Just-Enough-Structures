@@ -42,7 +42,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.server.MinecraftServer;
-//? if >=26.1 {
+//? if >=1.21.11 {
 /*import net.minecraft.world.level.gamerules.GameRules;
 *///?} else {
 import net.minecraft.world.level.GameRules;
@@ -57,7 +57,7 @@ import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
-//? if >=26.1 {
+//? if >=1.21.11 {
 /*import net.minecraft.world.entity.monster.skeleton.Skeleton;
 import net.minecraft.world.entity.monster.zombie.Zombie;
 *///?} else {
@@ -337,7 +337,7 @@ public final class EditPlaceTests {
 
     /** Sets the server's random tick speed and gives back what it was. */
     private static int randomTickSpeed(MinecraftServer server, int speed) {
-        //? if >=26.1 {
+        //? if >=1.21.11 {
         /*int was = server.getGameRules().get(GameRules.RANDOM_TICK_SPEED);
         server.getGameRules().set(GameRules.RANDOM_TICK_SPEED, speed, server);
         *///?} else {

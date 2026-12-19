@@ -22,7 +22,7 @@ import net.neoforged.fml.common.Mod;
 import net.neoforged.fml.loading.FMLEnvironment;
 import net.neoforged.fml.loading.FMLPaths;
 import net.neoforged.neoforge.common.NeoForge;
-//? if >=26.1 {
+//? if >=1.21.11 {
 /*import net.neoforged.neoforge.event.AddServerReloadListenersEvent;
 *///?} else {
 import net.neoforged.neoforge.event.AddReloadListenerEvent;
@@ -83,7 +83,7 @@ public final class JustEnoughStructuresNeoForge {
                 JesServer.left(player);
             }
         });
-        //? if >=26.1 {
+        //? if >=1.21.11 {
         /*NeoForge.EVENT_BUS.addListener((AddServerReloadListenersEvent event) ->
                 event.addListener(JustEnoughStructures.id("structure_info"), new StructureInfo.Loader()));
         *///?} else {
@@ -103,7 +103,7 @@ public final class JustEnoughStructuresNeoForge {
             }
         });
 
-        //? if >=26.1 {
+        //? if >=1.21.11 {
         /*if (FMLEnvironment.getDist() == Dist.CLIENT) {
         *///?} else {
         if (FMLEnvironment.dist == Dist.CLIENT) {

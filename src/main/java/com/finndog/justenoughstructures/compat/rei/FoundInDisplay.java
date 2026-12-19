@@ -10,7 +10,7 @@ import me.shedaniel.rei.api.common.category.CategoryIdentifier;
 import me.shedaniel.rei.api.common.display.Display;
 import me.shedaniel.rei.api.common.entry.EntryIngredient;
 import me.shedaniel.rei.api.common.util.EntryIngredients;
-//? if >=26.1 {
+//? if >=1.21.11 {
 /*import java.util.Optional;
 import me.shedaniel.rei.api.common.display.DisplaySerializer;
 import net.minecraft.resources.Identifier;
@@ -46,7 +46,7 @@ final class FoundInDisplay implements Display {
         return JesReiPlugin.FOUND_IN;
     }
 
-    //? if >=26.1 {
+    //? if >=1.21.11 {
     /*// REI saves the displays it has shown, to restore them later. These are rebuilt from the loot
     // index each time, so there's nothing to save, which REI expresses as no serializer.
     @Override

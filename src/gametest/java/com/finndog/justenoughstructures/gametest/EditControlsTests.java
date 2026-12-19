@@ -469,7 +469,7 @@ public final class EditControlsTests {
     }
 
     private static Component hoverText(Component component) {
-        //? if >=26.1 {
+        //? if >=1.21.11 {
         /*return component.getStyle().getHoverEvent() instanceof net.minecraft.network.chat.HoverEvent.ShowText show ? show.value() : null;
         *///?} else {
         net.minecraft.network.chat.HoverEvent hover = component.getStyle().getHoverEvent();
@@ -478,7 +478,7 @@ public final class EditControlsTests {
     }
 
     private static String command(ClickEvent event) {
-        //? if >=26.1 {
+        //? if >=1.21.11 {
         /*if (event instanceof ClickEvent.RunCommand run) {
             return run.command();
         }
@@ -489,7 +489,7 @@ public final class EditControlsTests {
     }
 
     private static boolean suggests(ClickEvent event) {
-        //? if >=26.1 {
+        //? if >=1.21.11 {
         /*return event instanceof ClickEvent.SuggestCommand;
         *///?} else {
         return event.getAction() == ClickEvent.Action.SUGGEST_COMMAND;

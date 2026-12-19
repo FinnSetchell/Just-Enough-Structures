@@ -23,7 +23,7 @@ import me.shedaniel.rei.api.common.util.EntryStacks;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.events.GuiEventListener;
 import net.minecraft.network.chat.Component;
-//? if >=26.1 {
+//? if >=1.21.11 {
 /*import net.minecraft.client.input.MouseButtonEvent;
 *///?}
 
@@ -105,7 +105,7 @@ final class FoundInReiCategory implements DisplayCategory<FoundInDisplay> {
             }
         }
 
-        //? if >=26.1 {
+        //? if >=1.21.11 {
         /*@Override
         public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
             double mouseX = event.x();

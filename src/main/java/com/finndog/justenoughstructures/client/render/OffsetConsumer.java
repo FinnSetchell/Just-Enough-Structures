@@ -111,7 +111,7 @@ final class OffsetConsumer implements VertexConsumer {
         delegate.unsetDefaultColor();
     }
     //?}
-    //? if >=26.1 {
+    //? if >=1.21.11 {
     /*// 26.1's fluid renderer hands over each vertex whole, which the builder writes in one go.
     @Override
     public void addVertex(float x, float y, float z, int color, float u, float v, int overlay, int light, float nx, float ny, float nz) {

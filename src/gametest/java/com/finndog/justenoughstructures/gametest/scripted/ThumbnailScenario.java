@@ -273,7 +273,7 @@ final class ThumbnailScenario {
 
     private static void setScale(Minecraft mc, int scale) {
         mc.options.guiScale().set(scale);
-        //? if >=26.1 {
+        //? if >=1.21.11 {
         /*mc.resizeGui();
         *///?} else {
         mc.resizeDisplay();

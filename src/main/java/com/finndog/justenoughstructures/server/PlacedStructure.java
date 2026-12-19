@@ -1127,7 +1127,7 @@ public final class PlacedStructure {
      * the freezing, in place of which it gets back its own flags).
      */
     private static CompoundTag mobData(Mob mob, StructurePlaceSettings settings) {
-        //? if >=26.1 {
+        //? if >=1.21.11 {
         /*net.minecraft.world.level.storage.TagValueOutput output = net.minecraft.world.level.storage.TagValueOutput.createWithContext(
                 net.minecraft.util.ProblemReporter.DISCARDING, mob.level().registryAccess());
         mob.saveWithoutId(output);

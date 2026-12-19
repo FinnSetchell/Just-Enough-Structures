@@ -120,7 +120,7 @@ public final class LootHooks {
 
     /** Whether anything listens to Fabric's MODIFY_DROPS, which changes what any table gives as it's rolled. */
     private static boolean modifyDropsListened() throws ReflectiveOperationException {
-        //? if fabric && >=26.1 {
+        //? if fabric && >=1.21.11 {
         /*Object event = net.fabricmc.fabric.api.loot.v3.LootTableEvents.MODIFY_DROPS;
         Field handlers = field(event.getClass(), "handlers");
         Object[] listening = (Object[]) handlers.get(event);

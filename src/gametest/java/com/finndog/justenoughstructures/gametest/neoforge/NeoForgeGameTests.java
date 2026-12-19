@@ -1,6 +1,6 @@
 package com.finndog.justenoughstructures.gametest.neoforge;
 
-//? if >=26.1 {
+//? if >=1.21.11 {
 /*import com.finndog.justenoughstructures.Ids;
 import com.finndog.justenoughstructures.gametest.JesGameTests;
 import java.lang.reflect.InvocationTargetException;

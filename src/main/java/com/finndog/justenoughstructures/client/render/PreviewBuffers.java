@@ -1,6 +1,6 @@
 package com.finndog.justenoughstructures.client.render;
 
-//? if <26.1 {
+//? if <1.21.11 {
 import com.finndog.justenoughstructures.JesLog;
 import java.lang.reflect.Field;
 import java.util.ArrayList;

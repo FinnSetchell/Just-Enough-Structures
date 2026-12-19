@@ -1,7 +1,7 @@
 package com.finndog.justenoughstructures.gametest.fabric;
 
 import net.fabricmc.api.ModInitializer;
-//? if >=26.1 {
+//? if >=1.21.11 {
 /*import com.finndog.justenoughstructures.Ids;
 import net.fabricmc.fabric.api.loot.v3.LootTableEvents;
 import net.minecraft.core.registries.Registries;
@@ -21,7 +21,7 @@ import net.minecraft.world.level.storage.loot.LootTable;
 public final class ChangedDrops implements ModInitializer {
     @Override
     public void onInitialize() {
-        //? if >=26.1 {
+        //? if >=1.21.11 {
         /*if (System.getProperty("fabric-api.gametest") == null) {
             return;
         }

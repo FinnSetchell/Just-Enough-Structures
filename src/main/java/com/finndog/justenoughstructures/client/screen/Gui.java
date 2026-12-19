@@ -22,10 +22,10 @@ import net.minecraft.server.packs.resources.ResourceManager;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.world.item.ItemStack;
-//? if <26.1 {
+//? if <1.21.11 {
 import com.mojang.blaze3d.systems.RenderSystem;
 //?}
-//? if >=26.1 {
+//? if >=1.21.11 {
 /*import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.input.MouseButtonInfo;
 import net.minecraft.client.renderer.RenderPipelines;
@@ -49,7 +49,7 @@ public final class Gui {
 
     /** A vanilla button's background stretched to size: {@code state} 0 for off, 1 normal, 2 under the mouse. */
     public static void buttonBackground(GuiGraphics g, int x, int y, int w, int h, int state) {
-        //? if >=26.1 {
+        //? if >=1.21.11 {
         /*g.blitSprite(RenderPipelines.GUI_TEXTURED, state == 0 ? BUTTON_DISABLED : state == 2 ? BUTTON_HIGHLIGHTED : BUTTON, x, y, w, h);
         *///?} else if >=1.21 {
         /*g.blitSprite(state == 0 ? BUTTON_DISABLED : state == 2 ? BUTTON_HIGHLIGHTED : BUTTON, x, y, w, h);
@@ -60,7 +60,7 @@ public final class Gui {
 
     /** A vanilla slider's dark track stretched to size, with no handle on it. */
     static void sliderTrack(GuiGraphics g, int x, int y, int w, int h) {
-        //? if >=26.1 {
+        //? if >=1.21.11 {
         /*g.blitSprite(RenderPipelines.GUI_TEXTURED, SLIDER, x, y, w, h);
         *///?} else if >=1.21 {
         /*g.blitSprite(SLIDER, x, y, w, h);
@@ -237,7 +237,7 @@ public final class Gui {
         if (x2 <= x1 || y2 <= y1) {
             return;
         }
-        //? if >=26.1 {
+        //? if >=1.21.11 {
         /*g.blit(RenderPipelines.GUI_TEXTURED, CHEST, x1, y1, (float) tone.u, (float) tone.v, x2 - x1, y2 - y1, 1, 1, 256, 256,
                 alpha << 24 | 0xFFFFFF);
         *///?} else {
@@ -259,7 +259,7 @@ public final class Gui {
         if (w <= 0 || h <= 0) {
             return;
         }
-        //? if >=26.1 {
+        //? if >=1.21.11 {
         /*g.blit(RenderPipelines.GUI_TEXTURED, CHEST, x, y, (float) u, (float) v, w, h, uw, vh, 256, 256);
         *///?} else {
         g.blit(CHEST, x, y, w, h, (float) u, (float) v, uw, vh, 256, 256);
@@ -406,7 +406,7 @@ public final class Gui {
 
     /** Vanilla's green tick, 9 by 8, its top left at x, y. It's the game's texture, so a pack restyles it. */
     static void checkmark(GuiGraphics g, int x, int y) {
-        //? if >=26.1 {
+        //? if >=1.21.11 {
         /*g.blitSprite(RenderPipelines.GUI_TEXTURED, CHECKMARK, x, y, 9, 8);
         *///?} else if >=1.21 {
         /*g.blitSprite(CHECKMARK, x, y, 9, 8);
@@ -422,7 +422,7 @@ public final class Gui {
 
     /** Part of a texture, the same size on screen as in the texture. */
     public static void blit(GuiGraphics g, ResourceLocation texture, int x, int y, int u, int v, int w, int h, int textureW, int textureH) {
-        //? if >=26.1 {
+        //? if >=1.21.11 {
         /*g.blit(RenderPipelines.GUI_TEXTURED, texture, x, y, u, v, w, h, textureW, textureH);
         *///?} else {
         g.blit(texture, x, y, u, v, w, h, textureW, textureH);
@@ -451,7 +451,7 @@ public final class Gui {
     private static final int SOFT_SHADOW_ALPHA = 0x8C;
 
     private static void tinted(GuiGraphics g, ResourceLocation texture, int x, int y, int w, int h, int colour) {
-        //? if >=26.1 {
+        //? if >=1.21.11 {
         /*g.blit(RenderPipelines.GUI_TEXTURED, texture, x, y, 0, 0, w, h, w, h, colour);
         *///?} else {
         // A translucent colour, like the soft shadow, needs blending on. Vanilla's widgets leave it on too.
@@ -499,7 +499,7 @@ public final class Gui {
 
     /** Passes a click on to a widget that a screen handles itself. */
     public static boolean click(GuiEventListener widget, double mouseX, double mouseY, int button) {
-        //? if >=26.1 {
+        //? if >=1.21.11 {
         /*return widget.mouseClicked(new MouseButtonEvent(mouseX, mouseY, new MouseButtonInfo(button, 0)), false);
         *///?} else {
         return widget.mouseClicked(mouseX, mouseY, button);
@@ -519,7 +519,7 @@ public final class Gui {
     // two values.
 
     public static void push(GuiGraphics g) {
-        //? if >=26.1 {
+        //? if >=1.21.11 {
         /*g.pose().pushMatrix();
         *///?} else {
         g.pose().pushPose();
@@ -527,7 +527,7 @@ public final class Gui {
     }
 
     public static void pop(GuiGraphics g) {
-        //? if >=26.1 {
+        //? if >=1.21.11 {
         /*g.pose().popMatrix();
         *///?} else {
         g.pose().popPose();
@@ -535,7 +535,7 @@ public final class Gui {
     }
 
     public static void translate(GuiGraphics g, float x, float y) {
-        //? if >=26.1 {
+        //? if >=1.21.11 {
         /*g.pose().translate(x, y);
         *///?} else {
         g.pose().translate(x, y, 0);
@@ -543,7 +543,7 @@ public final class Gui {
     }
 
     public static void scale(GuiGraphics g, float scale) {
-        //? if >=26.1 {
+        //? if >=1.21.11 {
         /*g.pose().scale(scale, scale);
         *///?} else {
         g.pose().scale(scale, scale, 1);
@@ -552,7 +552,7 @@ public final class Gui {
 
     /** Where the point that's drawn at 0, 0 now is on screen, as x and y. */
     public static float[] origin(GuiGraphics g) {
-        //? if >=26.1 {
+        //? if >=1.21.11 {
         /*return new float[]{g.pose().m20(), g.pose().m21()};
         *///?} else {
         org.joml.Matrix4f pose = g.pose().last().pose();
@@ -562,7 +562,7 @@ public final class Gui {
 
     /** Puts what's drawn next in front of what's there, by {@code z}. From 26.1 later things go in front anyway. */
     public static void lift(GuiGraphics g, float z) {
-        //? if <26.1 {
+        //? if <1.21.11 {
         g.pose().translate(0, 0, z);
         //?}
     }

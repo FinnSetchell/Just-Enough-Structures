@@ -9,7 +9,7 @@ import java.util.Map;
 import net.minecraft.client.resources.language.ClientLanguage;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
-//? if <26.1 {
+//? if <1.21.11 {
 import com.google.common.collect.ImmutableMap;
 //?}
 
@@ -23,7 +23,7 @@ import com.google.common.collect.ImmutableMap;
  */
 @Mixin(ClientLanguage.class)
 public abstract class ClientLanguageMixin {
-    //? if >=26.1 {
+    //? if >=1.21.11 {
     /*@WrapOperation(method = "loadFrom", require = 0,
             at = @At(value = "INVOKE", target = "Ljava/util/Map;copyOf(Ljava/util/Map;)Ljava/util/Map;", ordinal = 0))
     private static Map<String, String> justenoughstructures$savedNamesWin(Map<String, String> strings, Operation<Map<String, String>> copy,

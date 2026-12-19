@@ -37,7 +37,7 @@ import org.joml.Matrix4f;
 *///?}
 import org.joml.Vector3f;
 import org.joml.Vector4f;
-//? if >=26.1 {
+//? if >=1.21.11 {
 /*import com.mojang.blaze3d.ProjectionType;
 import com.mojang.blaze3d.buffers.GpuBuffer;
 import com.mojang.blaze3d.buffers.GpuBufferSlice;
@@ -72,7 +72,7 @@ import net.minecraft.client.renderer.texture.OverlayTexture;
 //?}
 //? if >=26.2 {
 /*import com.mojang.blaze3d.GpuFormat;
-*///?} else if >=26.1 {
+*///?} else if >=1.21.11 {
 /*import net.minecraft.client.renderer.ShapeRenderer;
 *///?}
 //? if >=26.3 {
@@ -115,7 +115,7 @@ public final class StructureViewport implements AutoCloseable {
 
     private int x, y, width, height;
     private int groundY = -1;
-    //? if >=26.1 {
+    //? if >=1.21.11 {
     /*// Preview positions aren't in the real world, so everything is drawn at full brightness,
     // like the blocks.
     private static final int FULL_BRIGHT = 15728880;
@@ -423,7 +423,7 @@ public final class StructureViewport implements AutoCloseable {
         if (target == null) {
             target = newTarget(pixelWidth, pixelHeight);
         } else if (target.width != pixelWidth || target.height != pixelHeight) {
-            //? if >=26.1 {
+            //? if >=1.21.11 {
             /*target.resize(pixelWidth, pixelHeight);
             *///?} else {
             target.resize(pixelWidth, pixelHeight, Minecraft.ON_OSX);
@@ -450,14 +450,14 @@ public final class StructureViewport implements AutoCloseable {
         /*return new TextureTarget("Just Enough Structures preview", width, height, GpuFormat.RGBA8_UNORM, GpuFormat.D32_FLOAT);
         *///?} else if >=26.2 {
         /*return new TextureTarget("Just Enough Structures preview", width, height, true, GpuFormat.RGBA8_UNORM);
-        *///?} else if >=26.1 {
+        *///?} else if >=1.21.11 {
         /*return new TextureTarget("Just Enough Structures preview", width, height, true);
         *///?} else {
         return new TextureTarget(width, height, true, Minecraft.ON_OSX);
         //?}
     }
 
-    //? if >=26.1 {
+    //? if >=1.21.11 {
     /*/^* With {@code everything}, every block entity and entity is drawn, even ones not drawn before. ^/
     private void drawScene(TextureTarget into, float partialTick, Collection<BlockPos> outlines, List<Highlight> highlights, boolean everything) {
         GpuTextureView color = into.getColorTextureView();
@@ -800,7 +800,7 @@ public final class StructureViewport implements AutoCloseable {
             // Already closed: the failure came after the frame was ready, and drawing closed it.
         }
     }
-    *///?} else if >=26.1 {
+    *///?} else if >=1.21.11 {
     /*private static void clear(TextureTarget into) {
         RenderSystem.getDevice().createCommandEncoder().clearColorAndDepthTextures(into.getColorTexture(), 0, into.getDepthTexture(), 1.0);
     }
@@ -992,7 +992,7 @@ public final class StructureViewport implements AutoCloseable {
         return thumbnail;
     }
 
-    //? if <26.1 {
+    //? if <1.21.11 {
     private void drawDynamic(float partialTick, Collection<BlockPos> outlines, boolean everything) {
         //? if >=1.21 {
         /*Lighting.setupLevel();
@@ -1199,7 +1199,7 @@ public final class StructureViewport implements AutoCloseable {
             target.destroyBuffers();
             target = null;
         }
-        //? if >=26.1 {
+        //? if >=1.21.11 {
         /*if (projectionBuffer != null) {
             projectionBuffer.close();
             projectionBuffer = null;

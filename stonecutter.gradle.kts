@@ -51,12 +51,27 @@ stonecutter parameters {
             replace(".registryAccess().registry(", ".registryAccess().lookup(")
         }
 
-        // 26.1 moved Util, and screens now collect what to draw rather than drawing it, so the
+        // 1.21.11 moved Util, and from 1.21.6 a screen's tooltip is set for the next frame rather than drawn.
+        string(current.parsed >= "1.21.11") {
+            replace("net.minecraft.Util", "net.minecraft.util.Util")
+            replace("g.renderTooltip(", "g.setTooltipForNextFrame(")
+            replace("g.renderComponentTooltip(", "g.setComponentTooltipForNextFrame(")
+        }
+
+        // On 1.21.11 a vanilla button's renderWidget is final and draws through renderContents, so the
+        // buttons here draw in renderButton (see JesButton). From 26.1 renderWidget is gone and the name is
+        // free again. Only the files that draw a JesButton turn this on, with `//~ button_hook`, and only on
+        // this node, as elsewhere Stonecutter would run it backwards.
+        if (current.parsed >= "1.21.11" && current.parsed < "26.1") string(true, "button_hook") {
+            replace("void renderWidget(GuiGraphics", "void renderButton(GuiGraphics")
+            replace("super.renderWidget(", "super.renderButton(")
+        }
+
+        // 26.1 screens collect what to draw rather than drawing it, so the
         // graphics they're handed got a new name and its methods new names. These only catch calls
         // on a graphics named g, which every screen here uses. What changed more than its name is
         // in Gui and the bridges in BackdropScreen and JesButton.
         string(current.parsed >= "26.1") {
-            replace("net.minecraft.Util", "net.minecraft.util.Util")
             replace("GuiGraphics", "GuiGraphicsExtractor")
             replace("g.drawString(", "g.text(")
             replace("g.drawCenteredString(", "g.centeredText(")
@@ -64,8 +79,6 @@ stonecutter parameters {
             replace("g.renderItem(", "g.item(")
             replace("g.renderFakeItem(", "g.fakeItem(")
             replace("g.renderItemDecorations(", "g.itemDecorations(")
-            replace("g.renderTooltip(", "g.setTooltipForNextFrame(")
-            replace("g.renderComponentTooltip(", "g.setComponentTooltipForNextFrame(")
             replace("g.hLine(", "g.horizontalLine(")
             replace("g.vLine(", "g.verticalLine(")
             replace("g.renderOutline(", "g.outline(")
@@ -229,9 +242,9 @@ stonecutter parameters {
                 replace("KeyBindingHelper.registerKeyBinding(", "KeyMappingHelper.registerKeyMapping(")
                 replace("Screens.getButtons(", "Screens.getWidgets(")
             }
-            // Its game tests take Fabric's own annotation, with the vanilla one's settings under new
-            // names. A test's batch becomes the environment it runs in, one for each batch.
-            string(current.parsed >= "26.1") {
+            // From 1.21.5 its game tests take Fabric's own annotation, with the vanilla one's settings under
+            // new names. A test's batch becomes the environment it runs in, one for each batch.
+            string(current.parsed >= "1.21.11") {
                 replace("import net.minecraft.gametest.framework.GameTest;", "import net.fabricmc.fabric.api.gametest.v1.GameTest;")
                 replace("@GameTest(template = ", "@GameTest(structure = ")
                 replace("timeoutTicks = ", "maxTicks = ")
@@ -250,10 +263,10 @@ stonecutter parameters {
                 replace("batch = \"", "environment = \"justenoughstructures_gametest:")
             }
         }
-        // NeoForge for 26.1 has no annotation for game tests, so the test mod has one of its own, with
+        // NeoForge from 1.21.5 has no annotation for game tests, so the test mod has one of its own, with
         // the same settings as Fabric's, and registers what it marks. Only on these nodes, as elsewhere
         // Stonecutter would run the rules backwards.
-        if (loader == "neoforge" && current.parsed >= "26.1") {
+        if (loader == "neoforge" && current.parsed >= "1.21.11") {
             string(true) {
                 replace("import net.minecraft.gametest.framework.GameTest;", "import com.finndog.justenoughstructures.gametest.neoforge.GameTest;")
                 replace("@GameTest(template = ", "@GameTest(structure = ")
@@ -265,8 +278,8 @@ stonecutter parameters {
         // Explorer's Compass names a few things differently from its Fabric 1.20.1 build. Only the files
         // that use it turn these on, with `//~ compass_names`. Each loader only gets its own: Stonecutter
         // also matches a rule's other side, which would get in the way of another loader's rule. Its
-        // NeoForge build names them as its Forge one does, until 26.1.
-        if (loader == "forge" || loader == "neoforge" && current.parsed < "26.1") {
+        // NeoForge build names them as its Forge one does, before 1.21.11.
+        if (loader == "forge" || loader == "neoforge" && current.parsed < "1.21.11") {
             string(true, "compass_names") {
                 replace("EXPLORERS_COMPASS_ITEM", "explorersCompass")
                 replace("getAllowedStructureIDs", "getAllowedStructureKeys")
@@ -280,16 +293,16 @@ stonecutter parameters {
                 replace("getStructureID()", "getStructureId()")
                 replace("compass.getState(", "compass.getCompassState(")
             }
-            // Its build for 26.1 moved its item to another package, and spells ID as Id.
-            string(current.parsed >= "26.1", "compass_names") {
+            // Its builds from 1.21.11 moved its item to another package, and spell ID as Id.
+            string(current.parsed >= "1.21.11", "compass_names") {
                 replace("explorerscompass.items.", "explorerscompass.item.")
                 replace("getAllowedStructureIDs", "getAllowedStructureIds")
                 replace("ExplorersCompass.allowedStructureIDs", "ExplorersCompass.allowedStructures")
             }
         }
-        // Its NeoForge build for 26.1 took the Fabric build's names, keeping only its item's own. Only on
+        // Its NeoForge builds from 1.21.11 took the Fabric build's names, keeping only its item's own. Only on
         // these nodes, as run backwards on older NeoForge ones it would undo the rule above.
-        if (loader == "neoforge" && current.parsed >= "26.1") {
+        if (loader == "neoforge" && current.parsed >= "1.21.11") {
             string(true, "compass_names") {
                 replace("EXPLORERS_COMPASS_ITEM", "explorersCompass")
                 replace("explorerscompass.items.", "explorerscompass.item.")

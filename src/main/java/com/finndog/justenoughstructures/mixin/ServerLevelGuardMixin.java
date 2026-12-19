@@ -34,7 +34,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
-//? if <26.1 {
+//? if <1.21.11 {
 import java.util.function.Supplier;
 import net.minecraft.util.profiling.ProfilerFiller;
 import net.minecraft.world.entity.player.Player;
@@ -52,7 +52,7 @@ public abstract class ServerLevelGuardMixin extends Level {
                                     boolean client, int maxChainedNeighborUpdates) {
         super(data, dimension, registries, type, client, maxChainedNeighborUpdates);
     }
-    *///?} else if >=26.1 {
+    *///?} else if >=1.21.11 {
     /*protected ServerLevelGuardMixin(WritableLevelData data, ResourceKey<Level> dimension, RegistryAccess registries, Holder<DimensionType> type,
                                     boolean client, boolean debug, long seed, int maxChainedNeighborUpdates) {
         super(data, dimension, registries, type, client, debug, seed, maxChainedNeighborUpdates);
@@ -153,7 +153,7 @@ public abstract class ServerLevelGuardMixin extends Level {
 
     // From 26.1 these take whoever caused them, a player or not.
     @Inject(method = "levelEvent", at = @At("HEAD"), cancellable = true)
-    //? if >=26.1 {
+    //? if >=1.21.11 {
     /*private void justenoughstructures$noLevelEvents(Entity source, int type, BlockPos pos, int data, CallbackInfo ci) {
     *///?} else {
     private void justenoughstructures$noLevelEvents(Player player, int type, BlockPos pos, int data, CallbackInfo ci) {
@@ -180,7 +180,7 @@ public abstract class ServerLevelGuardMixin extends Level {
         justenoughstructures$noEffect(ci);
     }
 
-    //? if >=26.1 {
+    //? if >=1.21.11 {
     /*@Inject(method = "playSeededSound(Lnet/minecraft/world/entity/Entity;DDDLnet/minecraft/core/Holder;Lnet/minecraft/sounds/SoundSource;FFJ)V",
             at = @At("HEAD"), cancellable = true)
     private void justenoughstructures$noSounds(Entity except, double x, double y, double z, Holder<SoundEvent> sound, SoundSource source,

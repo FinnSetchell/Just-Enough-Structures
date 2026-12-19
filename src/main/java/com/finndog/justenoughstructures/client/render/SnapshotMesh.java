@@ -8,7 +8,7 @@ import java.util.function.IntConsumer;
 import java.util.function.Predicate;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
-//? if >=26.1 {
+//? if >=1.21.11 {
 /*import com.mojang.blaze3d.textures.GpuTextureView;
 *///?}
 
@@ -83,7 +83,7 @@ public final class SnapshotMesh implements AutoCloseable {
         }
     }
 
-    //? if >=26.1 {
+    //? if >=1.21.11 {
     /*/^* Draws the layers below the slice into {@code color} and {@code depth}, as {@code viewMatrix} sees them. ^/
     public void draw(GpuTextureView color, GpuTextureView depth, Matrix4f viewMatrix, Vector3f eye) {
         buffers.draw(shown(eye), color, depth, viewMatrix, eye);

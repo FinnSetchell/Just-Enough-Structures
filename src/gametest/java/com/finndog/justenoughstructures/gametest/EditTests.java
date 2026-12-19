@@ -92,7 +92,7 @@ public final class EditTests {
         Registry<LevelStem> stems = server.registryAccess().registryOrThrow(Registries.LEVEL_STEM);
         // A default world's dimensions. The test server's own world is flat in all three, which isn't stable from 26.1.
         Registry<WorldPreset> presets = server.registryAccess().registryOrThrow(Registries.WORLD_PRESET);
-        //? if >=26.1 {
+        //? if >=1.21.11 {
         /*WorldDimensions normal = presets.getOrThrow(WorldPresets.NORMAL).value().createWorldDimensions();
         *///?} else {
         WorldDimensions normal = presets.getHolderOrThrow(WorldPresets.NORMAL).value().createWorldDimensions();
@@ -179,7 +179,7 @@ public final class EditTests {
 
     /** The player's respawn point, as text to compare. */
     private static String respawn(ServerPlayer player) {
-        //? if >=26.1 {
+        //? if >=1.21.11 {
         /*return String.valueOf(player.getRespawnConfig());
         *///?} else {
         return player.getRespawnDimension() + " " + player.getRespawnPosition() + " " + player.getRespawnAngle() + " " + player.isRespawnForced();
@@ -188,7 +188,7 @@ public final class EditTests {
 
     /** Sets the player's respawn point, forced, as a respawn anchor or a bed does without the message. */
     private static void setRespawn(ServerPlayer player, ResourceKey<Level> dimension, BlockPos pos, float angle) {
-        //? if >=26.1 {
+        //? if >=1.21.11 {
         /*player.setRespawnPosition(new ServerPlayer.RespawnConfig(net.minecraft.world.level.storage.LevelData.RespawnData.of(dimension, pos, angle, 0.0F), true), false);
         *///?} else {
         player.setRespawnPosition(dimension, pos, angle, true, false);
@@ -408,7 +408,7 @@ public final class EditTests {
             edit.setBlock(built, Blocks.AIR.defaultBlockState(), 3);
             helper.assertTrue(emptied, "a block built far out in a plot was still there after the plot was let go (its chunk was "
                     + (loaded ? "loaded" : "unloaded") + ")");
-            //? if >=26.1 {
+            //? if >=1.21.11 {
             /*it.unimi.dsi.fastutil.longs.LongSet forced = edit.getForceLoadedChunks();
             *///?} else {
             it.unimi.dsi.fastutil.longs.LongSet forced = edit.getForcedChunks();
@@ -772,7 +772,7 @@ public final class EditTests {
         MinecraftServer server = helper.getLevel().getServer();
         ServerLevel overworld = server.overworld();
         ServerLevel edit = EditPlots.level(server);
-        //? if >=26.1 {
+        //? if >=1.21.11 {
         /*var clock = overworld.dimensionType().defaultClock().orElseThrow();
         long time = overworld.getDefaultClockTime();
         overworld.clockManager().setTotalTicks(clock, 18000);
@@ -790,7 +790,7 @@ public final class EditTests {
                 helper.assertTrue(edit.getSkyDarken() == 0, "the edit dimension's sky is darkened by " + edit.getSkyDarken() + ", not lit as at midday");
                 helper.assertTrue(edit.getRainLevel(1.0F) == 0.0F && edit.getThunderLevel(1.0F) == 0.0F,
                         "it rains (" + edit.getRainLevel(1.0F) + ") or storms (" + edit.getThunderLevel(1.0F) + ") in the edit dimension");
-                //? if >=26.1 {
+                //? if >=1.21.11 {
                 /*// Read where a player in the plot would see it, as the sun's angle may differ by place.
                 float sun = edit.environmentAttributes().getValue(net.minecraft.world.attribute.EnvironmentAttributes.SUN_ANGLE,
                         net.minecraft.world.phys.Vec3.atCenterOf(EditPlots.middle(0)), null);
@@ -799,7 +799,7 @@ public final class EditTests {
                 helper.assertTrue(edit.getTimeOfDay(1.0F) == 0.0F, "the edit dimension's time of day is " + edit.getTimeOfDay(1.0F) + ", not midday (0)");
                 //?}
             } finally {
-                //? if >=26.1 {
+                //? if >=1.21.11 {
                 /*overworld.clockManager().setTotalTicks(clock, time);
                 server.setWeatherParameters(0, 0, false, false);
                 *///?} else {

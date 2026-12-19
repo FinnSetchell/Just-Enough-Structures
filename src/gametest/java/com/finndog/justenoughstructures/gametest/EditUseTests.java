@@ -406,7 +406,7 @@ public final class EditUseTests {
     }
 
     private static void setRespawn(ServerPlayer player, BlockPos pos) {
-        //? if >=26.1 {
+        //? if >=1.21.11 {
         /*player.setRespawnPosition(new ServerPlayer.RespawnConfig(net.minecraft.world.level.storage.LevelData.RespawnData.of(Level.OVERWORLD, pos, 0.0F, 0.0F), true), false);
         *///?} else {
         player.setRespawnPosition(Level.OVERWORLD, pos, 0.0F, true, false);
@@ -414,7 +414,7 @@ public final class EditUseTests {
     }
 
     private static String respawn(ServerPlayer player) {
-        //? if >=26.1 {
+        //? if >=1.21.11 {
         /*return String.valueOf(player.getRespawnConfig());
         *///?} else {
         return player.getRespawnDimension().location() + " " + player.getRespawnPosition();

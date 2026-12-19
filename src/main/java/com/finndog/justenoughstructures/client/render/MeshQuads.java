@@ -61,7 +61,7 @@ final class MeshQuads {
         return mesh.sortQuads(target, VertexSorting.byDistance(eye.x(), eye.y(), eye.z()), ChunkSectionLayer.TRANSLUCENT);
     }
 }
-*///?} else if >=26.1 {
+*///?} else if >=1.21.11 {
 /*import com.mojang.blaze3d.pipeline.RenderPipeline;
 import com.mojang.blaze3d.vertex.BufferBuilder;
 import com.mojang.blaze3d.vertex.ByteBufferBuilder;

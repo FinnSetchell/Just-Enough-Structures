@@ -68,7 +68,7 @@ public final class LootMathTests {
         tables.add(WORKED_OUT);
         // The exact tables' answers are the game's too.
         tables.add(EXACT);
-        //? if >=26.1 {
+        //? if >=1.21.11 {
         /*tables.add(EXACT_FUNCTIONS);
         *///?}
         List<String> wrong = new ArrayList<>();
@@ -145,7 +145,7 @@ public final class LootMathTests {
         // the pool's own chance (iron), the tag's empty, the pool's own chance (tag whole), any_of's,
         // all_of's, inverted's and table_bonus's.
         expectEmpty(wrong, EXACT, exact, 0.5 * 0.35 * 0.5 * 0.25 * 0.5 * 0.5 * 0.5 * 0.25 * 0.8 * 0.25 * 0.7);
-        //? if >=26.1 {
+        //? if >=1.21.11 {
         /*LootMath.Result functions = LootMath.of(server, EXACT_FUNCTIONS);
         expect(wrong, EXACT_FUNCTIONS, functions, "carrot", 1, 1, 1, 1);
         expect(wrong, EXACT_FUNCTIONS, functions, "bread", 0.6, 0.6, 1, 1);
@@ -287,7 +287,7 @@ public final class LootMathTests {
         //? if fabric {
         helper.assertTrue(found.tables().isEmpty(), "with no loot-changing mod, these tables were said to be changed: " + found.tables());
         //?}
-        //? if fabric && >=26.1 {
+        //? if fabric && >=1.21.11 {
         /*helper.assertTrue(found.anyTable(), "the test mod listens to Fabric's drops event, yet no table was said to be changed as it's rolled");
         LootHooks.Found unheard = withoutDropsListeners(() -> LootHooks.find(helper.getLevel().getServer()));
         helper.assertFalse(unheard.anyTable(), "with nothing listening to Fabric's drops event, any table was said to be changed as it's rolled");
@@ -299,7 +299,7 @@ public final class LootMathTests {
         helper.succeed();
     }
 
-    //? if fabric && >=26.1 {
+    //? if fabric && >=1.21.11 {
     /*/^* Runs {@code then} with Fabric's drops event's listeners out of its list, as if none had listened, and puts them back. ^/
     private static <T> T withoutDropsListeners(java.util.function.Supplier<T> then) {
         Object event = net.fabricmc.fabric.api.loot.v3.LootTableEvents.MODIFY_DROPS;

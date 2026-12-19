@@ -140,6 +140,70 @@ deps.ftbquests = "2101.1.37"
 deps.ftblibrary = "2101.1.39"
 deps.ftbteams = "2101.1.11"
 
+# ------------------------------------------------------------------ 1.21.11 (Java 21, obfuscated)
+["1.21.11"]
+mod.resources = "1.21.11"
+mod.java = "21"
+
+[fabric."1.21.11"]
+mod.mc_build = "1.21.11"
+mod.mc_compat = "~1.21.11"
+mod.fabric_loader_dep = ">=0.17.2"
+deps.fabric_loader = "0.19.5"
+deps.fabric_api = "0.141.7+1.21.11"
+deps.modmenu = "17.0.1"
+deps.cloth_config = "21.11.169"
+deps.jei = "27.55.0.122"
+# Modrinth version ids: JEI 27.55.0.122 and the config library it needs (0.7.5), REI 21.11.816,
+# Architectury 19.0.1 and Explorer's Compass 2.5.1. EMI has no build for 1.21.11.
+deps.jei_runtime = "EyMfb3aZ"
+deps.jei_config = "a6WbDEv2"
+deps.emi = ""
+deps.rei = "QEiKPzyl"
+deps.architectury = "uNdfrcQ8"
+deps.explorers_compass = "aS4au8gn"
+# FTB Quests, and the FTB Library and FTB Teams it needs, from FTB's own maven. It needs Architectury
+# too, the file above.
+deps.ftbquests = "2111.1.5"
+deps.ftblibrary = "2111.1.1"
+deps.ftbteams = "2111.1.1"
+# Team Reborn Energy, which FTB Quests keeps inside its jar, where a dev runtime doesn't look.
+deps.ftb_energy = "4.2.0"
+
+# Forge 61 is the 1.21.11 line.
+[forge."1.21.11"]
+mod.mc_build = "1.21.11"
+mod.mc_compat = "[1.21.11,1.21.12)"
+# From 1.21.9 a pack declares a min-max range of formats; this covers resource packs (75) and data packs (94).
+mod.pack_format = "75-94"
+deps.forge_version = "61.2.6"
+deps.forge_min = "61"
+deps.mixinextras = ""
+# None of JEI, EMI, REI, Cloth Config, Explorer's Compass and FTB Quests has a Forge build for 1.21.11.
+deps.cloth_config = ""
+deps.jei = ""
+deps.emi = ""
+deps.rei = ""
+deps.explorers_compass = ""
+deps.ftbquests = ""
+
+[neoforge."1.21.11"]
+mod.mc_build = "1.21.11"
+mod.mc_compat = "[1.21.11,1.21.12)"
+deps.neoforge_version = "21.11.48"
+deps.neoforge_min = "21.11"
+deps.cloth_config = "21.11.169"
+deps.jei = "27.55.0.122"
+# Modrinth version ids of the NeoForge builds: REI 21.11.816, Architectury 19.0.1 and Explorer's
+# Compass 3.3.0. EMI has no build for 1.21.11.
+deps.emi = ""
+deps.rei = "p0bsGl2I"
+deps.architectury = "EvL9NK2R"
+deps.explorers_compass = "6AAoGNs7"
+deps.ftbquests = "2111.1.5"
+deps.ftblibrary = "2111.1.1"
+deps.ftbteams = "2111.1.1"
+
 # ------------------------------------------------------------------ 26.1.2 (Java 25, unobfuscated)
 ["26.1.2"]
 mod.resources = "26.1"

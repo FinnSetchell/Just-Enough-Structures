@@ -67,7 +67,7 @@ final class PatchNbt {
     }
 
     static int dataVersion() {
-        //? if >=26.1 {
+        //? if >=1.21.11 {
         /*return SharedConstants.getCurrentVersion().dataVersion().version();
         *///?} else {
         return SharedConstants.getCurrentVersion().getDataVersion().getVersion();

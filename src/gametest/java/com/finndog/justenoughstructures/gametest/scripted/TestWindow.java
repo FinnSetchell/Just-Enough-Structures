@@ -122,7 +122,7 @@ final class TestWindow {
         }
         //? if >=26.3 {
         /*return SDLProperties.SDL_GetPointerProperty(SDLVideo.SDL_GetWindowProperties(window.handle()), SDLVideo.SDL_PROP_WINDOW_WIN32_HWND_POINTER, 0L);
-        *///?} else if >=26.1 {
+        *///?} else if >=1.21.11 {
         /*return GLFWNativeWin32.glfwGetWin32Window(window.handle());
         *///?} else {
         return GLFWNativeWin32.glfwGetWin32Window(window.getWindow());

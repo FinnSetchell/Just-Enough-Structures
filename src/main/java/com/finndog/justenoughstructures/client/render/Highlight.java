@@ -20,7 +20,7 @@ import java.util.function.Supplier;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import org.joml.Matrix4f;
-//? if >=26.1 {
+//? if >=1.21.11 {
 /*import com.finndog.justenoughstructures.JustEnoughStructures;
 import com.mojang.blaze3d.buffers.GpuBuffer;
 import com.mojang.blaze3d.buffers.GpuBufferSlice;
@@ -87,7 +87,7 @@ public final class Highlight implements AutoCloseable {
     private static BufferBuilder edgeBuilder;
     //?}
 
-    //? if >=26.1 {
+    //? if >=1.21.11 {
     /*// The tint's alpha adds to the preview's, as glass over the picture does: a tinted block stays
     // as solid as it was, so it can still be told apart, and an empty spot is tinted like glass.
     private static final BlendFunction GLASS = new BlendFunction(SourceFactor.SRC_ALPHA, DestFactor.ONE_MINUS_SRC_ALPHA, SourceFactor.ONE, DestFactor.ONE_MINUS_SRC_ALPHA);
@@ -129,7 +129,7 @@ public final class Highlight implements AutoCloseable {
     private LongSet positions;
     /** Null for mobs, which their markers light up instead: a block-sized box would hide them. */
     private final Tint tint;
-    //? if >=26.1 {
+    //? if >=1.21.11 {
     /*private Mesh fill;
     private Mesh edges;
     *///?} else {
@@ -185,7 +185,7 @@ public final class Highlight implements AutoCloseable {
         return find == null && (tint == null || builtForSlice == slice);
     }
 
-    //? if >=26.1 {
+    //? if >=1.21.11 {
     /*void draw(GpuTextureView color, GpuTextureView depth, Matrix4f viewMatrix, int slice) {
         if (tint == null) {
             return;
@@ -234,7 +234,7 @@ public final class Highlight implements AutoCloseable {
                 .withDepthStencilState(depthTest ? Optional.of(new DepthStencilState(CompareOp.GREATER_THAN_OR_EQUAL, false)) : Optional.empty())
                 .build();
     }
-    *///?} else if >=26.1 {
+    *///?} else if >=1.21.11 {
     /*private static RenderPipeline pipeline(String name, VertexFormat.Mode mode, boolean depthTest) {
         return RenderPipeline.builder()
                 .withLocation(JustEnoughStructures.id("pipeline/highlight_" + name))
@@ -251,7 +251,7 @@ public final class Highlight implements AutoCloseable {
     }
     *///?}
 
-    //? if >=26.1 {
+    //? if >=1.21.11 {
     /*// A mesh on the GPU, and how many indices (for faces) or vertices (for edges) drawing it takes.
     private record Mesh(GpuBuffer vertices, int count) implements AutoCloseable {
         static Mesh upload(MeshData mesh) {
@@ -378,7 +378,7 @@ public final class Highlight implements AutoCloseable {
             built.drop();
             return;
         }
-        //? if >=26.1 {
+        //? if >=1.21.11 {
         /*try (MeshData fillRendered = built.fill(); MeshData edgeRendered = built.edges()) {
             closeMeshes();
             fill = Mesh.upload(fillRendered);

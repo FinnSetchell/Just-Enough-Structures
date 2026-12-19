@@ -75,7 +75,7 @@ import net.minecraft.world.level.levelgen.structure.StructurePiece;
 import net.minecraft.world.level.levelgen.structure.StructureStart;
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplateManager;
 import net.minecraft.world.ticks.ProtoChunkTicks;
-//? if >=26.1 {
+//? if >=1.21.11 {
 /*import net.minecraft.world.level.chunk.PalettedContainerFactory;
 *///?}
 
@@ -320,7 +320,7 @@ public final class StructureCapture {
         for (ServerPlayer player : level.players()) {
             chunks.add(Levels.pack(player.chunkPosition()));
         }
-        //? if >=26.1 {
+        //? if >=1.21.11 {
         /*chunks.addAll(level.getForceLoadedChunks());
         *///?} else {
         chunks.addAll(level.getForcedChunks());
@@ -622,7 +622,7 @@ public final class StructureCapture {
         return structure.generate(holder, level.dimension(), server.registryAccess(), generator, biomeSource,
                 randomState.createClimateSampler(net.minecraft.world.level.levelgen.densityfunction.SamplerContext.EMPTY_UNCACHED),
                 randomState, server.getStructureManager(), seed, chunk, 0, level, b -> true);
-        *///?} else if >=26.1 {
+        *///?} else if >=1.21.11 {
         /*return structure.generate(holder, level.dimension(), server.registryAccess(), generator, biomeSource,
                 randomState, server.getStructureManager(), seed, chunk, 0, level, b -> true);
         *///?} else {
@@ -789,7 +789,7 @@ public final class StructureCapture {
             for (int y = 1; y < 16 && uniform; y++) {
                 uniform = terrain.stateAt(minY + y) == bottom;
             }
-            //? if >=26.1 {
+            //? if >=1.21.11 {
             /*PalettedContainerFactory containers = level.palettedContainerFactory();
             LevelChunkSection section = new LevelChunkSection(
                     new PalettedContainer<>(uniform ? bottom : Blocks.AIR.defaultBlockState(), containers.blockStatesStrategy()),
@@ -814,7 +814,7 @@ public final class StructureCapture {
             }
             sections[i] = section;
         }
-        //? if >=26.1 {
+        //? if >=1.21.11 {
         /*ProtoChunk chunk = new ProtoChunk(pos, UpgradeData.EMPTY, sections, new ProtoChunkTicks<>(), new ProtoChunkTicks<>(), level,
                 level.palettedContainerFactory(), null);
         *///?} else {

@@ -65,7 +65,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Vec3i;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.gametest.framework.GameTestHelper;
-//? if >=26.1 {
+//? if >=1.21.11 {
 /*import net.minecraft.server.permissions.LevelBasedPermissionSet;
 import net.minecraft.server.permissions.PermissionLevel;
 *///?}
@@ -161,7 +161,7 @@ public final class ServiceTests {
         MinecraftServer server = helper.getLevel().getServer();
         helper.assertTrue(server.getCommands().getDispatcher().getRoot().getChild("jes") != null, "/jes isn't registered");
         ServerPlayer player = TestPlayers.mock(helper);
-        //? if >=26.1 {
+        //? if >=1.21.11 {
         /*CommandSourceStack source = player.createCommandSourceStack()
                 .withPermission(LevelBasedPermissionSet.forLevel(PermissionLevel.ALL)).withSuppressedOutput();
         *///?} else {

@@ -10,7 +10,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
-//? if fabric && <26.1 {
+//? if fabric && <1.21.11 {
 import net.fabricmc.loader.api.FabricLoader;
 //?}
 import net.minecraft.client.KeyMapping;
@@ -19,7 +19,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.MouseHandler;
 import com.finndog.justenoughstructures.client.screen.Gui;
 import net.minecraft.client.gui.GuiGraphics;
-//? if >=26.1 {
+//? if >=1.21.11 {
 /*import net.minecraft.client.input.CharacterEvent;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonInfo;
@@ -253,7 +253,7 @@ public final class Director {
      * window is focused, and a test game's window often isn't.
      */
     private void useWindow() {
-        //? if >=26.1 {
+        //? if >=1.21.11 {
         /*if (!mc.isWindowActive()) {
             Reflect.set(mc.getWindow(), "focused", true);
         }
@@ -291,7 +291,7 @@ public final class Director {
     }
 
     private void button(int button, int action) {
-        //? if >=26.1 {
+        //? if >=1.21.11 {
         /*call("onPress", mc.mouseHandler, window(), new MouseButtonInfo(button, 0), action);
         *///?} else {
         call("onPress", mc.mouseHandler, window(), button, action, 0);
@@ -309,7 +309,7 @@ public final class Director {
         int typed = org.lwjgl.sdl.SDLKeyboard.SDL_GetKeyFromScancode(key, (short) 0, true);
         call("keyPress", mc.keyboardHandler, window(), InputConstants.PRESS, new KeyEvent(key, typed, 0));
         call("keyPress", mc.keyboardHandler, window(), InputConstants.RELEASE, new KeyEvent(key, typed, 0));
-        *///?} else if >=26.1 {
+        *///?} else if >=1.21.11 {
         /*call("keyPress", mc.keyboardHandler, window(), InputConstants.PRESS, new KeyEvent(key, 0, 0));
         call("keyPress", mc.keyboardHandler, window(), InputConstants.RELEASE, new KeyEvent(key, 0, 0));
         *///?} else {
@@ -319,7 +319,7 @@ public final class Director {
     }
 
     void typeChar(char c) {
-        //? if >=26.1 {
+        //? if >=1.21.11 {
         /*call("charTyped", mc.keyboardHandler, window(), new CharacterEvent(c));
         *///?} else {
         call("charTyped", mc.keyboardHandler, window(), (int) c, 0);
@@ -341,7 +341,7 @@ public final class Director {
 
     /** The game window's handle, which the game's input callbacks are given. */
     private static long handle(Minecraft mc) {
-        //? if >=26.1 {
+        //? if >=1.21.11 {
         /*return mc.getWindow().handle();
         *///?} else {
         return mc.getWindow().getWindow();
@@ -375,7 +375,7 @@ public final class Director {
             if (onMove == null) {
                 //? if >=26.3 {
                 /*onMove = MouseHandler.class.getDeclaredMethod("onMove", long.class, double.class, double.class, double.class, double.class);
-                *///?} else if >=26.1 {
+                *///?} else if >=1.21.11 {
                 /*onMove = MouseHandler.class.getDeclaredMethod("onMove", long.class, double.class, double.class);
                 *///?} else if fabric {
                 // A real game's names are obfuscated, so the ones it has are looked up from their intermediary names.
@@ -383,7 +383,7 @@ public final class Director {
                 //?} else {
                 /*onMove = named(MouseHandler.class, "onMove", "m_91561_", long.class, double.class, double.class);
                 *///?}
-                //? if >=26.1 {
+                //? if >=1.21.11 {
                 /*// From 26.1 buttons and keys are passed as event objects, and keyPress is private.
                 onScroll = MouseHandler.class.getDeclaredMethod("onScroll", long.class, double.class, double.class);
                 onPress = MouseHandler.class.getDeclaredMethod("onButton", long.class, MouseButtonInfo.class, int.class);
@@ -430,7 +430,7 @@ public final class Director {
         }
     }
 
-    //? if fabric && <26.1 {
+    //? if fabric && <1.21.11 {
     /**
      * One of the game's own methods, by its intermediary name: in a dev game that's turned into the
      * name it has there, and a real game uses intermediary names already.

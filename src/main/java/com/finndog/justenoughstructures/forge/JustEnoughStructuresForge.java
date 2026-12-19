@@ -50,7 +50,7 @@ public final class JustEnoughStructuresForge {
         //?}
         ForgePermissions.install();
 
-        //? if >=26.1 {
+        //? if >=1.21.11 {
         /*// From 26.1 Forge listeners go on each event's BUS field.
         RegisterCommandsEvent.BUS.addListener(event -> JesCommands.register(event.getDispatcher()));
         PlayerEvent.PlayerLoggedInEvent.BUS.addListener(event -> {

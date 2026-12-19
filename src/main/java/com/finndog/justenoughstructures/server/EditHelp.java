@@ -103,7 +103,7 @@ public final class EditHelp {
     private static Component button(String key, String fallback, String hoverKey, String hoverFallback, String command, boolean suggest) {
         Component hover = Component.translatableWithFallback(KEYS + hoverKey, hoverFallback)
                 .append("\n").append(Component.literal(command.trim()).withStyle(ChatFormatting.GRAY));
-        //? if >=26.1 {
+        //? if >=1.21.11 {
         /*ClickEvent click = suggest ? new ClickEvent.SuggestCommand(command) : new ClickEvent.RunCommand(command);
         HoverEvent show = new HoverEvent.ShowText(hover);
         *///?} else {

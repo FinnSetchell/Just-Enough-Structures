@@ -10,7 +10,7 @@ import net.minecraft.network.chat.Component;
 //? if >=26.3 {
 /*import net.minecraft.client.gui.narration.NarrationTrigger;
 *///?}
-//? if >=26.1 {
+//? if >=1.21.11 {
 /*import com.mojang.blaze3d.platform.InputConstants;
 import com.mojang.blaze3d.platform.Window;
 import net.minecraft.client.Minecraft;
@@ -136,9 +136,16 @@ public abstract class BackdropScreen extends Screen {
     public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
         super.extractRenderState(g, mouseX, mouseY, partialTick);
     }
+    *///?} else if >=1.21.11 {
+    /*// Screen puts the blurred menu background down under the screen, which would blur what the screen
+    // shows of the world. backdrop() does the background instead.
+    @Override
+    public void renderBackground(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
+        minecraft.gui.renderDeferredSubtitles();
+    }
     *///?}
 
-    //? if >=26.1 {
+    //? if >=1.21.11 {
     /*
     // The click being handled, so a click passed on unchanged keeps what else it says, like the keys held.
     private MouseButtonEvent click;

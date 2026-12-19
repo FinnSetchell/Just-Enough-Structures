@@ -22,7 +22,7 @@ import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemp
 import net.minecraft.util.StaticCache2D;
 import net.minecraft.world.level.chunk.status.ChunkPyramid;
 *///?}
-//? if >=26.1 {
+//? if >=1.21.11 {
 /*import net.minecraft.world.level.block.Block;
 *///?}
 //? if >=26.2 {
@@ -217,7 +217,7 @@ final class CaptureRegion extends WorldGenRegion {
             return false;
         }
         ChunkAccess chunk = getChunk(pos);
-        //? if >=26.1 {
+        //? if >=1.21.11 {
         /*BlockState old = chunk.setBlockState(pos, state, flags);
         *///?} else {
         BlockState old = chunk.setBlockState(pos, state, false);

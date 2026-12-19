@@ -17,7 +17,7 @@ import mezz.jei.api.recipe.RecipeIngredientRole;
 import mezz.jei.api.recipe.category.IRecipeCategory;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;
-//? if >=26.1 {
+//? if >=1.21.11 {
 /*import mezz.jei.api.gui.builder.ITooltipBuilder;
 import mezz.jei.api.gui.inputs.IJeiInputHandler;
 import mezz.jei.api.gui.inputs.IJeiUserInput;
@@ -40,7 +40,7 @@ final class FoundInCategory implements IRecipeCategory<FoundInRecipe> {
         slot = gui.getSlotDrawable();
     }
 
-    //? if >=26.1 {
+    //? if >=1.21.11 {
     /*@Override
     public IRecipeType<FoundInRecipe> getRecipeType() {
         return JesJeiPlugin.FOUND_IN;
@@ -57,7 +57,7 @@ final class FoundInCategory implements IRecipeCategory<FoundInRecipe> {
         return FoundInRow.title();
     }
 
-    //? if <26.1 {
+    //? if <1.21.11 {
     // Older JEI 15 releases size categories by their background instead of the width and height.
     @Override
     @SuppressWarnings({"deprecation", "removal"})
@@ -95,7 +95,7 @@ final class FoundInCategory implements IRecipeCategory<FoundInRecipe> {
         EarlyMark.underRow(g, JesJeiPlugin.showsEarly(), false, mouseX, mouseY, 0, false);
     }
 
-    //? if >=26.1 {
+    //? if >=1.21.11 {
     /*@Override
     public void getTooltip(ITooltipBuilder tooltip, FoundInRecipe recipe, IRecipeSlotsView slots, double mouseX, double mouseY) {
         if (FoundInRow.overStructure(mouseX, mouseY)) {

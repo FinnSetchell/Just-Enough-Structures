@@ -30,7 +30,7 @@ import net.minecraftforge.client.event.RegisterKeyMappingsEvent;
 import net.minecraftforge.client.event.ScreenEvent;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.TickEvent;
-//? if <26.1 {
+//? if <1.21.11 {
 import com.finndog.justenoughstructures.client.render.EditOutlines;
 import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraftforge.client.event.RenderLevelStageEvent;
@@ -51,7 +51,7 @@ final class ForgeClient {
     private ForgeClient() {
     }
 
-    //? if >=26.1 {
+    //? if >=1.21.11 {
     /*static void init() {
     *///?} else {
     static void init(IEventBus modBus) {
@@ -89,7 +89,7 @@ final class ForgeClient {
             }
         });
 
-        //? if >=26.1 {
+        //? if >=1.21.11 {
         /*// From 26.1 Forge listeners go on each event's BUS field.
         RegisterKeyMappingsEvent.BUS.addListener(event -> event.register(JesClient.OPEN));
         TickEvent.ClientTickEvent.Post.BUS.addListener(event -> JesClient.tick(Minecraft.getInstance()));
@@ -117,7 +117,7 @@ final class ForgeClient {
         //? if <1.21 {
         MinecraftForge.EVENT_BUS.addListener((net.minecraftforge.client.event.RenderGuiEvent.Post event) -> EditBar.draw(Minecraft.getInstance(), event.getGuiGraphics()));
         //?}
-        //? if >=1.21 && <26.1 {
+        //? if >=1.21 && <1.21.11 {
         /*// Forge for 1.21.1 has no event for drawing on the HUD. The chat is drawn as part of it, with an
         // event, except while the chat screen is open, which draws the chat itself; then it's drawn after that screen.
         MinecraftForge.EVENT_BUS.addListener((net.minecraftforge.client.event.CustomizeGuiOverlayEvent.Chat event) -> EditBar.draw(Minecraft.getInstance(), event.getGuiGraphics()));
@@ -128,7 +128,7 @@ final class ForgeClient {
         });
         *///?}
         // From 26.1 the outlines are gizmos, added each tick by JesClient.
-        //? if >=1.21 && <26.1 {
+        //? if >=1.21 && <1.21.11 {
         /*// From 1.21 the game turns the view by the camera itself, so the outlines start from a plain pose.
         MinecraftForge.EVENT_BUS.addListener((RenderLevelStageEvent event) -> {
             if (event.getStage() == RenderLevelStageEvent.Stage.AFTER_PARTICLES) {

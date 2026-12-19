@@ -33,7 +33,7 @@ public final class LootTypes {
         out.addAll(List.of("minecraft:vault", "minecraft:shearing", "minecraft:equipment", "minecraft:block_use", "minecraft:hit_block",
                 "minecraft:enchanted_damage", "minecraft:enchanted_entity", "minecraft:enchanted_item", "minecraft:enchanted_location"));
         *///?}
-        //? if >=26.1 {
+        //? if >=1.21.11 {
         /*out.addAll(List.of("minecraft:block_interact", "minecraft:entity_interact"));
         *///?}
         //? if >=26.3 {
@@ -91,7 +91,7 @@ public final class LootTypes {
     // The fixed values some settings take for which entity or block entity they read, renamed
     // twice by the game. Kept here, not in LootOptions, so the game tests can check the game
     // accepts each one.
-    //? if >=26.1 {
+    //? if >=1.21.11 {
     /*// By 26.1 there are two more, for the entity a player hit or used something on, and one list
     // serves everything that reads from an entity or a block entity.
     public static final List<String> ENTITY_TARGETS = List.of("this", "attacker", "direct_attacker", "attacking_player", "target_entity", "interacting_entity");
@@ -168,10 +168,13 @@ public final class LootTypes {
             Map.entry("condition:time_check", "{\"clock\": \"minecraft:overworld\", \"value\": {\"min\": 0, \"max\": 12000}}"),
             Map.entry("condition:environment_attribute_check", "{\"attribute\": \"minecraft:gameplay/monsters_burn\", \"value\": true}"),
             Map.entry("function:set_random_dyes", "{\"number_of_dyes\": 1}"),
-            // By 26.1 custom model data is lists of numbers, flags, text and colours for a model to read.
-            Map.entry("function:set_custom_model_data", "{\"floats\": {\"values\": [1], \"mode\": \"replace_all\"}}"),
             *///?} else {
             Map.entry("condition:time_check", "{\"value\": {\"min\": 0, \"max\": 12000}}"),
+            //?}
+            //? if >=1.21.11 {
+            /*// By 1.21.11 custom model data is lists of numbers, flags, text and colours for a model to read.
+            Map.entry("function:set_custom_model_data", "{\"floats\": {\"values\": [1], \"mode\": \"replace_all\"}}"),
+            *///?} else {
             Map.entry("function:set_custom_model_data", "{\"value\": 0}"),
             //?}
             //? if >=26.3 {
@@ -183,7 +186,7 @@ public final class LootTypes {
             Map.entry("function:filtered", "{\"item_filter\": {}, \"on_fail\": {\"type\": \"minecraft:discard\"}}"),
             Map.entry("condition:float_value_check", "{\"value\": 1, \"test\": {\"min\": 0, \"max\": 1}}"),
             Map.entry("condition:int_value_check", "{\"value\": 1, \"test\": {\"min\": 0, \"max\": 1}}"),
-            *///?} else if >=26.1 {
+            *///?} else if >=1.21.11 {
             /*// By 26.1 "filtered" says what to do with what passes and with what doesn't, where it had one modifier.
             Map.entry("function:exploration_map", "{\"destination\": \"minecraft:on_treasure_maps\", \"decoration\": \"red_x\", \"zoom\": 1, \"skip_existing_chunks\": false}"),
             Map.entry("function:set_loot_table", "{\"name\": \"minecraft:chests/simple_dungeon\", \"type\": \"minecraft:chest\"}"),

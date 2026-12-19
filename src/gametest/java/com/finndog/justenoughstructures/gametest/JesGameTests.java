@@ -4,7 +4,7 @@ import com.finndog.justenoughstructures.JustEnoughStructures;
 import java.util.List;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
-//? if <26.1 {
+//? if <1.21.11 {
 import java.util.Collection;
 import net.minecraft.gametest.framework.GameTestGenerator;
 import net.minecraft.gametest.framework.TestFunction;
@@ -18,13 +18,13 @@ import net.minecraft.gametest.framework.TestFunction;
 //? if forge && <1.21 {
 /*@net.minecraftforge.gametest.GameTestHolder("justenoughstructures_gametest")
 @net.minecraftforge.gametest.PrefixGameTestTemplate(false)
-*///?} else if forge && <26.1 {
+*///?} else if forge && <1.21.11 {
 /*@net.minecraftforge.gametest.GameTestHolder("justenoughstructures_gametest")
 *///?} else if forge {
 /*// Forge from 26.1 names each test after its method, in the test mod's namespace.
 @net.minecraftforge.gametest.GameTestNamespace("justenoughstructures_gametest")
 @net.minecraftforge.gametest.GameTestDontPrefix
-*///?} else if neoforge && <26.1 {
+*///?} else if neoforge && <1.21.11 {
 /*@net.neoforged.neoforge.gametest.GameTestHolder("justenoughstructures_gametest")
 @net.neoforged.neoforge.gametest.PrefixGameTestTemplate(false)
 *///?}
@@ -36,7 +36,7 @@ public final class JesGameTests {
     /*// Forge 1.21 puts the holder's name in front of a template, unless it's given with its namespace.
     private static final String EMPTY_STRUCTURE = "justenoughstructures_gametest:empty";
     private static final String EMPTY_STRUCTURE_ID = EMPTY_STRUCTURE;
-    *///?} else if neoforge && >=26.1 {
+    *///?} else if neoforge && >=1.21.11 {
     /*// NeoForge from 26.1 takes it as it is.
     private static final String EMPTY_STRUCTURE = "justenoughstructures_gametest:empty";
     private static final String EMPTY_STRUCTURE_ID = EMPTY_STRUCTURE;
@@ -52,7 +52,7 @@ public final class JesGameTests {
         helper.succeed();
     }
 
-    //? if >=26.1 {
+    //? if >=1.21.11 {
     /*// From 26.1 each test is a method of its own, so the vanilla structures are captured in one test, one a tick.
     @GameTest(structure = EMPTY_STRUCTURE, environment = "justenoughstructures_gametest:capture", maxTicks = 200)
     public void captureEveryVanillaStructure(GameTestHelper helper) {
@@ -894,7 +894,7 @@ public final class JesGameTests {
      */
     @GameTest(template = EMPTY_STRUCTURE)
     public void versionMatchesUpdateFeed(GameTestHelper helper) {
-        //? if >=26.1 {
+        //? if >=1.21.11 {
         /*String game = net.minecraft.SharedConstants.getCurrentVersion().name();
         *///?} else {
         String game = net.minecraft.SharedConstants.getCurrentVersion().getName();

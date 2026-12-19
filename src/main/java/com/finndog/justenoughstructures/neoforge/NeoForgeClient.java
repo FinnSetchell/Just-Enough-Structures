@@ -33,12 +33,12 @@ import net.neoforged.neoforge.client.event.ScreenEvent;
 import net.neoforged.neoforge.client.gui.IConfigScreenFactory;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforgespi.language.IModFileInfo;
-//? if <26.1 {
+//? if <1.21.11 {
 import com.finndog.justenoughstructures.client.render.EditOutlines;
 import com.mojang.blaze3d.vertex.PoseStack;
 import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
 //?}
-//? if >=26.1 {
+//? if >=1.21.11 {
 /*import net.neoforged.neoforge.client.network.ClientPacketDistributor;
 *///?} else {
 import net.neoforged.neoforge.network.PacketDistributor;
@@ -84,7 +84,7 @@ final class NeoForgeClient {
 
             @Override
             public void send(ResourceLocation channel, FriendlyByteBuf buf) {
-                //? if >=26.1 {
+                //? if >=1.21.11 {
                 /*ClientPacketDistributor.sendToServer(new JesPayload(JesPayload.type(channel), Blobs.bytes(buf)));
                 *///?} else {
                 PacketDistributor.sendToServer(new JesPayload(JesPayload.type(channel), Blobs.bytes(buf)));
@@ -92,7 +92,7 @@ final class NeoForgeClient {
             }
         });
 
-        //? if >=26.1 {
+        //? if >=1.21.11 {
         /*modBus.addListener((RegisterKeyMappingsEvent event) -> {
             event.registerCategory(JesClient.CATEGORY);
             event.register(JesClient.OPEN);
@@ -102,7 +102,7 @@ final class NeoForgeClient {
         //?}
         NeoForge.EVENT_BUS.addListener((ClientTickEvent.Post event) -> JesClient.tick(Minecraft.getInstance()));
         // From 26.1 the outlines are gizmos, added each tick by JesClient.
-        //? if <26.1 {
+        //? if <1.21.11 {
         // From 1.21 the game turns the view by the camera itself, so the outlines start from a plain pose.
         NeoForge.EVENT_BUS.addListener((RenderLevelStageEvent event) -> {
             if (event.getStage() == RenderLevelStageEvent.Stage.AFTER_PARTICLES) {
@@ -170,7 +170,7 @@ final class NeoForgeClient {
 
     /** Whether a mod file holds a file. From 26.1 a mod file's contents are read through FML's own JarContents. */
     private static boolean holds(IModFileInfo file, String path) {
-        //? if >=26.1 {
+        //? if >=1.21.11 {
         /*return file.getFile().getContents().containsFile(path);
         *///?} else {
         return java.nio.file.Files.exists(file.getFile().findResource(path));

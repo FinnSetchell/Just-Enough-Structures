@@ -94,7 +94,7 @@ public final class LootIntegrationsTests {
                     "what the dungeon's rolls found didn't reach the ruin's chest: " + rolled.itemsByTable().get(ruin));
 
             LootHooks.Found found = LootHooks.find(server);
-            //? if fabric && >=26.1 {
+            //? if fabric && >=1.21.11 {
             /*// From 26.1 the test mod listens to Fabric's drops event, which can change any table, so every table is rolled in full.
             helper.assertTrue(found.anyTable() && found.touches(ruin), "the ruin's chest isn't rolled in full, though the drops event may change any table");
             *///?} else if fabric {

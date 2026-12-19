@@ -21,7 +21,7 @@ final class ForgePermissions {
     }
 
     static void install() {
-        //? if >=26.1 {
+        //? if >=1.21.11 {
         /*PermissionGatherEvent.Nodes.BUS.addListener(event -> event.addNodes(PACK_TOOLS));
         *///?} else {
         MinecraftForge.EVENT_BUS.addListener((PermissionGatherEvent.Nodes event) -> event.addNodes(PACK_TOOLS));

@@ -64,7 +64,7 @@ public final class BlockData {
         CompoundTag other = second.copy();
         one.remove("LootTableSeed");
         other.remove("LootTableSeed");
-        //? if <26.1 {
+        //? if <1.21.11 {
         if (sameOwner(one, other)) {
             one.remove(OWNER);
             other.remove(OWNER);
@@ -73,7 +73,7 @@ public final class BlockData {
         return one.equals(other);
     }
 
-    //? if <26.1 {
+    //? if <1.21.11 {
     private static final String HEAD = "minecraft:skull";
     //? if >=1.21 {
     /*private static final String OWNER = "profile";

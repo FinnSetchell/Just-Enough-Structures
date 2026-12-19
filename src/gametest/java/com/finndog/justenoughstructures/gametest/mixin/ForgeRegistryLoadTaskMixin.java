@@ -1,6 +1,6 @@
 package com.finndog.justenoughstructures.gametest.mixin;
 
-//? if forge && >=26.1 {
+//? if forge && >=1.21.11 {
 /*import com.finndog.justenoughstructures.gametest.forge.ForgeGameTests;
 import java.util.Map;
 import net.minecraft.core.WritableRegistry;

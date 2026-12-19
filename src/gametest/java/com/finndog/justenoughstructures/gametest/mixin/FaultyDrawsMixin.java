@@ -6,7 +6,7 @@ import net.minecraft.world.entity.Entity;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
-//? if >=26.1 {
+//? if >=1.21.11 {
 /*import net.minecraft.client.renderer.entity.state.EntityRenderState;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 *///?} else {
@@ -21,7 +21,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  */
 @Mixin(EntityRenderDispatcher.class)
 abstract class FaultyDrawsMixin {
-    //? if >=26.1 {
+    //? if >=1.21.11 {
     /*@Inject(method = "extractEntity(Lnet/minecraft/world/entity/Entity;F)Lnet/minecraft/client/renderer/entity/state/EntityRenderState;", at = @At("HEAD"))
     private void jesTest$extract(Entity entity, float partialTick, CallbackInfoReturnable<EntityRenderState> cir) {
         FaultyDraws.draw(entity);

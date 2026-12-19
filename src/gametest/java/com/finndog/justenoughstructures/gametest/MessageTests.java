@@ -548,7 +548,7 @@ public final class MessageTests {
      */
     private static void setOperator(ServerPlayer player, boolean on) {
         var players = com.finndog.justenoughstructures.Players.level(player).getServer().getPlayerList();
-        //? if >=26.1 {
+        //? if >=1.21.11 {
         /*var who = new net.minecraft.server.players.NameAndId(player.getGameProfile());
         if (on) {
             players.op(who, java.util.Optional.of(net.minecraft.server.permissions.LevelBasedPermissionSet.OWNER), java.util.Optional.empty());

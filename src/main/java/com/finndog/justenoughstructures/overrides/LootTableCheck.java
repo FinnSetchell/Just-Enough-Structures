@@ -180,7 +180,7 @@ public final class LootTableCheck {
         }
     }
 
-    //? if >=26.1 {
+    //? if >=1.21.11 {
     /*private static HolderLookup.Provider lenient;
 
     // Vanilla registries that accept any missing entry or tag. See check(id, json, beforeWorld).

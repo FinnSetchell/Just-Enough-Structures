@@ -71,7 +71,7 @@ import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockState;
-//? if >=26.1 {
+//? if >=1.21.11 {
 /*import net.minecraft.world.entity.EntitySpawnReason;
 *///?}
 
@@ -1693,7 +1693,7 @@ final class InfoPanel {
             try {
                 // A bare one, never added to the world: an item frame made from the structure's data
                 // would give the item in it instead of the frame.
-                //? if >=26.1 {
+                //? if >=1.21.11 {
                 /*Entity entity = type.create(level, EntitySpawnReason.LOAD);
                 *///?} else {
                 Entity entity = type.create(level);

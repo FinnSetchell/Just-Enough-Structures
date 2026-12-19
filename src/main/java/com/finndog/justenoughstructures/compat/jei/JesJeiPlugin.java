@@ -30,7 +30,7 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.renderer.Rect2i;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
-//? if >=26.1 {
+//? if >=1.21.11 {
 /*import mezz.jei.api.recipe.types.IRecipeType;
 *///?} else {
 import mezz.jei.api.recipe.RecipeType;
@@ -50,7 +50,7 @@ import mezz.jei.api.recipe.RecipeType;
  */
 @JeiPlugin
 public final class JesJeiPlugin implements IModPlugin {
-    //? if >=26.1 {
+    //? if >=1.21.11 {
     /*// From JEI 20 RecipeType is marked for removal in favour of IRecipeType, which the JEI for 1.21.1 and older doesn't have.
     static final IRecipeType<FoundInRecipe> FOUND_IN = IRecipeType.create(JustEnoughStructures.MOD_ID, "found_in", FoundInRecipe.class);
     *///?} else {

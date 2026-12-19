@@ -40,7 +40,7 @@ final class NeoForgeNetworking {
                 registrar.playToClient(JesPayload.type(channel), JesPayload.codec(JesPayload.type(channel)),
                         (payload, context) -> clientHandler.accept(channel, Blobs.fromBytes(context.player().level().registryAccess(), payload.data())));
             }
-            //? if >=26.1 {
+            //? if >=1.21.11 {
             /*// From 26.1 a payload sent both ways has a separate handler on each side. Both do nothing here.
             registrar.playBidirectional(JesPayload.type(JesNetwork.PRESENT), JesPayload.codec(JesPayload.type(JesNetwork.PRESENT)),
                     (payload, context) -> {

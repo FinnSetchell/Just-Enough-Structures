@@ -17,7 +17,7 @@ import org.spongepowered.asm.mixin.injection.At;
  */
 @Mixin(LevelChunk.class)
 abstract class EditCopyMixin {
-    //? if >=26.1 {
+    //? if >=1.21.11 {
     /*@ModifyReturnValue(method = "setBlockState(Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/block/state/BlockState;I)Lnet/minecraft/world/level/block/state/BlockState;",
             at = @At("RETURN"))
     *///?} else {

@@ -58,7 +58,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.levelgen.structure.Structure;
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate;
 import net.minecraft.world.level.storage.loot.LootDataType;
-//? if >=26.1 {
+//? if >=1.21.11 {
 /*import com.finndog.justenoughstructures.Ids;
 import net.minecraft.resources.ResourceKey;
 *///?}
@@ -125,7 +125,7 @@ public final class PackToolsServer {
                 hidden.add(entry);
             }
         }
-        //? if >=26.1 {
+        //? if >=1.21.11 {
         /*List<ResourceLocation> tables = reloadable(server, Registries.LOOT_TABLE);
         *///?} else if >=1.21 {
         /*List<ResourceLocation> tables = new ArrayList<>(new TreeSet<>(server.reloadableRegistries().getKeys(Registries.LOOT_TABLE)));
@@ -138,7 +138,9 @@ public final class PackToolsServer {
         names.put(PackToolsState.STRUCTURE_TAGS, new ArrayList<>(new TreeSet<>(Regs.tagIds(registry).map(TagKey::location).toList())));
         //? if >=26.1 {
         /*names.put(PackToolsState.CLOCKS, new ArrayList<>(new TreeSet<>(server.registryAccess().registryOrThrow(Registries.WORLD_CLOCK).keySet())));
-        names.put(PackToolsState.PREDICATES, reloadable(server, Registries.PREDICATE));
+        *///?}
+        //? if >=1.21.11 {
+        /*names.put(PackToolsState.PREDICATES, reloadable(server, Registries.PREDICATE));
         names.put(PackToolsState.ITEM_MODIFIERS, reloadable(server, Registries.ITEM_MODIFIER));
         *///?} else if >=1.21 {
         /*names.put(PackToolsState.PREDICATES, new ArrayList<>(new TreeSet<>(server.reloadableRegistries().getKeys(Registries.PREDICATE))));
@@ -152,7 +154,7 @@ public final class PackToolsServer {
                 LootIndexStore.structuresUsing(TemplatePatches.changed()), structures, hidden, tables, names);
     }
 
-    //? if >=26.1 {
+    //? if >=1.21.11 {
     /*// Every id of this kind the server has loaded from datapacks, sorted.
     private static <T> List<ResourceLocation> reloadable(MinecraftServer server, ResourceKey<? extends Registry<? extends T>> type) {
         return new ArrayList<>(new TreeSet<>(server.reloadableRegistries().lookup().lookupOrThrow(type).listElementIds().map(Ids::of).toList()));

@@ -20,7 +20,7 @@ import net.minecraft.client.renderer.blockentity.BlockEntityRenderer;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import org.joml.Matrix4f;
-//? if >=26.1 {
+//? if >=1.21.11 {
 /*import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.blockentity.state.BlockEntityRenderState;
 import net.minecraft.client.renderer.feature.ModelFeatureRenderer;
@@ -84,7 +84,7 @@ final class FaultyRendererScenario {
         JesScreen.startOn(Ids.parse("desert_pyramid"));
         Director d = new Director(mc);
         if (fault == Fault.GAME_BUFFERS) {
-            //? if >=26.1 {
+            //? if >=1.21.11 {
             /*throw new UnsupportedOperationException("from 26.1 the game has no buffers a block entity renderer can reach");
             *///?} else {
             d.then(run(() -> {
@@ -158,7 +158,7 @@ final class FaultyRendererScenario {
         }
         return String.join(", ", left);
     }
-    //?} else if <26.1 {
+    //?} else if <1.21.11 {
     /*/^*
      * What's left in the game's buffers between frames, by render type, when nothing should be: data
      * written but not drawn, which the next batch in that buffer would draw too, and batches still
@@ -320,7 +320,7 @@ final class FaultyRendererScenario {
             fail(fault == Fault.OUT_OF_STACK);
         }
     }
-    //?} else if <26.1 {
+    //?} else if <1.21.11 {
     /*private record Faulty(Fault fault) implements BlockEntityRenderer<BlockEntity> {
         @Override
         public void render(BlockEntity be, float partialTick, PoseStack pose, MultiBufferSource buffers, int light, int overlay) {
@@ -364,7 +364,7 @@ final class FaultyRendererScenario {
     }
     *///?}
 
-    //? if <26.1 {
+    //? if <1.21.11 {
     /** Notes where each chest is drawn, then draws it as usual. */
     private record Probe(BlockEntityRenderer<BlockEntity> real) implements BlockEntityRenderer<BlockEntity> {
         @Override

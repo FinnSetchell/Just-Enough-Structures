@@ -8,18 +8,18 @@ import com.mojang.blaze3d.platform.InputConstants;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.resources.ResourceLocation;
-//? if >=26.1 {
+//? if >=1.21.11 {
 /*import com.finndog.justenoughstructures.JustEnoughStructures;
 *///?}
 
 public final class JesClient {
-    //? if neoforge && >=26.1 {
+    //? if neoforge && >=1.21.11 {
     /*// 26.1 lists each mod's keys under a category, named by key.category.<id>, which NeoForge has
     // registered along with the keys.
     public static final KeyMapping.Category CATEGORY = new KeyMapping.Category(JustEnoughStructures.id("main"));
     public static final KeyMapping OPEN = new KeyMapping("key.justenoughstructures.open", InputConstants.Type.KEYSYM,
             InputConstants.KEY_K, CATEGORY);
-    *///?} else if >=26.1 {
+    *///?} else if >=1.21.11 {
     /*// 26.1 lists each mod's keys under a category it registers, named by key.category.<id>.
     public static final KeyMapping OPEN = new KeyMapping("key.justenoughstructures.open", InputConstants.Type.KEYSYM,
             InputConstants.KEY_K, KeyMapping.Category.register(JustEnoughStructures.id("main")));
@@ -55,7 +55,7 @@ public final class JesClient {
         // the browser then would make its items before the game's registries are ready.
         FlyInput.backstop(minecraft);
         ViewerButton.tick(minecraft);
-        //? if >=26.1 {
+        //? if >=1.21.11 {
         /*EditOutlines.tick(minecraft);
         *///?}
         // Set to Command only, the key does nothing: the browser opens with /jes open alone.

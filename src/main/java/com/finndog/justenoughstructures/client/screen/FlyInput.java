@@ -163,7 +163,7 @@ public final class FlyInput {
             return false;
         }
         Window window = Minecraft.getInstance().getWindow();
-        //? if >=26.1 {
+        //? if >=1.21.11 {
         /*return InputConstants.isKeyDown(window, bound.getValue());
         *///?} else {
         return InputConstants.isKeyDown(window.getWindow(), bound.getValue());
@@ -182,7 +182,7 @@ public final class FlyInput {
 
     /** -1 on each axis the player has turned round in the mouse settings, otherwise 1. */
     private static double[] inverted(Options options) {
-        //? if >=26.1 {
+        //? if >=1.21.11 {
         /*return new double[]{options.invertMouseX().get() ? -1 : 1, options.invertMouseY().get() ? -1 : 1};
         *///?} else {
         return new double[]{1, options.invertYMouse().get() ? -1 : 1};
@@ -240,7 +240,7 @@ public final class FlyInput {
             SDLMouse.SDL_SetWindowRelativeMouseMode(window.handle(), false);
         }
         mc.mouseHandler.resyncMousePosition();
-        *///?} else if >=26.1 {
+        *///?} else if >=1.21.11 {
         /*// Without the focus GLFW leaves the cursor where it is, so there's nothing to tell apart.
         InputConstants.grabOrReleaseMouse(window, grab ? InputConstants.CURSOR_DISABLED : InputConstants.CURSOR_NORMAL, x, y);
         *///?} else {
