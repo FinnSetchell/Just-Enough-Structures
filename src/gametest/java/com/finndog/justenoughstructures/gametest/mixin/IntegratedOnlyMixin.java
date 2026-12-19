@@ -14,7 +14,8 @@ abstract class IntegratedOnlyMixin {
     @org.spongepowered.asm.mixin.injection.ModifyVariable(method = "create", at = @org.spongepowered.asm.mixin.injection.At("HEAD"), argsOnly = true)
     private static java.util.Collection<net.minecraft.gametest.framework.GameTestBatch> jesTest$onlyIntegrated(
             java.util.Collection<net.minecraft.gametest.framework.GameTestBatch> batches) {
-        String only = com.finndog.justenoughstructures.gametest.TestMods.integrated() ? "jesgametests.integrated"
+        String asked = System.getProperty("jes.gametest.only", "");
+        String only = !asked.isEmpty() ? asked : com.finndog.justenoughstructures.gametest.TestMods.integrated() ? "jesgametests.integrated"
                 : com.finndog.justenoughstructures.gametest.TestMods.lootIntegrations() ? "jesgametests.reallootintegrations" : null;
         if (only == null) {
             return batches;

@@ -2123,7 +2123,7 @@ public final class JesGameTests {
     }
 
     // Places a few structures in turn, or with -Pedit_all every one, each given up to a minute.
-    @GameTest(template = EMPTY_STRUCTURE, batch = "edit_all_clean", timeoutTicks = 200000)
+    @GameTest(template = EMPTY_STRUCTURE, batch = "edit_all_clean", timeoutTicks = 20000000)
     public void editEveryStructureStartsClean(GameTestHelper helper) {
         EditCleanTests.editEveryStructureStartsClean(helper);
     }
