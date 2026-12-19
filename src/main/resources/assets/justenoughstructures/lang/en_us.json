@@ -1127,6 +1127,7 @@
   "viewer.justenoughstructures.open": "Click to open it in the structure browser",
   "viewer.justenoughstructures.indexing_count": "Looking through every structure's loot... %s of %s",
   "viewer.justenoughstructures.early": "Early results while the full loot list builds. It'll be ready in a few minutes.",
+  "viewer.justenoughstructures.early.held": "The full loot list is ready. Rejoin the world or switch off Hold EMI reloads to see it.",
 
   "_comment.explorers_compass": "Explorer's Compass",
   "screen.justenoughstructures.field.compass": "Your compass",

@@ -92,7 +92,7 @@ final class FoundInCategory implements IRecipeCategory<FoundInRecipe> {
     @Override
     public void draw(FoundInRecipe recipe, IRecipeSlotsView slots, GuiGraphics g, double mouseX, double mouseY) {
         FoundInRow.draw(g, recipe, mouseX, mouseY, false);
-        EarlyMark.underRow(g, JesJeiPlugin.showsEarly(), mouseX, mouseY, 0, false);
+        EarlyMark.underRow(g, JesJeiPlugin.showsEarly(), false, mouseX, mouseY, 0, false);
     }
 
     //? if >=26.1 {

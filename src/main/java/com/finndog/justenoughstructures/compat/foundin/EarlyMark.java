@@ -44,10 +44,11 @@ public final class EarlyMark {
 
     /**
      * Called by each row as it's drawn, with the pose at the row's top left corner and the mouse from
-     * there. {@code early}: the viewer shows an early index. {@code frame}: how far the viewer's frame
+     * there. {@code early}: the viewer shows an early index. {@code held}: the finished one is here but
+     * held from the viewer, so the tooltip says it's ready. {@code frame}: how far the viewer's frame
      * around a row reaches past it, so the mark goes below that. {@code dark} is for a dark background.
      */
-    public static void underRow(GuiGraphics g, boolean early, double mouseX, double mouseY, int frame, boolean dark) {
+    public static void underRow(GuiGraphics g, boolean early, boolean held, double mouseX, double mouseY, int frame, boolean dark) {
         // Once the build has failed, the early index is all there will be.
         if (!early || ClientIndex.indexFailed()) {
             return;
@@ -70,14 +71,14 @@ public final class EarlyMark {
         drawnAt = System.nanoTime();
         drawnWhere = new int[]{Math.round(origin[0]) + x + SIZE / 2, Math.round(origin[1]) + top + SIZE / 2};
         if (mouseX >= x && mouseX < x + SIZE && mouseY >= top && mouseY < top + SIZE) {
-            tooltip(g, origin, mouseX, mouseY);
+            tooltip(g, origin, held, mouseX, mouseY);
         }
     }
 
     /** The tooltip, drawn from the screen's corner so it stays on screen as other tooltips do. */
-    private static void tooltip(GuiGraphics g, float[] origin, double mouseX, double mouseY) {
+    private static void tooltip(GuiGraphics g, float[] origin, boolean held, double mouseX, double mouseY) {
         Font font = Minecraft.getInstance().font;
-        String key = "viewer.justenoughstructures.early";
+        String key = held ? "viewer.justenoughstructures.early.held" : "viewer.justenoughstructures.early";
         List<FormattedCharSequence> lines = font.split(Component.translatable(key), TOOLTIP_WIDTH);
         Gui.push(g);
         Gui.translate(g, -origin[0], -origin[1]);

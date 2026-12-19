@@ -98,7 +98,7 @@ final class FoundInReiCategory implements DisplayCategory<FoundInDisplay> {
             Gui.translate(g, bounds.x, bounds.y);
             boolean dark = REIRuntime.getInstance().isDarkThemeEnabled();
             FoundInRow.draw(g, recipe, mouseX - bounds.x, mouseY - bounds.y, dark);
-            EarlyMark.underRow(g, JesReiPlugin.showsEarly(), mouseX - bounds.x, mouseY - bounds.y, PAD, dark);
+            EarlyMark.underRow(g, JesReiPlugin.showsEarly(), false, mouseX - bounds.x, mouseY - bounds.y, PAD, dark);
             Gui.pop(g);
             if (containsMouse(mouseX, mouseY)) {
                 Tooltip.create(new Point(mouseX, mouseY), FoundInRow.tooltip(recipe)).queue();

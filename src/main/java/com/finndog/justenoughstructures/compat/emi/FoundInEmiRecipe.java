@@ -1,6 +1,8 @@
 package com.finndog.justenoughstructures.compat.emi;
 
 import com.finndog.justenoughstructures.JustEnoughStructures;
+import com.finndog.justenoughstructures.client.ClientIndex;
+import com.finndog.justenoughstructures.client.EmiHold;
 import com.finndog.justenoughstructures.client.FoundIn;
 import com.finndog.justenoughstructures.compat.foundin.EarlyMark;
 import com.finndog.justenoughstructures.compat.foundin.FoundInRecipe;
@@ -134,7 +136,8 @@ final class FoundInEmiRecipe implements EmiRecipe {
                 firstRow = new int[]{(int) corner.x() + 30, (int) corner.y() + FoundInRow.HEIGHT / 2};
             }
             FoundInRow.draw(g, recipe, mouseX, mouseY, false);
-            EarlyMark.underRow(g, JesEmiPlugin.showsEarly(), mouseX, mouseY, FRAME, false);
+            // Only EMI's reloads can be held, so only here can the finished index wait while the early one shows.
+            EarlyMark.underRow(g, JesEmiPlugin.showsEarly(), EmiHold.behind() && !ClientIndex.indexFilling(), mouseX, mouseY, FRAME, false);
         }
 
         @Override
