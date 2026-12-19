@@ -19,6 +19,8 @@ base.archivesName = "${property("archives_base_name")}-fabric-$mcBuild"
 // Whether a mod JES links up with has a build for this version and loader.
 fun has(mod: String) = !sc.properties.getOrNull<String>("deps.$mod").isNullOrEmpty()
 val withoutIntegrations = integrationsToLeaveOut(::has)
+// FTB Quests in the runs, unless -Pftbquests=false.
+val ftbQuestsInRuns = has("ftbquests") && findProperty("ftbquests")?.toString() != "false"
 
 sourceSets.main {
     // Loader code sits in fabric/forge/neoforge packages; each loader compiles only its own.
@@ -210,15 +212,17 @@ dependencies {
     if (has("ftbquests")) {
         modCompileOnly("dev.ftb.mods:ftb-quests-fabric:${prop("deps.ftbquests")}") { isTransitive = false }
         modCompileOnly("dev.ftb.mods:ftb-library-fabric:${prop("deps.ftblibrary")}") { isTransitive = false }
-        // In every run, dev mods or not, so the game tests of the link run against the real mod, on CI
-        // too. FTB Quests needs FTB Teams, Architectury up to 1.21, and the Team Reborn Energy it carries
-        // inside its jar.
+        if (has("ftb_json5")) compileOnly("de.marhali:json5-java:${prop("deps.ftb_json5")}")
+    }
+    // In every run, dev mods or not, so the game tests of the link run against the real mod, on CI too;
+    // -Pftbquests=false leaves it out. FTB Quests needs FTB Teams, Architectury up to 1.21, and the Team
+    // Reborn Energy it carries inside its jar.
+    if (ftbQuestsInRuns) {
         modLocalRuntime("dev.ftb.mods:ftb-quests-fabric:${prop("deps.ftbquests")}") { isTransitive = false }
         modLocalRuntime("dev.ftb.mods:ftb-library-fabric:${prop("deps.ftblibrary")}") { isTransitive = false }
         modLocalRuntime("dev.ftb.mods:ftb-teams-fabric:${prop("deps.ftbteams")}") { isTransitive = false }
         if (mcBuild.startsWith("1.")) modLocalRuntime("maven.modrinth:architectury-api:${prop("deps.architectury")}")
         modLocalRuntime("teamreborn:energy:${prop("deps.ftb_energy")}") { isTransitive = false }
-        if (has("ftb_json5")) compileOnly("de.marhali:json5-java:${prop("deps.ftb_json5")}")
         // FTB Library keeps it inside its jar, which Loom drops when it remaps the mod, up to 1.21.11.
         if (has("ftb_json5") && mcBuild.startsWith("1.")) localRuntime("de.marhali:json5-java:${prop("deps.ftb_json5")}")
     }
@@ -286,7 +290,7 @@ loom {
             // Tells the tests whether to expect C2ME, so they fail if it didn't load.
             vmArg("-Djes.gametest.c2me=${gameTestMods.c2me}")
             // Likewise FTB Quests, whose tests are skipped in runs without it.
-            vmArg("-Djes.gametest.ftbquests=${has("ftbquests")}")
+            vmArg("-Djes.gametest.ftbquests=$ftbQuestsInRuns")
             // And Integrated Villages, with -Pintegrated.
             vmArg("-Djes.gametest.integrated=${hasProperty("integrated")}")
             // And Loot Integrations, with -Plootintegrations.
