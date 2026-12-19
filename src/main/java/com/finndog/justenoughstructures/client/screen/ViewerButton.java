@@ -33,8 +33,9 @@ import com.finndog.justenoughstructures.compat.rei.JesReiPlugin;
 
 /**
  * The chest button at the bottom of EMI, JEI or REI that opens the browser, where {@link ViewerButtonSpot}
- * puts it for the viewer that shows its overlay, and only while one does. With more than one shown, EMI's
- * spot wins, then JEI's. Until it's first clicked it has a yellow "!".
+ * puts it for the viewer that shows its overlay, and only while one does: on container screens, and on
+ * each viewer's own recipe screen, where the viewer shows its overlay too. With more than one shown on a
+ * container, EMI's spot wins, then JEI's. Until it's first clicked it has a yellow "!".
  *
  * <p>The viewers have no way for another mod to put a button in their overlay, so this is JES's own
  * widget, added as the screen opens, and each viewer is told to keep its lists off it.
@@ -46,9 +47,9 @@ public final class ViewerButton extends JesButton {
     private static ViewerButton current;
     private static ItemStack chest;
 
-    private final AbstractContainerScreen<?> screen;
+    private final Screen screen;
 
-    private ViewerButton(AbstractContainerScreen<?> screen) {
+    private ViewerButton(Screen screen) {
         super(0, 0, SIZE, SIZE, Component.translatable("screen.justenoughstructures.viewer_button"), button -> open(screen));
         this.screen = screen;
         Component key = JesClient.OPEN.getTranslatedKeyMessage();
@@ -56,15 +57,19 @@ public final class ViewerButton extends JesButton {
                 .append("\n").append(Component.translatable("screen.justenoughstructures.viewer_button.hint", key).withStyle(ChatFormatting.GRAY))));
     }
 
-    /** Called as any screen opens or is resized: adds the button to a container screen, if a recipe viewer is installed. */
+    /**
+     * Called as any screen opens or is resized: adds the button to a container screen or a recipe viewer's
+     * own recipe screen, if a recipe viewer is installed.
+     */
     public static void afterInit(Screen screen, Consumer<AbstractWidget> addWidget) {
         // In creative the inventory switches to the creative one in its own init, so its after-init comes
         // after the creative screen's, for a screen that never shows: only the shown screen gets the button.
-        if (!(screen instanceof AbstractContainerScreen<?> container) || !viewerInstalled() || Minecraft.getInstance().screen != screen) {
+        if (!viewerInstalled() || Minecraft.getInstance().screen != screen
+                || !(screen instanceof AbstractContainerScreen<?> || recipeScreen(screen) != Viewer.NONE)) {
             return;
         }
         ClientState.load();
-        ViewerButton button = new ViewerButton(container);
+        ViewerButton button = new ViewerButton(screen);
         current = button;
         button.place();
         addWidget.accept(button);
@@ -94,8 +99,8 @@ public final class ViewerButton extends JesButton {
     }
 
     private void place() {
-        int leftPos = ((AbstractContainerScreenAccessor) screen).justenoughstructures$leftPos();
-        Viewer viewer = shownViewer();
+        Viewer viewer = shownViewer(screen);
+        int leftPos = leftPos(screen, viewer);
         boolean fits;
         if (viewer == Viewer.JEI) {
             setX(ViewerButtonSpot.jeiX(leftPos));
@@ -116,7 +121,7 @@ public final class ViewerButton extends JesButton {
     /** Which viewer's spot the button takes: the viewer showing its overlay, or none. */
     private enum Viewer { NONE, EMI, JEI, REI }
 
-    private static void open(AbstractContainerScreen<?> screen) {
+    private static void open(Screen screen) {
         if (!ClientState.viewerButtonClicked) {
             ClientState.viewerButtonClicked = true;
             ClientState.save();
@@ -157,31 +162,92 @@ public final class ViewerButton extends JesButton {
         return installed;
     }
 
-    /** The installed recipe viewer that shows its overlay now, so the button hides when the player hides it. */
-    private static Viewer shownViewer() {
+    /**
+     * The installed recipe viewer that shows its overlay on {@code screen} now, so the button hides when the
+     * player hides it: any of them on a container, only its own on a viewer's recipe screen.
+     */
+    private static Viewer shownViewer(Screen screen) {
         Map<String, String> mods = JustEnoughStructures.modVersions();
+        boolean container = screen instanceof AbstractContainerScreen<?>;
         try {
+            Viewer own = container ? Viewer.NONE : recipeScreen(screen);
             //? if emi {
-            if (mods.containsKey("emi") && EmiOverlay.shown()) {
+            if (mods.containsKey("emi") && (container || own == Viewer.EMI) && EmiOverlay.shown()) {
                 return Viewer.EMI;
             }
             //?}
             //? if jei {
-            if (mods.containsKey("jei") && JesJeiPlugin.listShown()) {
+            if (mods.containsKey("jei") && (container || own == Viewer.JEI) && JesJeiPlugin.listShown()) {
                 return Viewer.JEI;
             }
             //?}
             //? if rei {
-            if (mods.containsKey("roughlyenoughitems") && JesReiPlugin.overlayShown()) {
+            if (mods.containsKey("roughlyenoughitems") && (container || own == Viewer.REI) && JesReiPlugin.overlayShown()) {
                 return Viewer.REI;
             }
             //?}
         } catch (RuntimeException | LinkageError e) {
-            // A viewer that changed beyond what JES knows: the button stays, in EMI's spot, rather than
-            // never showing.
+            // A viewer that changed beyond what JES knows: on a container the button stays, in EMI's spot,
+            // rather than never showing.
             JesLog.warnOnce("viewer-button-shown", "Couldn't ask the recipe viewer whether it's shown, so the button beside it always is", e);
-            return Viewer.EMI;
+            return container ? Viewer.EMI : Viewer.NONE;
         }
         return Viewer.NONE;
+    }
+
+    /** Which installed viewer's own recipe screen {@code screen} is, or none. */
+    private static Viewer recipeScreen(Screen screen) {
+        Map<String, String> mods = JustEnoughStructures.modVersions();
+        try {
+            //? if emi {
+            if (mods.containsKey("emi") && EmiOverlay.recipeScreenLeft(screen) >= 0) {
+                return Viewer.EMI;
+            }
+            //?}
+            //? if jei {
+            if (mods.containsKey("jei") && JesJeiPlugin.recipeScreenLeft(screen) >= 0) {
+                return Viewer.JEI;
+            }
+            //?}
+            //? if rei {
+            if (mods.containsKey("roughlyenoughitems") && JesReiPlugin.recipeScreenLeft(screen) >= 0) {
+                return Viewer.REI;
+            }
+            //?}
+        } catch (RuntimeException | LinkageError e) {
+            JesLog.warnOnce("viewer-button-recipes", "Couldn't ask the recipe viewer about its recipe screen, so the button isn't shown there", e);
+        }
+        return Viewer.NONE;
+    }
+
+    /**
+     * Where what {@code screen} shows starts on the left, which the button keeps clear of: a container's
+     * panel, or a recipe screen's as {@code viewer} keeps its lists off it.
+     */
+    private static int leftPos(Screen screen, Viewer viewer) {
+        if (screen instanceof AbstractContainerScreen<?>) {
+            return ((AbstractContainerScreenAccessor) screen).justenoughstructures$leftPos();
+        }
+        try {
+            //? if emi {
+            if (viewer == Viewer.EMI) {
+                return EmiOverlay.recipeScreenLeft(screen);
+            }
+            //?}
+            //? if jei {
+            if (viewer == Viewer.JEI) {
+                return JesJeiPlugin.recipeScreenLeft(screen);
+            }
+            //?}
+            //? if rei {
+            if (viewer == Viewer.REI) {
+                return JesReiPlugin.recipeScreenLeft(screen);
+            }
+            //?}
+        } catch (RuntimeException | LinkageError e) {
+            JesLog.warnOnce("viewer-button-recipes", "Couldn't ask the recipe viewer about its recipe screen, so the button isn't shown there", e);
+        }
+        // No room, so the button stays hidden.
+        return 0;
     }
 }

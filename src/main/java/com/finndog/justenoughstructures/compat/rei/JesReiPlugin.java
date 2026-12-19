@@ -21,18 +21,20 @@ import java.util.Map;
 import java.util.Optional;
 import me.shedaniel.math.Rectangle;
 import me.shedaniel.rei.api.client.REIRuntime;
+import me.shedaniel.rei.api.client.gui.screen.DisplayScreen;
 import me.shedaniel.rei.api.client.plugins.REIClientPlugin;
 import me.shedaniel.rei.api.client.registry.category.CategoryRegistry;
 import me.shedaniel.rei.api.client.registry.display.DisplayCategory;
 import me.shedaniel.rei.api.client.registry.display.DisplayRegistry;
 import me.shedaniel.rei.api.client.registry.display.DynamicDisplayGenerator;
 import me.shedaniel.rei.api.client.registry.screen.ExclusionZones;
+import me.shedaniel.rei.api.client.registry.screen.ScreenRegistry;
 import me.shedaniel.rei.api.client.view.ViewSearchBuilder;
 import me.shedaniel.rei.api.common.category.CategoryIdentifier;
 import me.shedaniel.rei.api.common.entry.EntryStack;
 import me.shedaniel.rei.api.common.util.EntryStacks;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -71,10 +73,10 @@ public class JesReiPlugin implements REIClientPlugin {
         return id.equals(FOUND_IN) ? !ChestLootTabs.showsOwn() : ChestLootTabs.hides(id.getNamespace() + ":" + id.getPath());
     }
 
-    /** Keeps REI's lists off the button beside them on every container screen. */
+    /** Keeps REI's lists off the button beside them, on container screens and on REI's recipe screens. */
     @Override
     public void registerExclusionZones(ExclusionZones zones) {
-        zones.register(AbstractContainerScreen.class, (AbstractContainerScreen<?> screen) -> {
+        zones.register(Screen.class, (Screen screen) -> {
             Collection<Rectangle> areas = new ArrayList<>();
             for (int[] a : ViewerButton.area(screen)) {
                 areas.add(new Rectangle(a[0], a[1], a[2], a[3]));
@@ -86,6 +88,18 @@ public class JesReiPlugin implements REIClientPlugin {
     /** Whether REI shows its overlay, which the player can hide with its key. */
     public static boolean overlayShown() {
         return REIRuntime.getInstance().isOverlayVisible();
+    }
+
+    /**
+     * Where REI's own recipe screen starts on the left, which REI keeps its lists and search field clear
+     * of, or -1 on any other screen.
+     */
+    public static int recipeScreenLeft(Screen screen) {
+        if (!(screen instanceof DisplayScreen)) {
+            return -1;
+        }
+        Rectangle bounds = ScreenRegistry.getInstance().getScreenBounds(screen);
+        return bounds.isEmpty() ? -1 : bounds.x;
     }
 
     /** The Found in rows REI is given for a looked-up stack, or for the tab opened on its own. */

@@ -11,19 +11,22 @@ import com.finndog.justenoughstructures.client.screen.StructureNames;
 import com.finndog.justenoughstructures.compat.foundin.ChestLootTabs;
 import com.finndog.justenoughstructures.compat.foundin.FoundInRecipe;
 import com.finndog.justenoughstructures.loot.LootIndex;
+import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import mezz.jei.api.IModPlugin;
 import mezz.jei.api.JeiPlugin;
 import mezz.jei.api.constants.VanillaTypes;
-import mezz.jei.api.gui.handlers.IGuiContainerHandler;
+import mezz.jei.api.gui.handlers.IGlobalGuiHandler;
 import mezz.jei.api.recipe.IRecipeManager;
 import mezz.jei.api.recipe.RecipeIngredientRole;
 import mezz.jei.api.registration.IGuiHandlerRegistration;
 import mezz.jei.api.registration.IRecipeCategoryRegistration;
 import mezz.jei.api.runtime.IJeiRuntime;
-import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+import mezz.jei.api.runtime.IRecipesGui;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.renderer.Rect2i;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
@@ -73,13 +76,16 @@ public final class JesJeiPlugin implements IModPlugin {
         registration.addRecipeCategories(new FoundInCategory(registration.getJeiHelpers().getGuiHelper()));
     }
 
-    /** Keeps JEI's lists off the button beside them on every container screen. */
+    /**
+     * Keeps JEI's lists off the button beside them, on container screens and on JEI's recipe screen. JEI
+     * asks global handlers on every screen, for the one open.
+     */
     @Override
     public void registerGuiHandlers(IGuiHandlerRegistration registration) {
-        registration.addGenericGuiContainerHandler(AbstractContainerScreen.class, new IGuiContainerHandler<AbstractContainerScreen<?>>() {
+        registration.addGlobalGuiHandler(new IGlobalGuiHandler() {
             @Override
-            public List<Rect2i> getGuiExtraAreas(AbstractContainerScreen<?> screen) {
-                return ViewerButton.area(screen).stream().map(a -> new Rect2i(a[0], a[1], a[2], a[3])).toList();
+            public Collection<Rect2i> getGuiExtraAreas() {
+                return ViewerButton.area(Minecraft.getInstance().screen).stream().map(a -> new Rect2i(a[0], a[1], a[2], a[3])).toList();
             }
         });
     }
@@ -87,6 +93,21 @@ public final class JesJeiPlugin implements IModPlugin {
     /** Whether JEI shows its ingredient list, which the player can hide with its key. */
     public static boolean listShown() {
         return runtime != null && runtime.getIngredientListOverlay().isListDisplayed();
+    }
+
+    /**
+     * Where JEI's own recipe screen starts on the left, which JEI keeps its bookmarks and their buttons
+     * left of (its catalysts included), or -1 on any other screen.
+     */
+    public static int recipeScreenLeft(Screen screen) {
+        if (runtime == null || !(screen instanceof IRecipesGui)) {
+            return -1;
+        }
+        //? if >=1.21 {
+        /*return runtime.getScreenHelper().getGuiProperties(screen).map(p -> p.guiLeft()).orElse(-1);
+        *///?} else {
+        return runtime.getScreenHelper().getGuiProperties(screen).map(p -> p.getGuiLeft()).orElse(-1);
+        //?}
     }
 
     @Override
