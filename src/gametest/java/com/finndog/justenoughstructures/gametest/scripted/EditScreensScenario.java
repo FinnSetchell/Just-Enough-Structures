@@ -3,6 +3,7 @@ package com.finndog.justenoughstructures.gametest.scripted;
 import static com.finndog.justenoughstructures.gametest.scripted.Director.click;
 import static com.finndog.justenoughstructures.gametest.scripted.Director.moveTo;
 import static com.finndog.justenoughstructures.gametest.scripted.Director.pause;
+import static com.finndog.justenoughstructures.gametest.scripted.Director.pressBrowserKey;
 import static com.finndog.justenoughstructures.gametest.scripted.Director.pressKey;
 import static com.finndog.justenoughstructures.gametest.scripted.Director.run;
 import static com.finndog.justenoughstructures.gametest.scripted.Director.shoot;
@@ -10,6 +11,7 @@ import static com.finndog.justenoughstructures.gametest.scripted.Director.until;
 import static com.finndog.justenoughstructures.gametest.scripted.Director.wheel;
 import static com.finndog.justenoughstructures.gametest.scripted.EditReview.check;
 import static com.finndog.justenoughstructures.gametest.scripted.EditReview.widget;
+import static com.finndog.justenoughstructures.gametest.scripted.Screens.browser;
 
 import com.finndog.justenoughstructures.Ids;
 import com.finndog.justenoughstructures.JustEnoughStructures;
@@ -46,7 +48,14 @@ final class EditScreensScenario {
         Messages.EditSpawner spawner = new Messages.EditSpawner(BlockPos.ZERO, Ids.parse("minecraft:igloo/bottom"), new BlockPos(3, 2, 3),
                 Ids.parse("minecraft:spawner"), tag, "minecraft:zombie", 0, "");
         Director d = new Director(mc);
-        d.then(run(() -> EditContainerScreen.open(mc, chest)))
+        // The server says whether this player may use Pack tools once the browser has asked for its list;
+        // without a recipe viewer nothing asks before that, so the popups would have no Pack tools links.
+        d.then(pressBrowserKey())
+                .then(until(() -> browser(mc) != null, 40))
+                .then(pause(40))
+                .then(pressKey(InputConstants.KEY_ESCAPE))
+                .then(until(() -> mc.screen == null, 40))
+                .then(run(() -> EditContainerScreen.open(mc, chest)))
                 .then(until(() -> mc.screen instanceof EditContainerScreen, 40))
                 .then(pause(40))
                 .then(moveTo(() -> centre(mc), 20))
