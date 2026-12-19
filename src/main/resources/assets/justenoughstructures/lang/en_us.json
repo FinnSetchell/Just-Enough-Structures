@@ -926,7 +926,6 @@
 
   "_comment.edit_dimension": "Editing a structure in its own dimension: /jes edit and Edit in world in Pack tools",
   "commands.justenoughstructures.edit.entered": "Editing %s in creative, in a separate dimension. Type /jes edit leave to go back as you were",
-  "commands.justenoughstructures.edit.experimental": "This is experimental, so you may run into bugs",
   "commands.justenoughstructures.edit.placed": "%s is placed. Its pieces are as their templates are, with structure voids where a piece leaves the ground as it is",
   "commands.justenoughstructures.edit.grid_left_out": "%s pieces didn't fit in the grid and are left out",
   "commands.justenoughstructures.edit.not_placed": "%s couldn't be placed here: %s",
@@ -967,7 +966,7 @@
   "screen.justenoughstructures.tools.edit_in_world_tip": "Places this structure in a separate creative dimension to change its blocks. Runs /jes edit load",
   "screen.justenoughstructures.tools.edit_in_world_missing": "The server's Just Enough Structures can't edit structures in the world",
 
-  "_comment.edit_help": "The buttons /jes edit help shows in chat",
+  "_comment.edit_help": "The buttons /jes edit help shows in chat, and the lines sent on starting to edit",
   "commands.justenoughstructures.edit.help.not_editing": "You're not editing a structure. Type /jes edit load <structure>, or pick Edit in world on a structure in Pack tools",
   "commands.justenoughstructures.edit.help.title": "Editing %s. Click a button, or hover over one to see what it does:",
   "commands.justenoughstructures.edit.help.button": "[%s]",
@@ -1004,6 +1003,9 @@
   "commands.justenoughstructures.edit.help.hint": "Type %s for buttons to save, reroll, leave and more",
   "commands.justenoughstructures.edit.help.hint_command": "/jes edit help",
   "commands.justenoughstructures.edit.help.hint_hover": "Shows the buttons",
+  "commands.justenoughstructures.edit.help.disclaimer": "%s this feature is still a work in progress. If the top bar shows changes as soon as the structure loads, you didn't make them, but saving would still apply them to new copies of this structure. Either leave this structure unedited, or use %s to keep only the changes you want",
+  "commands.justenoughstructures.edit.help.disclaimer_label": "Disclaimer:",
+  "commands.justenoughstructures.edit.help.disclaimer_command": "/jes edit changes",
 
   "_comment.edit_bar": "The bar shown at the top while editing a structure",
   "screen.justenoughstructures.edit_bar.structure": "Editing %s",

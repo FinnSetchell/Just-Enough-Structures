@@ -2153,6 +2153,11 @@ public final class JesGameTests {
         EditControlsTests.editHelpButtonsRunEditCommands(helper);
     }
 
+    @GameTest(template = EMPTY_STRUCTURE, batch = "edit_disclaimer")
+    public void editLoadSaysItIsAWorkInProgress(GameTestHelper helper) {
+        EditControlsTests.editLoadSaysItIsAWorkInProgress(helper);
+    }
+
     @GameTest(template = EMPTY_STRUCTURE, batch = "edit_place_igloo", timeoutTicks = 1200)
     public void editPlotsHoldTheIglooOnItsGround(GameTestHelper helper) {
         EditPlaceTests.editPlotsHoldTheIglooOnItsGround(helper);

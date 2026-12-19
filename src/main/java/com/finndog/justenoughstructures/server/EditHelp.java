@@ -70,6 +70,19 @@ public final class EditHelp {
                 button("hint_command", "/jes edit help", "hint_hover", "Shows the buttons", "/jes edit help", false));
     }
 
+    /**
+     * The line sent as a player starts editing, after the one saying what they're editing: the feature isn't
+     * finished, and other mods can change a structure as it loads, which a save would keep.
+     */
+    public static Component disclaimer() {
+        return Component.translatableWithFallback(KEYS + "disclaimer",
+                "%s this feature is still a work in progress. If the top bar shows changes as soon as the structure loads, you didn't make them, "
+                        + "but saving would still apply them to new copies of this structure. Either leave this structure unedited, or use %s to keep only the changes you want",
+                Component.translatableWithFallback(KEYS + "disclaimer_label", "Disclaimer:").withStyle(ChatFormatting.GOLD),
+                button("disclaimer_command", "/jes edit changes", "changes_hover", "Lists each change with a preview of it, to look over before saving",
+                        "/jes edit changes", false));
+    }
+
     /** Buttons side by side, leaving out any that's null. */
     private static Component row(Component... buttons) {
         MutableComponent row = Component.empty();

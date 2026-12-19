@@ -110,6 +110,38 @@ public final class EditControlsTests {
     }
 
     /**
+     * {@code /jes edit load}: after the line saying what's being edited comes a second, starting with a gold
+     * "Disclaimer:", that says the feature isn't finished and has a button for {@code /jes edit changes}.
+     */
+    public static void editLoadSaysItIsAWorkInProgress(GameTestHelper helper) {
+        ServerConfig.Settings before = ServerConfig.get();
+        ServerConfig.set(packToolsFor(0));
+        ServerPlayer player = TestPlayers.mock(helper);
+        player.setGameMode(GameType.CREATIVE);
+        MinecraftServer server = helper.getLevel().getServer();
+        try {
+            List<Component> told = told(server, player, "jes edit load " + OUTPOST);
+            List<String> keys = told.stream().map(TestSupport::key).toList();
+            helper.assertTrue(keys.size() >= 2 && keys.get(0).equals(EDIT_KEYS + "entered") && keys.get(1).equals(EDIT_KEYS + "help.disclaimer"),
+                    "loading a structure to edit didn't say what's being edited, then the disclaimer: " + keys);
+            Component disclaimer = told.get(1);
+            Object label = ((TranslatableContents) disclaimer.getContents()).getArgs()[0];
+            helper.assertTrue(label instanceof Component said && key(said).equals(EDIT_KEYS + "help.disclaimer_label")
+                            && Objects.equals(said.getStyle().getColor(), net.minecraft.network.chat.TextColor.fromLegacyFormat(net.minecraft.ChatFormatting.GOLD)),
+                    "the disclaimer doesn't start with Disclaimer: in gold: " + disclaimer.getString());
+            List<Click> clicks = clicks(List.of(disclaimer));
+            helper.assertTrue(clicks.size() == 1 && clicks.get(0).command().equals("/jes edit changes") && !clicks.get(0).suggest()
+                            && clicks.get(0).label().equals(EDIT_KEYS + "help.disclaimer_command") && clicks.get(0).hover().equals(EDIT_KEYS + "help.changes_hover")
+                            && parses(server, player.createCommandSourceStack(), "jes edit changes"),
+                    "the disclaimer's button doesn't run /jes edit changes: " + clicks);
+        } finally {
+            EditSessions.leave(player);
+            ServerConfig.set(before);
+        }
+        helper.succeed();
+    }
+
+    /**
      * Every {@code /jes edit} command but leave and status turns away a player who can't use Pack tools,
      * and answers one who can. Goes through the commands as registered, so one added without its check fails here.
      */
@@ -160,12 +192,21 @@ public final class EditControlsTests {
     /** The lang keys of everything the player is told on running a command. */
     private static List<String> answers(MinecraftServer server, ServerPlayer player, String command) {
         List<String> keys = new ArrayList<>();
+        for (Component message : told(server, player, command)) {
+            // A failure comes wrapped in an empty text, its own as one of that's siblings.
+            keys.add(key(message));
+            message.getSiblings().forEach(part -> keys.add(key(part)));
+        }
+        return keys;
+    }
+
+    /** Each chat message the player is sent on running a command, in order. */
+    private static List<Component> told(MinecraftServer server, ServerPlayer player, String command) {
+        List<Component> told = new ArrayList<>();
         server.getCommands().performPrefixedCommand(player.createCommandSourceStack().withSource(new CommandSource() {
             @Override
             public void sendSystemMessage(Component message) {
-                // A failure comes wrapped in an empty text, its own as one of that's siblings.
-                keys.add(key(message));
-                message.getSiblings().forEach(part -> keys.add(key(part)));
+                told.add(message);
             }
 
             @Override
@@ -183,7 +224,7 @@ public final class EditControlsTests {
                 return false;
             }
         }), command);
-        return keys;
+        return told;
     }
 
     /**
