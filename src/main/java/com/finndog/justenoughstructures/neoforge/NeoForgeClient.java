@@ -114,6 +114,11 @@ final class NeoForgeClient {
         // The loot index is asked for as the server is joined, before the recipes and tags that start EMI's load are handled.
         NeoForge.EVENT_BUS.addListener((ClientPlayerNetworkEvent.LoggingIn event) -> ClientIndex.askIfWanted());
         NeoForge.EVENT_BUS.addListener((ScreenEvent.Init.Post event) -> ViewerButton.afterInit(event.getScreen(), event::addListener));
+        NeoForge.EVENT_BUS.addListener((ScreenEvent.MouseButtonPressed.Pre event) -> {
+            if (ViewerButton.takeClick(event.getScreen(), event.getMouseX(), event.getMouseY(), event.getButton())) {
+                event.setCanceled(true);
+            }
+        });
         // The bar along the top while editing a structure, over the rest of the HUD.
         modBus.addListener((net.neoforged.neoforge.client.event.RegisterGuiLayersEvent event) -> event.registerAboveAll(
                 //? if >=26.4 {

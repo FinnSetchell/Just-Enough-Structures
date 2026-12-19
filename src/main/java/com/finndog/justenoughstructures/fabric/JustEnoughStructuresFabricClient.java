@@ -12,6 +12,7 @@ import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
+import net.fabricmc.fabric.api.client.screen.v1.ScreenMouseEvents;
 import net.fabricmc.fabric.api.client.screen.v1.Screens;
 import net.fabricmc.loader.api.FabricLoader;
 
@@ -40,7 +41,14 @@ public final class JustEnoughStructuresFabricClient implements ClientModInitiali
         net.fabricmc.fabric.api.client.rendering.v1.HudRenderCallback.EVENT.register(
                 (g, delta) -> com.finndog.justenoughstructures.client.render.EditBar.draw(net.minecraft.client.Minecraft.getInstance(), g));
         //?}
-        ScreenEvents.AFTER_INIT.register((client, screen, width, height) -> ViewerButton.afterInit(screen, widget -> Screens.getButtons(screen).add(widget)));
+        ScreenEvents.AFTER_INIT.register((client, screen, width, height) -> {
+            ViewerButton.afterInit(screen, widget -> Screens.getButtons(screen).add(widget));
+            //? if >=26.1 {
+            /*ScreenMouseEvents.allowMouseClick(screen).register((s, click) -> !ViewerButton.takeClick(s, click.x(), click.y(), click.button()));
+            *///?} else {
+            ScreenMouseEvents.allowMouseClick(screen).register((s, mouseX, mouseY, button) -> !ViewerButton.takeClick(s, mouseX, mouseY, button));
+            //?}
+        });
         //? if explorers_compass {
         if (FabricLoader.getInstance().isModLoaded("explorerscompass")) {
             FabricExplorersCompass.register();

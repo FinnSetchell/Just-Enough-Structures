@@ -75,6 +75,24 @@ public final class ViewerButton extends JesButton {
         addWidget.accept(button);
     }
 
+    /**
+     * Called before {@code screen} gets a mouse click: presses the button if the click is on it, and says
+     * whether it did, for the loader to keep the click from the screen. REI 21 and later offer a click on
+     * their recipe screen only to the first widget under it, their own first, so the button never got one there.
+     */
+    public static boolean takeClick(Screen screen, double mouseX, double mouseY, int mouseButton) {
+        ViewerButton button = current;
+        if (button == null || button.screen != screen || !button.visible || !button.isMouseOver(mouseX, mouseY)) {
+            return false;
+        }
+        //? if >=26.1 {
+        /*return button.mouseClicked(new net.minecraft.client.input.MouseButtonEvent(mouseX, mouseY,
+                new net.minecraft.client.input.MouseButtonInfo(mouseButton, 0)), false);
+        *///?} else {
+        return button.mouseClicked(mouseX, mouseY, mouseButton);
+        //?}
+    }
+
     /** Every client tick: moves the button with the recipe book, and shows it only while the viewer shows. */
     public static void tick(Minecraft minecraft) {
         if (current != null) {
