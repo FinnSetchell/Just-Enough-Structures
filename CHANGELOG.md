@@ -1,5 +1,10 @@
 # Changelog
 
+## [1.4.1] - 2026-12-19
+
+### Fixed
+- The chest button now shows on EMI's, JEI's and REI's recipe screens too
+
 ## [1.4.0] - 2026-12-19
 
 ### Added
