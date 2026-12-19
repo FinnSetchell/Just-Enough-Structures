@@ -141,10 +141,10 @@ val devMods = mapOf(
     ),
 )
 val useDevMods = System.getenv("CI") == null && findProperty("dev_mods")?.toString() != "false"
-// FTB Quests in every run, so the game tests of the link run against the real mod, on CI too. From 26.1
-// only with -Pftbquests: FTB Library sends its own packets to each player who joins, NeoForge 26.1
-// refuses them for the game tests' stand-in players, and every test that makes one fails.
-val ftbQuestsInRuns = has("ftbquests") && (mcBuild.startsWith("1.") || hasProperty("ftbquests"))
+// FTB Quests in every run, so the game tests of the link run against the real mod, on CI too. From
+// 1.21.11 only with -Pftbquests: FTB Quests sends its own packets to each player who joins, NeoForge
+// 21.11 and 26.1 refuse them for the game tests' stand-in players, and every test that makes one fails.
+val ftbQuestsInRuns = has("ftbquests") && (sc.current.parsed < "1.21.11" || hasProperty("ftbquests"))
 // The real C2ME in the game test run, with -Pc2me (GameTestMods.kt).
 val gameTestMods = GameTestMods(project)
 // Which recipe viewer the dev runtime has: -Pviewer=jei (the default), emi or rei.

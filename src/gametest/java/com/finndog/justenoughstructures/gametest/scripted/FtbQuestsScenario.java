@@ -49,7 +49,7 @@ import dev.ftb.mods.ftblibrary.ui.Widget;
  * leaves the quest book as it is. Then, with Command only on, the listed structure's task has no hint
  * and a click on it leaves the quest book as it is, as without JES; Command only goes off again after.
  * Removes the chapter again at the end. Needs FTB Quests, which the dev runtime has on the builds it
- * exists for (on 26.1 NeoForge with -Pftbquests).
+ * exists for (on NeoForge from 1.21.11 with -Pftbquests).
  */
 final class FtbQuestsScenario {
     private static final String CHAPTER = "jes_scenario";

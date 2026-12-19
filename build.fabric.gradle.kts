@@ -219,6 +219,8 @@ dependencies {
         if (mcBuild.startsWith("1.")) modLocalRuntime("maven.modrinth:architectury-api:${prop("deps.architectury")}")
         modLocalRuntime("teamreborn:energy:${prop("deps.ftb_energy")}") { isTransitive = false }
         if (has("ftb_json5")) compileOnly("de.marhali:json5-java:${prop("deps.ftb_json5")}")
+        // FTB Library keeps it inside its jar, which Loom drops when it remaps the mod, up to 1.21.11.
+        if (has("ftb_json5") && mcBuild.startsWith("1.")) localRuntime("de.marhali:json5-java:${prop("deps.ftb_json5")}")
     }
 
     if (useDevMods) {

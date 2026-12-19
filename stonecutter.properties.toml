@@ -169,6 +169,8 @@ deps.ftblibrary = "2111.1.1"
 deps.ftbteams = "2111.1.1"
 # Team Reborn Energy, which FTB Quests keeps inside its jar, where a dev runtime doesn't look.
 deps.ftb_energy = "4.2.0"
+# The JSON5 library FTB Library keeps inside its jar, which Loom doesn't unpack on this version.
+deps.ftb_json5 = "3.0.0"
 
 # Forge 61 is the 1.21.11 line.
 [forge."1.21.11"]
