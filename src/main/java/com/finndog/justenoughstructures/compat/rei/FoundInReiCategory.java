@@ -1,7 +1,8 @@
 package com.finndog.justenoughstructures.compat.rei;
 
-// The 1.21.11 rename would catch REI's own class names, so it's off in this file.
+// The 1.21.11 and 26.1 renames would catch REI's own class names, so they're off in this file.
 //~ !identifier
+//~ !graphics
 
 import com.finndog.justenoughstructures.client.screen.Gui;
 import com.finndog.justenoughstructures.compat.foundin.EarlyMark;
@@ -21,7 +22,9 @@ import me.shedaniel.rei.api.client.registry.display.DisplayCategory;
 import me.shedaniel.rei.api.common.category.CategoryIdentifier;
 import me.shedaniel.rei.api.common.util.EntryStacks;
 import me.shedaniel.rei.impl.client.REIRuntimeImpl;
+//? if <26.1 {
 import net.minecraft.client.gui.GuiGraphics;
+//?}
 import net.minecraft.client.gui.components.events.GuiEventListener;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
@@ -86,9 +89,11 @@ final class FoundInReiCategory implements DisplayCategory<FoundInDisplay> {
             return bounds;
         }
 
+        // REI 26 draws its widgets with its own graphics, a subclass of the game's, and its two
+        // default render methods call each other until a widget overrides one of them.
         //? if >=26.1 {
         /*@Override
-        public void extractRenderState(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
+        public void render(me.shedaniel.rei.api.client.gui.compat.GuiGraphics g, int mouseX, int mouseY, float partialTick) {
         *///?} else {
         @Override
         public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {

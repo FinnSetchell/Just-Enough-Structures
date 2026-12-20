@@ -77,8 +77,9 @@ stonecutter parameters {
         // 26.1 screens collect what to draw rather than drawing it, so the
         // graphics they're handed got a new name and its methods new names. These only catch calls
         // on a graphics named g, which every screen here uses. What changed more than its name is
-        // in Gui and the bridges in BackdropScreen and JesButton.
-        string(current.parsed >= "26.1") {
+        // in Gui and the bridges in BackdropScreen and JesButton. REI keeps a class of its own named
+        // GuiGraphics, so files that name it turn these off with `//~ !graphics`.
+        string(current.parsed >= "26.1", "!graphics") {
             replace("GuiGraphics", "GuiGraphicsExtractor")
             replace("g.drawString(", "g.text(")
             replace("g.drawCenteredString(", "g.centeredText(")
