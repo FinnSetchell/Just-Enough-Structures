@@ -1,9 +1,13 @@
 package com.finndog.justenoughstructures.mixin;
 
+import com.finndog.justenoughstructures.server.BlockData;
 import com.finndog.justenoughstructures.server.EditCopies;
 import com.llamalad7.mixinextras.injector.v2.WrapWithCondition;
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.EntityBlock;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.LevelChunk;
@@ -19,6 +23,9 @@ import org.spongepowered.asm.mixin.injection.At;
  * one hook here makes unneeded), and a block entity starts in addAndRegisterBlockEntity: its ticker, which
  * Lootr hooks to swap loot chests, and on Forge onLoad, which NeoForge queues through
  * Level.addFreshBlockEntities. A block that stays but changes state restarts its ticker in setBlockState.
+ *
+ * <p>A block entity setBlockState makes for a block JES places with data is made from that data
+ * (BlockData.place), so none is made and then removed for another.
  *
  * <p>Each call is skipped where it is made, so nothing hooked into the method called runs either.
  * require = 0: a mod that rewrites these methods costs the edit plot its inert placing, which then
@@ -50,6 +57,20 @@ abstract class EditPlacingMixin {
     //?}
     private boolean justenoughstructures$noTicker(LevelChunk chunk, BlockEntity blockEntity) {
         return !EditCopies.leavesUnstarted(chunk.getLevel());
+    }
+
+    // The block entity of a block JES places with data is made from the data, see BlockData.place.
+    //? if >=1.21.11 {
+    /*@WrapOperation(method = "setBlockState(Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/block/state/BlockState;I)Lnet/minecraft/world/level/block/state/BlockState;",
+            require = 0, at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/world/level/block/EntityBlock;newBlockEntity(Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/block/state/BlockState;)Lnet/minecraft/world/level/block/entity/BlockEntity;"))
+    *///?} else {
+    @WrapOperation(method = "setBlockState(Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/block/state/BlockState;Z)Lnet/minecraft/world/level/block/state/BlockState;",
+            require = 0, at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/world/level/block/EntityBlock;newBlockEntity(Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/block/state/BlockState;)Lnet/minecraft/world/level/block/entity/BlockEntity;"))
+    //?}
+    private BlockEntity justenoughstructures$withData(EntityBlock block, BlockPos pos, BlockState state, Operation<BlockEntity> make) {
+        return BlockData.made(((LevelChunk) (Object) this).getLevel(), pos, state, make.call(block, pos, state));
     }
 
     //? if forge {

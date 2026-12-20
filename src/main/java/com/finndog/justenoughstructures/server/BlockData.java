@@ -7,12 +7,17 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.EntityBlock;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 
 /** The data of block entities in an edit plot, as templates keep it: with the block entity's id, without its place. */
 public final class BlockData {
+    /** Where {@link #place} is setting a block now, and the data the block entity made there is to have, until it's made. Server thread only. */
+    private static BlockPos placingAt;
+    private static CompoundTag placing;
+
     private BlockData() {
     }
 
@@ -20,6 +25,56 @@ public final class BlockData {
     static CompoundTag read(ServerLevel level, BlockPos pos) {
         BlockEntity blockEntity = level.getBlockEntity(pos);
         return blockEntity == null ? null : of(level, blockEntity);
+    }
+
+    /**
+     * Sets {@code state} at {@code at} with {@code flags}, holding {@code tag}'s data. Where the block gets a
+     * new block entity, the chunk makes it from the data ({@link #made}), as a chunk read from disk does:
+     * no block entity is made and then removed for another, which mods hear as the block going (Create's
+     * redstone link then drops off a block not yet placed beside it). Where the block keeps the one it
+     * has, as the same block set again does, the data goes in as {@link #put} puts it. A null tag sets the block only.
+     */
+    static void place(ServerLevel level, BlockPos at, BlockState state, CompoundTag tag, int flags) {
+        if (tag == null) {
+            level.setBlock(at, state, flags);
+            return;
+        }
+        placingAt = at.immutable();
+        placing = tag;
+        boolean taken;
+        try {
+            level.setBlock(at, state, flags);
+        } finally {
+            taken = placing == null;
+            placingAt = null;
+            placing = null;
+        }
+        if (!taken) {
+            put(level, at, tag);
+        }
+    }
+
+    /**
+     * The block entity the chunk in {@code level} makes for {@code state} at {@code pos}: made from the data
+     * {@link #place} is putting there, or {@code fresh}, the one the block makes, for every other block.
+     * Called from EditPlacingMixin, as LevelChunk.setBlockState makes a block entity.
+     */
+    public static BlockEntity made(Level level, BlockPos pos, BlockState state, BlockEntity fresh) {
+        if (placing == null || fresh == null || !pos.equals(placingAt) || !(level instanceof ServerLevel server)) {
+            return fresh;
+        }
+        CompoundTag tag = placing;
+        placing = null;
+        if (tag.isEmpty()) {
+            return fresh;
+        }
+        try {
+            BlockEntity made = create(server, pos, state, tag);
+            return made == null ? fresh : made;
+        } catch (RuntimeException e) {
+            JesLog.debug("Couldn't make the block entity at {} in a structure edit plot from its data", pos, e);
+            return fresh;
+        }
     }
 
     /** Puts {@code tag} in the block at {@code at}, in place of what it holds, and shows players there. An empty one leaves it as newly placed. */

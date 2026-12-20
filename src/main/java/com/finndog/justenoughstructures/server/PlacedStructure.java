@@ -297,10 +297,7 @@ public final class PlacedStructure {
             }
             // A grid cell is unturned, so the block goes in as the template has it.
             BlockPos at = cell.offset().offset(change.local());
-            level.setBlock(at, change.block() == null ? Blocks.STRUCTURE_VOID.defaultBlockState() : change.block(), FLAGS);
-            if (change.nbt() != null) {
-                BlockData.put(level, at, change.nbt());
-            }
+            BlockData.place(level, at, change.block() == null ? Blocks.STRUCTURE_VOID.defaultBlockState() : change.block(), change.nbt(), FLAGS);
             // Where only the data is different, setting the block noted nothing.
             EditCopies.changed(level, at);
             carried++;
@@ -464,10 +461,7 @@ public final class PlacedStructure {
             if (!level.isInWorldBounds(at)) {
                 continue;
             }
-            level.setBlock(at, info.state().mirror(settings.getMirror()).rotate(settings.getRotation()), FLAGS);
-            if (info.nbt() != null) {
-                BlockData.put(level, at, info.nbt());
-            }
+            BlockData.place(level, at, info.state().mirror(settings.getMirror()).rotate(settings.getRotation()), info.nbt(), FLAGS);
         }
     }
 
@@ -675,12 +669,7 @@ public final class PlacedStructure {
                     continue;
                 }
                 CompoundTag data = outsideData.get(key);
-                EditCopies.asTemplates(() -> {
-                    level.setBlock(world, placed, FLAGS);
-                    if (data != null) {
-                        BlockData.put(level, world, data);
-                    }
-                });
+                EditCopies.asTemplates(() -> BlockData.place(level, world, placed, data, FLAGS));
                 forget(world);
                 written.add(key);
             } else {
@@ -704,12 +693,7 @@ public final class PlacedStructure {
         }
         BlockState state = expected(spot);
         CompoundTag data = expectedData(level, spot);
-        EditCopies.asTemplates(() -> {
-            level.setBlock(at, state, FLAGS);
-            if (data != null) {
-                BlockData.put(level, at, data);
-            }
-        });
+        EditCopies.asTemplates(() -> BlockData.place(level, at, state, data, FLAGS));
         forget(at);
         changedData.remove(at.asLong());
         editedData.remove(at.asLong());
@@ -791,12 +775,7 @@ public final class PlacedStructure {
             BlockState state = template == null ? Blocks.STRUCTURE_VOID.defaultBlockState()
                     : template.mirror(copy.settings().getMirror()).rotate(copy.settings().getRotation());
             if (!EditSwitches.same(byHand(level, at), state) || byHand && !BlockData.same(data, data(level, at))) {
-                EditCopies.quietly(() -> {
-                    level.setBlock(at, isFurnace(state) ? state.setValue(AbstractFurnaceBlock.LIT, isLit(shown)) : state, FLAGS);
-                    if (data != null) {
-                        BlockData.put(level, at, data);
-                    }
-                });
+                EditCopies.quietly(() -> BlockData.place(level, at, isFurnace(state) ? state.setValue(AbstractFurnaceBlock.LIT, isLit(shown)) : state, data, FLAGS));
                 forget(at);
                 if (litBefore.containsKey(world.asLong())) {
                     litBefore.put(at.asLong(), litBefore.get(world.asLong()));
@@ -1022,12 +1001,7 @@ public final class PlacedStructure {
                 if (state.equals(there.block()) && patch.nbt() == null) {
                     continue;
                 }
-                EditCopies.asTemplates(() -> {
-                    level.setBlock(at, state, FLAGS);
-                    if (patch.nbt() != null) {
-                        BlockData.put(level, at, patch.nbt());
-                    }
-                });
+                EditCopies.asTemplates(() -> BlockData.place(level, at, state, patch.nbt(), FLAGS));
                 saved.put(at.asLong(), state);
                 savedData.put(at.asLong(), BlockData.read(level, at));
             }
