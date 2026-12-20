@@ -28,6 +28,7 @@ import net.minecraft.world.level.biome.FixedBiomeSource;
 import net.minecraft.world.level.biome.MultiNoiseBiomeSource;
 import net.minecraft.world.level.biome.MultiNoiseBiomeSourceParameterList;
 import net.minecraft.world.level.biome.MultiNoiseBiomeSourceParameterLists;
+import net.minecraft.world.level.dimension.LevelStem;
 import net.minecraft.world.level.levelgen.NoiseBasedChunkGenerator;
 import net.minecraft.world.level.levelgen.NoiseGeneratorSettings;
 import net.minecraft.world.level.levelgen.RandomState;
@@ -220,8 +221,15 @@ final class CapturePlaces {
         if (preset == null) {
             return null;
         }
-        return MultiNoiseBiomeSource.createFromPreset(Regs.holderOrThrow(
+        BiomeSource layout = MultiNoiseBiomeSource.createFromPreset(Regs.holderOrThrow(
                 server.registryAccess().registryOrThrow(Registries.MULTI_NOISE_BIOME_SOURCE_PARAMETER_LIST), preset));
+        // A world's biome source reaches it through its dimension's stem, where mods that change biome
+        // layouts set the source up (Biolith ties it to its dimension type there, and fails without).
+        // So this one gets a stem too, as if the dimension were generated from noise.
+        ResourceKey<NoiseGeneratorSettings> settings = level.dimension() == Level.NETHER ? NoiseGeneratorSettings.NETHER : NoiseGeneratorSettings.OVERWORLD;
+        new LevelStem(level.dimensionTypeRegistration(), new NoiseBasedChunkGenerator(layout,
+                Regs.holderOrThrow(server.registryAccess().registryOrThrow(Registries.NOISE_SETTINGS), settings)));
+        return layout;
     }
 
     /** The biome at a spot in quarter-chunk units. */

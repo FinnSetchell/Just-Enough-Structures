@@ -153,6 +153,11 @@ public final class JesGameTests {
         CaptureTests.missingTemplatesAreNamed(helper);
     }
 
+    @GameTest(template = EMPTY_STRUCTURE)
+    public void madeUpLayoutsWorkWithBiomeMods(GameTestHelper helper) {
+        CaptureTests.madeUpLayoutsWorkWithBiomeMods(helper);
+    }
+
     @GameTest(template = EMPTY_STRUCTURE, timeoutTicks = 1200)
     public void capturesLeaveFewPiecesLoaded(GameTestHelper helper) {
         CaptureTests.capturesLeaveFewPiecesLoaded(helper);

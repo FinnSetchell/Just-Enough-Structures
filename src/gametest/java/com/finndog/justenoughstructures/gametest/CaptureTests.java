@@ -804,6 +804,18 @@ public final class CaptureTests {
         helper.succeed();
     }
 
+    /**
+     * A superflat world has no biome layout of its own, so biome edges are looked for in the usual
+     * Overworld one, which JES makes. Biolith fails on a biome source that no dimension was made with
+     * (BiomeTies); a structure should still go through every place and say why it found none.
+     */
+    public static void madeUpLayoutsWorkWithBiomeMods(GameTestHelper helper) {
+        CaptureResult result = BiomeTies.with(() -> withRule(helper, "igloo", StartRules::never));
+        helper.assertTrue(key(result).equals("screen.justenoughstructures.error.never_starts"),
+                "it should say it never starts, but said " + key(result) + ": " + result.error() + " " + attempts(result));
+        helper.succeed();
+    }
+
     private static CaptureResult withRule(GameTestHelper helper, String name, StartRules.Rule rule) {
         MinecraftServer server = helper.getLevel().getServer();
         ResourceLocation id = Ids.of("minecraft", name);
