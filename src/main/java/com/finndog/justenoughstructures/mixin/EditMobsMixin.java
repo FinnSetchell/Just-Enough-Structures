@@ -23,4 +23,12 @@ abstract class EditMobsMixin {
             cir.setReturnValue(false);
         }
     }
+
+    // A mob JES places is known as the level takes it, which it does whether or not its chunk shows entities yet.
+    @Inject(method = "addEntity", at = @At("RETURN"))
+    private void justenoughstructures$noteJoined(Entity entity, CallbackInfoReturnable<Boolean> cir) {
+        if (cir.getReturnValueZ()) {
+            EditMobs.joined(entity, (ServerLevel) (Object) this);
+        }
+    }
 }

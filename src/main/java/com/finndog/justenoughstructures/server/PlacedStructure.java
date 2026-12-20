@@ -111,6 +111,8 @@ public final class PlacedStructure {
     private final Map<UUID, Piece> placedBy = new HashMap<>();
     /** The data of those of them that were added to their template rather than its own, by their ids. */
     private final Map<UUID, CompoundTag> placedAdded = new HashMap<>();
+    /** Those mobs themselves, which the level doesn't show while their chunk doesn't tick its entities yet. */
+    private final Map<UUID, Mob> placedMobs = new HashMap<>();
     /** The templates' own mobs taken out of copies of their piece and saved. */
     private final List<Gone> savedGone = new ArrayList<>();
     /** Each template's outline colour. */
@@ -465,19 +467,20 @@ public final class PlacedStructure {
         }
     }
 
-    /** Places mobs of a piece as the game places a template's, and gives back their ids. */
+    /**
+     * Places mobs of a piece as the game places a template's, and gives back their ids. They're known as
+     * the level takes them, not looked for in it after, as the level doesn't show a mob in a chunk that
+     * doesn't tick its entities yet, which a plot that stopped waiting for its chunks can place in.
+     */
     private Set<UUID> placeMobs(ServerLevel level, Piece piece, StructurePlaceSettings settings, List<StructureTemplate.StructureEntityInfo> mobs) {
-        AABB around = AABB.of(piece.box()).inflate(1);
-        Set<UUID> before = new HashSet<>();
-        level.getEntitiesOfClass(Mob.class, around).forEach(mob -> before.add(mob.getUUID()));
         // Not quietly: it places no blocks, and an item lying in a template is one of its entities.
-        only(mobs).placeInWorld(level, piece.offset(), piece.offset(), settings.setIgnoreEntities(false), RandomSource.create(piece.seed()), FLAGS);
+        List<Mob> joined = EditMobs.joinedDuring(() -> only(mobs).placeInWorld(level, piece.offset(), piece.offset(), settings.setIgnoreEntities(false),
+                RandomSource.create(piece.seed()), FLAGS));
         Set<UUID> placed = new HashSet<>();
-        for (Mob mob : level.getEntitiesOfClass(Mob.class, around)) {
-            if (!before.contains(mob.getUUID())) {
-                placedBy.put(mob.getUUID(), piece);
-                placed.add(mob.getUUID());
-            }
+        for (Mob mob : joined) {
+            placedBy.put(mob.getUUID(), piece);
+            placedMobs.put(mob.getUUID(), mob);
+            placed.add(mob.getUUID());
         }
         return placed;
     }
@@ -1074,8 +1077,18 @@ public final class PlacedStructure {
         return out;
     }
 
+    /** The mobs in the area: those the level shows, and those placed with the structure it doesn't show yet. */
     private List<Mob> mobs(ServerLevel level) {
-        return level.getEntitiesOfClass(Mob.class, AABB.of(area), Mob::isAlive);
+        List<Mob> here = new ArrayList<>(level.getEntitiesOfClass(Mob.class, AABB.of(area), Mob::isAlive));
+        Set<UUID> shown = new HashSet<>();
+        here.forEach(mob -> shown.add(mob.getUUID()));
+        for (Mob mob : placedMobs.values()) {
+            // One unloaded with its chunk is removed, and comes back as another, which the level shows.
+            if (!mob.isRemoved() && mob.isAlive() && !shown.contains(mob.getUUID())) {
+                here.add(mob);
+            }
+        }
+        return here;
     }
 
     /** Where a mob stands in its piece's template: the piece that placed it, or for one added since, the last piece whose box holds it. */

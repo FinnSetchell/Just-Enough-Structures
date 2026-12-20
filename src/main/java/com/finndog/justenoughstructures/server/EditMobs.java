@@ -1,6 +1,7 @@
 package com.finndog.justenoughstructures.server;
 
 import com.finndog.justenoughstructures.JustEnoughStructures;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import java.util.function.Predicate;
@@ -41,6 +42,8 @@ public final class EditMobs {
     private static boolean placing;
     /** Set while the edit dimension ticks its blocks and entities, from EditTicksMixin. */
     private static boolean ticking;
+    /** The mobs the edit dimension took while JES placed something, while it notes them ({@link #joinedDuring}). */
+    private static List<Mob> joined;
 
     private EditMobs() {
     }
@@ -52,6 +55,26 @@ public final class EditMobs {
             place.run();
         } finally {
             placing = false;
+        }
+    }
+
+    /** Runs {@code place}, inside {@link #placing}, and gives back the mobs the edit dimension took meanwhile. */
+    static List<Mob> joinedDuring(Runnable place) {
+        List<Mob> was = joined;
+        List<Mob> now = new ArrayList<>();
+        joined = now;
+        try {
+            place.run();
+        } finally {
+            joined = was;
+        }
+        return now;
+    }
+
+    /** The level took an entity, as EditMobsMixin sees addEntity give back true: noted for {@link #joinedDuring} if it's a mob JES placed in the edit dimension. */
+    public static void joined(Entity entity, Level level) {
+        if (joined != null && placing && entity instanceof Mob mob && level.dimension().equals(EditPlots.LEVEL)) {
+            joined.add(mob);
         }
     }
 
