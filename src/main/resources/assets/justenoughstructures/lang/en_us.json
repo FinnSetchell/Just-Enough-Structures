@@ -1108,6 +1108,8 @@
   "screen.justenoughstructures.error.interrupted": "Interrupted",
   "screen.justenoughstructures.error.unknown_structure": "Unknown structure %s",
   "screen.justenoughstructures.error.nowhere_to_generate": "It didn't find anywhere to generate on any terrain",
+  "screen.justenoughstructures.error.missing_template": "Its mod is missing the file it's built from: %s",
+  "screen.justenoughstructures.error.never_starts": "Its mod never lets it start. It may be turned off in that mod's settings",
   "screen.justenoughstructures.error.crashed": "It crashed while generating: %s",
   "screen.justenoughstructures.error.too_wide": "It's %s chunks across, over the limit of %s",
   "screen.justenoughstructures.error.too_big": "It's %s x %s x %s blocks, too big to show",

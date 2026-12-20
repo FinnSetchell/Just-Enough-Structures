@@ -143,6 +143,16 @@ public final class JesGameTests {
         CaptureTests.gridStructuresFindTheirChunks(helper);
     }
 
+    @GameTest(template = EMPTY_STRUCTURE)
+    public void turnedOffStructuresSaySo(GameTestHelper helper) {
+        CaptureTests.turnedOffStructuresSaySo(helper);
+    }
+
+    @GameTest(template = EMPTY_STRUCTURE)
+    public void missingTemplatesAreNamed(GameTestHelper helper) {
+        CaptureTests.missingTemplatesAreNamed(helper);
+    }
+
     @GameTest(template = EMPTY_STRUCTURE, timeoutTicks = 1200)
     public void capturesLeaveFewPiecesLoaded(GameTestHelper helper) {
         CaptureTests.capturesLeaveFewPiecesLoaded(helper);

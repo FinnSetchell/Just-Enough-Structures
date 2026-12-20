@@ -11,6 +11,7 @@
     "HeldLoadsMixin",
     "IntegratedOnlyMixin",
     "LegacyRandomSourceMixin",
+    "MissingTemplatesMixin",
     "NearMiddleRegionMixin",
     "QuietProgressMixin",
     "RefusedTeleportsMixin",

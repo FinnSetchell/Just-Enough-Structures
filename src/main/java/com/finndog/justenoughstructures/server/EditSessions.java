@@ -921,7 +921,9 @@ public final class EditSessions {
             return;
         }
         if (capture == null || capture.layout() == null) {
-            String why = capture == null || capture.result() == null ? "" : capture.result().error();
+            // The reason as a translation, so each player reads it in their own language.
+            Component why = capture == null || capture.result() == null || capture.result().reason() == null ? Component.empty() : capture.result().reason();
+            JustEnoughStructures.LOGGER.info("Couldn't place {} in structure edit plot {}: {}", structure, plot.index, why.getString());
             tellPlot(server, plot, Component.translatableWithFallback(KEYS + "not_placed",
                     "%s couldn't be placed here: %s", structure.toString(), why));
             return;

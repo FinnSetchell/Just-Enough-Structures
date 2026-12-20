@@ -87,4 +87,19 @@ public final class StartRules {
     public static boolean onMineCellsGrid(Structure.GenerationContext context) {
         return Math.abs(Math.floorMod(Levels.chunkX(context.chunkPos()), 64)) == 32 && Math.floorMod(Levels.chunkZ(context.chunkPos()), 16) == 0;
     }
+
+    /** Reads the ground under the chunk and refuses, as a structure that finds no ground it likes. */
+    public static boolean noGroundLiked(Structure.GenerationContext context) {
+        context.chunkGenerator().getBaseColumn(context.chunkPos().getMinBlockX(), context.chunkPos().getMinBlockZ(),
+                context.heightAccessor(), context.randomState());
+        return false;
+    }
+
+    /**
+     * Never starts, without looking at anything, as a structure its mod has turned off: YUNG's Better
+     * Dungeons' small Nether dungeon returns no start first thing when its setting is off.
+     */
+    public static boolean never(Structure.GenerationContext context) {
+        return false;
+    }
 }

@@ -26,6 +26,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.BooleanSupplier;
 import java.util.function.Function;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
@@ -386,7 +387,11 @@ public final class StructureCapture {
      */
     static void tick() {
         CaptureContext context = CaptureContext.current();
-        if (context != null && context.overTime()) {
+        if (context == null) {
+            return;
+        }
+        context.read();
+        if (context.overTime()) {
             throw new TookTooLong();
         }
     }
@@ -480,7 +485,23 @@ public final class StructureCapture {
             }
             attempts.add(Component.translatable("screen.justenoughstructures.attempt.biome_edges"));
         }
-        return CaptureResult.failure(Component.translatable("screen.justenoughstructures.error.nowhere_to_generate"), attempts, elapsed(started));
+        return CaptureResult.failure(nowhere(CaptureContext.current()), attempts, elapsed(started));
+    }
+
+    /**
+     * Why a structure found nowhere to generate: the files its pieces are built from are missing, its
+     * code refused every place without looking at any (as a structure its mod's settings turn off
+     * does), or it found no ground it liked.
+     */
+    private static Component nowhere(CaptureContext context) {
+        if (!context.missing.isEmpty()) {
+            return Component.translatable("screen.justenoughstructures.error.missing_template",
+                    String.join(", ", context.missing.stream().map(ResourceLocation::toString).toList()));
+        }
+        if (context.refusedUnseen()) {
+            return Component.translatable("screen.justenoughstructures.error.never_starts");
+        }
+        return Component.translatable("screen.justenoughstructures.error.nowhere_to_generate");
     }
 
     /** Tries places in turn, within limits. Returns how the first that started went, or null if none started or built anything. */
@@ -617,9 +638,28 @@ public final class StructureCapture {
         }
     }
 
-    /** Lays the structure out at the place's chunk, as the place command does, building nothing yet. */
+    /**
+     * Lays the structure out at the place's chunk, as the place command does, building nothing yet.
+     * Notes whether it started, and how often its code read the terrain or a biome while it looked.
+     */
     private static StructureStart start(MinecraftServer server, Holder<Structure> holder, ServerLevel level, SandboxChunkGenerator generator,
                                         BiomeSource biomeSource, Place place) {
+        CaptureContext context = CaptureContext.current();
+        context.finding(true);
+        try {
+            StructureStart start = generate(server, holder, level, generator, biomeSource, place, biome -> {
+                context.read();
+                return true;
+            });
+            context.started |= start.isValid();
+            return start;
+        } finally {
+            context.finding(false);
+        }
+    }
+
+    private static StructureStart generate(MinecraftServer server, Holder<Structure> holder, ServerLevel level, SandboxChunkGenerator generator,
+                                           BiomeSource biomeSource, Place place, Predicate<Holder<Biome>> anyBiome) {
         Structure structure = holder.value();
         RandomState randomState = place.climate() != null ? place.climate() : level.getChunkSource().randomState();
         long seed = place.seed();
@@ -628,13 +668,13 @@ public final class StructureCapture {
         /*// From 26.3 a structure reads the climate through a sampler of its own, made as the place command makes it.
         return structure.generate(holder, level.dimension(), server.registryAccess(), generator, biomeSource,
                 randomState.createClimateSampler(net.minecraft.world.level.levelgen.densityfunction.SamplerContext.EMPTY_UNCACHED),
-                randomState, server.getStructureManager(), seed, chunk, 0, level, b -> true);
+                randomState, server.getStructureManager(), seed, chunk, 0, level, anyBiome);
         *///?} else if >=1.21.11 {
         /*return structure.generate(holder, level.dimension(), server.registryAccess(), generator, biomeSource,
-                randomState, server.getStructureManager(), seed, chunk, 0, level, b -> true);
+                randomState, server.getStructureManager(), seed, chunk, 0, level, anyBiome);
         *///?} else {
         return structure.generate(server.registryAccess(), generator, biomeSource,
-                randomState, server.getStructureManager(), seed, chunk, 0, level, b -> true);
+                randomState, server.getStructureManager(), seed, chunk, 0, level, anyBiome);
         //?}
     }
 
@@ -726,6 +766,9 @@ public final class StructureCapture {
                 recorded.touched(), templates(start, level.getStructureManager()));
         if (snapshot == null) {
             attempts.add(Component.translatable("screen.justenoughstructures.attempt.placed_nothing", terrain.name()));
+            for (StructurePiece piece : start.getPieces()) {
+                PieceTemplates.missing(piece, level.getStructureManager(), CaptureContext.current().missing::add);
+            }
             return null;
         }
         attempts.add(Component.translatable("screen.justenoughstructures.attempt.blocks", terrain.name(), snapshot.blockCount()));

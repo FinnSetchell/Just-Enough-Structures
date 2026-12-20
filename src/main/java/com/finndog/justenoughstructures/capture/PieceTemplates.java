@@ -5,6 +5,8 @@ import com.finndog.justenoughstructures.mixin.SinglePoolElementAccessor;
 import com.finndog.justenoughstructures.mixin.TemplateStructurePieceAccessor;
 import java.util.Optional;
 import java.util.function.BiConsumer;
+import java.util.function.Consumer;
+import net.minecraft.core.Vec3i;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.level.levelgen.structure.PoolElementStructurePiece;
 import net.minecraft.world.level.levelgen.structure.StructurePiece;
@@ -35,6 +37,35 @@ final class PieceTemplates {
             return true;
         }
         return piece instanceof PoolElementStructurePiece pool && each(pool.getElement(), manager, found);
+    }
+
+    /**
+     * Gives {@code found} each template the piece is made from that has no file. A missing file reads
+     * as no template the first time and, once the game has made an empty one in its place, as one of
+     * no size.
+     */
+    static void missing(StructurePiece piece, StructureTemplateManager manager, Consumer<ResourceLocation> found) {
+        if (piece instanceof TemplateStructurePiece templatePiece) {
+            missing(((TemplateStructurePieceAccessor) templatePiece).justenoughstructures$templateLocation(), manager, found);
+        } else if (piece instanceof PoolElementStructurePiece pool) {
+            missing(pool.getElement(), manager, found);
+        }
+    }
+
+    private static void missing(StructurePoolElement element, StructureTemplateManager manager, Consumer<ResourceLocation> found) {
+        if (element instanceof SinglePoolElement single) {
+            ((SinglePoolElementAccessor) single).justenoughstructures$template().left().ifPresent(id -> missing(id, manager, found));
+        } else if (element instanceof ListPoolElement list) {
+            for (StructurePoolElement inner : ((ListPoolElementAccessor) list).justenoughstructures$elements()) {
+                missing(inner, manager, found);
+            }
+        }
+    }
+
+    private static void missing(ResourceLocation id, StructureTemplateManager manager, Consumer<ResourceLocation> found) {
+        if (id != null && manager.get(id).map(template -> template.getSize().equals(Vec3i.ZERO)).orElse(true)) {
+            found.accept(id);
+        }
     }
 
     /** A list element places all of its elements at the same spot. */

@@ -778,10 +778,37 @@ public final class CaptureTests {
         helper.succeed();
     }
 
+    /** A structure whose code never lets it start without looking at anything, as one its mod turned off, says it may be turned off. */
+    public static void turnedOffStructuresSaySo(GameTestHelper helper) {
+        CaptureResult result = withRule(helper, "igloo", StartRules::never);
+        helper.assertFalse(result.succeeded(), "a structure that never starts shouldn't capture");
+        helper.assertTrue(key(result).equals("screen.justenoughstructures.error.never_starts"), "it should say it may be turned off, but said " + key(result));
+        // One that looks at the ground before refusing found none it liked, and says that.
+        CaptureResult looked = withRule(helper, "nether_fossil", StartRules::noGroundLiked);
+        helper.assertTrue(key(looked).equals("screen.justenoughstructures.error.nowhere_to_generate"),
+                "one that looked at the ground should say it found nowhere, but said " + key(looked));
+        helper.succeed();
+    }
+
+    /** A structure whose templates are missing, like Ad Astra's venus bullet, names them. */
+    public static void missingTemplatesAreNamed(GameTestHelper helper) {
+        ResourceLocation id = Ids.of("minecraft", "pillager_outpost");
+        CaptureResult result = MissingTemplates.with("minecraft:pillager_outpost/", () -> StructureCapture.capture(helper.getLevel().getServer(), id, SEED));
+        helper.assertFalse(result.succeeded(), "a structure with no templates shouldn't capture");
+        helper.assertTrue(key(result).equals("screen.justenoughstructures.error.missing_template")
+                        && result.error().contains("minecraft:pillager_outpost/base_plate"),
+                "it should name its missing template, but said " + key(result) + ": " + result.error());
+        helper.succeed();
+    }
+
     private static CaptureResult withRule(GameTestHelper helper, String name, StartRules.Rule rule) {
         MinecraftServer server = helper.getLevel().getServer();
         ResourceLocation id = Ids.of("minecraft", name);
         Structure structure = Regs.value(server.registryAccess().registryOrThrow(Registries.STRUCTURE), id);
         return StartRules.with(structure, rule, () -> StructureCapture.capture(server, id, SEED));
+    }
+
+    private static String key(CaptureResult result) {
+        return result.reason() != null && result.reason().getContents() instanceof TranslatableContents t ? t.getKey() : String.valueOf(result.reason());
     }
 }
