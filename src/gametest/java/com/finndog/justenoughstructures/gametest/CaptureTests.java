@@ -771,6 +771,13 @@ public final class CaptureTests {
         helper.succeed();
     }
 
+    /** A structure that only starts in chunks on a grid, like Mine Cells' promenade wall, is found a chunk on it. */
+    public static void gridStructuresFindTheirChunks(GameTestHelper helper) {
+        CaptureResult result = withRule(helper, "igloo", StartRules::onMineCellsGrid);
+        helper.assertTrue(result.succeeded(), "a structure on a chunk grid should capture, but: " + result.error() + " " + attempts(result));
+        helper.succeed();
+    }
+
     private static CaptureResult withRule(GameTestHelper helper, String name, StartRules.Rule rule) {
         MinecraftServer server = helper.getLevel().getServer();
         ResourceLocation id = Ids.of("minecraft", name);

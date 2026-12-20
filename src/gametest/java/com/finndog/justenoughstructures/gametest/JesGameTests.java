@@ -138,6 +138,11 @@ public final class JesGameTests {
         CaptureTests.hangingStructuresFindTheNetherRoof(helper);
     }
 
+    @GameTest(template = EMPTY_STRUCTURE)
+    public void gridStructuresFindTheirChunks(GameTestHelper helper) {
+        CaptureTests.gridStructuresFindTheirChunks(helper);
+    }
+
     @GameTest(template = EMPTY_STRUCTURE, timeoutTicks = 1200)
     public void capturesLeaveFewPiecesLoaded(GameTestHelper helper) {
         CaptureTests.capturesLeaveFewPiecesLoaded(helper);

@@ -77,4 +77,14 @@ public final class StartRules {
         }
         return air >= HANGING_HEIGHT * 0.6;
     }
+
+    /**
+     * Starts only in chunks on a grid, as Mine Cells' promenade wall does (minecells 2.0.0,
+     * GridBasedStructure.canSpawn for promenade_wall_x): chunk x 32 more than a multiple of 64 and chunk
+     * z a multiple of 16. Its prison's grid (both 8 more than a multiple of 16) isn't used here, as two
+     * of the random spots a capture of the test's structure tries are on it.
+     */
+    public static boolean onMineCellsGrid(Structure.GenerationContext context) {
+        return Math.abs(Math.floorMod(Levels.chunkX(context.chunkPos()), 64)) == 32 && Math.floorMod(Levels.chunkZ(context.chunkPos()), 16) == 0;
+    }
 }

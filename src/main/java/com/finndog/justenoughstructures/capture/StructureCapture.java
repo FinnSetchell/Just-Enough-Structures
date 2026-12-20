@@ -462,6 +462,13 @@ public final class StructureCapture {
             return found;
         }
         attempts.add(Component.translatable("screen.justenoughstructures.attempt.other_places"));
+        // Some only start in chunks on a grid of their own, like Mine Cells' prison, and none of the
+        // spots above may be on it. A start refused there costs almost nothing.
+        found = tryPlaces(server, structureId, holder.get(), CapturePlaces.gridPlaces(terrains.get(0), seed, dimension), attempts, started);
+        if (found != null) {
+            return found;
+        }
+        attempts.add(Component.translatable("screen.justenoughstructures.attempt.grid"));
         // Some only start where their biome meets another, like Integrated Villages' pirate village,
         // which wants land in sight of its sea. The sandbox has one biome all over, so spots like that
         // are looked for in the dimension's own biome layout, and the structure sees that layout.

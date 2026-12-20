@@ -47,6 +47,9 @@ final class CapturePlaces {
     private static final int EDGE_SPOTS = 24;
     private static final int EDGE_RINGS = 48;
     private static final int EDGE_STEP = 2;
+    /** Chunks apart, and how far out, on the grid of chunks tried for structures that only start in some. */
+    private static final int GRID_STEP = 8;
+    private static final int GRID_SIZE = 64;
     /** Climates made for worlds that have none, by dimension, and the server they belong to. */
     private static final Map<ResourceKey<Level>, RandomState> CLIMATES = new HashMap<>();
     private static WeakReference<MinecraftServer> climatesFor = new WeakReference<>(null);
@@ -115,6 +118,23 @@ final class CapturePlaces {
         }
         for (SandboxTerrain terrain : terrains.subList(1, terrains.size())) {
             addSpots(out, terrain, seed, dimension);
+        }
+        return out;
+    }
+
+    /**
+     * Chunks on a grid every 8 chunks, 64 across, for structures that only start in some chunks and
+     * pick their own spots, like Mine Cells' prison, which wants chunk x and z each 8 more than a
+     * multiple of 16. Chunk 0, 0 has been tried already.
+     */
+    static List<Place> gridPlaces(SandboxTerrain terrain, long seed, ServerLevel dimension) {
+        List<Place> out = new ArrayList<>();
+        for (int x = 0; x < GRID_SIZE; x += GRID_STEP) {
+            for (int z = 0; z < GRID_SIZE; z += GRID_STEP) {
+                if (x != 0 || z != 0) {
+                    out.add(new Place(terrain, null, new ChunkPos(x, z), seed, dimension));
+                }
+            }
         }
         return out;
     }
