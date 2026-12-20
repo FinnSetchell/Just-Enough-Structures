@@ -795,9 +795,12 @@ public final class CaptureTests {
         ResourceLocation id = Ids.of("minecraft", "pillager_outpost");
         CaptureResult result = MissingTemplates.with("minecraft:pillager_outpost/", () -> StructureCapture.capture(helper.getLevel().getServer(), id, SEED));
         helper.assertFalse(result.succeeded(), "a structure with no templates shouldn't capture");
+        // Read from the message's argument: a server without JES's language file gives only the key as text.
+        String named = result.reason() != null && result.reason().getContents() instanceof TranslatableContents t && t.getArgs().length > 0
+                ? String.valueOf(t.getArgs()[0]) : "";
         helper.assertTrue(key(result).equals("screen.justenoughstructures.error.missing_template")
-                        && result.error().contains("minecraft:pillager_outpost/base_plate"),
-                "it should name its missing template, but said " + key(result) + ": " + result.error());
+                        && named.contains("minecraft:pillager_outpost/base_plate"),
+                "it should name its missing template, but said " + key(result) + ": " + named);
         helper.succeed();
     }
 

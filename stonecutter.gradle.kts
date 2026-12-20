@@ -219,7 +219,8 @@ stonecutter parameters {
             replace("import net.minecraft.world.level.NoiseColumn;", "import net.minecraft.world.level.levelgen.NoiseColumn;")
             replace("public int getBaseHeight(int x, int z,", "public int getFirstFreeHeight(int x, int z,")
             replace("RandomState.create(Regs.getter(", "RandomState.createForTesting(Regs.getter(")
-            replace("seed, chunk, 0, level, b -> true)", "seed, chunk, level, b -> true)")
+            replace("seed, chunk, 0, level, anyBiome)", "seed, chunk, level, anyBiome)")
+            replace("context.started |= start.isValid();", "context.started |= start != null;")
             replace("place).isValid();", "place) != null;")
             replace("if (!start.isValid()) {", "if (start == null) {")
             // In the game tests: Fabric's screen and HUD hooks read the mouse from the graphics too, the
