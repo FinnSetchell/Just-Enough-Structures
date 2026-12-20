@@ -2294,6 +2294,11 @@ public final class JesGameTests {
         EditInertTests.editTemplateEntitiesStayAsPlaced(helper);
     }
 
+    @GameTest(template = EMPTY_STRUCTURE, batch = "edit_inert_unseen_mobs", timeoutTicks = 1800)
+    public void editMobsPlacedUnseenCountAsPlaced(GameTestHelper helper) {
+        EditInertTests.editMobsPlacedUnseenCountAsPlaced(helper);
+    }
+
     @GameTest(template = EMPTY_STRUCTURE, batch = "edit_inert_cave_air", timeoutTicks = 1800)
     public void editLeftoverCaveAirIsNoChange(GameTestHelper helper) {
         EditInertTests.editLeftoverCaveAirIsNoChange(helper);

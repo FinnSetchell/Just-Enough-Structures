@@ -6,6 +6,7 @@ import com.finndog.justenoughstructures.Ids;
 import com.finndog.justenoughstructures.Levels;
 import com.finndog.justenoughstructures.capture.EditLayout;
 import com.finndog.justenoughstructures.capture.StructureSnapshot;
+import com.finndog.justenoughstructures.gametest.mixin.EntityManagerAccessor;
 import com.finndog.justenoughstructures.mixin.StructureTemplateAccessor;
 import com.finndog.justenoughstructures.mixin.StructureTemplatePaletteAccessor;
 import com.finndog.justenoughstructures.server.EditCopies;
@@ -22,7 +23,10 @@ import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.decoration.ItemFrame;
+import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.Mirror;
@@ -31,6 +35,8 @@ import net.minecraft.world.level.block.Rotation;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.block.state.properties.RailShape;
+import net.minecraft.world.level.entity.PersistentEntitySectionManager;
+import net.minecraft.world.level.entity.Visibility;
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
@@ -163,6 +169,52 @@ public final class EditInertTests {
                         return false;
                     }
                     check(frames(plot, made[0]) == 1, "the item frame JES placed in front of a structure void ticked and dropped");
+                    return true;
+                }), () -> { });
+    }
+
+    /**
+     * A mob a template brings counts as placed where the level can't show it yet. A plot places its
+     * structure once its chunks tick their entities, or when it stops waiting for them, as a big
+     * structure's can take longer. The game hides the entities of a chunk that isn't ready from every
+     * search, so a mob placed there turns up in the level a moment later, and isn't a mob someone added.
+     * How long a chunk takes can't be counted on here, so the test hides one and shows it again as the
+     * game does.
+     */
+    public static void editMobsPlacedUnseenCountAsPlaced(GameTestHelper helper) {
+        CompoundTag villager = new CompoundTag();
+        villager.putString("id", "minecraft:villager");
+        StructureTemplate template = template(new Vec3i(1, 2, 1), List.of(block(0, 0, 0, Blocks.STONE.defaultBlockState(), null)),
+                List.of(new StructureTemplate.StructureEntityInfo(new Vec3(0.5, 1, 0.5), new BlockPos(0, 1, 0), villager)));
+        EditDataTests.play(helper, List.of(
+                plot -> {
+                    ServerLevel level = plot.level();
+                    PlacedStructure laid = layAbove(plot, template);
+                    BlockPos at = laid.pieces().get(0).offset();
+                    AABB around = new AABB(at).inflate(4);
+                    if (!level.isPositionEntityTicking(at)) {
+                        return false;
+                    }
+                    PersistentEntitySectionManager<Entity> entities = ((EntityManagerAccessor) level).jesTest$entityManager();
+                    ChunkPos chunk = new ChunkPos(at.getX() >> 4, at.getZ() >> 4);
+                    int hidden;
+                    int unseen;
+                    entities.updateChunkStatus(chunk, Visibility.HIDDEN);
+                    try {
+                        place(plot, laid);
+                        hidden = level.getEntitiesOfClass(Mob.class, around).size();
+                        unseen = laid.mobChanges(level).size();
+                    } finally {
+                        entities.updateChunkStatus(chunk, Visibility.TICKING);
+                    }
+                    check(hidden == 0, "the level showed the villager as it was placed, so this doesn't test one it can't show yet");
+                    check(unseen == 0, unseen + " mob changes while the level couldn't show the villager placed");
+                    check(level.getEntitiesOfClass(Mob.class, around).size() == 1, "the villager placed didn't turn up once its chunk showed its entities");
+                    List<PlacedStructure.MobChange> mobs = laid.mobChanges(level);
+                    check(mobs.isEmpty(), mobs.size() + " mob changes once the villager placed turned up: "
+                            + mobs.stream().map(mob -> (mob.added() ? "added " : "gone ") + mob.type()).toList());
+                    level.getEntitiesOfClass(Mob.class, around).forEach(Entity::discard);
+                    check(laid.mobChanges(level).size() == 1, "taking the villager out isn't one mob change: " + laid.mobChanges(level));
                     return true;
                 }), () -> { });
     }
