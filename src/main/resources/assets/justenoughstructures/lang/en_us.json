@@ -131,6 +131,7 @@
   "screen.justenoughstructures.terrain.high_land": "High ground",
   "screen.justenoughstructures.terrain.cave": "Cave",
   "screen.justenoughstructures.terrain.nether_cave": "Cave in netherrack",
+  "screen.justenoughstructures.terrain.nether_cavern": "Under the Nether's roof",
 
   "_comment.loot_tab": "Loot tab",
   "screen.justenoughstructures.tab.loot": "Loot",

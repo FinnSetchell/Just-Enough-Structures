@@ -1,0 +1,80 @@
+package com.finndog.justenoughstructures.gametest;
+
+import com.finndog.justenoughstructures.Levels;
+import java.util.function.Supplier;
+import net.minecraft.world.level.NoiseColumn;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.chunk.ChunkGenerator;
+import net.minecraft.world.level.levelgen.structure.Structure;
+
+/**
+ * Stand-ins for other mods' rules on where a structure may start, put on a vanilla structure for one
+ * capture on this thread only, through {@code StartRulesMixin}. Each copies what the mod's code checks,
+ * as read in its jar, and refuses the start where the mod would.
+ */
+public final class StartRules {
+    /** Where a structure may start. */
+    public interface Rule {
+        boolean allows(Structure.GenerationContext context);
+    }
+
+    private record On(Structure structure, Rule rule) {
+    }
+
+    private static final ThreadLocal<On> ON = new ThreadLocal<>();
+    /** The height of the template the ceiling rule hangs, and the lowest its bottom may go, as the hanging spire's min_y_allowed. */
+    private static final int HANGING_HEIGHT = 24;
+    private static final int LOWEST_HANGING = 40;
+
+    private StartRules() {
+    }
+
+    /** Runs {@code action} with {@code structure} starting only where {@code rule} allows, on this thread. */
+    public static <T> T with(Structure structure, Rule rule, Supplier<T> action) {
+        ON.set(new On(structure, rule));
+        try {
+            return action.get();
+        } finally {
+            ON.remove();
+        }
+    }
+
+    /** Whether the rule on this thread refuses {@code structure} a start here. */
+    public static boolean refuses(Structure structure, Structure.GenerationContext context) {
+        On on = ON.get();
+        return on != null && on.structure() == structure && !on.rule().allows(context);
+    }
+
+    /**
+     * Hangs from a roof, as Better Nether's ghast hive does through BCLib's TemplateStructure with
+     * "ceil" placement (bclib 3.0.18): down the column from four below the generator's top, the first
+     * plain air under a solid block, at least the template's height above sea level, with air for most
+     * of the template's height under it. Moog's Nether Structures' hanging spire (MSL 4.1.1,
+     * GeneralUtils.getCeilingTop) also wants all of it above its min_y_allowed of 40.
+     */
+    public static boolean underHighRoof(Structure.GenerationContext context) {
+        ChunkGenerator generator = context.chunkGenerator();
+        NoiseColumn column = generator.getBaseColumn(context.chunkPos().getMinBlockX(), context.chunkPos().getMinBlockZ(),
+                context.heightAccessor(), context.randomState());
+        int lowest = generator.getSeaLevel() + HANGING_HEIGHT;
+        int top = generator.getMinY() + generator.getGenDepth() - 4;
+        int y = top - 1;
+        BlockState state = column.getBlock(y + 1);
+        for (; y < top && y >= lowest; y--) {
+            BlockState above = state;
+            state = column.getBlock(y);
+            if (state.is(Blocks.AIR) && !above.isAir()) {
+                break;
+            }
+        }
+        if (y >= top || y < lowest || y - HANGING_HEIGHT + 1 < LOWEST_HANGING) {
+            return false;
+        }
+        int air = 0;
+        for (int i = y; i > y - HANGING_HEIGHT; i--) {
+            air += column.getBlock(i).isAir() ? 1 : 0;
+        }
+        return air >= HANGING_HEIGHT * 0.6;
+    }
+}

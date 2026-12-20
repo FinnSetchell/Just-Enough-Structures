@@ -4,9 +4,11 @@ import com.finndog.justenoughstructures.Ids;
 import com.finndog.justenoughstructures.JesLog;
 import com.finndog.justenoughstructures.JustEnoughStructures;
 import com.finndog.justenoughstructures.Nbt;
+import com.finndog.justenoughstructures.Regs;
 import com.finndog.justenoughstructures.capture.CaptureResult;
 import com.finndog.justenoughstructures.capture.LevelRandom;
 import com.finndog.justenoughstructures.capture.LoadedPieces;
+import com.finndog.justenoughstructures.capture.SandboxTerrain;
 import com.finndog.justenoughstructures.capture.SpawnerPools;
 import com.finndog.justenoughstructures.capture.StructureCapture;
 import com.finndog.justenoughstructures.capture.StructureSnapshot;
@@ -755,5 +757,24 @@ public final class CaptureTests {
         CaptureResult result = StructureCapture.capture(helper.getLevel().getServer(), Ids.of("justenoughstructures", "does_not_exist"), SEED);
         helper.assertFalse(result.succeeded(), "an unknown structure should not capture");
         helper.succeed();
+    }
+
+    /**
+     * A structure that hangs from the Nether's roof, like Better Nether's ghast hive and Moog's Nether
+     * Structures' hanging spire, is built under the high roof terrain. Stands in with the Nether fossil
+     * starting only where their code would (StartRules.underHighRoof).
+     */
+    public static void hangingStructuresFindTheNetherRoof(GameTestHelper helper) {
+        CaptureResult result = withRule(helper, "nether_fossil", StartRules::underHighRoof);
+        helper.assertTrue(result.succeeded(), "a structure hanging from the roof should capture, but: " + result.error() + " " + attempts(result));
+        helper.assertTrue(result.snapshot().terrain() == SandboxTerrain.NETHER_CAVERN, "it should hang under the high roof, but was on " + result.snapshot().terrain());
+        helper.succeed();
+    }
+
+    private static CaptureResult withRule(GameTestHelper helper, String name, StartRules.Rule rule) {
+        MinecraftServer server = helper.getLevel().getServer();
+        ResourceLocation id = Ids.of("minecraft", name);
+        Structure structure = Regs.value(server.registryAccess().registryOrThrow(Registries.STRUCTURE), id);
+        return StartRules.with(structure, rule, () -> StructureCapture.capture(server, id, SEED));
     }
 }

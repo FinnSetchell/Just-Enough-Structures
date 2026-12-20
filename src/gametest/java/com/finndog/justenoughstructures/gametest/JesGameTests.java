@@ -133,6 +133,11 @@ public final class JesGameTests {
         CaptureTests.unknownStructureFailsCleanly(helper);
     }
 
+    @GameTest(template = EMPTY_STRUCTURE)
+    public void hangingStructuresFindTheNetherRoof(GameTestHelper helper) {
+        CaptureTests.hangingStructuresFindTheNetherRoof(helper);
+    }
+
     @GameTest(template = EMPTY_STRUCTURE, timeoutTicks = 1200)
     public void capturesLeaveFewPiecesLoaded(GameTestHelper helper) {
         CaptureTests.capturesLeaveFewPiecesLoaded(helper);

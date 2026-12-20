@@ -15,6 +15,7 @@
     "QuietProgressMixin",
     "RefusedTeleportsMixin",
     "RemovedLinksMixin",
+    "StartRulesMixin",
     "SwappedLootLoadMixin",
     "SwappedLootTickerMixin",
     "ThrowingNamesMixin",
