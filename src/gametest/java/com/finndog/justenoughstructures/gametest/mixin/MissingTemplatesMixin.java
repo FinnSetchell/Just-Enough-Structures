@@ -20,10 +20,20 @@ abstract class MissingTemplatesMixin {
         }
     }
 
+    //? if >=26.4 {
+    /*// From 26.4 the manager hands out one shared empty template for a missing file.
+    @Inject(method = "getOrEmpty", at = @At("HEAD"), cancellable = true)
+    private void jesTest$missingMade(ResourceLocation id, CallbackInfoReturnable<StructureTemplate> cir) {
+        if (MissingTemplates.missing(id)) {
+            cir.setReturnValue(StructureTemplate.EMPTY);
+        }
+    }
+    *///?} else {
     @Inject(method = "getOrCreate", at = @At("HEAD"), cancellable = true)
     private void jesTest$missingMade(ResourceLocation id, CallbackInfoReturnable<StructureTemplate> cir) {
         if (MissingTemplates.missing(id)) {
             cir.setReturnValue(new StructureTemplate());
         }
     }
+    //?}
 }
