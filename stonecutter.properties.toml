@@ -177,7 +177,9 @@ deps.ftb_json5 = "3.0.0"
 mod.mc_build = "1.21.11"
 mod.mc_compat = "[1.21.11,1.21.12)"
 # From 1.21.9 a pack declares a min-max range of formats; this covers resource packs (75) and data packs (94).
-mod.pack_format = "75-94"
+# It starts at 64 because a range from 65 up mustn't carry supported_formats for resource packs, while one
+# from below 82 must carry it for data packs: only a start below 65 satisfies both.
+mod.pack_format = "64-94"
 deps.forge_version = "61.2.6"
 deps.forge_min = "61"
 deps.mixinextras = ""

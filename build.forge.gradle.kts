@@ -27,10 +27,13 @@ base.archivesName = "${property("archives_base_name")}-forge-$mcBuild"
 fun has(mod: String) = !sc.properties.getOrNull<String>("deps.$mod").isNullOrEmpty()
 // deps.mixinextras is set only where Forge doesn't ship MixinExtras (1.21.1; see the jarjar plugin).
 val carriesMixinExtras = has("mixinextras")
-// For pack.mcmeta: one pack_format before 26.1. From 26.1 resource and data packs are numbered
-// separately, so it's a min-max range such as "84-101".
+// For pack.mcmeta: one pack_format before 1.21.9. From then a pack declares a min-max range of formats
+// such as "84-101". A range starting below 82 also reaches data pack formats from before ranges existed,
+// so the game asks for the old pack_format and supported_formats fields as well (1.21.11's range).
 val packFormats: String = prop("mod.pack_format").split("-").let {
-    if (it.size == 2) "\"min_format\": ${it[0]}, \"max_format\": ${it[1]}" else "\"pack_format\": ${it[0]}"
+    if (it.size != 2) "\"pack_format\": ${it[0]}"
+    else if (it[0].toInt() < 82) "\"pack_format\": ${it[0]}, \"supported_formats\": [${it[0]}, ${it[1]}], \"min_format\": ${it[0]}, \"max_format\": ${it[1]}"
+    else "\"min_format\": ${it[0]}, \"max_format\": ${it[1]}"
 }
 val withoutIntegrations = integrationsToLeaveOut(::has)
 
