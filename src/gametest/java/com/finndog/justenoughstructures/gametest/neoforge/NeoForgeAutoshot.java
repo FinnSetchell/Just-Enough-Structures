@@ -14,7 +14,6 @@ import net.neoforged.fml.ModLoader;
 import net.neoforged.fml.ModLoadingIssue;
 import net.neoforged.fml.i18n.FMLTranslations;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
-import net.neoforged.neoforge.client.event.RenderGuiEvent;
 import net.neoforged.neoforge.client.event.ScreenEvent;
 import net.neoforged.neoforge.client.gui.LoadingErrorScreen;
 import net.neoforged.neoforge.common.NeoForge;
@@ -42,7 +41,12 @@ final class NeoForgeAutoshot {
                 run.tick(mc);
             });
             NeoForge.EVENT_BUS.addListener((ScreenEvent.Render.Post event) -> run.afterScreen(ScriptRun.graphics(event)));
-            NeoForge.EVENT_BUS.addListener((RenderGuiEvent.Post event) -> run.afterHud(ScriptRun.graphics(event)));
+            // NeoForge 26.4.0.6-beta renamed RenderGuiEvent to RenderHudEvent.
+            //? if >=26.4 {
+            /*NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.client.event.RenderHudEvent.Post event) -> run.afterHud(ScriptRun.graphics(event)));
+            *///?} else {
+            NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.client.event.RenderGuiEvent.Post event) -> run.afterHud(ScriptRun.graphics(event)));
+            //?}
             return;
         }
         Gallery gallery = Gallery.fromProperties();
