@@ -110,6 +110,7 @@ public class JesScreen extends BackdropScreen implements Nav.Page {
     private boolean startOnFirstFound;
 
     private final Screen parent;
+    private Runnable afterClose = () -> {};
     private final StructureList list = new StructureList();
     private final StructurePreview preview = new StructurePreview();
     private final StructureViewport viewport = preview.viewport();
@@ -312,6 +313,12 @@ public class JesScreen extends BackdropScreen implements Nav.Page {
     @Override
     public void onClose() {
         minecraft.setScreen(parent);
+        afterClose.run();
+    }
+
+    /** Runs {@code action} each time closing has gone back to the parent, for a viewer that has to tidy up then. */
+    public void afterClose(Runnable action) {
+        afterClose = action;
     }
 
     // ------------------------------------------------------------------ setup

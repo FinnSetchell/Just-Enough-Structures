@@ -157,6 +157,11 @@ public final class FoundInRow {
      * row's loot table picked. False for a waiting row, which has none.
      */
     public static boolean open(FoundInRecipe recipe) {
+        return open(recipe, null);
+    }
+
+    /** As {@link #open(FoundInRecipe)}, running {@code afterClose}, if any, once the browser has gone back. */
+    public static boolean open(FoundInRecipe recipe, Runnable afterClose) {
         if (recipe.isWaiting()) {
             return false;
         }
@@ -165,6 +170,9 @@ public final class FoundInRow {
             JesScreen.open(parent, recipe.structure(), recipe.tables().iterator().next());
         } else {
             JesScreen.open(parent, recipe.structure());
+        }
+        if (afterClose != null && Minecraft.getInstance().screen instanceof JesScreen browser) {
+            browser.afterClose(afterClose);
         }
         return true;
     }
