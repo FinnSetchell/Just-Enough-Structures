@@ -107,6 +107,32 @@ public final class EditInertTests {
     }
 
     /**
+     * A block a template has data for keeps it as placed: the block entity JES makes for it isn't removed
+     * again as the data goes in, which a mod hears as the block going. Create's redstone link, told so,
+     * has the blocks around the one it hangs on look at it again, and drops off where that one isn't
+     * placed yet, as a block later in the template isn't. A comparator standing on stone stands in for it.
+     */
+    public static void editBlockDataRemovesNothing(GameTestHelper helper) {
+        CompoundTag data = new CompoundTag();
+        data.putInt("OutputSignal", 0);
+        // The comparator first, before the stone it stands on, as a template can keep a block before the one it hangs on.
+        List<StructureTemplate.StructureBlockInfo> blocks = List.of(block(0, 1, 0, Blocks.COMPARATOR.defaultBlockState(), data),
+                block(0, 0, 0, Blocks.STONE.defaultBlockState(), null));
+        StructureTemplate template = template(new Vec3i(1, 2, 1), blocks, List.of());
+        PlacedStructure[] made = {null};
+        EditDataTests.play(helper, List.of(
+                plot -> {
+                    RemovedLinks.watch(true);
+                    made[0] = placeAbove(plot, template);
+                    return true;
+                },
+                plot -> {
+                    checkUnchanged(plot, made[0], "a comparator placed before the stone it stands on");
+                    return true;
+                }), () -> RemovedLinks.watch(false));
+    }
+
+    /**
      * An entity a template brings, other than a mob, doesn't tick in the plot: an item frame hung in
      * front of a spot its template leaves empty (a structure void) is still there after the game would
      * have dropped it, and so it would be had another mod's code in its tick changed it.

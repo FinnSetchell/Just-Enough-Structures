@@ -2284,6 +2284,11 @@ public final class JesGameTests {
         EditInertTests.editLootChestsStayAsPlaced(helper);
     }
 
+    @GameTest(template = EMPTY_STRUCTURE, batch = "edit_inert_data", timeoutTicks = 1800)
+    public void editBlockDataRemovesNothing(GameTestHelper helper) {
+        EditInertTests.editBlockDataRemovesNothing(helper);
+    }
+
     @GameTest(template = EMPTY_STRUCTURE, batch = "edit_inert_entities", timeoutTicks = 1800)
     public void editTemplateEntitiesStayAsPlaced(GameTestHelper helper) {
         EditInertTests.editTemplateEntitiesStayAsPlaced(helper);
