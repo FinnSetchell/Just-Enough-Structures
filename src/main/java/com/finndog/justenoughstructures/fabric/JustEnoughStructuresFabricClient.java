@@ -43,7 +43,7 @@ public final class JustEnoughStructuresFabricClient implements ClientModInitiali
         //?}
         ScreenEvents.AFTER_INIT.register((client, screen, width, height) -> {
             ViewerButton.afterInit(screen, widget -> Screens.getButtons(screen).add(widget));
-            //? if >=26.1 {
+            //? if >=1.21.11 {
             /*ScreenMouseEvents.allowMouseClick(screen).register((s, click) -> !ViewerButton.takeClick(s, click.x(), click.y(), click.button()));
             *///?} else {
             ScreenMouseEvents.allowMouseClick(screen).register((s, mouseX, mouseY, button) -> !ViewerButton.takeClick(s, mouseX, mouseY, button));

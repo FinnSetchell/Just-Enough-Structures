@@ -85,7 +85,7 @@ public final class ViewerButton extends JesButton {
         if (button == null || button.screen != screen || !button.visible || !button.isMouseOver(mouseX, mouseY)) {
             return false;
         }
-        //? if >=26.1 {
+        //? if >=1.21.11 {
         /*return button.mouseClicked(new net.minecraft.client.input.MouseButtonEvent(mouseX, mouseY,
                 new net.minecraft.client.input.MouseButtonInfo(mouseButton, 0)), false);
         *///?} else {
