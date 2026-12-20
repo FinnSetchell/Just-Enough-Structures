@@ -120,12 +120,14 @@ final class NeoForgeClient {
             }
         });
         // The bar along the top while editing a structure, over the rest of the HUD.
+        // NeoForge 26.4.0.6-beta renamed RegisterGuiLayersEvent to RegisterHudLayersEvent.
+        //? if >=26.4 {
+        /*modBus.addListener((net.neoforged.neoforge.client.event.RegisterHudLayersEvent event) -> event.registerAboveAll(
+                com.finndog.justenoughstructures.JustEnoughStructures.id("edit_bar"), g -> EditBar.draw(Minecraft.getInstance(), g)));
+        *///?} else {
         modBus.addListener((net.neoforged.neoforge.client.event.RegisterGuiLayersEvent event) -> event.registerAboveAll(
-                //? if >=26.4 {
-                /*com.finndog.justenoughstructures.JustEnoughStructures.id("edit_bar"), g -> EditBar.draw(Minecraft.getInstance(), g)));
-                *///?} else {
                 com.finndog.justenoughstructures.JustEnoughStructures.id("edit_bar"), (g, delta) -> EditBar.draw(Minecraft.getInstance(), g)));
-                //?}
+        //?}
 
         //? if explorers_compass {
         if (ModList.get().isLoaded("explorerscompass")) {

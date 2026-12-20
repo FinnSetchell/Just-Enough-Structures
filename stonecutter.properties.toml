@@ -424,12 +424,12 @@ deps.rei = ""
 deps.explorers_compass = ""
 deps.ftbquests = ""
 
-# NeoForge's 26.4 builds are still betas.
+# NeoForge's 26.4 builds are still betas. 26.4.0.6-beta renamed the HUD layer event JES uses, so that is the oldest it runs on.
 [neoforge."26.4"]
 mod.mc_build = "26.4"
 mod.mc_compat = "[26.4,26.5)"
-deps.neoforge_version = "26.4.0.0-beta"
-deps.neoforge_min = "26.4.0.0-beta"
+deps.neoforge_version = "26.4.0.34-beta"
+deps.neoforge_min = "26.4.0.6-beta"
 deps.cloth_config = "26.4.162"
 # None of JEI, EMI, REI, Explorer's Compass and FTB Quests has a build for 26.4.
 deps.jei = ""
