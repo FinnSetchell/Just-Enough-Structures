@@ -40,6 +40,7 @@ import net.minecraft.core.registries.Registries;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.storage.loot.LootTable;
@@ -61,7 +62,8 @@ public final class JesServer {
     private static final Map<ResourceLocation, LootOdds> ODDS_CACHE = new ConcurrentHashMap<>();
     /** Odds still being rolled, with everyone waiting for each. Only touched on the server thread. */
     private static final Map<ResourceLocation, List<Consumer<LootOdds>>> ROLLING = new HashMap<>();
-    // Players who've opened the browser this session, so they have the mod and hear about a /reload.
+    // Players who've opened the browser or been in a structure edit plot this session, so they have the mod and
+    // hear about a /reload and changes to who can use Pack tools.
     private static final Set<UUID> BROWSING = ConcurrentHashMap.newKeySet();
 
     private JesServer() {
@@ -92,6 +94,27 @@ public final class JesServer {
     public static void tickEnded(MinecraftServer server) {
         SpareTime.tickEnded(server);
         EditSessions.tick(server);
+        tellEditors(server);
+    }
+
+    /**
+     * Tells anyone in the structure edit dimension who hasn't been told yet what {@link #sendSettings} says,
+     * as the chest and spawner popups there offer Pack tools without the browser ever being opened. They
+     * count as browsing from then on, so a /reload or a change to the rules reaches the popups too. Looked
+     * at each tick, not as they arrive, since on Fabric a player joining there is only known to have the
+     * mod a moment later.
+     */
+    private static void tellEditors(MinecraftServer server) {
+        ServerLevel level = EditPlots.level(server);
+        if (level == null) {
+            return;
+        }
+        for (ServerPlayer player : level.players()) {
+            if (!BROWSING.contains(player.getUUID()) && JesNetwork.canSend(player, JesNetwork.SETTINGS)) {
+                BROWSING.add(player.getUUID());
+                sendSettings(player, false, false);
+            }
+        }
     }
 
     /**
@@ -340,7 +363,7 @@ public final class JesServer {
         Locating.clear();
     }
 
-    /** Whether the player has opened the browser this session and is still in the game. */
+    /** Whether the player has opened the browser or been in an edit plot this session and is still in the game. */
     static boolean browsing(UUID player) {
         return BROWSING.contains(player);
     }
