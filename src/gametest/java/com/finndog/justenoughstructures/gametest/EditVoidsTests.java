@@ -8,6 +8,7 @@ import com.finndog.justenoughstructures.network.JesNetwork;
 import com.finndog.justenoughstructures.network.Messages;
 import com.finndog.justenoughstructures.server.EditPlots;
 import com.finndog.justenoughstructures.server.EditSessions;
+import com.finndog.justenoughstructures.server.JesServer;
 import com.finndog.justenoughstructures.server.ServerConfig;
 import java.util.ArrayList;
 import java.util.List;
@@ -51,6 +52,7 @@ public final class EditVoidsTests {
         JesNetwork.setServerCanSend((target, channel) -> target == player || canSendBefore.test(target, channel));
         Runnable after = () -> {
             EditSessions.leave(player);
+            JesServer.left(player);
             JesNetwork.setServerSender(senderBefore);
             JesNetwork.setServerCanSend(canSendBefore);
             ServerConfig.set(before);

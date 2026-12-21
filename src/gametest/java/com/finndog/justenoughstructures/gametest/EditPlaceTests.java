@@ -425,6 +425,7 @@ public final class EditPlaceTests {
         JesNetwork.setServerCanSend((target, channel) -> target == player || canSendBefore.test(target, channel));
         Runnable after = () -> {
             EditSessions.leave(player);
+            JesServer.left(player);
             JesNetwork.setServerSender(senderBefore);
             JesNetwork.setServerCanSend(canSendBefore);
             ServerConfig.set(before);

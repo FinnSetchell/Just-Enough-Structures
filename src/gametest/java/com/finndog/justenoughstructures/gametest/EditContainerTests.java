@@ -94,6 +94,7 @@ public final class EditContainerTests {
         JesNetwork.setServerCanSend((target, channel) -> target == player ? modded[0] : canSendBefore.test(target, channel));
         Runnable after = () -> {
             EditSessions.leave(player);
+            JesServer.left(player);
             JesNetwork.setServerSender(senderBefore);
             JesNetwork.setServerCanSend(canSendBefore);
             LootOverrides.setFolder(null);
@@ -237,6 +238,7 @@ public final class EditContainerTests {
         JesNetwork.setServerCanSend((target, channel) -> target == player || canSendBefore.test(target, channel));
         Runnable after = () -> {
             EditSessions.leave(player);
+            JesServer.left(player);
             JesNetwork.setServerSender(senderBefore);
             JesNetwork.setServerCanSend(canSendBefore);
             LootOverrides.setFolder(null);
