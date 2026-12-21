@@ -490,8 +490,8 @@ public final class StructureCapture {
 
     /**
      * Why a structure found nowhere to generate: the files its pieces are built from are missing, its
-     * code refused every place without looking at any (as a structure its mod's settings turn off
-     * does), or it found no ground it liked.
+     * code refused every place without looking at any (as one that is turned off, or needs a mod that
+     * isn't there, does), or it found no ground it liked.
      */
     private static Component nowhere(CaptureContext context) {
         if (!context.missing.isEmpty()) {
