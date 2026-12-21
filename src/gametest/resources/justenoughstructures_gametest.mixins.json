@@ -7,7 +7,7 @@
   "mixins": [
     "ChangedSpawnersMixin",
     "DataPackDimensionsMixin",
-    "EntityManagerAccessor",
+    "EntityManagerMixin",
     "HeldLoadsMixin",
     "IntegratedOnlyMixin",
     "LegacyRandomSourceMixin",

@@ -8,7 +8,7 @@ import org.spongepowered.asm.mixin.gen.Accessor;
 
 /** Which chunks of a level show their entities, for the test of a mob placed in one that doesn't. */
 @Mixin(ServerLevel.class)
-public interface EntityManagerAccessor {
+public interface EntityManagerMixin {
     @Accessor("entityManager")
     PersistentEntitySectionManager<Entity> jesTest$entityManager();
 }

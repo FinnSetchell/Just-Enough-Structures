@@ -6,7 +6,7 @@ import com.finndog.justenoughstructures.Ids;
 import com.finndog.justenoughstructures.Levels;
 import com.finndog.justenoughstructures.capture.EditLayout;
 import com.finndog.justenoughstructures.capture.StructureSnapshot;
-import com.finndog.justenoughstructures.gametest.mixin.EntityManagerAccessor;
+import com.finndog.justenoughstructures.gametest.mixin.EntityManagerMixin;
 import com.finndog.justenoughstructures.mixin.StructureTemplateAccessor;
 import com.finndog.justenoughstructures.mixin.StructureTemplatePaletteAccessor;
 import com.finndog.justenoughstructures.server.EditCopies;
@@ -195,7 +195,7 @@ public final class EditInertTests {
                     if (!level.isPositionEntityTicking(at)) {
                         return false;
                     }
-                    PersistentEntitySectionManager<Entity> entities = ((EntityManagerAccessor) level).jesTest$entityManager();
+                    PersistentEntitySectionManager<Entity> entities = ((EntityManagerMixin) level).jesTest$entityManager();
                     ChunkPos chunk = new ChunkPos(at.getX() >> 4, at.getZ() >> 4);
                     int hidden;
                     int unseen;
