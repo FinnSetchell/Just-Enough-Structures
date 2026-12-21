@@ -2078,6 +2078,11 @@ public final class JesGameTests {
         EditControlsTests.editBarShowsThePieceSeedAndUnsaved(helper);
     }
 
+    @GameTest(template = EMPTY_STRUCTURE, batch = "edit_settings", timeoutTicks = 400)
+    public void editPlotsSayWhetherPackToolsAreAllowed(GameTestHelper helper) {
+        EditControlsTests.editPlotsSayWhetherPackToolsAreAllowed(helper);
+    }
+
     @GameTest(template = EMPTY_STRUCTURE, batch = "edit_gates")
     public void editCommandsAreForPackToolsUsers(GameTestHelper helper) {
         EditControlsTests.editCommandsAreForPackToolsUsers(helper);

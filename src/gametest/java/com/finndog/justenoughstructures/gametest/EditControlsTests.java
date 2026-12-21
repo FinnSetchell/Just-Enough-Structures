@@ -11,6 +11,7 @@ import com.finndog.justenoughstructures.network.Messages;
 import com.finndog.justenoughstructures.server.EditHelp;
 import com.finndog.justenoughstructures.server.EditPlots;
 import com.finndog.justenoughstructures.server.EditSessions;
+import com.finndog.justenoughstructures.server.JesServer;
 import com.finndog.justenoughstructures.server.PlacedStructure;
 import com.finndog.justenoughstructures.server.ServerConfig;
 import com.mojang.brigadier.CommandDispatcher;
@@ -383,6 +384,85 @@ public final class EditControlsTests {
             }
             after.run();
         });
+    }
+
+    /**
+     * Someone in a plot is told whether they can use Pack tools without opening the browser, once, and
+     * hears when the server's rules change. So is someone who joins the game still in one, as when another
+     * mod keeps them there. A client is only told once it listens, which can be after it joined, and is
+     * never sent the structure list for this.
+     */
+    public static void editPlotsSayWhetherPackToolsAreAllowed(GameTestHelper helper) {
+        ServerConfig.Settings before = ServerConfig.get();
+        ServerConfig.set(packToolsFor(0));
+        MinecraftServer server = helper.getLevel().getServer();
+        ServerPlayer player = TestPlayers.mock(helper);
+        List<Messages.BrowserSettings> told = new ArrayList<>();
+        int[] transfers = {0};
+        boolean[] listens = {false};
+        JesNetwork.ServerSender senderBefore = JesNetwork.serverSender();
+        BiPredicate<ServerPlayer, ResourceLocation> canSendBefore = JesNetwork.serverCanSend();
+        JesNetwork.setServerSender((target, channel, buf) -> {
+            if (target != player) {
+                senderBefore.send(target, channel, buf);
+            } else if (channel.equals(JesNetwork.SETTINGS)) {
+                told.add(Messages.readBrowserSettings(buf));
+            } else if (channel.equals(JesNetwork.TRANSFER)) {
+                transfers[0]++;
+            }
+        });
+        JesNetwork.setServerCanSend((target, channel) -> target == player ? listens[0] : canSendBefore.test(target, channel));
+        Runnable after = () -> {
+            RefusedTeleports.refuse(player, false);
+            EditSessions.leave(player);
+            JesServer.left(player);
+            JesNetwork.setServerSender(senderBefore);
+            JesNetwork.setServerCanSend(canSendBefore);
+            ServerConfig.set(before);
+        };
+        List<Runnable> steps = List.of(
+                () -> {
+                    EditSessions.Result entered = EditSessions.enter(player, OUTPOST);
+                    check(entered.done(), "editing " + OUTPOST + " was refused: " + entered.message().getString());
+                },
+                () -> {
+                    check(told.isEmpty(), "a client that doesn't listen was told " + told);
+                    listens[0] = true;
+                },
+                () -> {
+                    check(told.size() == 1 && told.get(0).packTools() && !told.get(0).reloaded(),
+                            "in the plot, without opening the browser, the player was told " + told);
+                    told.clear();
+                    JesServer.structuresChanged(server);
+                    check(told.size() == 1 && told.get(0).packTools() && told.get(0).structuresChanged(),
+                            "after the server's rules changed, the player in the plot was told " + told);
+                    told.clear();
+                    // Out of the game and back in, with another mod keeping them in the plot, and not listening yet as they join.
+                    RefusedTeleports.refuse(player, true);
+                    listens[0] = false;
+                    JesServer.left(player);
+                    JesServer.joined(player);
+                    check(EditSessions.editing(player), "the player who couldn't be sent back isn't kept as editing");
+                    listens[0] = true;
+                },
+                () -> {
+                    check(told.size() == 1 && told.get(0).packTools(), "back in the game and still in the plot, the player was told " + told);
+                    check(transfers[0] == 0, "the player was sent the structure list or another transfer, in " + transfers[0] + " parts");
+                    after.run();
+                    helper.succeed();
+                });
+        // Ten ticks apart, so being told twice shows too.
+        for (int step = 0; step < steps.size(); step++) {
+            Runnable run = steps.get(step);
+            helper.runAfterDelay(1 + 10L * step, () -> {
+                try {
+                    run.run();
+                } catch (IllegalStateException e) {
+                    after.run();
+                    helper.fail(e.getMessage());
+                }
+            });
+        }
     }
 
     private static void check(boolean condition, String message) {
