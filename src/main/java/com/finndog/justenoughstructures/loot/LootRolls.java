@@ -226,6 +226,11 @@ public final class LootRolls {
             return done >= rolls;
         }
 
+        /** How many rolls it has made, those that threw included. */
+        public int done() {
+            return done;
+        }
+
         /** The odds from the rolls so far. */
         public LootOdds odds() {
             List<LootOdds.Row> sorted = new ArrayList<>(rows.values());

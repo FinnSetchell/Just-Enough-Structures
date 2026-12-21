@@ -1364,6 +1364,16 @@ public final class JesGameTests {
         NeverRolledTests.onlyRollsThatWorkedTakeItemsOut(helper);
     }
 
+    @GameTest(template = EMPTY_STRUCTURE, timeoutTicks = 800)
+    public void indexLeavesOutRareLootOfSlowTables(GameTestHelper helper) {
+        NeverRolledTests.indexLeavesOutRareLootOfSlowTables(helper);
+    }
+
+    @GameTest(template = EMPTY_STRUCTURE)
+    public void screensNeverGetRareLoot(GameTestHelper helper) {
+        NeverRolledTests.screensNeverGetRareLoot(helper);
+    }
+
     // The saved scan is a 1.20.1 Fabric game's.
     //? if fabric && <1.21 {
     @GameTest(template = EMPTY_STRUCTURE)

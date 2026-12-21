@@ -233,7 +233,7 @@ public final class PackToolsRequests {
     }
 
     public static void onEditReply(int requestId, Component message, LootOdds odds) {
-        ClientRequests.answer(EDITS, requestId, new EditReply(message, odds));
+        ClientRequests.answer(EDITS, requestId, new EditReply(message, odds == null ? null : odds.shown()));
     }
 
     /** Everything Pack tools shows, as the server sent it. */

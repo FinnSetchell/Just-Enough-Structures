@@ -163,25 +163,18 @@ public record LootIndex(Map<ResourceLocation, Set<ResourceLocation>> tablesByStr
     }
 
     /**
-     * The chance per container at or under which Found in leaves a structure out for an item: most
-     * players don't need to know of loot that rare. 0.1% itself is left out, as is loot rolls never gave.
-     */
-    public static final double FOUND_IN_LEAST = 0.001;
-
-    /**
-     * What the index lists a table gives ({@code listed}) that its odds give at most {@link #FOUND_IN_LEAST}
-     * of the time, never included. None if fewer of its rolls worked ({@link LootOdds#rolls}) than a
-     * player's odds have ({@link LootOdds#FULL_ROLLS}), as a table slow to roll gets: an item near 1% can
-     * miss all of a few hundred rolls, so everything stays listed, as in no roll of it working at all.
-     * {@code odds} are the ones the table's loot list shows, so the two agree.
+     * What the index lists a table gives ({@code listed}) that its odds give too rarely to show
+     * ({@link LootOdds#LEAST_SHOWN}), never included. None if fewer than {@link LootOdds#ENOUGH_ROLLS}
+     * of its rolls worked, as those miss items that come often. {@code odds} are the ones the table's
+     * loot list shows, so the two agree.
      */
     public static Set<ResourceLocation> tooRare(Set<ResourceLocation> listed, LootOdds odds) {
-        if (odds.rolls() < LootOdds.FULL_ROLLS) {
+        if (odds.rolls() < LootOdds.ENOUGH_ROLLS) {
             return Set.of();
         }
         Set<ResourceLocation> out = new TreeSet<>(listed);
         for (LootOdds.Row row : odds.rows()) {
-            if ((double) row.hits() / odds.rolls() > FOUND_IN_LEAST) {
+            if (!odds.tooRare(row)) {
                 out.remove(BuiltInRegistries.ITEM.getKey(row.example().getItem()));
             }
         }

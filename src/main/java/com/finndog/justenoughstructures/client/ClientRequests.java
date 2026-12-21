@@ -377,7 +377,7 @@ public final class ClientRequests {
 
     public static void onOdds(int requestId, LootOdds odds) {
         JesLog.debug("The server sent the odds of {}: {} rows from {} rolls", odds.tableId(), odds.rows().size(), odds.rolls());
-        answer(ODDS, requestId, odds);
+        answer(ODDS, requestId, odds.shown());
         sendWaitingOdds();
     }
 

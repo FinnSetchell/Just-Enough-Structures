@@ -30,8 +30,19 @@ import net.minecraft.server.MinecraftServer;
  * run on the index's thread. Stops once {@code stale} is true, without calling {@code done}.
  */
 public final class IndexRolls implements SpareTime.Job {
-    /** The most of the server's time one table's rolls take. A table some mod makes slow to roll gets fewer. */
+    /**
+     * The server's time one table's rolls take. A table some mod makes slow to roll stops there with
+     * fewer, once it has {@link #LEAST_ROLLS}.
+     */
     private static final long TABLE_NANOS = TimeUnit.MILLISECONDS.toNanos(250);
+    /**
+     * How many rolls a slow table gets though they take longer than that, up to {@link #SLOW_TABLE_NANOS}:
+     * enough that an item of 1% is as good as never missed, so what they don't give can be left out as
+     * too rare ({@link LootIndex#tooRare}).
+     */
+    private static final int LEAST_ROLLS = 1000;
+    /** The most of the server's time a table gets for {@link #LEAST_ROLLS}. In a big modpack on a busy computer some take 11 seconds. */
+    private static final long SLOW_TABLE_NANOS = TimeUnit.SECONDS.toNanos(15);
     /**
      * How many times each table is rolled first. A table whose first rolls fit what it gives worked out
      * ({@link LootMath#check}) has nothing changing it as it's rolled, so it's rolled no further: what it
@@ -127,7 +138,7 @@ public final class IndexRolls implements SpareTime.Job {
                     first = !hooks.touches(table);
                     roller = new LootRolls.Roller(LootRolls.level(server), table, first ? FIRST_ROLLS : LootOdds.FULL_ROLLS, table.hashCode());
                 }
-                finished = roller.rollFor(Math.min(left, TABLE_NANOS - tableNanos));
+                finished = roller.rollFor(Math.min(left, limit(roller.done()) - tableNanos));
             } catch (RuntimeException | LinkageError | StackOverflowError e) {
                 // The roller leaves out a roll that throws and goes on, so this is JES's own code failing.
                 // What it found so far stops short, so it isn't kept, and the table is rolled again next time.
@@ -146,7 +157,7 @@ public final class IndexRolls implements SpareTime.Job {
                 }
                 stoppedEarly++;
             }
-            if (finished || tableNanos >= TABLE_NANOS) {
+            if (finished || tableNanos >= limit(roller.done())) {
                 if (!broke) {
                     LootOdds odds = roller.odds();
                     // Where the rolls fit what the table gives, its chances are worked out from it, and
@@ -173,6 +184,11 @@ public final class IndexRolls implements SpareTime.Job {
         }
         rollingNanos += System.nanoTime() - sliceStarted;
         return false;
+    }
+
+    /** The most of the server's time a table's rolls take, once it has had this many. */
+    public static long limit(int rolls) {
+        return rolls < LEAST_ROLLS ? SLOW_TABLE_NANOS : TABLE_NANOS;
     }
 
     /**

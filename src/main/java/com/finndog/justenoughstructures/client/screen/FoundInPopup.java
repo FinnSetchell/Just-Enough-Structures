@@ -83,6 +83,9 @@ final class FoundInPopup {
             rows.sort(Comparator.comparing(r -> StructureNames.structure(r.structure())));
             listedAt = Util.getMillis();
         }
+        if (rows != null) {
+            leaveOutRare();
+        }
         // The list only shows once it's sorted, so it never moves under the cursor. A long one shows
         // after a moment anyway, with what's known so far first; the rest fill in where they are.
         if (rows != null && !sorted && (known() == rows.size() || Util.getMillis() - listedAt > SORT_WAIT_MILLIS)) {
@@ -90,6 +93,19 @@ final class FoundInPopup {
             sorted = true;
         }
         return sorted ? rows : null;
+    }
+
+    /**
+     * Takes out the structures whose chests turn out to give the item too rarely to show, as the odds
+     * come in, which an early index lists. One that places the item stays, for that alone.
+     */
+    private void leaveOutRare() {
+        rows.replaceAll(r -> r.placed() && tooRare(r) ? new Row(r.structure(), Set.of(), true) : r);
+        rows.removeIf(this::tooRare);
+    }
+
+    private boolean tooRare(Row row) {
+        return FoundIn.tooRare(item.getItem(), row.tables(), table -> ClientRequests.odds(table).getNow(null));
     }
 
     /** How many rows' chances are known. */

@@ -148,6 +148,7 @@
   "screen.justenoughstructures.sort_rare": "Rarest first",
   "screen.justenoughstructures.rolling": "Rolling...",
   "screen.justenoughstructures.always_empty": "Never gives anything",
+  "screen.justenoughstructures.only_rare_loot": "Only gives loot too rare to list",
   "screen.justenoughstructures.cant_roll": "Couldn't roll this loot table",
   "screen.justenoughstructures.failed_rolls": "%s of the rolls failed, so these chances are from the rest",
   "screen.justenoughstructures.unknown_chance": "?",

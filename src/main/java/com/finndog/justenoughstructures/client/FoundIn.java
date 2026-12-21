@@ -161,6 +161,21 @@ public final class FoundIn {
     }
 
     /**
+     * Whether every one of these tables is known to give the item too rarely to show
+     * ({@link LootOdds#LEAST_SHOWN}). Not while any of their odds are still to come, or if one couldn't
+     * be rolled enough to say.
+     */
+    public static boolean tooRare(Item item, Set<ResourceLocation> tables, Function<ResourceLocation, LootOdds> known) {
+        for (ResourceLocation table : tables) {
+            LootOdds odds = known.apply(table);
+            if (odds == null || odds.rolls() < LootOdds.ENOUGH_ROLLS) {
+                return false;
+            }
+        }
+        return !tables.isEmpty() && chance(item, tables, known) <= LootOdds.LEAST_SHOWN;
+    }
+
+    /**
      * The row for the item of whichever of these tables gives it most often, with its chance per
      * container, or null until one of their odds is known and gives it.
      */
