@@ -64,7 +64,7 @@ public final class StartRules {
         for (; y < top && y >= lowest; y--) {
             BlockState above = state;
             state = column.getBlock(y);
-            if (state.is(Blocks.AIR) && !above.isAir()) {
+            if (isAir(state) && !isAir(above)) {
                 break;
             }
         }
@@ -73,9 +73,14 @@ public final class StartRules {
         }
         int air = 0;
         for (int i = y; i > y - HANGING_HEIGHT; i--) {
-            air += column.getBlock(i).isAir() ? 1 : 0;
+            air += isAir(column.getBlock(i)) ? 1 : 0;
         }
         return air >= HANGING_HEIGHT * 0.6;
+    }
+
+    /** From 26.4 a column answers null for a solid block (NoiseColumn.SOLID). */
+    private static boolean isAir(BlockState state) {
+        return state != null && state.is(Blocks.AIR);
     }
 
     /**
