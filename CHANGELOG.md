@@ -1,5 +1,20 @@
 # Changelog
 
+## [1.4.2]
+
+### Added
+- Minecraft 1.21.11 on Fabric, Forge and NeoForge, with JEI and REI
+
+### Changed
+- Edit plots no longer change a structure by themselves, such as its chests, rails and redstone
+- A shorter message when you enter the edit dimension
+
+### Fixed
+- Crash on start with newer NeoForge 26.4
+- Crash when opening Found in structures in REI on 26.1.2 and newer
+- Esc going back and forth between REI and a structure
+- The chest button not working on REI's recipe screen on 26.1.2 and newer
+
 ## [1.4.1] - 2026-12-19
 
 ### Fixed
