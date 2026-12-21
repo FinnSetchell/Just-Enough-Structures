@@ -3,35 +3,40 @@ package com.finndog.justenoughstructures.gametest.scripted;
 import static com.finndog.justenoughstructures.gametest.scripted.Director.click;
 import static com.finndog.justenoughstructures.gametest.scripted.Director.moveTo;
 import static com.finndog.justenoughstructures.gametest.scripted.Director.pause;
-import static com.finndog.justenoughstructures.gametest.scripted.Director.pressBrowserKey;
 import static com.finndog.justenoughstructures.gametest.scripted.Director.pressKey;
 import static com.finndog.justenoughstructures.gametest.scripted.Director.run;
 import static com.finndog.justenoughstructures.gametest.scripted.Director.shoot;
 import static com.finndog.justenoughstructures.gametest.scripted.Director.until;
 import static com.finndog.justenoughstructures.gametest.scripted.Director.wheel;
 import static com.finndog.justenoughstructures.gametest.scripted.EditReview.check;
+import static com.finndog.justenoughstructures.gametest.scripted.EditReview.command;
+import static com.finndog.justenoughstructures.gametest.scripted.EditReview.player;
+import static com.finndog.justenoughstructures.gametest.scripted.EditReview.serverUntil;
 import static com.finndog.justenoughstructures.gametest.scripted.EditReview.widget;
-import static com.finndog.justenoughstructures.gametest.scripted.Screens.browser;
 
 import com.finndog.justenoughstructures.Ids;
 import com.finndog.justenoughstructures.JustEnoughStructures;
+import com.finndog.justenoughstructures.client.PackToolsRequests;
 import com.finndog.justenoughstructures.client.screen.EditContainerScreen;
 import com.finndog.justenoughstructures.client.screen.EditSpawnerScreen;
 import com.finndog.justenoughstructures.network.Messages;
+import com.finndog.justenoughstructures.server.EditSessions;
 import com.mojang.blaze3d.platform.InputConstants;
 import java.util.function.Supplier;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.resources.ResourceLocation;
 
 /**
- * The chest and spawner screens of the edit plot, opened as the server would open them. The chest:
+ * The chest and spawner screens of the edit plot, opened in one as the server would open them. The chest:
  * its loot, scrolled and hovered, the Chances and Roll tabs, Roll again, both Pack tools links and back,
  * then a click outside to close it. The spawner: its Pack tools link and back, then Done. Nothing is saved.
  */
 final class EditScreensScenario {
     private static final String SCREEN = "com.finndog.justenoughstructures.client.screen.";
     private static final long[] SEED = {0L};
+    private static final ResourceLocation IGLOO = Ids.parse("minecraft:igloo");
 
     private EditScreensScenario() {
     }
@@ -48,13 +53,12 @@ final class EditScreensScenario {
         Messages.EditSpawner spawner = new Messages.EditSpawner(BlockPos.ZERO, Ids.parse("minecraft:igloo/bottom"), new BlockPos(3, 2, 3),
                 Ids.parse("minecraft:spawner"), tag, "minecraft:zombie", 0, "");
         Director d = new Director(mc);
-        // The server says whether this player may use Pack tools once the browser has asked for its list;
-        // without a recipe viewer nothing asks before that, so the popups would have no Pack tools links.
-        d.then(pressBrowserKey())
-                .then(until(() -> browser(mc) != null, 40))
+        // In a plot, as the server says there whether this player may use Pack tools, which the popups' links need.
+        d.then(command(mc, "jes edit load " + IGLOO))
+                .then(serverUntil(mc, server -> EditSessions.placed(IGLOO) != null, 2400, "the igloo to be placed in its plot"))
+                .then(until(PackToolsRequests::canUsePackTools, 100))
+                .then(check(PackToolsRequests::canUsePackTools, () -> "In the plot, the server never said Pack tools can be used"))
                 .then(pause(40))
-                .then(pressKey(InputConstants.KEY_ESCAPE))
-                .then(until(() -> mc.screen == null, 40))
                 .then(run(() -> EditContainerScreen.open(mc, chest)))
                 .then(until(() -> mc.screen instanceof EditContainerScreen, 40))
                 .then(pause(40))
@@ -129,6 +133,8 @@ final class EditScreensScenario {
                 .then(click())
                 .then(until(() -> mc.screen == null, 40))
                 .then(check(() -> mc.screen == null, () -> "Done left " + mc.screen + " open"))
+                .then(command(mc, "jes edit leave"))
+                .then(serverUntil(mc, server -> !EditSessions.editing(player(mc, server)), 400, "the player to leave the plot"))
                 .then(run(() -> JustEnoughStructures.LOGGER.info("Edit screens: every control answered")));
         return d;
     }
