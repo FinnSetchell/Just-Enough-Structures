@@ -29,6 +29,7 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.function.BiFunction;
 import java.util.function.Consumer;
+import java.util.function.UnaryOperator;
 import java.util.stream.Stream;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
@@ -49,13 +50,15 @@ final class DatapackOverrides {
      * A kind of file: its folder under each namespace, its name in the log, what's wrong with a draft
      * of it (null if nothing), and what notes a saved one as waiting to be used. {@code merged} reads
      * the original where the game joins every pack's file into one, as for tags, or is null where the
-     * one on top is used. {@code mods} finds the mods an edit can't do without, or is null where one that
+     * one on top is used. {@code current} puts a mod's file in the shape this version of the game reads.
+     * {@code mods} finds the mods an edit can't do without, or is null where one that
      * names something gone does no harm. {@code inFolder} keeps what's remembered about a file under its
      * folder too, as a structure and its set often share an id; loot tables, which came first, are kept by
      * id alone.
      */
     record Kind(String folder, String name, BiFunction<ResourceLocation, String, Component> check, Consumer<ResourceLocation> waiting,
-                BiFunction<ResourceManager, ResourceLocation, String> merged, NeededMods mods, boolean inFolder) {
+                BiFunction<ResourceManager, ResourceLocation, String> merged, UnaryOperator<String> current,
+                NeededMods mods, boolean inFolder) {
         /** What the metadata calls a file. */
         private String key(ResourceLocation id) {
             return inFolder ? folder + "|" + id : id.toString();
@@ -156,7 +159,8 @@ final class DatapackOverrides {
             if (JesPack.ID.equals(resource.sourcePackId())) {
                 continue;
             }
-            return JsonFiles.textOf(resource);
+            String text = JsonFiles.textOf(resource);
+            return text == null ? null : kind.current().apply(text);
         }
         return null;
     }

@@ -1989,6 +1989,13 @@ public final class JesGameTests {
         StructureEditTests.refusedFilesStayUnsaved(helper);
     }
 
+    //? if >=26.3 {
+    /*@GameTest(template = EMPTY_STRUCTURE, batch = "structure_files")
+    public void olderFilesAreRewritten(GameTestHelper helper) {
+        StructureFileTests.olderFilesAreRewritten(helper);
+    }
+    *///?}
+
     //? if !fabric {
     /*@GameTest(template = EMPTY_STRUCTURE, batch = "structure_files")
     public void loaderBiomeSetsAreRead(GameTestHelper helper) {

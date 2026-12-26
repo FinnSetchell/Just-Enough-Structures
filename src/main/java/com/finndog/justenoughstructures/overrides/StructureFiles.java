@@ -68,6 +68,7 @@ public final class StructureFiles {
                     (id, json) -> StructureFileCheck.check(kind, id, json),
                     id -> PackToolsServer.waiting(kind, id),
                     kind == Kind.BIOMES ? StructureFiles::biomes : null,
+                    text -> StructureFormat.current(kind, text),
                     (resources, id, json) -> EditMods.of(resources, kind, id, json),
                     true)));
         }

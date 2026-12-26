@@ -170,6 +170,31 @@ public final class StructureFileTests {
         };
     }
 
+    //? if >=26.3 {
+    /*// A mod's file from before 26.3, which its library turns into the new shape as the game loads it, opens in that shape and saves.
+    public static void olderFilesAreRewritten(GameTestHelper helper) {
+        inFreshFolder(dir -> {
+            String always = "{\"predicate_type\": \"minecraft:always_true\"}";
+            ResourceManager list = packs(Kind.PROCESSORS, ROT, "{\"processors\": [{\"processor_type\": \"minecraft:rule\", \"rules\": [{\"input_predicate\": " + always
+                    + ", \"location_predicate\": " + always + ", \"output_state\": {\"Name\": \"minecraft:oak_log\", \"Properties\": {\"axis\": \"x\"}}}]}]}");
+            String rot = StructureFiles.view(list, Kind.PROCESSORS, ROT).original();
+            helper.assertTrue(rot.contains("{\"id\":\"minecraft:oak_log\",\"properties\":{\"axis\":\"x\"}}"), "the block is written as " + rot);
+            saves(helper, list, Kind.PROCESSORS, ROT, rot);
+
+            JsonObject outpost = current(helper.getLevel().getServer().getResourceManager(), Kind.STRUCTURE, OUTPOST);
+            outpost.add("spawn_overrides", JsonParser.parseString("{\"monster\": {\"bounding_box\": \"full\", \"spawns\": ["
+                    + "{\"type\": \"minecraft:pillager\", \"weight\": 1, \"minCount\": 1, \"maxCount\": 3},"
+                    + "{\"type\": \"minecraft:witch\", \"weight\": 1, \"minCount\": 2, \"maxCount\": 2}]}}"));
+            ResourceManager structure = packs(Kind.STRUCTURE, OUTPOST, outpost.toString());
+            String spawns = StructureFiles.view(structure, Kind.STRUCTURE, OUTPOST).original();
+            helper.assertTrue(spawns.contains("\"count\":{\"type\":\"minecraft:uniform\",\"min_inclusive\":1,\"max_inclusive\":3}")
+                    && spawns.contains("\"count\":2"), "the mobs are counted as " + spawns);
+            saves(helper, structure, Kind.STRUCTURE, OUTPOST, spawns);
+        });
+        helper.succeed();
+    }
+
+    *///?}
     /** Edits that would keep a world from opening are refused, and nothing is written. */
     public static void brokenEditsAreRefused(GameTestHelper helper) {
         ResourceManager resources = helper.getLevel().getServer().getResourceManager();
@@ -401,23 +426,28 @@ public final class StructureFileTests {
 
     /** A tag as the packs with these files in, the first at the bottom, together make it. */
     private static String joined(ResourceLocation tag, String... files) {
+        return StructureFiles.view(packs(Kind.BIOMES, tag, files), Kind.BIOMES, tag).original();
+    }
+
+    /** Packs that each have one of these as the same file, the first at the bottom. */
+    private static ResourceManager packs(Kind kind, ResourceLocation id, String... files) {
         List<PackResources> packs = new ArrayList<>();
         try {
             for (String file : files) {
-                Path root = Files.createTempDirectory("jes-tag");
-                Path to = root.resolve("data").resolve(tag.getNamespace()).resolve(Kind.BIOMES.folder()).resolve(tag.getPath() + ".json");
+                Path root = Files.createTempDirectory("jes-pack");
+                Path to = root.resolve("data").resolve(id.getNamespace()).resolve(kind.folder()).resolve(id.getPath() + ".json");
                 Files.createDirectories(to.getParent());
                 Files.writeString(to, file);
                 //? if >=1.21 {
-                /*packs.add(new PathPackResources(new PackLocationInfo("jes-tag" + packs.size(), Component.empty(), PackSource.BUILT_IN, Optional.empty()), root));
+                /*packs.add(new PathPackResources(new PackLocationInfo("jes-pack" + packs.size(), Component.empty(), PackSource.BUILT_IN, Optional.empty()), root));
                 *///?} else {
-                packs.add(new PathPackResources("jes-tag" + packs.size(), root, true));
+                packs.add(new PathPackResources("jes-pack" + packs.size(), root, true));
                 //?}
             }
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
-        return StructureFiles.view(new MultiPackResourceManager(PackType.SERVER_DATA, packs), Kind.BIOMES, tag).original();
+        return new MultiPackResourceManager(PackType.SERVER_DATA, packs);
     }
 
     /** Both ways of writing a tag's entry are read, and what isn't one gives nothing. */

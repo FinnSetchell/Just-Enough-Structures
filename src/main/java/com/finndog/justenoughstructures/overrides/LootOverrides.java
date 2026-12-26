@@ -8,6 +8,7 @@ import com.google.common.hash.Hasher;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.Map;
+import java.util.function.UnaryOperator;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
@@ -25,7 +26,7 @@ import net.minecraft.world.level.storage.loot.LootTable;
  */
 public final class LootOverrides {
     private static final DatapackOverrides TABLES = new DatapackOverrides(new DatapackOverrides.Kind(Folders.LOOT_TABLES, "loot",
-            LootTableCheck::check, id -> PackToolsServer.waiting(PackToolsState.tableKey(id)), null, null, false));
+            LootTableCheck::check, id -> PackToolsServer.waiting(PackToolsState.tableKey(id)), null, UnaryOperator.identity(), null, false));
 
     private LootOverrides() {
     }

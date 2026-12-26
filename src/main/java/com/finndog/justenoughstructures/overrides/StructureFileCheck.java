@@ -162,6 +162,16 @@ public final class StructureFileCheck {
         return names.needed;
     }
 
+    /** Whether the game can read a file's shape, whatever it names. */
+    static boolean reads(Kind kind, JsonElement json) {
+        try {
+            return problem(codec(kind), new Names(null).ops(), json).isEmpty();
+        } catch (RuntimeException | LinkageError e) {
+            JesLog.debug("Couldn't read a file in {}", kind.folder(), e);
+            return false;
+        }
+    }
+
     static ResourceLocation file(String folder, ResourceLocation id) {
         return Ids.of(id.getNamespace(), folder + "/" + id.getPath() + ".json");
     }
