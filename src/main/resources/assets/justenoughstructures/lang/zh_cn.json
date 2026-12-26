@@ -809,6 +809,15 @@
   "screen.justenoughstructures.override.none": "该表未被编辑",
   "screen.justenoughstructures.override.bad_id": "%s 不能作为战利品表的名称",
 
+  "_comment.structure_files": "编辑构成结构的文件",
+  "screen.justenoughstructures.files.saved": "已保存，重新打开世界后生效。",
+  "screen.justenoughstructures.files.removed": "已移除编辑，重新打开世界后生效",
+  "screen.justenoughstructures.files.invalid": "游戏无法加载：%s",
+  "screen.justenoughstructures.files.missing": "游戏中没有 %s",
+  "screen.justenoughstructures.files.tag_in_itself": "%s 不能出现在自己的列表中",
+  "screen.justenoughstructures.files.copied": "此结构现在有自己的副本，重新打开世界后生效",
+  "screen.justenoughstructures.files.cant_copy": "此结构无法拥有该文件的单独副本",
+
   "_comment.settings": "设置界面",
   "config.justenoughstructures.title": "Just Enough Structures",
   "config.justenoughstructures.browser": "浏览器",

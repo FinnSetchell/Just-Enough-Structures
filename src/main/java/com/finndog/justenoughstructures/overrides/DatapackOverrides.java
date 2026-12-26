@@ -8,8 +8,8 @@ import com.finndog.justenoughstructures.SafeFiles;
 import com.finndog.justenoughstructures.TrailingCommas;
 import com.finndog.justenoughstructures.overrides.LootOverrides.Status;
 import com.finndog.justenoughstructures.overrides.LootOverrides.View;
-import com.finndog.justenoughstructures.server.PackToolsServer;
 import com.google.common.hash.Hashing;
+import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParseException;
@@ -23,11 +23,13 @@ import java.nio.file.StandardCopyOption;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
+import java.util.TreeSet;
 import java.util.function.BiFunction;
-import java.util.function.Function;
+import java.util.function.Consumer;
 import java.util.stream.Stream;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
@@ -46,9 +48,22 @@ final class DatapackOverrides {
 
     /**
      * A kind of file: its folder under each namespace, its name in the log, what's wrong with a draft
-     * of it (null if nothing), and the key Pack tools shows waiting for a reload once one is saved.
+     * of it (null if nothing), and what notes a saved one as waiting to be used. {@code merged} reads
+     * the original where the game joins every pack's file into one, as for tags, or is null where the
+     * one on top is used. {@code inFolder} keeps what's remembered about a file under its folder too, as
+     * a structure and its set often share an id; loot tables, which came first, are kept by id alone.
      */
-    record Kind(String folder, String name, BiFunction<ResourceLocation, String, Component> check, Function<ResourceLocation, String> waitingKey) {
+    record Kind(String folder, String name, BiFunction<ResourceLocation, String, Component> check, Consumer<ResourceLocation> waiting,
+                BiFunction<ResourceManager, ResourceLocation, String> merged, boolean inFolder) {
+        /** What the metadata calls a file. */
+        private String key(ResourceLocation id) {
+            return inFolder ? folder + "|" + id : id.toString();
+        }
+
+        /** Where a copy of a file goes in one of the pack's own folders. */
+        private Path copy(Path in, ResourceLocation id) {
+            return (inFolder ? in.resolve(folder.replace('/', '_')) : in).resolve(id.getNamespace()).resolve(id.getPath() + ".json");
+        }
     }
 
     private final Kind kind;
@@ -108,10 +123,10 @@ final class DatapackOverrides {
             files.filter(f -> f.toString().endsWith(".json")).forEach(f -> {
                 // data/<namespace>/<folder>/<path>.json
                 Path relative = data.relativize(f);
-                if (relative.getNameCount() < 3 || !relative.getName(1).toString().equals(kind.folder())) {
+                String path = JesPack.under(relative, kind.folder());
+                if (path == null) {
                     return;
                 }
-                String path = relative.subpath(2, relative.getNameCount()).toString().replace('\\', '/');
                 ResourceLocation id = ResourceLocation.tryParse(relative.getName(0) + ":" + path.substring(0, path.length() - 5));
                 if (id != null) {
                     out.put(id, view(resources, id).status());
@@ -126,6 +141,9 @@ final class DatapackOverrides {
     /** The file as the mods and datapacks have it, leaving out any override, or null if none of them has it. */
     String original(ResourceManager resources, ResourceLocation id) {
         ResourceLocation location = Ids.of(id.getNamespace(), kind.folder() + "/" + id.getPath() + ".json");
+        if (kind.merged() != null) {
+            return kind.merged().apply(resources, location);
+        }
         List<Resource> stack = resources.getResourceStack(location);
         // Lowest priority first, so the last one not from the JES pack is what the game would use without it.
         for (int i = stack.size() - 1; i >= 0; i--) {
@@ -163,7 +181,10 @@ final class DatapackOverrides {
             JsonObject entry = new JsonObject();
             entry.addProperty("base", original == null ? NO_ORIGINAL : hash(original));
             entry.addProperty("saved", Instant.now().toString());
-            meta.add(id.toString(), entry);
+            if (kind.inFolder()) {
+                entry.add("mods", mods(id, JsonParser.parseString(json)));
+            }
+            meta.add(kind.key(id), entry);
             writeBaseText(root, id, original);
             writeMeta(root, meta);
             JsonFiles.write(file, JsonParser.parseString(json));
@@ -172,7 +193,7 @@ final class DatapackOverrides {
             JesLog.debug("Couldn't save the {} override for {}", kind.name(), id, e);
             return refused(Component.translatable("screen.justenoughstructures.override.save_failed", message(e)));
         }
-        PackToolsServer.waiting(kind.waitingKey().apply(id));
+        kind.waiting().accept(id);
         return new Outcome(true, Component.translatable("screen.justenoughstructures.override.saved"));
     }
 
@@ -185,10 +206,10 @@ final class DatapackOverrides {
         String original = original(resources, id);
         try {
             JsonObject meta = readMeta(root);
-            JsonObject entry = meta.has(id.toString()) && meta.get(id.toString()).isJsonObject()
-                    ? meta.getAsJsonObject(id.toString()) : new JsonObject();
+            JsonObject entry = meta.has(kind.key(id)) && meta.get(kind.key(id)).isJsonObject()
+                    ? meta.getAsJsonObject(kind.key(id)) : new JsonObject();
             entry.addProperty("base", original == null ? NO_ORIGINAL : hash(original));
-            meta.add(id.toString(), entry);
+            meta.add(kind.key(id), entry);
             writeMeta(root, meta);
             writeBaseText(root, id, original);
         } catch (IOException | RuntimeException e) {
@@ -210,18 +231,17 @@ final class DatapackOverrides {
         if (!Files.exists(file)) {
             return refused(Component.translatable("screen.justenoughstructures.override.none"));
         }
-        Path kept = JesPack.inside(root, root.resolve("removed").resolve(LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd_HH-mm-ss")))
-                .resolve(id.getNamespace()).resolve(id.getPath() + ".json"));
+        Path kept = JesPack.inside(root, kind.copy(root.resolve("removed").resolve(LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd_HH-mm-ss"))), id));
         try {
             Files.createDirectories(kept.getParent());
             Files.move(file, kept, StandardCopyOption.REPLACE_EXISTING);
             JsonObject meta = readMeta(root);
-            meta.remove(id.toString());
+            meta.remove(kind.key(id));
             writeMeta(root, meta);
         } catch (IOException | RuntimeException e) {
             return refused(Component.translatable("screen.justenoughstructures.override.save_failed", message(e)));
         }
-        PackToolsServer.waiting(kind.waitingKey().apply(id));
+        kind.waiting().accept(id);
         return new Outcome(true, Component.translatable("screen.justenoughstructures.override.removed", root.relativize(kept).toString().replace('\\', '/')));
     }
 
@@ -229,10 +249,10 @@ final class DatapackOverrides {
         return new Outcome(false, message);
     }
 
-    private static String base(ResourceLocation id) {
+    private String base(ResourceLocation id) {
         try {
             JsonObject meta = readMeta(JesPack.folder());
-            JsonElement entry = meta.get(id.toString());
+            JsonElement entry = meta.get(kind.key(id));
             return entry != null && entry.isJsonObject() && entry.getAsJsonObject().has("base")
                     ? entry.getAsJsonObject().get("base").getAsString() : null;
         } catch (IOException | RuntimeException e) {
@@ -244,11 +264,11 @@ final class DatapackOverrides {
      * A copy of the original an override was made from, kept next to it. Merging what the mod changed
      * since needs to know what the file was then, not only that it's different now.
      */
-    private static Path baseFile(Path root, ResourceLocation id) {
-        return JesPack.inside(root, root.resolve("originals").resolve(id.getNamespace()).resolve(id.getPath() + ".json"));
+    private Path baseFile(Path root, ResourceLocation id) {
+        return JesPack.inside(root, kind.copy(root.resolve("originals"), id));
     }
 
-    private static void writeBaseText(Path root, ResourceLocation id, String original) throws IOException {
+    private void writeBaseText(Path root, ResourceLocation id, String original) throws IOException {
         Path file = baseFile(root, id);
         if (original == null) {
             Files.deleteIfExists(file);
@@ -258,13 +278,57 @@ final class DatapackOverrides {
         SafeFiles.write(file, original);
     }
 
-    private static String baseText(Path root, ResourceLocation id) {
+    private String baseText(Path root, ResourceLocation id) {
         Path file = baseFile(root, id);
         try {
             return Files.exists(file) ? Files.readString(file) : null;
         } catch (IOException e) {
             return null;
         }
+    }
+
+    /** The loaded mods a file has to do with: the one it's from, and those whose content it names. */
+    private static JsonArray mods(ResourceLocation id, JsonElement json) {
+        TreeSet<String> named = new TreeSet<>();
+        named.add(id.getNamespace());
+        namespaces(json, named);
+        JsonArray out = new JsonArray();
+        named.stream().filter(JustEnoughStructures.modVersions()::containsKey).filter(mod -> !mod.equals("minecraft")).forEach(out::add);
+        return out;
+    }
+
+    private static void namespaces(JsonElement json, TreeSet<String> out) {
+        if (json instanceof JsonArray array) {
+            array.forEach(each -> namespaces(each, out));
+        } else if (json instanceof JsonObject object) {
+            object.entrySet().forEach(entry -> namespaces(entry.getValue(), out));
+        } else if (json.isJsonPrimitive() && json.getAsJsonPrimitive().isString()) {
+            String text = json.getAsString();
+            int colon = text.indexOf(':');
+            if (colon > 0) {
+                out.add(text.startsWith("#") ? text.substring(1, colon) : text.substring(0, colon));
+            }
+        }
+    }
+
+    /**
+     * The mods an edit was saved with that aren't loaded any more. What they added is gone with them, and
+     * a structure file that names something gone keeps the world from opening.
+     */
+    List<String> gone(Path root, ResourceLocation id) {
+        List<String> out = new ArrayList<>();
+        try {
+            if (readMeta(root).get(kind.key(id)) instanceof JsonObject entry && entry.get("mods") instanceof JsonArray mods) {
+                mods.forEach(mod -> {
+                    if (!JustEnoughStructures.modVersions().containsKey(mod.getAsString())) {
+                        out.add(mod.getAsString());
+                    }
+                });
+            }
+        } catch (IOException | RuntimeException e) {
+            JesLog.debug("Couldn't read which mods the edit of {} was made with", id, e);
+        }
+        return out;
     }
 
     private static JsonObject readMeta(Path root) throws IOException {

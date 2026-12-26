@@ -7,6 +7,7 @@ import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 import java.util.function.Consumer;
 import java.util.stream.Stream;
@@ -79,6 +80,29 @@ public final class OverridePack implements RepositorySource {
             });
         }
 
+        /** Leaves out a structure's file the game couldn't load, or whose mods are gone, as with it no world would open. */
+        private static void findBrokenStructureFile(Path root, Path file, Path relative, String namespace, Set<ResourceLocation> out) {
+            for (StructureFiles.Kind kind : StructureFiles.Kind.values()) {
+                String path = JesPack.under(relative, kind.folder());
+                ResourceLocation id = path == null ? null : ResourceLocation.tryBuild(namespace, path.substring(0, path.length() - ".json".length()));
+                if (id == null) {
+                    continue;
+                }
+                String reason;
+                try {
+                    Component problem = StructureFileCheck.checkBeforeWorld(kind, id, Files.readString(file));
+                    List<String> gone = StructureFiles.gone(root, kind, id);
+                    reason = problem != null ? problem.getString() : gone.isEmpty() ? null : "it was made with " + String.join(", ", gone) + ", which isn't installed";
+                } catch (IOException e) {
+                    reason = String.valueOf(e.getMessage());
+                }
+                if (reason != null) {
+                    out.add(ResourceLocation.tryBuild(namespace, kind.folder() + "/" + path));
+                    JesLog.warnOnce("override:" + file + "|" + reason, "Leaving out the edited structure file {}, the game can't load it: {}", file, reason);
+                }
+            }
+        }
+
         static Set<ResourceLocation> findBroken(Path root) {
             Set<ResourceLocation> out = new HashSet<>();
             Path data = root.resolve("data");
@@ -88,10 +112,14 @@ public final class OverridePack implements RepositorySource {
             try (Stream<Path> files = Files.walk(data)) {
                 for (Path file : files.filter(p -> p.toString().endsWith(".json")).toList()) {
                     Path relative = data.relativize(file);
-                    if (relative.getNameCount() < 3 || !relative.getName(1).toString().equals(Folders.LOOT_TABLES)) {
+                    if (relative.getNameCount() < 3) {
                         continue;
                     }
                     String namespace = relative.getName(0).toString();
+                    if (JesPack.under(relative, Folders.LOOT_TABLES) == null) {
+                        findBrokenStructureFile(root, file, relative, namespace, out);
+                        continue;
+                    }
                     String path = relative.subpath(1, relative.getNameCount()).toString().replace('\\', '/');
                     ResourceLocation location = ResourceLocation.tryBuild(namespace, path);
                     String tablePath = path.substring(Folders.LOOT_TABLES.length() + 1, path.length() - ".json".length());

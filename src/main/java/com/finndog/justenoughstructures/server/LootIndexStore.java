@@ -710,6 +710,15 @@ public final class LootIndexStore {
     }
 
     /**
+     * What each structure was scanned from ({@link ScanParts}), its pools and processor lists among them,
+     * as {@link #piecesByStructure} has its templates. Empty before there's been a scan. Server thread only.
+     */
+    public static Map<ResourceLocation, Map<String, String>> partsByStructure() {
+        StructureScan known = scan != null ? scan : lastScan;
+        return known == null ? Map.of() : known.parts();
+    }
+
+    /**
      * For each of {@code templates}, the structures whose pieces can be it, as the last scan found them:
      * none before there's been a scan, or for a piece no structure uses any more. While the index is built,
      * the early one, or the scan before, says, as which structures use a piece seldom changes. Server thread only.

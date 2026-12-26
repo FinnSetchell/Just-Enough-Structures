@@ -8,6 +8,7 @@ import com.finndog.justenoughstructures.overrides.LootOverrides;
 import com.finndog.justenoughstructures.overrides.Misfits;
 import com.finndog.justenoughstructures.overrides.MobPatches;
 import com.finndog.justenoughstructures.overrides.SpawnerPatches;
+import com.finndog.justenoughstructures.overrides.StructureFiles;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -51,6 +52,10 @@ public record PackToolsState(ServerConfig.Settings settings, Set<String> pending
 
     public static String tableKey(ResourceLocation table) {
         return "table:" + table;
+    }
+
+    public static String fileKey(StructureFiles.Kind kind, ResourceLocation id) {
+        return kind.key() + ":" + id;
     }
 
     public static String chestKey(ResourceLocation template, BlockPos pos) {

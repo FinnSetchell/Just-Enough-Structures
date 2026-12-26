@@ -97,10 +97,18 @@ public final class JesNetwork {
     public static final int KIND_UNDO_EDITS = 12;
     /** The containers and spawners in every structure's pieces, for Pack tools' Not edited lists. */
     public static final int KIND_SPOTS = 13;
+    /** The files that make up a structure, for the file editor's list. */
+    public static final int KIND_FILES = 14;
+    /** One of a structure's files, as the mods have it and as it's edited. */
+    public static final int KIND_FILE = 15;
+    /** An upload: an edited structure file to save. */
+    public static final int KIND_SAVE_FILE = 16;
 
     /** Actions for {@link #TABLE_ACTION}. */
     public static final int ACTION_KEEP = 0;
     public static final int ACTION_REMOVE = 1;
+    /** For structure files only: gives the structure its own copy. */
+    public static final int ACTION_COPY = 2;
 
     /** Actions for {@link #TOOLS_ACTION}. */
     public static final int TOOLS_RULES = 0;
@@ -112,6 +120,12 @@ public final class JesNetwork {
     public static final int TOOLS_PIECE = 4;
     /** Asks for the containers and spawners in every structure's pieces, which come back as a {@link #KIND_SPOTS} transfer. */
     public static final int TOOLS_SPOTS = 5;
+    /** Asks for the files that make up a structure, which come back as a {@link #KIND_FILES} transfer. */
+    public static final int TOOLS_FILES = 6;
+    /** Asks for one of those files, which comes back as a {@link #KIND_FILE} transfer. */
+    public static final int TOOLS_FILE = 7;
+    /** Keeps an edited file, turns the edit off, or gives a structure its own copy of a shared one. */
+    public static final int TOOLS_FILE_ACTION = 8;
 
     private static ServerSender serverSender = (player, channel, buf) -> {
     };

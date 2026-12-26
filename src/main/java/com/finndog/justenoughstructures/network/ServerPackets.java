@@ -90,6 +90,12 @@ public final class ServerPackets {
                 server.execute(() -> PackToolsServer.onRequestPiece(player, piece.requestId(), piece.template(), piece.palette()));
             } else if (action instanceof Requests.Spots spots) {
                 server.execute(() -> PackToolsServer.onRequestSpots(player, spots.requestId()));
+            } else if (action instanceof Requests.Files files) {
+                server.execute(() -> PackToolsServer.onRequestFiles(player, files.requestId(), files.structure()));
+            } else if (action instanceof Requests.File file) {
+                server.execute(() -> PackToolsServer.onRequestFile(player, file.requestId(), file.kind(), file.id()));
+            } else if (action instanceof Requests.FileAction file) {
+                server.execute(() -> PackToolsServer.onFileAction(player, file));
             }
         });
 

@@ -2,6 +2,7 @@ package com.finndog.justenoughstructures.overrides;
 
 import com.finndog.justenoughstructures.Folders;
 import com.finndog.justenoughstructures.loot.LootRolls;
+import com.finndog.justenoughstructures.server.PackToolsServer;
 import com.finndog.justenoughstructures.server.PackToolsState;
 import com.google.common.hash.Hasher;
 import java.io.IOException;
@@ -24,7 +25,7 @@ import net.minecraft.world.level.storage.loot.LootTable;
  */
 public final class LootOverrides {
     private static final DatapackOverrides TABLES = new DatapackOverrides(new DatapackOverrides.Kind(Folders.LOOT_TABLES, "loot",
-            LootTableCheck::check, PackToolsState::tableKey));
+            LootTableCheck::check, id -> PackToolsServer.waiting(PackToolsState.tableKey(id)), null, false));
 
     private LootOverrides() {
     }

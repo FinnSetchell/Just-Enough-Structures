@@ -73,6 +73,16 @@ public final class JesPack {
         return file;
     }
 
+    /**
+     * The rest of a file's path after a kind's folder, for a path from the pack's data folder
+     * ({@code <namespace>/<folder>/<path>.json}), or null if it's in another folder.
+     */
+    static String under(Path relative, String folder) {
+        String path = relative.toString().replace('\\', '/');
+        int slash = path.indexOf('/');
+        return slash > 0 && path.startsWith(folder + "/", slash + 1) ? path.substring(slash + folder.length() + 2) : null;
+    }
+
     /** Opens the pack's folder as resources, given the name the game knows the pack by. */
     interface Opener {
         //? if >=1.21 {

@@ -24,9 +24,11 @@ import com.finndog.justenoughstructures.overrides.LootOverrides;
 import com.finndog.justenoughstructures.overrides.Misfits;
 import com.finndog.justenoughstructures.overrides.MobPatches;
 import com.finndog.justenoughstructures.overrides.SpawnerPatches;
+import com.finndog.justenoughstructures.overrides.StructureFiles;
 import com.finndog.justenoughstructures.server.PackToolsState;
 import com.finndog.justenoughstructures.server.PieceSpots;
 import com.finndog.justenoughstructures.server.ServerConfig;
+import com.finndog.justenoughstructures.server.StructureFileList;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
@@ -227,6 +229,49 @@ public final class PackToolsCodecs {
         ResourceLocation id = buf.readResourceLocation();
         LootOverrides.Status status = buf.readEnum(LootOverrides.Status.class);
         return new TableReply(new LootOverrides.View(id, readText(buf), readText(buf), readText(buf), status), null);
+    }
+
+    /** A structure's files for the editor's list, or the reason they can't be shown. */
+    public record FilesReply(StructureFileList.Files files, Component problem) {
+    }
+
+    public static void writeFiles(FriendlyByteBuf buf, FilesReply reply) {
+        buf.writeBoolean(reply.problem() != null);
+        if (reply.problem() != null) {
+            writeComponent(buf, reply.problem());
+            return;
+        }
+        buf.writeBoolean(reply.files().scanned());
+        writeList(buf, reply.files().rows(), (b, row) -> {
+            b.writeEnum(row.kind());
+            b.writeResourceLocation(row.id());
+            b.writeEnum(row.status());
+            b.writeBoolean(row.reopen());
+            b.writeBoolean(row.copyable());
+            writeList(b, row.users(), (c, user) -> c.writeResourceLocation(user));
+        });
+    }
+
+    public static FilesReply readFiles(FriendlyByteBuf buf) {
+        if (buf.readBoolean()) {
+            return new FilesReply(null, readComponent(buf));
+        }
+        boolean scanned = buf.readBoolean();
+        return new FilesReply(new StructureFileList.Files(readList(buf, b -> new StructureFileList.Row(b.readEnum(StructureFiles.Kind.class), b.readResourceLocation(),
+                b.readEnum(LootOverrides.Status.class), b.readBoolean(), b.readBoolean(), readList(b, c -> c.readResourceLocation()))), scanned), null);
+    }
+
+    /** An edited structure file sent to the server. */
+    public record FileDraft(StructureFiles.Kind kind, Draft draft) {
+    }
+
+    public static void writeFileDraft(FriendlyByteBuf buf, StructureFiles.Kind kind, ResourceLocation id, String json) {
+        buf.writeEnum(kind);
+        writeDraft(buf, id, json);
+    }
+
+    public static FileDraft readFileDraft(FriendlyByteBuf buf) {
+        return new FileDraft(buf.readEnum(StructureFiles.Kind.class), readDraft(buf));
     }
 
     /** An edited table sent to the server: its id and its JSON. */

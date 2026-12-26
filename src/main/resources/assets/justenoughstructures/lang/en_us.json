@@ -864,6 +864,15 @@
   "screen.justenoughstructures.override.none": "That table isn't edited",
   "screen.justenoughstructures.override.bad_id": "%s can't be the name of a loot table",
 
+  "_comment.structure_files": "Editing the files that make up a structure",
+  "screen.justenoughstructures.files.saved": "Saved. It takes effect once the world is opened again.",
+  "screen.justenoughstructures.files.removed": "Edit removed, once the world is opened again",
+  "screen.justenoughstructures.files.invalid": "The game can't load that: %s",
+  "screen.justenoughstructures.files.missing": "There's no %s in the game",
+  "screen.justenoughstructures.files.tag_in_itself": "%s can't be in its own list",
+  "screen.justenoughstructures.files.copied": "This structure has its own copy now, once the world is opened again",
+  "screen.justenoughstructures.files.cant_copy": "This structure can't have its own copy of that",
+
   "_comment.settings": "Settings screen",
   "config.justenoughstructures.title": "Just Enough Structures",
   "config.justenoughstructures.browser": "Browser",

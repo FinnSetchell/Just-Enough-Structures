@@ -16,13 +16,16 @@ import com.finndog.justenoughstructures.network.LootCodecs;
 import com.finndog.justenoughstructures.network.Messages;
 import com.finndog.justenoughstructures.network.PackToolsCodecs;
 import com.finndog.justenoughstructures.network.JesNetwork;
+import com.finndog.justenoughstructures.network.Requests;
 import com.finndog.justenoughstructures.overrides.BlockPatches;
 import com.finndog.justenoughstructures.overrides.Choices;
 import com.finndog.justenoughstructures.overrides.ContainerPatches;
 import com.finndog.justenoughstructures.overrides.LootOverrides;
 import com.finndog.justenoughstructures.overrides.Misfits;
 import com.finndog.justenoughstructures.overrides.MobPatches;
+import com.finndog.justenoughstructures.overrides.Outcome;
 import com.finndog.justenoughstructures.overrides.SpawnerPatches;
+import com.finndog.justenoughstructures.overrides.StructureFiles;
 import com.finndog.justenoughstructures.overrides.StructureInfoFiles;
 import com.finndog.justenoughstructures.overrides.StructureNameFiles;
 import com.finndog.justenoughstructures.overrides.TemplatePatches;
@@ -71,6 +74,8 @@ import net.minecraft.resources.ResourceKey;
 public final class PackToolsServer {
     /** Changes saved since the last /reload, which only apply from the next one. */
     private static final Set<String> PENDING = ConcurrentHashMap.newKeySet();
+    /** Structure files saved since the world was opened that the game only reads as one opens, so a /reload leaves them waiting. */
+    private static final Set<String> REOPEN = ConcurrentHashMap.newKeySet();
     /** The last read of the pieces' spots and what it was for, kept until the scan changes or a /reload. Server thread only. */
     private static SpotsRead spotsRead;
     /** Whether changed containers and spawners are used, as it was at the last /reload, while a change to it waits for the next; else null. */
@@ -86,6 +91,16 @@ public final class PackToolsServer {
         PENDING.add(key);
     }
 
+    /** Notes a saved structure file, which is used from the next /reload or, for most kinds, once the world is opened again. */
+    public static void waiting(StructureFiles.Kind kind, ResourceLocation id) {
+        (kind.reloads() ? PENDING : REOPEN).add(PackToolsState.fileKey(kind, id));
+    }
+
+    /** Whether a saved structure file waits for the world to be opened again. */
+    public static boolean waitsForReopening(StructureFiles.Kind kind, ResourceLocation id) {
+        return REOPEN.contains(PackToolsState.fileKey(kind, id));
+    }
+
     /** Whether anything saved, an edit or the container switch, is waiting for a /reload to take effect. */
     public static boolean anyWaiting() {
         return !PENDING.isEmpty() || containerChangesKept != null;
@@ -98,6 +113,7 @@ public final class PackToolsServer {
 
     /** When the server stops. */
     static void stopped() {
+        REOPEN.clear();
         LATEST_DRAFT.clear();
     }
 
@@ -459,6 +475,49 @@ public final class PackToolsServer {
         return allowed(player, () -> SpawnerPatches.remove(template, pos).message());
     }
 
+    /** The files that make up a structure, for the file editor's list. */
+    public static PackToolsCodecs.FilesReply filesFor(ServerPlayer player, ResourceLocation structure) {
+        return PackToolsAccess.allowed(player) ? new PackToolsCodecs.FilesReply(StructureFileList.of(Players.server(player), structure), null)
+                : new PackToolsCodecs.FilesReply(null, noPermission());
+    }
+
+    public static void onRequestFiles(ServerPlayer player, int requestId, ResourceLocation structure) {
+        PackToolsCodecs.FilesReply reply = filesFor(player, structure);
+        JesServer.sendBlob(player, JesNetwork.KIND_FILES, requestId, Blobs.deflate(Blobs.toBytes(player.level().registryAccess(), buf -> PackToolsCodecs.writeFiles(buf, reply))));
+    }
+
+    /** One of a structure's files, as it is now and as the mods have it. */
+    public static void onRequestFile(ServerPlayer player, int requestId, StructureFiles.Kind kind, ResourceLocation id) {
+        PackToolsCodecs.TableReply reply = PackToolsAccess.allowed(player)
+                ? new PackToolsCodecs.TableReply(StructureFiles.view(Players.server(player).getResourceManager(), kind, id), null)
+                : new PackToolsCodecs.TableReply(null, noPermission());
+        JesServer.sendBlob(player, JesNetwork.KIND_FILE, requestId, Blobs.deflate(Blobs.toBytes(player.level().registryAccess(), buf -> PackToolsCodecs.writeTable(buf, reply))));
+    }
+
+    public static Component saveFile(ServerPlayer player, StructureFiles.Kind kind, ResourceLocation id, String json) {
+        return allowed(player, () -> {
+            Outcome saved = StructureFiles.save(Players.server(player).getResourceManager(), kind, id, json);
+            return saved.done() && !kind.reloads() ? Component.translatable("screen.justenoughstructures.files.saved") : saved.message();
+        });
+    }
+
+    /** Keeps an edited file, turns its edit off, or gives a structure its own copy. */
+    public static Component fileAction(ServerPlayer player, Requests.FileAction asked) {
+        return allowed(player, () -> switch (asked.what()) {
+            case JesNetwork.ACTION_KEEP -> StructureFiles.keep(Players.server(player).getResourceManager(), asked.kind(), asked.id()).message();
+            case JesNetwork.ACTION_REMOVE -> {
+                Outcome removed = StructureFiles.remove(asked.kind(), asked.id());
+                yield removed.done() && !asked.kind().reloads() ? Component.translatable("screen.justenoughstructures.files.removed") : removed.message();
+            }
+            case JesNetwork.ACTION_COPY -> StructureFileList.copy(Players.server(player), asked.structure(), asked.kind(), asked.id());
+            default -> Component.translatable("screen.justenoughstructures.override.none");
+        });
+    }
+
+    public static void onFileAction(ServerPlayer player, Requests.FileAction asked) {
+        sendEditReply(player, asked.requestId(), fileAction(player, asked), null);
+    }
+
     /** Everything Pack tools shows, for a player allowed to use it. */
     public static void onRequestTools(ServerPlayer player) {
         if (!PackToolsAccess.allowed(player)) {
@@ -638,6 +697,17 @@ public final class PackToolsServer {
                     return;
                 }
                 sendEditReply(player, done.requestId(), choose(server, picks), null);
+                return;
+            }
+            if (done.kind() == JesNetwork.KIND_SAVE_FILE) {
+                PackToolsCodecs.FileDraft file;
+                try {
+                    file = PackToolsCodecs.readFileDraft(Blobs.fromBytes(server.registryAccess(), Blobs.inflate(done.bytes(), Uploads.MOST_UNPACKED)));
+                } catch (RuntimeException e) {
+                    JesLog.warnOnce("upload:" + player.getUUID(), "Ignoring an upload from {} that didn't read: {}", player.getName().getString(), e.getMessage());
+                    return;
+                }
+                sendEditReply(player, done.requestId(), saveFile(player, file.kind(), file.draft().id(), file.draft().json()), null);
                 return;
             }
             PackToolsCodecs.Draft draft;

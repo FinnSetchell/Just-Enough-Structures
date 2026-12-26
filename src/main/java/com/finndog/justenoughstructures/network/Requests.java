@@ -1,5 +1,6 @@
 package com.finndog.justenoughstructures.network;
 
+import com.finndog.justenoughstructures.overrides.StructureFiles;
 import com.finndog.justenoughstructures.overrides.StructureNameFiles;
 import com.finndog.justenoughstructures.server.ServerConfig;
 import net.minecraft.core.BlockPos;
@@ -218,7 +219,7 @@ public final class Requests {
      * A Pack tools action on {@link JesNetwork#TOOLS_ACTION}: the request id, which action, then its
      * fields. {@link #read} gives null for an action this version doesn't know, which gets no reply.
      */
-    public sealed interface ToolsAction extends Request permits SaveRules, SaveStructure, Reload, SaveName, Piece, Spots {
+    public sealed interface ToolsAction extends Request permits SaveRules, SaveStructure, Reload, SaveName, Piece, Spots, Files, File, FileAction {
         int requestId();
 
         int action();
@@ -253,6 +254,12 @@ public final class Requests {
                 return new Piece(requestId, buf.readResourceLocation(), buf.readVarInt());
             } else if (action == JesNetwork.TOOLS_SPOTS) {
                 return new Spots(requestId);
+            } else if (action == JesNetwork.TOOLS_FILES) {
+                return new Files(requestId, buf.readResourceLocation());
+            } else if (action == JesNetwork.TOOLS_FILE) {
+                return new File(requestId, buf.readEnum(StructureFiles.Kind.class), buf.readResourceLocation());
+            } else if (action == JesNetwork.TOOLS_FILE_ACTION) {
+                return new FileAction(requestId, buf.readEnum(StructureFiles.Kind.class), buf.readResourceLocation(), buf.readResourceLocation(), buf.readVarInt());
             }
             return null;
         }
@@ -336,6 +343,52 @@ public final class Requests {
 
         @Override
         public void writeFields(FriendlyByteBuf buf) {
+        }
+    }
+
+    /** Asks for the files that make up a structure. */
+    public record Files(int requestId, ResourceLocation structure) implements ToolsAction {
+        @Override
+        public int action() {
+            return JesNetwork.TOOLS_FILES;
+        }
+
+        @Override
+        public void writeFields(FriendlyByteBuf buf) {
+            buf.writeResourceLocation(structure);
+        }
+    }
+
+    /** Asks for one of a structure's files. */
+    public record File(int requestId, StructureFiles.Kind kind, ResourceLocation id) implements ToolsAction {
+        @Override
+        public int action() {
+            return JesNetwork.TOOLS_FILE;
+        }
+
+        @Override
+        public void writeFields(FriendlyByteBuf buf) {
+            buf.writeEnum(kind);
+            buf.writeResourceLocation(id);
+        }
+    }
+
+    /**
+     * Keeps an edited file or turns its edit off, as {@link TableAction} does a loot table's, or with
+     * {@link JesNetwork#ACTION_COPY} gives {@code structure} its own copy of it.
+     */
+    public record FileAction(int requestId, StructureFiles.Kind kind, ResourceLocation id, ResourceLocation structure, int what) implements ToolsAction {
+        @Override
+        public int action() {
+            return JesNetwork.TOOLS_FILE_ACTION;
+        }
+
+        @Override
+        public void writeFields(FriendlyByteBuf buf) {
+            buf.writeEnum(kind);
+            buf.writeResourceLocation(id);
+            buf.writeResourceLocation(structure);
+            buf.writeVarInt(what);
         }
     }
 }

@@ -1899,6 +1899,31 @@ public final class JesGameTests {
         EditPlaceTests.editSavesShowAfterReload(helper);
     }
 
+    @GameTest(template = EMPTY_STRUCTURE, batch = "structure_files")
+    public void everyKindSaves(GameTestHelper helper) {
+        StructureFileTests.everyKindSaves(helper);
+    }
+
+    @GameTest(template = EMPTY_STRUCTURE, batch = "structure_files")
+    public void brokenStructureFilesAreRefused(GameTestHelper helper) {
+        StructureFileTests.brokenEditsAreRefused(helper);
+    }
+
+    @GameTest(template = EMPTY_STRUCTURE, batch = "structure_files")
+    public void brokenFilesAreLeftOut(GameTestHelper helper) {
+        StructureFileTests.brokenFilesAreLeftOut(helper);
+    }
+
+    @GameTest(template = EMPTY_STRUCTURE, batch = "structure_files")
+    public void copiesAreForOneStructure(GameTestHelper helper) {
+        StructureFileTests.copiesAreForOneStructure(helper);
+    }
+
+    @GameTest(template = EMPTY_STRUCTURE, batch = "structure_files")
+    public void listsTheOutpostsFiles(GameTestHelper helper) {
+        StructureFileTests.listsTheOutpostsFiles(helper);
+    }
+
     // Reloads the server's datapacks, so it runs on its own rather than alongside other tests.
     @GameTest(template = EMPTY_STRUCTURE, batch = "worldgen_reload", timeoutTicks = 2400)
     public void onlyTagsChangeOnReload(GameTestHelper helper) {

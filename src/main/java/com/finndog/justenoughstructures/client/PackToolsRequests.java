@@ -7,6 +7,7 @@ import com.finndog.justenoughstructures.network.PackToolsCodecs;
 import com.finndog.justenoughstructures.network.Requests;
 import com.finndog.justenoughstructures.overrides.Choices;
 import com.finndog.justenoughstructures.overrides.LootOverrides;
+import com.finndog.justenoughstructures.overrides.StructureFiles;
 import com.finndog.justenoughstructures.overrides.StructureNameFiles;
 import com.finndog.justenoughstructures.server.PackToolsState;
 import com.finndog.justenoughstructures.server.PieceSpots;
@@ -34,6 +35,7 @@ public final class PackToolsRequests {
     private static final Map<Integer, CompletableFuture<PackToolsCodecs.Piece>> PIECES = new HashMap<>();
     private static final Map<Integer, CompletableFuture<EditReply>> EDITS = new HashMap<>();
     private static final Map<Integer, CompletableFuture<PieceSpots.Spots>> SPOTS = new HashMap<>();
+    private static final Map<Integer, CompletableFuture<PackToolsCodecs.FilesReply>> FILES = new HashMap<>();
     /** The containers and spawners in the structures' pieces: asked for once, then kept until the loot index changes. */
     private static CompletableFuture<PieceSpots.Spots> spots;
     private static int spotsFor;
@@ -56,6 +58,7 @@ public final class PackToolsRequests {
         ClientRequests.cancelAll(EDITS);
         ClientRequests.cancelAll(PIECES);
         ClientRequests.cancelAll(SPOTS);
+        ClientRequests.cancelAll(FILES);
         spots = null;
         if (tools != null) {
             tools.cancel(false);
@@ -177,6 +180,30 @@ public final class PackToolsRequests {
     /** Sends the choices for changes that no longer fit, all at once; the server reloads once it has made them. */
     public static CompletableFuture<EditReply> choose(List<Choices.Pick> picks) {
         return ClientRequests.ask(EDITS, requestId -> sendUpload(JesNetwork.KIND_CHOICES, requestId, buf -> PackToolsCodecs.writeChoices(buf, picks)));
+    }
+
+    /** The files that make up a structure, for the file editor's list. */
+    public static CompletableFuture<PackToolsCodecs.FilesReply> files(ResourceLocation structure) {
+        return ClientRequests.ask(FILES, requestId -> ClientRequests.send(new Requests.Files(requestId, structure)));
+    }
+
+    static void onFiles(int requestId, FriendlyByteBuf buf) {
+        ClientRequests.answer(FILES, requestId, PackToolsCodecs.readFiles(buf));
+    }
+
+    /** One of a structure's files, as {@link #table} gets a loot table. */
+    public static CompletableFuture<PackToolsCodecs.TableReply> file(StructureFiles.Kind kind, ResourceLocation id) {
+        return ClientRequests.ask(TABLES, requestId -> ClientRequests.send(new Requests.File(requestId, kind, id)));
+    }
+
+    /** Saves an edited structure file. The reply says when it's used. */
+    public static CompletableFuture<EditReply> saveFile(StructureFiles.Kind kind, ResourceLocation id, String json) {
+        return ClientRequests.ask(EDITS, requestId -> sendUpload(JesNetwork.KIND_SAVE_FILE, requestId, buf -> PackToolsCodecs.writeFileDraft(buf, kind, id, json)));
+    }
+
+    /** Keeps an edited file, turns its edit off, or gives {@code structure} its own copy of it. */
+    public static CompletableFuture<EditReply> fileAction(StructureFiles.Kind kind, ResourceLocation id, ResourceLocation structure, int action) {
+        return ClientRequests.ask(EDITS, requestId -> ClientRequests.send(new Requests.FileAction(requestId, kind, id, structure, action)));
     }
 
     /** Gets the odds of an edit that isn't saved yet. */
