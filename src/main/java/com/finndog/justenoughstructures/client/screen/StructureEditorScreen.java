@@ -1,6 +1,7 @@
 package com.finndog.justenoughstructures.client.screen;
 
 import com.finndog.justenoughstructures.client.PackToolsRequests;
+import com.finndog.justenoughstructures.loot.PoolLinks;
 import com.finndog.justenoughstructures.network.JesNetwork;
 import com.finndog.justenoughstructures.overrides.JsonMerge;
 import com.finndog.justenoughstructures.overrides.LootOverrides;
@@ -113,6 +114,10 @@ public final class StructureEditorScreen extends JsonFileEditorScreen implements
     private final Map<Key, Edit> edits = new LinkedHashMap<>();
     private Key picked;
     private boolean raw;
+    /** Whether the map of the files is shown in place of the picked one. */
+    private boolean mapped;
+    private final StructureMap map;
+    private List<PoolLinks.Link> links;
     private boolean saving;
     private static final int NO_REPLY_TICKS = 600;
     private int waited;
@@ -137,6 +142,7 @@ public final class StructureEditorScreen extends JsonFileEditorScreen implements
         this.structure = structure;
         this.ui = new ToolsUi(Minecraft.getInstance().font);
         this.form = new StructureForm(Minecraft.getInstance().font, ui, this);
+        this.map = new StructureMap(Minecraft.getInstance().font);
         this.picked = new Key(StructureFiles.Kind.STRUCTURE, structure);
         list();
         open(picked);
@@ -146,7 +152,7 @@ public final class StructureEditorScreen extends JsonFileEditorScreen implements
 
     /** Asks for the list of files, again after each save. */
     private void list() {
-        PackToolsRequests.files(structure).thenAccept(reply -> {
+        PackToolsRequests.files(structure, mapped).thenAccept(reply -> {
             if (reply.problem() != null) {
                 loadProblem = reply.problem();
                 return;
@@ -156,7 +162,17 @@ public final class StructureEditorScreen extends JsonFileEditorScreen implements
             scanned = reply.files().scanned();
             added.removeIf(row -> rows.stream().anyMatch(other -> key(other).equals(key(row))));
             LootOptions.forget();
+            if (mapped) {
+                links = reply.files().links();
+                layMap();
+            }
         });
+    }
+
+    private void layMap() {
+        Edit edit = edits.get(new Key(StructureFiles.Kind.STRUCTURE, structure));
+        String start = edit == null || edit.draft == null ? "" : JsonPaths.string(edit.draft, "start_pool", "");
+        map.lay(allRows(), links, start.isEmpty() ? null : ResourceLocation.tryParse(start));
     }
 
     private static Key key(StructureFileList.Row row) {
@@ -326,7 +342,7 @@ public final class StructureEditorScreen extends JsonFileEditorScreen implements
     /** Whether the JSON is shown: when it's been asked for, or the file can't be read any other way. */
     private boolean showsJson() {
         Edit edit = current();
-        return edit != null && edit.view != null && (raw || edit.draft == null || edit.rawText != null);
+        return !mapped && edit != null && edit.view != null && (raw || edit.draft == null || edit.rawText != null);
     }
 
     @Override
@@ -376,9 +392,14 @@ public final class StructureEditorScreen extends JsonFileEditorScreen implements
         Edit edit = current();
         boolean loaded = edit != null && edit.view != null;
         int y = height - PAD - 26;
-        String mode = showsJson() ? "form" : "json";
-        Button toggle = addRenderableWidget(Button.builder(text(mode), b -> toggleMode()).bounds(left, y, buttonWidth(mode), 20).build());
-        toggle.active = loaded;
+        // The view that's open is the one that can't be pressed.
+        int modeX = left;
+        for (String mode : List.of("form", "json", "map")) {
+            Component label = mode.equals("map") ? Component.translatable(PREFIX + "map") : text(mode);
+            Button button = addRenderableWidget(Button.builder(label, b -> show(mode)).bounds(modeX, y, font.width(label) + 12, 20).build());
+            button.active = !mode.equals(mapped ? "map" : showsJson() ? "json" : "form") && (loaded || mode.equals("map") && rows != null);
+            modeX += font.width(label) + 12;
+        }
 
         int x = right - buttonWidth("back");
         addRenderableWidget(Button.builder(text("back"), b -> onClose()).bounds(x, y, buttonWidth("back"), 20).build());
@@ -395,10 +416,10 @@ public final class StructureEditorScreen extends JsonFileEditorScreen implements
             addRenderableWidget(Button.builder(text("remove"), b -> fileAction(JesNetwork.ACTION_REMOVE)).bounds(x, y, buttonWidth("remove"), 20)
                     .tooltip(Tooltip.create(Component.translatable(PREFIX + "remove_hint"))).build());
         }
-        int undoX = left + buttonWidth(mode) + 4;
+        int undoX = modeX + 4;
         undoButton = null;
         redoButton = null;
-        if (!showsJson() && x - undoX >= 48) {
+        if (!mapped && !showsJson() && x - undoX >= 48) {
             undoButton = addRenderableWidget(new IconButton(undoX, y, Icons.UNDO, tip("undo"), b -> step(false)));
             redoButton = addRenderableWidget(new IconButton(undoX + 24, y, Icons.REDO, tip("redo"), b -> step(true)));
         }
@@ -410,24 +431,30 @@ public final class StructureEditorScreen extends JsonFileEditorScreen implements
 
     // ------------------------------------------------------------------ actions
 
-    private void toggleMode() {
+    private void show(String mode) {
         commitEditing();
         Edit edit = current();
-        if (showsJson()) {
-            if (!edit.settle()) {
+        if (mode.equals("map")) {
+            edit.settle();
+            mapped = true;
+            links = null;
+            list();
+        } else {
+            if (mode.equals("form") && !edit.settle()) {
+                mapped = false;
+                rebuildWidgets();
                 note(text("fix_json"), ToolsUi.bad());
                 return;
             }
-            raw = false;
-        } else {
-            raw = true;
+            mapped = false;
+            raw = mode.equals("json");
         }
         rebuildWidgets();
     }
 
     private boolean canStep() {
         Edit edit = current();
-        return edit != null && edit.draft != null && !showsJson();
+        return edit != null && edit.draft != null && !mapped && !showsJson();
     }
 
     private void step(boolean redo) {
@@ -679,7 +706,7 @@ public final class StructureEditorScreen extends JsonFileEditorScreen implements
         }
         if (button == InputConstants.MOUSE_BUTTON_LEFT) {
             heldBar = rawBar == null ? null : rawBar.grab(mouseX, mouseY);
-            if (heldBar != null || ui.click(mouseX, mouseY)) {
+            if (heldBar != null || ui.click(mouseX, mouseY) || mapped && map.press(mouseX, mouseY)) {
                 return true;
             }
         }
@@ -692,7 +719,7 @@ public final class StructureEditorScreen extends JsonFileEditorScreen implements
             heldBar.dragTo(mouseY);
             return true;
         }
-        return ui.drag(mouseY) || super.mouseDragged(mouseX, mouseY, button, dx, dy);
+        return mapped && map.drag(dx, dy) || ui.drag(mouseY) || super.mouseDragged(mouseX, mouseY, button, dx, dy);
     }
 
     @Override
@@ -702,6 +729,7 @@ public final class StructureEditorScreen extends JsonFileEditorScreen implements
             heldBar = null;
             return true;
         }
+        map.release();
         ui.release();
         return super.mouseReleased(mouseX, mouseY, button);
     }
@@ -718,6 +746,9 @@ public final class StructureEditorScreen extends JsonFileEditorScreen implements
         }
         if (rawBar != null && rawBar.wheel(mouseX, mouseY, delta)) {
             return true;
+        }
+        if (mapped) {
+            return map.scroll(mouseX, mouseY, delta, hasShiftDown()) || listScroll.scroll(mouseX, mouseY, delta);
         }
         if (listScroll.scroll(mouseX, mouseY, delta) || rawBar == null && sideScroll.scroll(mouseX, mouseY, delta)) {
             return true;
@@ -764,6 +795,55 @@ public final class StructureEditorScreen extends JsonFileEditorScreen implements
         }
     }
 
+    // ------------------------------------------------------------------ test hooks for the scripted scenarios
+
+    public boolean loaded() {
+        return rows != null && current() != null && current().view != null && (!mapped || links != null);
+    }
+
+    /** Opens a file, and one of its pieces or processors, or -1 for the file itself. */
+    public void pickFile(StructureFiles.Kind kind, String id, int part) {
+        mapped = false;
+        openFile(kind, id);
+        current().part = part;
+    }
+
+    /** Shows the form, the JSON or the map, by the names of their buttons. */
+    public void showView(String mode) {
+        show(mode);
+    }
+
+    /** Changes a setting of the open file, as if typed in its field. */
+    public void setValue(String path, String json) {
+        JsonPaths.set(draft(), path, JsonParser.parseString(json));
+        changed();
+    }
+
+    public String value(String path) {
+        return String.valueOf(JsonPaths.get(draft(), path));
+    }
+
+    public void saveNow() {
+        save();
+    }
+
+    public void undoNow() {
+        step(false);
+    }
+
+    /** The lang key of the message in the bar, or nothing. */
+    public String said() {
+        return message != null && message.getContents() instanceof TranslatableContents contents ? contents.getKey() : "";
+    }
+
+    public void changesNow() {
+        showChanges();
+    }
+
+    public void removeNow() {
+        fileAction(JesNetwork.ACTION_REMOVE);
+    }
+
     @Override
     public Nav.Layer layer() {
         return new EditorLayer(structure);
@@ -804,7 +884,13 @@ public final class StructureEditorScreen extends JsonFileEditorScreen implements
             Gui.wrapped(g, font, Component.translatable(PREFIX + "loading"), formX, contentTop + 4, formW, Gui.labelSoft());
         }
         renderList(g);
-        if (problem == null && edit != null && edit.view != null && rawBar == null && edit.draft != null) {
+        if (mapped && problem == null) {
+            if (links == null) {
+                Gui.wrapped(g, font, Component.translatable(PREFIX + "map_loading"), formX, contentTop + 4, formW, Gui.labelSoft());
+            } else {
+                map.render(g, ui, look, formX, contentTop, width - PAD - 6 - inset - formX, contentBottom - contentTop);
+            }
+        } else if (problem == null && edit != null && edit.view != null && rawBar == null && edit.draft != null) {
             int top = formScroll.begin(g, ui, formX, contentTop, formW, contentBottom - contentTop);
             int end = form.render(g, formX, top, formScroll.width(), edit.part);
             formScroll.end(g, ui, end - top + 4);
@@ -940,7 +1026,7 @@ public final class StructureEditorScreen extends JsonFileEditorScreen implements
             y += Gui.fineLine(font) + 7;
             for (StructureFileList.Row row : these) {
                 y = fileRow(g, x, y, w, row, shortName(row.id()));
-                if (key(row).equals(picked)) {
+                if (!mapped && key(row).equals(picked)) {
                     y = parts(g, x, y, w);
                 }
             }
@@ -960,16 +1046,12 @@ public final class StructureEditorScreen extends JsonFileEditorScreen implements
     private int fileRow(GuiGraphics g, int x, int y, int w, StructureFileList.Row row, String name) {
         Key key = key(row);
         Edit edit = edits.get(key);
-        boolean selected = key.equals(picked) && (edit == null || edit.part < 0);
-        rowBack(g, x, y, w, ROW, selected, () -> pick(key, -1), name);
-        ItemStack icon = switch (row.kind()) {
-            case STRUCTURE -> STRUCTURE_ICON;
-            case BIOMES -> BIOMES_ICON;
-            case SET -> SET_ICON;
-            case POOL -> POOL_ICON;
-            case PROCESSORS -> PROCESSORS_ICON;
-        };
-        Gui.smallItem(g, icon, x + 3, y + 3);
+        boolean selected = !mapped && key.equals(picked) && (edit == null || edit.part < 0);
+        rowBack(g, x, y, w, ROW, selected, () -> {
+            mapped = false;
+            pick(key, -1);
+        }, name);
+        Gui.smallItem(g, icon(row.kind()), x + 3, y + 3);
         int right = x + w - 3;
         if (row.users().size() > 1) {
             String shared = "×" + row.users().size();
@@ -996,6 +1078,40 @@ public final class StructureEditorScreen extends JsonFileEditorScreen implements
         }
         Gui.drawClipped(g, font, name, x + 18, y + 5, right - x - 20, selected ? 0xFFFFFFFF : Gui.label(), selected);
         return y + ROW;
+    }
+
+    private final StructureMap.Look look = new StructureMap.Look() {
+        @Override
+        public String name(StructureFileList.Row row) {
+            return row.kind() == StructureFiles.Kind.STRUCTURE ? StructureNames.structure(row.id()) : shortName(row.id());
+        }
+
+        @Override
+        public ItemStack icon(StructureFileList.Row row) {
+            return StructureEditorScreen.icon(row.kind());
+        }
+
+        @Override
+        public boolean changed(StructureFileList.Row row) {
+            Edit edit = edits.get(key(row));
+            return row.status() != LootOverrides.Status.NONE || edit != null && edit.dirty;
+        }
+
+        @Override
+        public void open(StructureFileList.Row row) {
+            mapped = false;
+            pick(key(row), -1);
+        }
+    };
+
+    private static ItemStack icon(StructureFiles.Kind kind) {
+        return switch (kind) {
+            case STRUCTURE -> STRUCTURE_ICON;
+            case BIOMES -> BIOMES_ICON;
+            case SET -> SET_ICON;
+            case POOL -> POOL_ICON;
+            case PROCESSORS -> PROCESSORS_ICON;
+        };
     }
 
     private void rowBack(GuiGraphics g, int x, int y, int w, int h, boolean selected, Runnable action, String name) {

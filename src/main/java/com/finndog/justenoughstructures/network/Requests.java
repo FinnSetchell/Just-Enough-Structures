@@ -255,7 +255,7 @@ public final class Requests {
             } else if (action == JesNetwork.TOOLS_SPOTS) {
                 return new Spots(requestId);
             } else if (action == JesNetwork.TOOLS_FILES) {
-                return new Files(requestId, buf.readResourceLocation());
+                return new Files(requestId, buf.readResourceLocation(), buf.readBoolean());
             } else if (action == JesNetwork.TOOLS_FILE) {
                 return new File(requestId, buf.readEnum(StructureFiles.Kind.class), buf.readResourceLocation());
             } else if (action == JesNetwork.TOOLS_FILE_ACTION) {
@@ -346,8 +346,8 @@ public final class Requests {
         }
     }
 
-    /** Asks for the files that make up a structure. */
-    public record Files(int requestId, ResourceLocation structure) implements ToolsAction {
+    /** Asks for the files that make up a structure, and with {@code links} which of its pools lead where. */
+    public record Files(int requestId, ResourceLocation structure, boolean links) implements ToolsAction {
         @Override
         public int action() {
             return JesNetwork.TOOLS_FILES;
@@ -356,6 +356,7 @@ public final class Requests {
         @Override
         public void writeFields(FriendlyByteBuf buf) {
             buf.writeResourceLocation(structure);
+            buf.writeBoolean(links);
         }
     }
 

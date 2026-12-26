@@ -4,6 +4,7 @@ import static com.finndog.justenoughstructures.gametest.TestSupport.expect;
 import static com.finndog.justenoughstructures.gametest.TestSupport.key;
 
 import com.finndog.justenoughstructures.Ids;
+import com.finndog.justenoughstructures.loot.PoolLinks;
 import com.finndog.justenoughstructures.overrides.JesPack;
 import com.finndog.justenoughstructures.overrides.LootOverrides;
 import com.finndog.justenoughstructures.overrides.Outcome;
@@ -192,6 +193,19 @@ public final class StructureFileTests {
         files.rows().forEach(row -> listed.add(row.kind() + " " + row.id()));
         Set<String> expected = Set.of("STRUCTURE " + OUTPOST, "SET " + OUTPOSTS, "BIOMES " + BIOMES, "POOL minecraft:pillager_outpost/base_plates");
         helper.assertTrue(listed.containsAll(expected), "the outpost's files are " + listed);
+        helper.succeed();
+    }
+
+    /** What the map draws: the outpost's first pool leads to its towers and feature plates, and those to the features. */
+    public static void linksTheOutpostsPools(GameTestHelper helper) {
+        ResourceLocation plates = Ids.parse("pillager_outpost/base_plates");
+        ResourceLocation towers = Ids.parse("pillager_outpost/towers");
+        ResourceLocation featurePlates = Ids.parse("pillager_outpost/feature_plates");
+        List<PoolLinks.Link> links = PoolLinks.of(helper.getLevel().getServer(), List.of(plates, towers, featurePlates));
+        for (PoolLinks.Link link : List.of(new PoolLinks.Link(plates, towers, false), new PoolLinks.Link(plates, featurePlates, false),
+                new PoolLinks.Link(featurePlates, FEATURES, false), new PoolLinks.Link(towers, Ids.parse("outpost_rot"), true))) {
+            helper.assertTrue(links.contains(link), link + " isn't among " + links);
+        }
         helper.succeed();
     }
 }

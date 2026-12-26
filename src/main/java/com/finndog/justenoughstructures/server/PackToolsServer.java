@@ -476,13 +476,13 @@ public final class PackToolsServer {
     }
 
     /** The files that make up a structure, for the file editor's list. */
-    public static PackToolsCodecs.FilesReply filesFor(ServerPlayer player, ResourceLocation structure) {
-        return PackToolsAccess.allowed(player) ? new PackToolsCodecs.FilesReply(StructureFileList.of(Players.server(player), structure), null)
+    public static PackToolsCodecs.FilesReply filesFor(ServerPlayer player, ResourceLocation structure, boolean links) {
+        return PackToolsAccess.allowed(player) ? new PackToolsCodecs.FilesReply(StructureFileList.of(Players.server(player), structure, links), null)
                 : new PackToolsCodecs.FilesReply(null, noPermission());
     }
 
-    public static void onRequestFiles(ServerPlayer player, int requestId, ResourceLocation structure) {
-        PackToolsCodecs.FilesReply reply = filesFor(player, structure);
+    public static void onRequestFiles(ServerPlayer player, int requestId, ResourceLocation structure, boolean links) {
+        PackToolsCodecs.FilesReply reply = filesFor(player, structure, links);
         JesServer.sendBlob(player, JesNetwork.KIND_FILES, requestId, Blobs.deflate(Blobs.toBytes(player.level().registryAccess(), buf -> PackToolsCodecs.writeFiles(buf, reply))));
     }
 

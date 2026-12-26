@@ -17,6 +17,7 @@ import static com.finndog.justenoughstructures.network.Codecs.writeState;
 
 import com.finndog.justenoughstructures.catalog.StructureCatalog;
 import com.finndog.justenoughstructures.catalog.StructureInfo;
+import com.finndog.justenoughstructures.loot.PoolLinks;
 import com.finndog.justenoughstructures.overrides.BlockPatches;
 import com.finndog.justenoughstructures.overrides.Choices;
 import com.finndog.justenoughstructures.overrides.ContainerPatches;
@@ -251,6 +252,11 @@ public final class PackToolsCodecs {
             writeList(b, row.users(), (c, user) -> c.writeResourceLocation(user));
         });
         writeMap(buf, reply.files().names(), FriendlyByteBuf::writeUtf, (b, ids) -> writeList(b, ids, FriendlyByteBuf::writeResourceLocation));
+        writeList(buf, reply.files().links(), (b, link) -> {
+            b.writeResourceLocation(link.from());
+            b.writeResourceLocation(link.to());
+            b.writeBoolean(link.processors());
+        });
     }
 
     public static FilesReply readFiles(FriendlyByteBuf buf) {
@@ -260,7 +266,8 @@ public final class PackToolsCodecs {
         boolean scanned = buf.readBoolean();
         return new FilesReply(new StructureFileList.Files(readList(buf, b -> new StructureFileList.Row(b.readEnum(StructureFiles.Kind.class), b.readResourceLocation(),
                 b.readEnum(LootOverrides.Status.class), b.readBoolean(), b.readBoolean(), readList(b, c -> c.readResourceLocation()))), scanned,
-                readMap(buf, FriendlyByteBuf::readUtf, b -> readList(b, FriendlyByteBuf::readResourceLocation))), null);
+                readMap(buf, FriendlyByteBuf::readUtf, b -> readList(b, FriendlyByteBuf::readResourceLocation)),
+                readList(buf, b -> new PoolLinks.Link(b.readResourceLocation(), b.readResourceLocation(), b.readBoolean()))), null);
     }
 
     /** An edited structure file sent to the server. */

@@ -123,6 +123,7 @@ public final class Scenarios {
             case "changes_list" -> ChangesListScenario.build(mc);
             case "choices" -> ChoicesScenario.build(mc);
             case "form_controls" -> FormControlsScenario.build(mc);
+            case "structure_editor" -> StructureEditorScenario.build(mc);
             //? if ftbquests {
             case "ftb_quests" -> FtbQuestsScenario.build(mc);
             //?}

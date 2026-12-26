@@ -144,6 +144,16 @@ final class PoolScan {
         return new Reach(tables, templates, items, seen, lists);
     }
 
+    /** The pools one pool leads to: its fallback, and those its pieces' jigsaw blocks name. */
+    Set<ResourceLocation> poolsFrom(ResourceLocation id) {
+        return pool(id).pools();
+    }
+
+    /** The processor lists one pool's pieces use. */
+    Set<ResourceLocation> processorsOf(ResourceLocation id) {
+        return pool(id).processorLists();
+    }
+
     private Pool pool(ResourceLocation id) {
         Pool cached = pools.get(id);
         if (cached != null) {

@@ -1007,6 +1007,13 @@
   "screen.justenoughstructures.editor.spawn_group.water_creature": "鱿鱼和海豚",
   "screen.justenoughstructures.editor.spawn_group.water_ambient": "鱼",
   "screen.justenoughstructures.editor.spawn_group.misc": "其他",
+  "screen.justenoughstructures.files.map": "地图",
+  "screen.justenoughstructures.files.map_loading": "正在分析文件之间的关联……",
+  "screen.justenoughstructures.files.map.structure": "结构",
+  "screen.justenoughstructures.files.map.biomes": "生物群系",
+  "screen.justenoughstructures.files.map.set": "放置",
+  "screen.justenoughstructures.files.map.pool": "池",
+  "screen.justenoughstructures.files.map.processors": "处理器",
 
   "_comment.settings": "设置界面",
   "config.justenoughstructures.title": "Just Enough Structures",

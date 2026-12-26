@@ -1062,6 +1062,13 @@
   "screen.justenoughstructures.editor.spawn_group.water_creature": "Squid and dolphins",
   "screen.justenoughstructures.editor.spawn_group.water_ambient": "Fish",
   "screen.justenoughstructures.editor.spawn_group.misc": "Other",
+  "screen.justenoughstructures.files.map": "Map",
+  "screen.justenoughstructures.files.map_loading": "Working out what leads where...",
+  "screen.justenoughstructures.files.map.structure": "structure",
+  "screen.justenoughstructures.files.map.biomes": "biomes",
+  "screen.justenoughstructures.files.map.set": "placement",
+  "screen.justenoughstructures.files.map.pool": "pool",
+  "screen.justenoughstructures.files.map.processors": "processors",
 
   "_comment.settings": "Settings screen",
   "config.justenoughstructures.title": "Just Enough Structures",

@@ -191,9 +191,9 @@ public final class PackToolsRequests {
         return fileNames.getOrDefault(key, List.of());
     }
 
-    /** The files that make up a structure, for the file editor's list. */
-    public static CompletableFuture<PackToolsCodecs.FilesReply> files(ResourceLocation structure) {
-        return ClientRequests.ask(FILES, requestId -> ClientRequests.send(new Requests.Files(requestId, structure)));
+    /** The files that make up a structure, for the file editor's list, and with {@code links} which pools lead where, for its map. */
+    public static CompletableFuture<PackToolsCodecs.FilesReply> files(ResourceLocation structure, boolean links) {
+        return ClientRequests.ask(FILES, requestId -> ClientRequests.send(new Requests.Files(requestId, structure, links)));
     }
 
     static void onFiles(int requestId, FriendlyByteBuf buf) {

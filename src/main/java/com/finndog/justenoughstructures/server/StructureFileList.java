@@ -2,6 +2,7 @@ package com.finndog.justenoughstructures.server;
 
 import com.finndog.justenoughstructures.Ids;
 import com.finndog.justenoughstructures.Regs;
+import com.finndog.justenoughstructures.loot.PoolLinks;
 import com.finndog.justenoughstructures.overrides.LootOverrides;
 import com.finndog.justenoughstructures.overrides.Outcome;
 import com.finndog.justenoughstructures.overrides.StructureFiles;
@@ -45,8 +46,9 @@ public final class StructureFileList {
     /**
      * {@code scanned} is false while the loot index hasn't read the structure's pools yet, so only the first
      * is listed. {@code names} is what the files can name that only the server knows, by the keys below.
+     * {@code links} says which pool leads where, for the map, and is only worked out when it's asked for.
      */
-    public record Files(List<Row> rows, boolean scanned, Map<String, List<ResourceLocation>> names) {
+    public record Files(List<Row> rows, boolean scanned, Map<String, List<ResourceLocation>> names, List<PoolLinks.Link> links) {
     }
 
     public static final String SETS = "sets";
@@ -74,6 +76,10 @@ public final class StructureFileList {
     }
 
     public static Files of(MinecraftServer server, ResourceLocation structure) {
+        return of(server, structure, false);
+    }
+
+    public static Files of(MinecraftServer server, ResourceLocation structure, boolean links) {
         ResourceManager resources = server.getResourceManager();
         JsonObject json = json(resources, structure);
         List<Row> rows = new ArrayList<>();
@@ -109,7 +115,7 @@ public final class StructureFileList {
         for (ResourceLocation list : named(own, "processors:")) {
             rows.add(row(server, Kind.PROCESSORS, list, json, users(parts, "processors:" + list, structure)));
         }
-        return new Files(rows, !own.isEmpty() || start == null, names(server));
+        return new Files(rows, !own.isEmpty() || start == null, names(server), links ? PoolLinks.of(server, pools) : List.of());
     }
 
     private static Row row(MinecraftServer server, Kind kind, ResourceLocation id, JsonObject structure, Set<ResourceLocation> users) {
