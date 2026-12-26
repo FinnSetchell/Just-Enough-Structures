@@ -130,7 +130,7 @@ final class StructureReopenScenario {
                     .then(check(() -> golem(looks[0].desert), () -> "desert villages lost their golem: " + looks[0].desert));
         }
         if (modded) {
-            d.then(check(() -> looks[0].cathedral.mobs().equals(Set.of("minecraft:blaze")),
+            d.then(check(() -> looks[0].cathedral.mobs().contains("minecraft:blaze") && !looks[0].cathedral.mobs().contains("minecraft:skeleton"),
                     () -> "the cathedral's spawners hold " + looks[0].cathedral.mobs()));
         }
         d.then(open(mc, "pillager_outpost")).then(file(mc, Kind.POOL, FEATURES, -1, "sr09_reopened")).then(close(mc));

@@ -71,8 +71,8 @@ final class StructureEditorScenario {
                     editor(mc).setValue("fallback", "\"minecraft:no_such_pool\"");
                     editor(mc).saveNow();
                 }))
-                .then(until(() -> !editor(mc).said().equals(FILES + "saved"), 400))
-                .then(check(() -> editor(mc).unsaved(), () -> "a pool naming a missing one was saved"))
+                .then(until(() -> editor(mc).said().equals(FILES + "missing"), 400))
+                .then(check(() -> editor(mc).said().equals(FILES + "missing") && editor(mc).unsaved(), () -> "saving a pool that names a missing one said " + editor(mc).said()))
                 .then(shoot("se11_refused"))
                 .then(run(() -> editor(mc).undoNow()))
                 .then(check(() -> !editor(mc).unsaved(), () -> "undoing back to what's saved still counts as unsaved"))
@@ -90,8 +90,7 @@ final class StructureEditorScenario {
                 .then(shoot("se13_map"))
                 .then(file(mc, Kind.POOL, FEATURES, -1, null))
                 .then(run(() -> editor(mc).removeNow()))
-                .then(until(() -> editor(mc) == null || editor(mc).said().equals(FILES + "removed"), 400))
-                .then(pause(20))
+                .then(until(() -> editor(mc).said().equals(FILES + "removed") && editor(mc).value(WEIGHT).equals(before[0]), 400))
                 .then(check(() -> editor(mc).value(WEIGHT).equals(before[0]), () -> "removing the edit left the weight at " + editor(mc).value(WEIGHT)))
                 .then(close(mc))
                 .then(open(mc, "village_plains"))

@@ -1959,6 +1959,21 @@ public final class JesGameTests {
         StructureFileTests.listsAreSentWhole(helper);
     }
 
+    @GameTest(template = EMPTY_STRUCTURE, batch = "structure_files")
+    public void whatsSavedIsntUnsaved(GameTestHelper helper) {
+        StructureEditTests.whatsSavedIsntUnsaved(helper);
+    }
+
+    @GameTest(template = EMPTY_STRUCTURE, batch = "structure_files")
+    public void namedFilesAreSavedFirst(GameTestHelper helper) {
+        StructureEditTests.namedFilesAreSavedFirst(helper);
+    }
+
+    @GameTest(template = EMPTY_STRUCTURE, batch = "structure_files")
+    public void refusedFilesStayUnsaved(GameTestHelper helper) {
+        StructureEditTests.refusedFilesStayUnsaved(helper);
+    }
+
     //? if !fabric {
     /*@GameTest(template = EMPTY_STRUCTURE, batch = "structure_files")
     public void loaderBiomeSetsAreRead(GameTestHelper helper) {
