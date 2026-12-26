@@ -13,7 +13,9 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParseException;
 import com.google.gson.JsonParser;
 import com.google.gson.JsonPrimitive;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Deque;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -111,19 +113,32 @@ public final class StructureFileList {
         if (start != null) {
             pools.add(start);
         }
-        // The structure's own copies of pools, which the scan only finds once the world has been opened with them.
-        PoolAliases.direct(json).values().stream().filter(target -> StructureFiles.has(Kind.POOL, target)).forEach(pools::add);
+        Set<ResourceLocation> lists = named(own, ScanParts.PROCESSORS);
+        addEdited(resources, structure, pools, lists);
         pools.remove(EMPTY);
+        lists.remove(EMPTY);
         Set<ResourceLocation> fallbacks = fallbacks(server, pools);
         for (ResourceLocation pool : pools) {
             rows.add(row(server, Kind.POOL, pool, users(parts, ScanParts.POOL + pool, structure), copyable(Kind.POOL, pool, json, fallbacks)));
         }
-        Set<ResourceLocation> lists = named(own, ScanParts.PROCESSORS);
-        lists.remove(EMPTY);
         for (ResourceLocation list : lists) {
             rows.add(row(server, Kind.PROCESSORS, list, users(parts, ScanParts.PROCESSORS + list, structure), false));
         }
         return new Files(rows, !own.isEmpty() || start == null, Map.of(), List.of());
+    }
+
+    /**
+     * Adds the edited pools and processor lists that the structure's edited files name, like its own copies
+     * and ones made in the editor, which the scan only finds once the world has been opened with them.
+     */
+    private static void addEdited(ResourceManager resources, ResourceLocation structure, Set<ResourceLocation> pools, Set<ResourceLocation> lists) {
+        pools.addAll(StructureFiles.editsNamedBy(resources, Kind.STRUCTURE, structure, Kind.POOL));
+        Deque<ResourceLocation> left = new ArrayDeque<>(pools);
+        while (!left.isEmpty()) {
+            ResourceLocation pool = left.remove();
+            lists.addAll(StructureFiles.editsNamedBy(resources, Kind.POOL, pool, Kind.PROCESSORS));
+            StructureFiles.editsNamedBy(resources, Kind.POOL, pool, Kind.POOL).stream().filter(pools::add).forEach(left::add);
+        }
     }
 
     private static Row row(MinecraftServer server, Kind kind, ResourceLocation id, Set<ResourceLocation> users, boolean copyable) {
@@ -223,8 +238,10 @@ public final class StructureFileList {
             }
         }
         // The copy first, as the structure can't name it before it's there.
-        boolean there = StructureFiles.has(kind, copy);
-        if (!there) {
+        // One left from before that nothing uses any more is made afresh, as what's asked for is the file as it is now.
+        String old = StructureFiles.has(kind, copy) ? StructureFiles.view(resources, kind, copy).current() : null;
+        boolean made = old == null || StructureFiles.editNaming(resources, kind, copy) == null;
+        if (made) {
             Outcome copied = StructureFiles.save(resources, kind, copy, shared.current());
             if (!copied.done()) {
                 return copied.message();
@@ -232,8 +249,10 @@ public final class StructureFileList {
         }
         Outcome pointed = StructureFiles.save(resources, Kind.STRUCTURE, structure, json.toString());
         if (!pointed.done()) {
-            if (!there) {
+            if (made && old == null) {
                 StructureFiles.undoSave(kind, copy);
+            } else if (made) {
+                StructureFiles.save(resources, kind, copy, old);
             }
             return pointed.message();
         }

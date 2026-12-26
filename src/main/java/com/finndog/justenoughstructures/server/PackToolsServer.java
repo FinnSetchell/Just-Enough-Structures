@@ -137,6 +137,7 @@ public final class PackToolsServer {
     /** After a /reload, or when the server starts, everything saved is in use. */
     public static void reloaded() {
         PENDING.clear();
+        pieceNames = null;
         containerChangesKept = null;
     }
 

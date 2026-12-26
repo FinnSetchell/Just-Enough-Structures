@@ -93,8 +93,12 @@ public final class StructureEditorScreen extends JsonFileEditorScreen implements
     private StructureEdit.Key picked;
     private Mode mode = Mode.FORM;
     private List<PoolLinks.Link> links;
-    /** Whether the server is making a copy, which changes the structure's own file, so nothing can be changed meanwhile. */
-    private boolean copying;
+    /** Whether the server is copying, keeping or removing a file, which can replace what's open, so nothing can be changed meanwhile. */
+    private boolean acting;
+    /** Counts what's been asked, so a late reply can be told from the newest. */
+    private int actions;
+    private int listsAsked;
+    private int listShown;
     private int busyFor;
     private int sinceListed;
     private int waited;
@@ -139,7 +143,17 @@ public final class StructureEditorScreen extends JsonFileEditorScreen implements
     /** Asks for the list of files, again after each save. */
     private void list() {
         boolean withLinks = mode == Mode.MAP && (links == null || !scanned);
+        int asked = ++listsAsked;
         PackToolsRequests.files(structure, withLinks).thenAccept(reply -> {
+            if (asked < listShown) {
+                // The links take longer to find, so a newer list can be here already.
+                if (withLinks && reply.files() != null) {
+                    links = reply.files().links();
+                    layMap();
+                }
+                return;
+            }
+            listShown = asked;
             if (reply.problem() != null) {
                 loadProblem = reply.problem();
                 return;
@@ -320,13 +334,7 @@ public final class StructureEditorScreen extends JsonFileEditorScreen implements
     @Override
     public void changed() {
         current().changed();
-        forgetRefusal();
-    }
-
-    private void forgetRefusal() {
-        if (message != null && messageColour == ToolsUi.bad()) {
-            message = null;
-        }
+        message = null;
     }
 
     @Override
@@ -420,7 +428,10 @@ public final class StructureEditorScreen extends JsonFileEditorScreen implements
             rawBox.setCharacterLimit(Integer.MAX_VALUE);
             rawBox.setValue(edit.json());
             JsonEditBox.scrollTo(rawBox, offset);
-            rawBox.setValueListener(edit::type);
+            rawBox.setValueListener(typed -> {
+                edit.type(typed);
+                message = null;
+            });
         }
         updateButtons();
     }
@@ -539,7 +550,7 @@ public final class StructureEditorScreen extends JsonFileEditorScreen implements
         }
         commitEditing();
         if (current().step(redo)) {
-            forgetRefusal();
+            message = null;
             choice = null;
         }
     }
@@ -581,7 +592,6 @@ public final class StructureEditorScreen extends JsonFileEditorScreen implements
             note(Component.translatable(PREFIX + "no_base"), ToolsUi.changed());
             return;
         }
-        forgetRefusal();
         note(switch (conflicts) {
             case 0 -> text("merged");
             case 1 -> text("merged_conflict");
@@ -606,7 +616,7 @@ public final class StructureEditorScreen extends JsonFileEditorScreen implements
             @Override
             public void refused(StructureEdit edit, Component why) {
                 // On top of this, a question or the changes may be open, which stay.
-                if (showing()) {
+                if (showing() && (mode == Mode.MAP || edit != current())) {
                     pick(edit.key(), edit.part());
                 }
                 note(why, ToolsUi.bad());
@@ -620,6 +630,9 @@ public final class StructureEditorScreen extends JsonFileEditorScreen implements
 
     private void fileAction(int action) {
         commitEditing();
+        if (acting || edits.saving()) {
+            return;
+        }
         StructureEdit edit = current();
         if (action == JesNetwork.ACTION_COPY && edits.unsaved() > 0) {
             // The copy is of the saved file, and changes the structure's own file.
@@ -632,10 +645,22 @@ public final class StructureEditorScreen extends JsonFileEditorScreen implements
     }
 
     private void send(StructureEdit edit, int action) {
-        copying = action == JesNetwork.ACTION_COPY;
+        acting = true;
+        int asked = ++actions;
         busyFor = 0;
+        // Nor typed: keys and clicks are ignored until the reply.
+        setFocused(null);
         PackToolsRequests.fileAction(edit.key().kind(), edit.key().id(), structure, action).thenAccept(reply -> {
-            copying = false;
+            if (!acting || asked != actions) {
+                // It was given up on, and more may have been changed since, so that stays.
+                fetch(edit, false);
+                if (edit != edits.get(ownKey())) {
+                    fetch(edits.open(ownKey()), false);
+                }
+                list();
+                return;
+            }
+            acting = false;
             boolean copied = Outcome.says(reply.message(), "files.copied");
             boolean removed = Outcome.says(reply.message(), "files.removed") || Outcome.says(reply.message(), "override.removed");
             if (copied) {
@@ -669,9 +694,9 @@ public final class StructureEditorScreen extends JsonFileEditorScreen implements
             sinceListed = 0;
             list();
         }
-        if ((edits.saving() || copying) && ++busyFor > NO_REPLY_TICKS) {
+        if ((edits.saving() || acting) && ++busyFor > NO_REPLY_TICKS) {
             edits.giveUp();
-            copying = false;
+            acting = false;
             note(Component.translatable(PREFIX + "no_reply"), ToolsUi.bad());
         }
         updateButtons();
@@ -696,7 +721,7 @@ public final class StructureEditorScreen extends JsonFileEditorScreen implements
 
     @Override
     public boolean keyPressed(int key, int scan, int modifiers) {
-        if (copying && key != InputConstants.KEY_ESCAPE) {
+        if (acting && key != InputConstants.KEY_ESCAPE) {
             return true;
         }
         boolean enter = key == InputConstants.KEY_RETURN || key == InputConstants.KEY_NUMPADENTER || key == InputConstants.KEY_TAB;
@@ -756,7 +781,7 @@ public final class StructureEditorScreen extends JsonFileEditorScreen implements
 
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
-        if (copying) {
+        if (acting) {
             return true;
         }
         boolean inField = editingId != null && inline != null && inline.isMouseOver(mouseX, mouseY);

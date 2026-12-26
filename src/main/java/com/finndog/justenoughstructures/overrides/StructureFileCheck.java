@@ -122,13 +122,26 @@ public final class StructureFileCheck {
      * in one. Without them the game doesn't open the world.
      */
     static Set<ResourceLocation> needs(Kind kind, String json) {
+        return files(kind, json, TAGS_NEEDED);
+    }
+
+    /** Every file an edit names, by where they are in a datapack, those a world opens without too. */
+    static Set<ResourceLocation> names(Kind kind, String json) {
+        Set<ResourceLocation> out = files(kind, json, true);
+        if (kind == Kind.STRUCTURE && !out.isEmpty()) {
+            PoolAliases.direct(JsonParser.parseString(json).getAsJsonObject()).values().forEach(pool -> out.add(file(Kind.POOL.folder(), pool)));
+        }
+        return out;
+    }
+
+    private static Set<ResourceLocation> files(Kind kind, String json, boolean tags) {
         JsonElement parsed;
         try {
             parsed = JsonParser.parseString(json);
         } catch (JsonParseException e) {
             return Set.of();
         }
-        Names names = new Names(null);
+        Names names = new Names(null, tags);
         if (kind == Kind.BIOMES) {
             if (parsed instanceof JsonObject tag && tag.get("values") instanceof JsonArray values) {
                 for (JsonElement value : values) {
@@ -207,12 +220,19 @@ public final class StructureFileCheck {
      */
     private static final class Names {
         private final RegistryAccess loaded;
+        private final boolean tags;
         final Set<String> missing = new LinkedHashSet<>();
         /** The files of what's named, whether or not they're there. */
         final Set<ResourceLocation> needed = new LinkedHashSet<>();
 
         Names(RegistryAccess loaded) {
+            this(loaded, TAGS_NEEDED);
+        }
+
+        /** {@code tags} counts the biome tags among what's needed. */
+        Names(RegistryAccess loaded, boolean tags) {
             this.loaded = loaded;
+            this.tags = tags;
         }
 
         DynamicOps<JsonElement> ops() {
@@ -307,7 +327,7 @@ public final class StructureFileCheck {
 
             @Override
             public Optional<HolderSet.Named<T>> get(TagKey<T> tag) {
-                if (TAGS_NEEDED && isBiomes(tag)) {
+                if (tags && isBiomes(tag)) {
                     needed.add(file(Kind.BIOMES.folder(), tag.location()));
                 }
                 Optional<HolderSet.Named<T>> there = game == null || isBiomes(tag) && StructureFiles.goneOnceReopened(Kind.BIOMES, tag.location())

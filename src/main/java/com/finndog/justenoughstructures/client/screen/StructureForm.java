@@ -141,8 +141,13 @@ final class StructureForm extends JsonForm<StructureForm.Host> {
         StructureFiles.Kind kind = options == LootOptions.POOLS ? StructureFiles.Kind.POOL : options == LootOptions.PROCESSOR_LISTS ? StructureFiles.Kind.PROCESSORS
                 : options == LootOptions.SETS ? StructureFiles.Kind.SET : null;
         ResourceLocation parsed = kind == null ? null : ResourceLocation.tryParse(id);
-        if (parsed != null && (name != null || full(id).equals("minecraft:empty"))) {
+        // One saved since the world opened isn't among the game's own yet.
+        if (parsed != null && (name != null || full(id).equals("minecraft:empty") || host.names().listed(kind, parsed))) {
             return host.names().of(kind, parsed);
+        }
+        ResourceLocation tag = name == null && options == LootOptions.BIOMES_OR_TAGS && id.startsWith("#") ? ResourceLocation.tryParse(id.substring(1)) : null;
+        if (tag != null && host.names().listed(StructureFiles.Kind.BIOMES, tag)) {
+            return "#" + host.names().of(StructureFiles.Kind.BIOMES, tag);
         }
         return name != null && (options == LootOptions.PIECES || options == LootOptions.FEATURES)
                 ? StructureNames.pretty(id.substring(Math.max(id.lastIndexOf('/'), id.indexOf(':')) + 1)) : name;
@@ -171,7 +176,7 @@ final class StructureForm extends JsonForm<StructureForm.Host> {
             } else {
                 y = labelled(g, x, y, w, label("max_distance").getString(), (cx, cw) -> raw(g, cx, y(), cw, "max_distance_from_center"));
             }
-            y = height(g, x, y, w, "start_height", "start_height");
+            y = height(g, x, y, w, "start_height", "start_height", SPREAD_HEIGHTS);
             y = row(g, x, y, w, "heightmap", (cx, cw) -> choice(g, cx, y(), Math.min(cw, 170), "project_start_to_heightmap", LootOptions.HEIGHTMAPS, true));
             y = row(g, x, y, w, "start_jigsaw", (cx, cw) -> text(g, cx, y(), cw, "start_jigsaw_name", true));
             y = row(g, x, y, w, "expansion_hack", (cx, cw) -> check(g, cx, y(), "use_expansion_hack", false));
@@ -247,16 +252,16 @@ final class StructureForm extends JsonForm<StructureForm.Host> {
         return end(g, x, top, y, w);
     }
 
-    /** A height: a number from the world's bottom, top or zero, or a random one between two of those. */
-    private int height(GuiGraphics g, int x, int y, int w, String key, String path) {
+    /** A height: a number from the world's bottom, top or zero, or a random one between two of those in one of the {@code spreads}. */
+    private int height(GuiGraphics g, int x, int y, int w, String key, String path, List<String> spreads) {
         JsonObject height = JsonPaths.object(draft(), path);
         String anchor = StructureDefaults.anchor(height);
         String type = height == null ? "" : full(JsonPaths.string(height, "type", ""));
-        if (anchor == null && !SPREAD_HEIGHTS.contains(type)) {
+        if (anchor == null && !spreads.contains(type)) {
             return row(g, x, y, w, key, (cx, cw) -> raw(g, cx, y(), cw, path));
         }
         List<String> options = new ArrayList<>(StructureDefaults.ANCHORS);
-        options.addAll(SPREAD_HEIGHTS);
+        options.addAll(spreads);
         y = row(g, x, y, w, key, (cx, cw) -> {
             int boxW = anchor == null ? Math.min(cw, 170) : Math.min(cw - SHORT - 4, 130);
             dropdown(g, cx, y(), boxW, path, options, id -> say("height." + id.substring(id.indexOf(':') + 1)).getString(), anchor == null ? type : anchor,
@@ -268,8 +273,8 @@ final class StructureForm extends JsonForm<StructureForm.Host> {
         if (anchor != null) {
             return y;
         }
-        y = height(g, x + INDENT, y, w - INDENT, "height_least", at(path, "min_inclusive"));
-        y = height(g, x + INDENT, y, w - INDENT, "height_most", at(path, "max_inclusive"));
+        y = height(g, x + INDENT, y, w - INDENT, "height_least", at(path, "min_inclusive"), List.of());
+        y = height(g, x + INDENT, y, w - INDENT, "height_most", at(path, "max_inclusive"), List.of());
         return settings(g, x + INDENT, y, w - INDENT, path, Set.of("type", "min_inclusive", "max_inclusive"), 1);
     }
 

@@ -106,7 +106,7 @@ public final class StructureEdit {
             return;
         }
         String json = from.current() != null ? from.current() : from.original();
-        draft = json == null ? blank(key.kind()) : parse(key.kind(), json);
+        draft = saved();
         typed = draft == null ? json : null;
         dirty = false;
         history.start(draft == null ? null : draft.toString());
@@ -147,8 +147,14 @@ public final class StructureEdit {
 
     /** Works out whether there's anything to save: going back to what's saved, by hand or with Undo, leaves nothing. */
     private void touched() {
-        JsonObject saved = view == null ? null : parse(key.kind(), view.current());
+        JsonObject saved = view == null ? null : saved();
         dirty = saved == null || !saved.equals(typed != null ? parse(key.kind(), typed) : draft);
+    }
+
+    /** The file as it is on the server, or null if it can't be read. One that isn't there yet starts as an empty one. */
+    private JsonObject saved() {
+        String json = view.current() != null ? view.current() : view.original();
+        return json == null ? blank(key.kind()) : parse(key.kind(), json);
     }
 
     public boolean canUndo() {

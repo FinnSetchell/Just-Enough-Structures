@@ -31,6 +31,11 @@ final class StructureFileNames {
         return names.computeIfAbsent(new StructureEdit.Key(kind, id), key -> name(kind, id));
     }
 
+    /** Whether the server lists the file, so it's there even if the game hasn't loaded it yet. One only opened here has no users. */
+    boolean listed(Kind kind, ResourceLocation id) {
+        return rows.stream().anyMatch(row -> row.kind() == kind && row.id().equals(id) && !row.users().isEmpty());
+    }
+
     private String name(Kind kind, ResourceLocation id) {
         if (id.toString().equals(EMPTY)) {
             return text("piece_nothing").getString();

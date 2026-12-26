@@ -14,6 +14,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
+import java.util.TreeSet;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
@@ -101,20 +103,44 @@ public final class StructureFiles {
         return FILES.get(kind).keep(resources, id);
     }
 
-    /** Turns an edit off, unless it's of a file no mod has that another edit still names, as no world would open without it. */
+    /** Turns an edit off, unless it's of a file no mod has that another edit still names, which would be left without it. */
     public static Outcome remove(ResourceManager resources, Kind kind, ResourceLocation id) {
         if (has(kind, id) && view(resources, kind, id).original() == null) {
-            ResourceLocation file = StructureFileCheck.file(kind.folder(), id);
-            for (Kind other : Kind.values()) {
-                for (ResourceLocation edited : statuses(resources, other).keySet()) {
-                    String json = other == kind && edited.equals(id) ? null : view(resources, other, edited).current();
-                    if (json != null && StructureFileCheck.needs(other, json).contains(file)) {
-                        return new Outcome(false, Component.translatable("screen.justenoughstructures.files.still_used", edited.toString()));
-                    }
-                }
+            ResourceLocation user = editNaming(resources, kind, id);
+            if (user != null) {
+                return new Outcome(false, Component.translatable("screen.justenoughstructures.files.still_used", user.toString()));
             }
         }
         return undoSave(kind, id);
+    }
+
+    /** Another edited file that names this one, or null if none does. */
+    public static ResourceLocation editNaming(ResourceManager resources, Kind kind, ResourceLocation id) {
+        ResourceLocation file = StructureFileCheck.file(kind.folder(), id);
+        for (Kind other : Kind.values()) {
+            for (ResourceLocation edited : statuses(resources, other).keySet()) {
+                if (!(other == kind && edited.equals(id)) && named(resources, other, edited).contains(file)) {
+                    return edited;
+                }
+            }
+        }
+        return null;
+    }
+
+    /** The edited files of a kind that the edit of a file names, or none if the file isn't edited. */
+    public static Set<ResourceLocation> editsNamedBy(ResourceManager resources, Kind kind, ResourceLocation id, Kind wanted) {
+        if (!has(kind, id)) {
+            return Set.of();
+        }
+        Set<ResourceLocation> named = named(resources, kind, id);
+        Set<ResourceLocation> out = new TreeSet<>(statuses(resources, wanted).keySet());
+        out.removeIf(edited -> !named.contains(StructureFileCheck.file(wanted.folder(), edited)));
+        return out;
+    }
+
+    private static Set<ResourceLocation> named(ResourceManager resources, Kind kind, ResourceLocation id) {
+        String json = view(resources, kind, id).current();
+        return json == null ? Set.of() : StructureFileCheck.names(kind, json);
     }
 
     /** Whether a file the open world still has won't be there in the next: one of the dev's own whose edit was removed since. */
@@ -131,16 +157,6 @@ public final class StructureFiles {
     /** Turns an edit off without looking for others that name it, for one saved a moment ago that nothing uses yet. */
     public static Outcome undoSave(Kind kind, ResourceLocation id) {
         return FILES.get(kind).remove(id);
-    }
-
-    /** The kind kept in a folder of a datapack, or null. */
-    static Kind in(String folder) {
-        for (Kind kind : Kind.values()) {
-            if (kind.folder().equals(folder)) {
-                return kind;
-            }
-        }
-        return null;
     }
 
     /** The mods an edit was made with that aren't here any more: see {@link DatapackOverrides#gone}. */
