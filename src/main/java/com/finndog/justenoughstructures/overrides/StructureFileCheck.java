@@ -10,18 +10,18 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParseException;
 import com.google.gson.JsonParser;
-import com.google.gson.JsonPrimitive;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.DataResult;
 import com.mojang.serialization.DynamicOps;
 import com.mojang.serialization.JsonOps;
+import com.mojang.serialization.Lifecycle;
 import java.util.LinkedHashSet;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Stream;
 import net.minecraft.core.Holder;
 import net.minecraft.core.HolderGetter;
 import net.minecraft.core.HolderLookup;
-import net.minecraft.core.HolderOwner;
 import net.minecraft.core.HolderSet;
 import net.minecraft.core.Registry;
 import net.minecraft.core.RegistryAccess;
@@ -44,6 +44,14 @@ import net.minecraft.world.level.levelgen.structure.templatesystem.StructureProc
  * every world from opening.
  */
 public final class StructureFileCheck {
+    private static final String BIOME_FOLDER = "worldgen/biome";
+    /** Whether a world with a structure whose tag of biomes nothing has doesn't open. Before, the structure just isn't found. */
+    //? if >=1.21.11 {
+    /*private static final boolean TAGS_NEEDED = true;
+    *///?} else {
+    private static final boolean TAGS_NEEDED = false;
+    //?}
+
     private StructureFileCheck() {
     }
 
@@ -87,7 +95,26 @@ public final class StructureFileCheck {
             // Some mods' codecs look inside what they name, which isn't loaded yet. It loaded when it was saved.
             JesLog.debug("Couldn't check the {} {} before the world loads", kind.folder(), id, e);
         }
+        if (names.missing.isEmpty()) {
+            return null;
+        }
+        // The game does without what the mod's own file names in vain, like a tag for another mod's biomes.
+        names.missing.removeAll(missingBefore(kind, id, server));
         return names.missing.isEmpty() ? null : missing(names.missing.iterator().next());
+    }
+
+    /** What the file as the mods have it names that isn't there. */
+    private static Set<String> missingBefore(Kind kind, ResourceLocation id, MinecraftServer server) {
+        String original = StructureFiles.original(server.getResourceManager(), kind, id);
+        Names names = new Names(server.registryAccess());
+        try {
+            if (original != null) {
+                problem(codec(kind), names.ops(), JsonParser.parseString(original));
+            }
+        } catch (RuntimeException | LinkageError e) {
+            JesLog.debug("Couldn't read what the {} {} names", kind.folder(), id, e);
+        }
+        return names.missing;
     }
 
     /**
@@ -105,12 +132,9 @@ public final class StructureFileCheck {
         if (kind == Kind.BIOMES) {
             if (parsed instanceof JsonObject tag && tag.get("values") instanceof JsonArray values) {
                 for (JsonElement value : values) {
-                    boolean required = value.isJsonPrimitive() || value instanceof JsonObject object && !(object.get("required") instanceof JsonPrimitive set && !set.getAsBoolean());
-                    String entry = required ? StructureFiles.tagEntry(value) : "";
-                    boolean ofTag = entry.startsWith("#");
-                    ResourceLocation biome = ResourceLocation.tryParse(ofTag ? entry.substring(1) : entry);
-                    if (required && biome != null) {
-                        names.needed.add(file(ofTag ? Kind.BIOMES.folder() : "worldgen/biome", biome));
+                    TagEntry entry = TagEntry.read(value);
+                    if (entry != null && entry.required()) {
+                        names.needed.add(file(entry.tag() ? Kind.BIOMES.folder() : BIOME_FOLDER, entry.id()));
                     }
                 }
             }
@@ -150,24 +174,19 @@ public final class StructureFileCheck {
             return cantLoad("no \"values\" list");
         }
         for (JsonElement value : values) {
-            boolean named = value.isJsonPrimitive() && value.getAsJsonPrimitive().isString()
-                    || value instanceof JsonObject object && object.get("id") instanceof JsonPrimitive;
-            String entry = named ? StructureFiles.tagEntry(value) : null;
-            boolean ofTag = entry != null && entry.startsWith("#");
-            ResourceLocation biome = entry == null ? null : ResourceLocation.tryParse(ofTag ? entry.substring(1) : entry);
-            if (biome == null) {
+            TagEntry entry = TagEntry.read(value);
+            if (entry == null) {
                 return cantLoad(value.toString());
             }
-            if (ofTag && biome.equals(id)) {
-                return Component.translatable("screen.justenoughstructures.files.tag_in_itself", entry);
+            if (entry.tag() && entry.id().equals(id)) {
+                return Component.translatable("screen.justenoughstructures.files.tag_in_itself", entry.name());
             }
-            boolean required = !(value instanceof JsonObject object && object.get("required") instanceof JsonPrimitive set && !set.getAsBoolean());
-            if (server != null && required) {
+            if (server != null && entry.required()) {
                 Registry<Biome> biomes = server.registryAccess().registryOrThrow(Registries.BIOME);
-                boolean there = ofTag ? Regs.tag(biomes, TagKey.create(Registries.BIOME, biome)).isPresent() || StructureFiles.has(Kind.BIOMES, biome)
-                        : biomes.containsKey(biome);
+                boolean there = entry.tag() ? Regs.tag(biomes, TagKey.create(Registries.BIOME, entry.id())).isPresent() || StructureFiles.has(Kind.BIOMES, entry.id())
+                        : biomes.containsKey(entry.id());
                 if (!there) {
-                    return missing(entry);
+                    return missing(entry.name());
                 }
             }
         }
@@ -204,6 +223,19 @@ public final class StructureFileCheck {
                     return Optional.of(new Getter<T>(registry));
                 }
             });
+            *///?} else if >=26.3 && neoforge {
+            /*return RegistryOps.create(JsonOps.INSTANCE, new RegistryOps.RegistryInfoLookup() {
+                @Override
+                public <T> Optional<HolderGetter<T>> lookup(ResourceKey<? extends Registry<? extends T>> registry) {
+                    return Optional.of(new Getter<T>(registry));
+                }
+
+                // Where NeoForge looks for all there is, for a set of every biome.
+                @Override
+                public <T> Optional<HolderLookup<T>> fullLookup(ResourceKey<? extends Registry<? extends T>> registry) {
+                    return Optional.of(new Getter<T>(registry));
+                }
+            });
             *///?} else if >=26.3 {
             /*return RegistryOps.create(JsonOps.INSTANCE, new RegistryOps.RegistryInfoLookup() {
                 @Override
@@ -216,15 +248,16 @@ public final class StructureFileCheck {
                 @Override
                 public <T> Optional<RegistryOps.RegistryInfo<T>> lookup(ResourceKey<? extends Registry<? extends T>> registry) {
                     Getter<T> getter = new Getter<>(registry);
-                    return Optional.of(new RegistryOps.RegistryInfo<>(getter.owner, getter, com.mojang.serialization.Lifecycle.stable()));
+                    // As its owner too, which is where Forge and NeoForge look for all there is, for a set of every biome.
+                    return Optional.of(new RegistryOps.RegistryInfo<>(getter, getter, Lifecycle.stable()));
                 }
             });
             //?}
         }
 
-        private final class Getter<T> implements HolderGetter<T> {
-            private final HolderOwner<T> owner = new HolderOwner<>() {
-            };
+        /** A registry with everything in it, as far as a file being read can tell. Listing it gives what the game has. */
+        private final class Getter<T> implements HolderLookup.RegistryLookup<T> {
+            private final ResourceKey<? extends Registry<? extends T>> registry;
             private final Kind kind;
             /** The folder what's named is kept in, or null if it isn't kept in a datapack or a world opens without it. */
             private final String folder;
@@ -232,10 +265,31 @@ public final class StructureFileCheck {
             private final HolderLookup.RegistryLookup<T> game;
 
             Getter(ResourceKey<? extends Registry<? extends T>> registry) {
+                this.registry = registry;
                 this.kind = kindOf(registry);
                 this.folder = kind != null ? kind.folder() : registry.equals(Registries.PLACED_FEATURE) ? "worldgen/placed_feature"
-                        : registry.equals(Registries.BIOME) ? "worldgen/biome" : null;
+                        : registry.equals(Registries.BIOME) ? BIOME_FOLDER : null;
                 this.game = loaded == null ? null : loaded.<T>lookup(registry).orElse(null);
+            }
+
+            @Override
+            public ResourceKey<? extends Registry<? extends T>> key() {
+                return registry;
+            }
+
+            @Override
+            public Lifecycle registryLifecycle() {
+                return Lifecycle.stable();
+            }
+
+            @Override
+            public Stream<Holder.Reference<T>> listElements() {
+                return game == null ? Stream.empty() : game.listElements();
+            }
+
+            @Override
+            public Stream<HolderSet.Named<T>> listTags() {
+                return game == null ? Stream.empty() : game.listTags();
             }
 
             @Override
@@ -248,12 +302,12 @@ public final class StructureFileCheck {
                 if (there.isEmpty() && game != null && (kind == null || !StructureFiles.has(kind, Ids.of(key)))) {
                     missing.add(Ids.of(key).toString());
                 }
-                return Optional.of(there.orElseGet(() -> Holder.Reference.createStandAlone(owner, key)));
+                return Optional.of(there.orElseGet(() -> Holder.Reference.createStandAlone(this, key)));
             }
 
             @Override
             public Optional<HolderSet.Named<T>> get(TagKey<T> tag) {
-                if (isBiomes(tag)) {
+                if (TAGS_NEEDED && isBiomes(tag)) {
                     needed.add(file(Kind.BIOMES.folder(), tag.location()));
                 }
                 Optional<HolderSet.Named<T>> there = game == null || isBiomes(tag) && StructureFiles.goneOnceReopened(Kind.BIOMES, tag.location())
@@ -261,7 +315,7 @@ public final class StructureFileCheck {
                 if (there.isEmpty() && game != null && !(isBiomes(tag) && StructureFiles.has(Kind.BIOMES, tag.location()))) {
                     missing.add("#" + tag.location());
                 }
-                return Optional.of(there.orElseGet(() -> HolderSet.emptyNamed(owner, tag)));
+                return Optional.of(there.orElseGet(() -> HolderSet.emptyNamed(this, tag)));
             }
         }
 

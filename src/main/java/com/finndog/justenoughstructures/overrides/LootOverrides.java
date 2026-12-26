@@ -25,7 +25,7 @@ import net.minecraft.world.level.storage.loot.LootTable;
  */
 public final class LootOverrides {
     private static final DatapackOverrides TABLES = new DatapackOverrides(new DatapackOverrides.Kind(Folders.LOOT_TABLES, "loot",
-            LootTableCheck::check, id -> PackToolsServer.waiting(PackToolsState.tableKey(id)), null, false));
+            LootTableCheck::check, id -> PackToolsServer.waiting(PackToolsState.tableKey(id)), null, null, false));
 
     private LootOverrides() {
     }

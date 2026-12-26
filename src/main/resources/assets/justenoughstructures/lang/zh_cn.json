@@ -812,6 +812,7 @@
 
   "_comment.structure_files": "编辑构成结构的文件",
   "screen.justenoughstructures.files.saved": "已保存，重新打开世界后生效。",
+  "screen.justenoughstructures.files.saved_biomes": "已保存，执行 /reload 后生效。若此前该维度中无法生成此结构，还需重新打开世界。",
   "screen.justenoughstructures.files.removed": "已移除编辑。重新打开世界后生效。",
   "screen.justenoughstructures.files.invalid": "游戏无法加载：%s",
   "screen.justenoughstructures.files.missing": "游戏中没有 %s",

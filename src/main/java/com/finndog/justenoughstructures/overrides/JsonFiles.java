@@ -1,6 +1,7 @@
 package com.finndog.justenoughstructures.overrides;
 
 import com.finndog.justenoughstructures.FileFormat;
+import com.finndog.justenoughstructures.JesLog;
 import com.finndog.justenoughstructures.SafeFiles;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
@@ -8,18 +9,31 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParseException;
 import java.io.IOException;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import net.minecraft.network.chat.Component;
+import net.minecraft.server.packs.resources.Resource;
 
-/** Writing the JES pack's JSON files the one way, and saying what's wrong with JSON typed by hand. */
+/** Reading and writing the JES pack's JSON files the one way, and saying what's wrong with JSON typed by hand. */
 final class JsonFiles {
     private static final Gson PRETTY = new GsonBuilder().setPrettyPrinting().disableHtmlEscaping().create();
     private static final Pattern WHERE = Pattern.compile("line (\\d+) column (\\d+)");
 
     private JsonFiles() {
+    }
+
+    /** What a pack's file says, or null if it can't be read. */
+    static String textOf(Resource resource) {
+        try (InputStream in = resource.open()) {
+            return new String(in.readAllBytes(), StandardCharsets.UTF_8);
+        } catch (IOException e) {
+            JesLog.debug("Couldn't read a file from {}", resource.sourcePackId(), e);
+            return null;
+        }
     }
 
     /** Writes {@code json} laid out for reading, making its folder if needed. */

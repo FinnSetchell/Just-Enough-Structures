@@ -81,6 +81,8 @@ public final class PackToolsServer {
     private static SpotsRead spotsRead;
     /** The last read of where a structure's pools lead, kept the same way. Server thread only. */
     private static LinksRead linksRead;
+    /** Every piece's id, for the file editor's suggestions, kept until a /reload. Server thread only. */
+    private static CompletableFuture<List<ResourceLocation>> pieceNames;
     /** Whether changed containers and spawners are used, as it was at the last /reload, while a change to it waits for the next; else null. */
     private static volatile Boolean containerChangesKept;
     /** Each player's newest loot editor draft being rolled, so ones the editor has already moved on from stop. */
@@ -121,9 +123,15 @@ public final class PackToolsServer {
 
     /** When the server stops. */
     static void stopped() {
-        REOPEN.clear();
+        forgetReopen();
         linksRead = null;
+        pieceNames = null;
         LATEST_DRAFT.clear();
+    }
+
+    /** Nothing waits for the world to be opened again: it's closing, or a test saved what no world will use. */
+    public static void forgetReopen() {
+        REOPEN.clear();
     }
 
     /** After a /reload, or when the server starts, everything saved is in use. */
@@ -485,38 +493,65 @@ public final class PackToolsServer {
     }
 
     /** The files that make up a structure, for the file editor's list. */
-    public static PackToolsCodecs.FilesReply filesFor(ServerPlayer player, ResourceLocation structure, boolean names) {
-        return PackToolsAccess.allowed(player) ? new PackToolsCodecs.FilesReply(StructureFileList.of(Players.server(player), structure, names), null)
+    public static PackToolsCodecs.FilesReply filesFor(ServerPlayer player, ResourceLocation structure) {
+        return PackToolsAccess.allowed(player) ? new PackToolsCodecs.FilesReply(StructureFileList.of(Players.server(player), structure), null)
                 : new PackToolsCodecs.FilesReply(null, noPermission());
     }
 
-    /** With {@code links}, the reply waits for the pools' pieces to be read, off the server thread. */
+    /**
+     * With {@code links}, where each pool leads is sent too, and with {@code names}, what the files can
+     * name. Both take reading that's done off the server thread, and the reply waits for it.
+     */
     public static void onRequestFiles(ServerPlayer player, int requestId, ResourceLocation structure, boolean links, boolean names) {
-        PackToolsCodecs.FilesReply reply = filesFor(player, structure, names);
-        if (!links || reply.files() == null) {
+        PackToolsCodecs.FilesReply reply = filesFor(player, structure);
+        if (!links && !names || reply.files() == null) {
             sendFiles(player, requestId, reply);
             return;
         }
         MinecraftServer server = Players.server(player);
+        CompletableFuture<List<PoolLinks.Link>> leads = links ? links(server, reply.files()) : CompletableFuture.completedFuture(List.of());
+        CompletableFuture<List<ResourceLocation>> pieces = names ? pieceNames(server) : CompletableFuture.completedFuture(List.of());
+        // One that can't be read leaves the map without lines or the fields without suggestions, not the list unsent.
+        leads.handle((found, e) -> orNone(found, e, "where the pools lead")).thenCombine(pieces.handle((found, e) -> orNone(found, e, "the pieces' names")),
+                (found, all) -> {
+                    server.execute(() -> sendFiles(player, requestId, new PackToolsCodecs.FilesReply(
+                            reply.files().with(names ? StructureFileList.names(server, all) : Map.of(), found), null)));
+                    return null;
+                });
+    }
+
+    private static <T> List<T> orNone(List<T> found, Throwable e, String what) {
+        if (e != null) {
+            JesLog.warnOnce("file-editor:" + what, "Couldn't read {} for the file editor", what, e);
+        }
+        return e == null ? found : List.of();
+    }
+
+    private static CompletableFuture<List<ResourceLocation>> pieceNames(MinecraftServer server) {
+        if (pieceNames == null || pieceNames.isCompletedExceptionally()) {
+            pieceNames = PieceSpots.pieces(server);
+        }
+        return pieceNames;
+    }
+
+    private static CompletableFuture<List<PoolLinks.Link>> links(MinecraftServer server, StructureFileList.Files files) {
         Set<ResourceLocation> pools = new TreeSet<>();
-        reply.files().rows().stream().filter(row -> row.kind() == StructureFiles.Kind.POOL).forEach(row -> pools.add(row.id()));
+        files.rows().stream().filter(row -> row.kind() == StructureFiles.Kind.POOL).forEach(row -> pools.add(row.id()));
         int generation = LootIndexStore.generation();
         if (linksRead == null || linksRead.generation() != generation || !linksRead.pools().equals(pools) || linksRead.links().isCompletedExceptionally()) {
             linksRead = new LinksRead(generation, pools, PieceSpots.links(server, pools));
         }
-        linksRead.links().whenComplete((found, e) -> server.execute(() -> {
-            if (e != null) {
-                JesLog.warnOnce("pool-links", "Couldn't read where the pools of {} lead", structure, e);
-            }
-            sendFiles(player, requestId, new PackToolsCodecs.FilesReply(reply.files().with(e != null ? List.of() : found), null));
-        }));
+        return linksRead.links();
     }
 
     private record LinksRead(int generation, Set<ResourceLocation> pools, CompletableFuture<List<PoolLinks.Link>> links) {
     }
 
     private static void sendFiles(ServerPlayer player, int requestId, PackToolsCodecs.FilesReply reply) {
-        JesServer.sendBlob(player, JesNetwork.KIND_FILES, requestId, Blobs.deflate(Blobs.toBytes(player.level().registryAccess(), buf -> PackToolsCodecs.writeFiles(buf, reply))));
+        byte[] compressed = Blobs.deflate(Blobs.toBytes(player.level().registryAccess(), buf -> PackToolsCodecs.writeFiles(buf, reply)));
+        if (JesServer.maySend(player, compressed)) {
+            JesServer.sendBlob(player, JesNetwork.KIND_FILES, requestId, compressed);
+        }
     }
 
     /** One of a structure's files, as it is now and as the mods have it. */
@@ -534,7 +569,7 @@ public final class PackToolsServer {
                 return Component.translatable("screen.justenoughstructures.files.changed_since");
             }
             Outcome saved = StructureFiles.save(Players.server(player).getResourceManager(), kind, id, json);
-            return saved.done() && !kind.reloads() ? Component.translatable("screen.justenoughstructures.files.saved") : saved.message();
+            return !saved.done() ? saved.message() : Component.translatable(kind.reloads() ? "screen.justenoughstructures.files.saved_biomes" : "screen.justenoughstructures.files.saved");
         });
     }
 

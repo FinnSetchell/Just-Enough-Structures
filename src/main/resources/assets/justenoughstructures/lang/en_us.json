@@ -867,6 +867,7 @@
 
   "_comment.structure_files": "Editing the files that make up a structure",
   "screen.justenoughstructures.files.saved": "Saved. It takes effect once the world is opened again.",
+  "screen.justenoughstructures.files.saved_biomes": "Saved. It takes effect after /reload. In a dimension it couldn't be in before, open the world again too.",
   "screen.justenoughstructures.files.removed": "Edit removed. The change shows once the world is opened again.",
   "screen.justenoughstructures.files.invalid": "The game can't load that: %s",
   "screen.justenoughstructures.files.missing": "There's no %s in the game",

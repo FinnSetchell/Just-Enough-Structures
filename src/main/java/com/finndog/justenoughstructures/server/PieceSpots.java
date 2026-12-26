@@ -96,6 +96,11 @@ public final class PieceSpots {
         return CompletableFuture.supplyAsync(() -> PoolLinks.of(server, pools), READERS);
     }
 
+    /** Every piece the server's packs hold, by id. Looking takes a while with many mods. */
+    static CompletableFuture<List<ResourceLocation>> pieces(MinecraftServer server) {
+        return CompletableFuture.supplyAsync(() -> new ArrayList<>(new TreeSet<>(server.getStructureManager().listTemplates().toList())), READERS);
+    }
+
     /** The spots in one piece's first palette, which is the one changes are made to; none if it can't be read. */
     private static List<Spot> spotsIn(MinecraftServer server, ResourceManager resources, ResourceLocation id) {
         List<Spot> out = new ArrayList<>();

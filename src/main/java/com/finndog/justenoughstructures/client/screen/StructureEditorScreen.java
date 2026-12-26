@@ -607,7 +607,7 @@ public final class StructureEditorScreen extends JsonFileEditorScreen implements
         String json = edit.json();
         PackToolsRequests.saveFile(edit.key.kind(), edit.key.id(), json, edit.view).thenAccept(reply -> {
             busyFor = 0;
-            boolean saved = says(reply.message(), "files.saved", "override.saved");
+            boolean saved = says(reply.message(), "files.saved", "files.saved_biomes");
             if (!saved && says(reply.message(), "files.missing") && putBack + 1 < left.size()) {
                 left.add(left.remove(0));
                 saveNext(left, done, putBack + 1, reopen);

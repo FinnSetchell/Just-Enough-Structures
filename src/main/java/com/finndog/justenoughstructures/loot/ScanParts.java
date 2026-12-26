@@ -43,6 +43,10 @@ import net.minecraft.world.level.levelgen.structure.templatesystem.StructureProc
  * <p>Not thread-safe: one is made for each scan or check, on the index's thread.
  */
 public final class ScanParts {
+    /** What a pool's part starts with, before its id. */
+    public static final String POOL = "pool:";
+    /** The same for a processor list's. */
+    public static final String PROCESSORS = "processors:";
     /** A part that isn't there any more, or can't be read, as its hash. */
     static final String GONE = "-";
     /**
@@ -102,12 +106,14 @@ public final class ScanParts {
         Set<String> owners = new TreeSet<>(owners(structure, type));
         owners.addAll(mods.getOrDefault(structureKey(structure), Set.of()));
         for (ResourceLocation pool : pools) {
-            parts.put("pool:" + pool, hashOf(structure, "pool:" + pool));
-            owners.addAll(mods.getOrDefault("pool:" + pool, Set.of()));
+            String part = POOL + pool;
+            parts.put(part, hashOf(structure, part));
+            owners.addAll(mods.getOrDefault(part, Set.of()));
         }
         for (ResourceLocation list : processorLists) {
-            parts.put("processors:" + list, hashOf(structure, "processors:" + list));
-            owners.addAll(mods.getOrDefault("processors:" + list, Set.of()));
+            String part = PROCESSORS + list;
+            parts.put(part, hashOf(structure, part));
+            owners.addAll(mods.getOrDefault(part, Set.of()));
         }
         for (ResourceLocation template : templates) {
             parts.put("template:" + template, hashOf(structure, "template:" + template));

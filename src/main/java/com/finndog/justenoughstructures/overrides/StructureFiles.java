@@ -1,19 +1,18 @@
 package com.finndog.justenoughstructures.overrides;
 
+import com.finndog.justenoughstructures.JesLog;
 import com.finndog.justenoughstructures.server.JesServer;
 import com.finndog.justenoughstructures.server.PackToolsServer;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
-import com.google.gson.JsonParseException;
 import com.google.gson.JsonParser;
-import java.io.IOException;
-import java.io.InputStream;
-import java.nio.charset.StandardCharsets;
+import com.google.gson.JsonPrimitive;
 import java.nio.file.Path;
 import java.util.EnumMap;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
@@ -55,7 +54,7 @@ public final class StructureFiles {
 
         /** The kind's name in lang keys. */
         public String key() {
-            return name().toLowerCase(java.util.Locale.ROOT);
+            return name().toLowerCase(Locale.ROOT);
         }
     }
 
@@ -67,6 +66,7 @@ public final class StructureFiles {
                     (id, json) -> StructureFileCheck.check(kind, id, json),
                     id -> PackToolsServer.waiting(kind, id),
                     kind == Kind.BIOMES ? StructureFiles::biomes : null,
+                    (resources, id, json) -> EditMods.of(resources, kind, id, json),
                     true)));
         }
     }
@@ -76,6 +76,11 @@ public final class StructureFiles {
 
     public static LootOverrides.View view(ResourceManager resources, Kind kind, ResourceLocation id) {
         return FILES.get(kind).view(resources, id);
+    }
+
+    /** The file as the mods and datapacks have it, or null if none of them has it. */
+    static String original(ResourceManager resources, Kind kind, ResourceLocation id) {
+        return FILES.get(kind).original(resources, id);
     }
 
     /** Whether an edit of the file is saved, whether or not it's in use yet. */
@@ -96,7 +101,7 @@ public final class StructureFiles {
         return FILES.get(kind).keep(resources, id);
     }
 
-    /** The same, unless it's a file no mod has that another edit still names, as no world would open without it. */
+    /** Turns an edit off, unless it's of a file no mod has that another edit still names, as no world would open without it. */
     public static Outcome remove(ResourceManager resources, Kind kind, ResourceLocation id) {
         if (has(kind, id) && view(resources, kind, id).original() == null) {
             ResourceLocation file = StructureFileCheck.file(kind.folder(), id);
@@ -109,7 +114,7 @@ public final class StructureFiles {
                 }
             }
         }
-        return remove(kind, id);
+        return undoSave(kind, id);
     }
 
     /** Whether a file the open world still has won't be there in the next: one of the dev's own whose edit was removed since. */
@@ -123,7 +128,8 @@ public final class StructureFiles {
         return DatapackOverrides.hash(String.valueOf(view.current())) + DatapackOverrides.hash(String.valueOf(view.original()));
     }
 
-    public static Outcome remove(Kind kind, ResourceLocation id) {
+    /** Turns an edit off without looking for others that name it, for one saved a moment ago that nothing uses yet. */
+    public static Outcome undoSave(Kind kind, ResourceLocation id) {
         return FILES.get(kind).remove(id);
     }
 
@@ -142,6 +148,13 @@ public final class StructureFiles {
         return FILES.get(kind).gone(root, id);
     }
 
+    // Forge and NeoForge let a tag's file take out what others put in. Fabric ignores that part.
+    //? if fabric {
+    private static final boolean TAGS_REMOVE = false;
+    //?} else {
+    /*private static final boolean TAGS_REMOVE = true;
+    *///?}
+
     /**
      * A tag as every mod and datapack together make it, less JES's own edit, or null if none has it.
      * They each add to a tag rather than replace it, so the one on top alone isn't what the game uses.
@@ -149,27 +162,36 @@ public final class StructureFiles {
      */
     private static String biomes(ResourceManager resources, ResourceLocation file) {
         Map<String, JsonElement> values = new LinkedHashMap<>();
+        Map<String, JsonElement> removed = new LinkedHashMap<>();
         boolean any = false;
         for (Resource resource : resources.getResourceStack(file)) {
-            if (JesPack.ID.equals(resource.sourcePackId())) {
+            String text = JesPack.ID.equals(resource.sourcePackId()) ? null : JsonFiles.textOf(resource);
+            if (text == null) {
                 continue;
             }
-            try (InputStream in = resource.open()) {
-                JsonObject tag = JsonParser.parseString(new String(in.readAllBytes(), StandardCharsets.UTF_8)).getAsJsonObject();
-                any = true;
-                if (tag.has("replace") && tag.get("replace").getAsBoolean()) {
-                    values.clear();
-                }
-                if (tag.get("values") instanceof JsonArray added) {
-                    added.forEach(value -> values.put(tagEntry(value), value));
-                }
-                // Forge and NeoForge let a tag's file take out what others put in.
-                if (tag.get("remove") instanceof JsonArray removed) {
-                    removed.forEach(value -> values.remove(tagEntry(value)));
-                }
-            } catch (IOException | JsonParseException | IllegalStateException | ClassCastException e) {
-                // The game leaves out a file it can't read too.
-                com.finndog.justenoughstructures.JesLog.debug("Couldn't read the tag {} from {}", file, resource.sourcePackId(), e);
+            JsonObject tag;
+            Map<String, JsonElement> added;
+            Map<String, JsonElement> takenOut;
+            try {
+                tag = JsonParser.parseString(text).getAsJsonObject();
+                added = entries(tag, "values");
+                takenOut = TAGS_REMOVE ? entries(tag, "remove") : Map.of();
+            } catch (RuntimeException e) {
+                // The game leaves out the whole of a file it can't read too.
+                JesLog.debug("Couldn't read the tag {} from {}", file, resource.sourcePackId(), e);
+                continue;
+            }
+            any = true;
+            if (tag.get("replace") instanceof JsonPrimitive replace && replace.getAsBoolean()) {
+                values.clear();
+                removed.clear();
+            }
+            added.keySet().forEach(removed::remove);
+            values.putAll(added);
+            takenOut.keySet().forEach(values::remove);
+            // A biome can be in it by way of another tag too, so taking it out has to stay in the file.
+            if (values.keySet().stream().anyMatch(name -> name.startsWith("#")) || takenOut.keySet().stream().anyMatch(name -> name.startsWith("#"))) {
+                removed.putAll(takenOut);
             }
         }
         if (!any) {
@@ -177,17 +199,31 @@ public final class StructureFiles {
         }
         JsonObject merged = new JsonObject();
         merged.addProperty("replace", true);
-        JsonArray list = new JsonArray();
-        values.values().forEach(list::add);
-        merged.add("values", list);
+        merged.add("values", list(values));
+        if (!removed.isEmpty()) {
+            merged.add("remove", list(removed));
+        }
         return merged.toString();
     }
 
-    /** The biome or tag of biomes an entry names, whichever way it's written, with "minecraft:" where it has no namespace. */
-    static String tagEntry(JsonElement value) {
-        String id = value instanceof JsonObject object && object.has("id") ? object.get("id").getAsString() : value.getAsString();
-        boolean tag = id.startsWith("#");
-        ResourceLocation parsed = ResourceLocation.tryParse(tag ? id.substring(1) : id);
-        return parsed == null ? id : (tag ? "#" : "") + parsed;
+    /** A tag file's entries by what they name. Throws if one isn't an entry, as then the game doesn't use the file. */
+    private static Map<String, JsonElement> entries(JsonObject tag, String key) {
+        Map<String, JsonElement> out = new LinkedHashMap<>();
+        if (tag.has(key)) {
+            for (JsonElement value : tag.getAsJsonArray(key)) {
+                TagEntry entry = TagEntry.read(value);
+                if (entry == null) {
+                    throw new IllegalArgumentException("not a tag entry: " + value);
+                }
+                out.put(entry.name(), value);
+            }
+        }
+        return out;
+    }
+
+    private static JsonArray list(Map<String, JsonElement> entries) {
+        JsonArray out = new JsonArray();
+        entries.values().forEach(out::add);
+        return out;
     }
 }

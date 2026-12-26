@@ -3,17 +3,16 @@ package com.finndog.justenoughstructures.server;
 import com.finndog.justenoughstructures.Ids;
 import com.finndog.justenoughstructures.Regs;
 import com.finndog.justenoughstructures.loot.PoolLinks;
+import com.finndog.justenoughstructures.loot.ScanParts;
 import com.finndog.justenoughstructures.overrides.LootOverrides;
 import com.finndog.justenoughstructures.overrides.Outcome;
+import com.finndog.justenoughstructures.overrides.PoolAliases;
 import com.finndog.justenoughstructures.overrides.StructureFiles;
 import com.finndog.justenoughstructures.overrides.StructureFiles.Kind;
-import com.google.gson.JsonArray;
-import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParseException;
 import com.google.gson.JsonParser;
 import com.google.gson.JsonPrimitive;
-import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -52,8 +51,8 @@ public final class StructureFileList {
      * It's empty when it wasn't asked for, as it's long. {@code links} says which pool leads where, for the map.
      */
     public record Files(List<Row> rows, boolean scanned, Map<String, List<ResourceLocation>> names, List<PoolLinks.Link> links) {
-        public Files with(List<PoolLinks.Link> found) {
-            return new Files(rows, scanned, names, found);
+        public Files with(Map<String, List<ResourceLocation>> names, List<PoolLinks.Link> links) {
+            return new Files(rows, scanned, names, links);
         }
     }
 
@@ -65,16 +64,11 @@ public final class StructureFileList {
     public static final String FEATURES = "features";
     public static final String PIECES = "pieces";
 
-    /** Every piece the server's packs hold, and the resources they were listed from: looking takes a while with many mods. */
-    private static List<ResourceLocation> pieces = List.of();
-    private static WeakReference<ResourceManager> piecesFrom = new WeakReference<>(null);
+    /** The empty pool and processor list, which everything names to have none. They aren't a structure's to edit. */
+    private static final ResourceLocation EMPTY = Ids.parse("empty");
 
-    private static Map<String, List<ResourceLocation>> names(MinecraftServer server) {
-        ResourceManager resources = server.getResourceManager();
-        if (piecesFrom.get() != resources) {
-            pieces = new ArrayList<>(new TreeSet<>(server.getStructureManager().listTemplates().toList()));
-            piecesFrom = new WeakReference<>(resources);
-        }
+    /** What the files can name. {@code pieces} is every piece the server's packs hold, which {@link PieceSpots#pieces} lists. */
+    static Map<String, List<ResourceLocation>> names(MinecraftServer server, List<ResourceLocation> pieces) {
         return Map.of(SETS, ids(server, Registries.STRUCTURE_SET), POOLS, ids(server, Registries.TEMPLATE_POOL),
                 PROCESSORS, ids(server, Registries.PROCESSOR_LIST), FEATURES, ids(server, Registries.PLACED_FEATURE), PIECES, pieces);
     }
@@ -83,11 +77,8 @@ public final class StructureFileList {
         return new ArrayList<>(new TreeSet<>(server.registryAccess().registryOrThrow(key).keySet()));
     }
 
+    /** The structure's files, without the names or links, which take longer to find. */
     public static Files of(MinecraftServer server, ResourceLocation structure) {
-        return of(server, structure, true);
-    }
-
-    public static Files of(MinecraftServer server, ResourceLocation structure, boolean names) {
         ResourceManager resources = server.getResourceManager();
         JsonObject json = json(resources, structure);
         List<Row> rows = new ArrayList<>();
@@ -115,20 +106,24 @@ public final class StructureFileList {
         }
         Map<ResourceLocation, Map<String, String>> parts = LootIndexStore.partsByStructure();
         Map<String, String> own = parts.getOrDefault(structure, Map.of());
-        Set<ResourceLocation> pools = named(own, "pool:");
+        Set<ResourceLocation> pools = named(own, ScanParts.POOL);
         ResourceLocation start = id(json, "start_pool");
         if (start != null) {
             pools.add(start);
         }
-        pools.addAll(aliasTargets(json));
+        // The structure's own copies of pools, which the scan only finds once the world has been opened with them.
+        PoolAliases.direct(json).values().stream().filter(target -> StructureFiles.has(Kind.POOL, target)).forEach(pools::add);
+        pools.remove(EMPTY);
         Set<ResourceLocation> fallbacks = fallbacks(server, pools);
         for (ResourceLocation pool : pools) {
-            rows.add(row(server, Kind.POOL, pool, users(parts, "pool:" + pool, structure), copyable(Kind.POOL, pool, json, fallbacks)));
+            rows.add(row(server, Kind.POOL, pool, users(parts, ScanParts.POOL + pool, structure), copyable(Kind.POOL, pool, json, fallbacks)));
         }
-        for (ResourceLocation list : named(own, "processors:")) {
-            rows.add(row(server, Kind.PROCESSORS, list, users(parts, "processors:" + list, structure), false));
+        Set<ResourceLocation> lists = named(own, ScanParts.PROCESSORS);
+        lists.remove(EMPTY);
+        for (ResourceLocation list : lists) {
+            rows.add(row(server, Kind.PROCESSORS, list, users(parts, ScanParts.PROCESSORS + list, structure), false));
         }
-        return new Files(rows, !own.isEmpty() || start == null, names ? names(server) : Map.of(), List.of());
+        return new Files(rows, !own.isEmpty() || start == null, Map.of(), List.of());
     }
 
     private static Row row(MinecraftServer server, Kind kind, ResourceLocation id, Set<ResourceLocation> users, boolean copyable) {
@@ -175,7 +170,7 @@ public final class StructureFileList {
         if (kind != Kind.POOL || fallbacks.contains(id)) {
             return false;
         }
-        return id.equals(id(structure, "start_pool")) || canAlias(structure) && !aliased(structure, id);
+        return id.equals(id(structure, "start_pool")) || canAlias(structure) && !PoolAliases.names(structure, id);
     }
 
     /** The pools some pools fall back on. */
@@ -211,7 +206,7 @@ public final class StructureFileList {
         JsonObject json = json(resources, structure);
         LootOverrides.View shared = StructureFiles.view(resources, kind, id);
         Set<ResourceLocation> fallbacks = kind != Kind.POOL ? Set.of()
-                : fallbacks(server, named(LootIndexStore.partsByStructure().getOrDefault(structure, Map.of()), "pool:"));
+                : fallbacks(server, named(LootIndexStore.partsByStructure().getOrDefault(structure, Map.of()), ScanParts.POOL));
         if (!copyable(kind, id, json, fallbacks) || shared.current() == null) {
             return Component.translatable("screen.justenoughstructures.files.cant_copy");
         }
@@ -223,8 +218,8 @@ public final class StructureFileList {
                 json.addProperty("start_pool", copy.toString());
             }
             // The first pool too, as pieces further on can lead back to it.
-            if (canAlias(json) && !aliased(json, id)) {
-                alias(json, id, copy);
+            if (canAlias(json) && !PoolAliases.names(json, id)) {
+                PoolAliases.add(json, id, copy);
             }
         }
         // The copy first, as the structure can't name it before it's there.
@@ -238,21 +233,11 @@ public final class StructureFileList {
         Outcome pointed = StructureFiles.save(resources, Kind.STRUCTURE, structure, json.toString());
         if (!pointed.done()) {
             if (!there) {
-                StructureFiles.remove(kind, copy);
+                StructureFiles.undoSave(kind, copy);
             }
             return pointed.message();
         }
         return Component.translatable("screen.justenoughstructures.files.copied");
-    }
-
-    private static void alias(JsonObject structure, ResourceLocation pool, ResourceLocation copy) {
-        JsonArray aliases = structure.get("pool_aliases") instanceof JsonArray there ? there : new JsonArray();
-        JsonObject alias = new JsonObject();
-        alias.addProperty("type", "minecraft:direct");
-        alias.addProperty("alias", pool.toString());
-        alias.addProperty("target", copy.toString());
-        aliases.add(alias);
-        structure.add("pool_aliases", aliases);
     }
 
     // ------------------------------------------------------------------ the structure's own file
@@ -275,23 +260,5 @@ public final class StructureFileList {
     private static ResourceLocation biomesOf(JsonObject json) {
         return json != null && json.get("biomes") instanceof JsonPrimitive value && value.getAsString().startsWith("#")
                 ? ResourceLocation.tryParse(value.getAsString().substring(1)) : null;
-    }
-
-    private static boolean aliased(JsonObject json, ResourceLocation pool) {
-        return json.get("pool_aliases") instanceof JsonArray aliases && aliases.toString().contains("\"" + pool + "\"");
-    }
-
-    /** The structure's own copies of pools, which the scan only finds once the world has been opened with them. */
-    private static Set<ResourceLocation> aliasTargets(JsonObject json) {
-        Set<ResourceLocation> out = new TreeSet<>();
-        if (json != null && json.get("pool_aliases") instanceof JsonArray aliases) {
-            for (JsonElement alias : aliases) {
-                ResourceLocation target = alias instanceof JsonObject object ? id(object, "target") : null;
-                if (target != null && StructureFiles.has(Kind.POOL, target)) {
-                    out.add(target);
-                }
-            }
-        }
-        return out;
     }
 }

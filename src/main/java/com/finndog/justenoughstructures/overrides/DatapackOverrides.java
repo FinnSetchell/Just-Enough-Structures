@@ -15,7 +15,6 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParseException;
 import com.google.gson.JsonParser;
 import java.io.IOException;
-import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -26,8 +25,8 @@ import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
-import java.util.TreeSet;
 import java.util.function.BiFunction;
 import java.util.function.Consumer;
 import java.util.stream.Stream;
@@ -50,11 +49,13 @@ final class DatapackOverrides {
      * A kind of file: its folder under each namespace, its name in the log, what's wrong with a draft
      * of it (null if nothing), and what notes a saved one as waiting to be used. {@code merged} reads
      * the original where the game joins every pack's file into one, as for tags, or is null where the
-     * one on top is used. {@code inFolder} keeps what's remembered about a file under its folder too, as
-     * a structure and its set often share an id; loot tables, which came first, are kept by id alone.
+     * one on top is used. {@code mods} finds the mods an edit can't do without, or is null where one that
+     * names something gone does no harm. {@code inFolder} keeps what's remembered about a file under its
+     * folder too, as a structure and its set often share an id; loot tables, which came first, are kept by
+     * id alone.
      */
     record Kind(String folder, String name, BiFunction<ResourceLocation, String, Component> check, Consumer<ResourceLocation> waiting,
-                BiFunction<ResourceManager, ResourceLocation, String> merged, boolean inFolder) {
+                BiFunction<ResourceManager, ResourceLocation, String> merged, NeededMods mods, boolean inFolder) {
         /** What the metadata calls a file. */
         private String key(ResourceLocation id) {
             return inFolder ? folder + "|" + id : id.toString();
@@ -64,6 +65,10 @@ final class DatapackOverrides {
         private Path copy(Path in, ResourceLocation id) {
             return (inFolder ? in.resolve(folder.replace('/', '_')) : in).resolve(id.getNamespace()).resolve(id.getPath() + ".json");
         }
+    }
+
+    interface NeededMods {
+        Set<String> of(ResourceManager resources, ResourceLocation id, String json);
     }
 
     private final Kind kind;
@@ -151,12 +156,7 @@ final class DatapackOverrides {
             if (JesPack.ID.equals(resource.sourcePackId())) {
                 continue;
             }
-            try (InputStream in = resource.open()) {
-                return new String(in.readAllBytes(), StandardCharsets.UTF_8);
-            } catch (IOException e) {
-                JesLog.debug("Couldn't read the {} file {} from {}", kind.name(), id, resource.sourcePackId(), e);
-                return null;
-            }
+            return JsonFiles.textOf(resource);
         }
         return null;
     }
@@ -181,8 +181,10 @@ final class DatapackOverrides {
             JsonObject entry = new JsonObject();
             entry.addProperty("base", original == null ? NO_ORIGINAL : hash(original));
             entry.addProperty("saved", Instant.now().toString());
-            if (kind.inFolder()) {
-                entry.add("mods", mods(id, JsonParser.parseString(json)));
+            if (kind.mods() != null) {
+                JsonArray mods = new JsonArray();
+                kind.mods().of(resources, id, json).forEach(mods::add);
+                entry.add("mods", mods);
             }
             meta.add(kind.key(id), entry);
             writeBaseText(root, id, original);
@@ -284,30 +286,6 @@ final class DatapackOverrides {
             return Files.exists(file) ? Files.readString(file) : null;
         } catch (IOException e) {
             return null;
-        }
-    }
-
-    /** The loaded mods a file has to do with: the one it's from, and those whose content it names. */
-    private static JsonArray mods(ResourceLocation id, JsonElement json) {
-        TreeSet<String> named = new TreeSet<>();
-        named.add(id.getNamespace());
-        namespaces(json, named);
-        JsonArray out = new JsonArray();
-        named.stream().filter(JustEnoughStructures.modVersions()::containsKey).filter(mod -> !mod.equals("minecraft")).forEach(out::add);
-        return out;
-    }
-
-    private static void namespaces(JsonElement json, TreeSet<String> out) {
-        if (json instanceof JsonArray array) {
-            array.forEach(each -> namespaces(each, out));
-        } else if (json instanceof JsonObject object) {
-            object.entrySet().forEach(entry -> namespaces(entry.getValue(), out));
-        } else if (json.isJsonPrimitive() && json.getAsJsonPrimitive().isString()) {
-            String text = json.getAsString();
-            int colon = text.indexOf(':');
-            if (colon > 0) {
-                out.add(text.startsWith("#") ? text.substring(1, colon) : text.substring(0, colon));
-            }
         }
     }
 
