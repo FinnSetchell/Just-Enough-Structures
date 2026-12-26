@@ -367,7 +367,7 @@ final class StructureForm extends JsonForm<StructureForm.Host> {
         if (processors instanceof JsonPrimitive) {
             shown.add("processors");
             y = row(g, x, y, w, "processors", (cx, cw) -> fileField(g, cx, cw, at(path, "processors"), LootOptions.PROCESSOR_LISTS, StructureFiles.Kind.PROCESSORS));
-        } else if (JsonPaths.array(processors, "processors") instanceof JsonArray none && none.isEmpty()) {
+        } else if (JsonPaths.get(processors, "processors") instanceof JsonArray none && none.isEmpty()) {
             // The game writes no processors as an empty list in place of a file's id.
             shown.add("processors");
             y = row(g, x, y, w, "processors", (cx, cw) -> pickBox(g, cx, y(), cw, at(path, "processors"), "minecraft:empty", LootOptions.PROCESSOR_LISTS, picked -> {

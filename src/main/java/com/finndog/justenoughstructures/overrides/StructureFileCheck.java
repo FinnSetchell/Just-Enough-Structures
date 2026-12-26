@@ -10,6 +10,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParseException;
 import com.google.gson.JsonParser;
+import com.google.gson.JsonPrimitive;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.DataResult;
 import com.mojang.serialization.DynamicOps;
@@ -104,8 +105,7 @@ public final class StructureFileCheck {
         if (kind == Kind.BIOMES) {
             if (parsed instanceof JsonObject tag && tag.get("values") instanceof JsonArray values) {
                 for (JsonElement value : values) {
-                    boolean required = value.isJsonPrimitive() || value instanceof JsonObject object && !(object.get("required") instanceof JsonElement set
-                            && set.isJsonPrimitive() && !set.getAsBoolean());
+                    boolean required = value.isJsonPrimitive() || value instanceof JsonObject object && !(object.get("required") instanceof JsonPrimitive set && !set.getAsBoolean());
                     String entry = required ? StructureFiles.tagEntry(value) : "";
                     boolean ofTag = entry.startsWith("#");
                     ResourceLocation biome = ResourceLocation.tryParse(ofTag ? entry.substring(1) : entry);
@@ -151,7 +151,7 @@ public final class StructureFileCheck {
         }
         for (JsonElement value : values) {
             boolean named = value.isJsonPrimitive() && value.getAsJsonPrimitive().isString()
-                    || value instanceof JsonObject object && object.get("id") instanceof JsonElement inside && inside.isJsonPrimitive();
+                    || value instanceof JsonObject object && object.get("id") instanceof JsonPrimitive;
             String entry = named ? StructureFiles.tagEntry(value) : null;
             boolean ofTag = entry != null && entry.startsWith("#");
             ResourceLocation biome = entry == null ? null : ResourceLocation.tryParse(ofTag ? entry.substring(1) : entry);
@@ -161,8 +161,7 @@ public final class StructureFileCheck {
             if (ofTag && biome.equals(id)) {
                 return Component.translatable("screen.justenoughstructures.files.tag_in_itself", entry);
             }
-            boolean required = !(value instanceof JsonObject object && object.get("required") instanceof JsonElement set
-                    && set.isJsonPrimitive() && !set.getAsBoolean());
+            boolean required = !(value instanceof JsonObject object && object.get("required") instanceof JsonPrimitive set && !set.getAsBoolean());
             if (server != null && required) {
                 Registry<Biome> biomes = server.registryAccess().registryOrThrow(Registries.BIOME);
                 boolean there = ofTag ? Regs.tag(biomes, TagKey.create(Registries.BIOME, biome)).isPresent() || StructureFiles.has(Kind.BIOMES, biome)

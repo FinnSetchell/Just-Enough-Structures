@@ -12,6 +12,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParseException;
 import com.google.gson.JsonParser;
+import com.google.gson.JsonPrimitive;
 import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.List;
@@ -265,12 +266,12 @@ public final class StructureFileList {
     }
 
     private static ResourceLocation id(JsonObject json, String key) {
-        return json != null && json.get(key) instanceof JsonElement value && value.isJsonPrimitive() ? ResourceLocation.tryParse(value.getAsString()) : null;
+        return json != null && json.get(key) instanceof JsonPrimitive value ? ResourceLocation.tryParse(value.getAsString()) : null;
     }
 
     /** The tag of biomes a structure names, or null if it lists its biomes itself. */
     private static ResourceLocation biomesOf(JsonObject json) {
-        return json != null && json.get("biomes") instanceof JsonElement value && value.isJsonPrimitive() && value.getAsString().startsWith("#")
+        return json != null && json.get("biomes") instanceof JsonPrimitive value && value.getAsString().startsWith("#")
                 ? ResourceLocation.tryParse(value.getAsString().substring(1)) : null;
     }
 
