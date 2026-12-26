@@ -55,6 +55,12 @@ public final class StructureEditTests {
         helper.assertTrue(!edit.dirty(), "what the server has now still counts as unsaved");
         edit.revert();
         helper.assertTrue(edit.asOriginal() && edit.dirty() && edit.canUndo(), "going back to the mod's file isn't a change of its own");
+
+        StructureEdit made = new StructureEdit(key(Kind.POOL, "made"));
+        made.loaded(new LootOverrides.View(made.key().id(), null, null, null, LootOverrides.Status.NONE), false);
+        made.draft().addProperty("fallback", "jes_test:other");
+        made.changed();
+        helper.assertTrue(made.dirty() && made.step(false) && !made.dirty(), "a new file with its only change undone still counts as unsaved");
         helper.succeed();
     }
 

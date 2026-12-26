@@ -1920,6 +1920,16 @@ public final class JesGameTests {
     }
 
     @GameTest(template = EMPTY_STRUCTURE, batch = "structure_files")
+    public void namedCopiesStay(GameTestHelper helper) {
+        StructureFileTests.namedCopiesStay(helper);
+    }
+
+    @GameTest(template = EMPTY_STRUCTURE, batch = "structure_files")
+    public void newFilesAreListed(GameTestHelper helper) {
+        StructureFileTests.newFilesAreListed(helper);
+    }
+
+    @GameTest(template = EMPTY_STRUCTURE, batch = "structure_files")
     public void listsTheOutpostsFiles(GameTestHelper helper) {
         StructureFileTests.listsTheOutpostsFiles(helper);
     }

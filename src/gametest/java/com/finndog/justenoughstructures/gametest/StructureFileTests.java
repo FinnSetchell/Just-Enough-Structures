@@ -255,6 +255,55 @@ public final class StructureFileTests {
         helper.succeed();
     }
 
+    /**
+     * A structure's own copy can't be removed while the structure names it. Once nothing does, copying again
+     * starts from the shared file as it is, rather than from what the old copy had become.
+     */
+    public static void namedCopiesStay(GameTestHelper helper) {
+        MinecraftServer server = helper.getLevel().getServer();
+        ResourceManager resources = server.getResourceManager();
+        inFreshFolder(dir -> {
+            ResourceLocation start = Ids.parse("pillager_outpost/base_plates");
+            for (Kind kind : new Kind[]{Kind.BIOMES, Kind.POOL}) {
+                ResourceLocation shared = kind == Kind.POOL ? start : BIOMES;
+                ResourceLocation copy = StructureFileList.copyId(OUTPOST, shared);
+                expect(helper, StructureFileList.copy(server, OUTPOST, kind, shared), "files.copied");
+                expect(helper, StructureFiles.remove(resources, kind, copy).message(), "files.still_used");
+                helper.assertTrue(StructureFiles.has(kind, copy), kind + ": the copy is gone, though the structure names it");
+                saves(helper, resources, kind, copy, edited(resources, kind, copy, json -> json.add(kind == Kind.POOL ? "elements" : "values", new JsonArray())));
+                helper.assertTrue(StructureFiles.undoSave(Kind.STRUCTURE, OUTPOST).done(), "the structure's edit couldn't be removed");
+                expect(helper, StructureFileList.copy(server, OUTPOST, kind, shared), "files.copied");
+                helper.assertTrue(current(resources, kind, copy).equals(current(resources, kind, shared)), kind + ": copying again gave the old copy");
+                helper.assertTrue(StructureFiles.undoSave(Kind.STRUCTURE, OUTPOST).done() && StructureFiles.remove(resources, kind, copy).done(),
+                        kind + ": a copy nothing names couldn't be removed");
+            }
+        });
+        helper.succeed();
+    }
+
+    /** Pools and processor lists made in the editor are listed as soon as they're saved, however many files lead to them. */
+    public static void newFilesAreListed(GameTestHelper helper) {
+        MinecraftServer server = helper.getLevel().getServer();
+        ResourceManager resources = server.getResourceManager();
+        ResourceLocation start = Ids.parse("pillager_outpost/base_plates");
+        ResourceLocation near = Ids.parse("jes_test:near");
+        ResourceLocation far = Ids.parse("jes_test:far");
+        ResourceLocation rot = Ids.parse("jes_test:rot");
+        inFreshFolder(dir -> {
+            saves(helper, resources, Kind.PROCESSORS, rot, "{\"processors\": []}");
+            saves(helper, resources, Kind.POOL, far, "{\"fallback\": \"minecraft:empty\", \"elements\": [{\"weight\": 1, \"element\": {\"element_type\": \"minecraft:single_pool_element\", "
+                    + "\"location\": \"minecraft:pillager_outpost/base_plate\", \"processors\": \"jes_test:rot\", \"projection\": \"rigid\"}}]}");
+            saves(helper, resources, Kind.POOL, near, "{\"fallback\": \"jes_test:far\", \"elements\": []}");
+            helper.assertTrue(StructureFileList.of(server, OUTPOST).rows().stream().noneMatch(row -> row.id().getNamespace().equals("jes_test")),
+                    "files nothing of the outpost's names are listed as its own");
+            saves(helper, resources, Kind.POOL, start, edited(resources, Kind.POOL, start, json -> json.addProperty("fallback", near.toString())));
+            Set<String> listed = new HashSet<>();
+            StructureFileList.of(server, OUTPOST).rows().forEach(row -> listed.add(row.kind() + " " + row.id()));
+            helper.assertTrue(listed.containsAll(Set.of("POOL " + near, "POOL " + far, "PROCESSORS " + rot)), "the outpost's files are " + listed);
+        });
+        helper.succeed();
+    }
+
     /** The outpost's list has its own file, its set, its biomes and its first pool, whether or not the loot index is built. */
     public static void listsTheOutpostsFiles(GameTestHelper helper) {
         StructureFileList.Files files = StructureFileList.of(helper.getLevel().getServer(), OUTPOST);
