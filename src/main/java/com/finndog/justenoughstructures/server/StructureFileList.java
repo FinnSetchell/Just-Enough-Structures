@@ -57,6 +57,8 @@ public final class StructureFileList {
         }
     }
 
+    /** What's between the structure and the file in the id of its own copy. */
+    public static final String OWN_COPY = "/-/";
     public static final String SETS = "sets";
     public static final String POOLS = "pools";
     public static final String PROCESSORS = "processors";
@@ -200,7 +202,7 @@ public final class StructureFileList {
 
     /** Where the structure's own copy of a file goes. */
     public static ResourceLocation copyId(ResourceLocation structure, ResourceLocation file) {
-        return Ids.of(file.getNamespace(), "jes/" + structure.getNamespace() + "/" + structure.getPath() + "/-/" + file.getPath());
+        return Ids.of(file.getNamespace(), "jes/" + structure.getNamespace() + "/" + structure.getPath() + OWN_COPY + file.getPath());
     }
 
     /** Gives a structure its own copy of a file it shares, and has the structure use that instead. The shared one isn't changed. */

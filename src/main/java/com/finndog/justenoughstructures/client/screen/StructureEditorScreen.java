@@ -1141,7 +1141,7 @@ public final class StructureEditorScreen extends JsonFileEditorScreen implements
             for (StructureFileList.Row row : these) {
                 // More than one of these is told apart by its id.
                 String name = Component.translatable(PREFIX + "kind." + kind.key()).getString();
-                y = fileRow(g, x, y, w, row, these.size() > 1 ? name + ": " + shortName(row.id()) : name);
+                y = fileRow(g, x, y, w, row, these.size() > 1 ? name + ": " + shortName(row) : name);
             }
         }
         for (StructureFiles.Kind kind : List.of(StructureFiles.Kind.POOL, StructureFiles.Kind.PROCESSORS)) {
@@ -1152,7 +1152,7 @@ public final class StructureEditorScreen extends JsonFileEditorScreen implements
             Gui.fine(g, font, Component.translatable(PREFIX + "kind." + kind.key()).getString(), x + 4, y + 5, Gui.labelSoft());
             y += Gui.fineLine(font) + 7;
             for (StructureFileList.Row row : these) {
-                y = fileRow(g, x, y, w, row, shortName(row.id()));
+                y = fileRow(g, x, y, w, row, shortName(row));
                 if (!mapped && key(row).equals(picked)) {
                     y = parts(g, x, y, w);
                 }
@@ -1164,10 +1164,29 @@ public final class StructureEditorScreen extends JsonFileEditorScreen implements
         listScroll.end(g, ui, y - top);
     }
 
-    /** A file's name in the list: the last part of its id, with the mod's when it isn't the structure's own. */
-    private String shortName(ResourceLocation id) {
-        String name = StructureNames.pretty(id.getPath().substring(id.getPath().lastIndexOf('/') + 1));
-        return id.getNamespace().equals(structure.getNamespace()) ? name : name + " (" + StructureNames.mod(id.getNamespace()) + ")";
+    /**
+     * A file's name in the list: the last part of its id, with the mod's when it isn't the structure's own.
+     * One of the same name as another, like a zombie village's houses, has its folder's name in front.
+     */
+    private String shortName(StructureFileList.Row row) {
+        String path = row.id().getPath();
+        int own = path.indexOf(StructureFileList.OWN_COPY);
+        if (own >= 0) {
+            path = path.substring(own + StructureFileList.OWN_COPY.length());
+        }
+        int last = path.lastIndexOf('/');
+        String name = path.substring(last + 1);
+        String ending = "/" + name;
+        if (last > 0 && allRows().stream().anyMatch(other -> other.kind() == row.kind() && !other.id().equals(row.id()) && other.id().getPath().endsWith(ending)
+                && !other.id().getPath().contains(StructureFileList.OWN_COPY) && own < 0)) {
+            name = path.substring(path.lastIndexOf('/', last - 1) + 1).replace('/', '_');
+        }
+        String shown = StructureNames.pretty(name);
+        if (own >= 0) {
+            shown = Component.translatable(PREFIX + "own_copy", shown).getString();
+        }
+        String mod = row.id().getNamespace();
+        return mod.equals(structure.getNamespace()) ? shown : shown + " (" + StructureNames.mod(mod) + ")";
     }
 
     private int fileRow(GuiGraphics g, int x, int y, int w, StructureFileList.Row row, String name) {
@@ -1210,7 +1229,7 @@ public final class StructureEditorScreen extends JsonFileEditorScreen implements
     private final StructureMap.Look look = new StructureMap.Look() {
         @Override
         public String name(StructureFileList.Row row) {
-            return row.kind() == StructureFiles.Kind.STRUCTURE ? StructureNames.structure(row.id()) : shortName(row.id());
+            return row.kind() == StructureFiles.Kind.STRUCTURE ? StructureNames.structure(row.id()) : shortName(row);
         }
 
         @Override

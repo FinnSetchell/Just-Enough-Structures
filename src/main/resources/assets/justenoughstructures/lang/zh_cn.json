@@ -840,6 +840,7 @@
   "screen.justenoughstructures.files.shared_hint": "此处的更改会影响所有这些结构。",
   "screen.justenoughstructures.files.copy": "为此结构复制一份",
   "screen.justenoughstructures.files.copy_hint": "让此结构拥有自己的副本，这样你的更改不会影响其他结构",
+  "screen.justenoughstructures.files.own_copy": "%s（副本）",
   "screen.justenoughstructures.files.status.none": "未编辑",
   "screen.justenoughstructures.files.status.active": "正在使用你的编辑",
   "screen.justenoughstructures.files.status.own": "你自己的文件",

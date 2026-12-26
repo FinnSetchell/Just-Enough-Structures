@@ -895,6 +895,7 @@
   "screen.justenoughstructures.files.shared_hint": "A change here changes all of them.",
   "screen.justenoughstructures.files.copy": "Copy for this structure",
   "screen.justenoughstructures.files.copy_hint": "Gives this structure its own copy, so your changes leave the others alone",
+  "screen.justenoughstructures.files.own_copy": "%s (copy)",
   "screen.justenoughstructures.files.status.none": "Not edited",
   "screen.justenoughstructures.files.status.active": "Using your edit",
   "screen.justenoughstructures.files.status.own": "A file of your own",
