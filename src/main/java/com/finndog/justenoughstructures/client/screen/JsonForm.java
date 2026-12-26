@@ -414,8 +414,15 @@ abstract class JsonForm<H extends JsonForm.Host> {
      * shows in amber.
      */
     void pick(GuiGraphics g, int x, int y, int w, String path, LootOptions.Source options, boolean optional) {
-        String value = JsonPaths.string(draft(), path, "");
-        pickBox(g, x, y, w, path, value, options, text -> commit(path, optional ? Kind.OPTIONAL_TEXT : Kind.TEXT, text));
+        // Some take a list or the whole thing written out as well as an id, which is shown as JSON.
+        JsonElement now = JsonPaths.get(draft(), path);
+        String value = now == null || now.isJsonNull() ? "" : now.isJsonPrimitive() ? now.getAsString() : now.toString();
+        pickBox(g, x, y, w, path, value, options, text -> {
+            String typed = text.trim();
+            if (!typed.equals(value.trim())) {
+                commit(path, typed.startsWith("[") || typed.startsWith("{") ? Kind.RAW : optional ? Kind.OPTIONAL_TEXT : Kind.TEXT, text);
+            }
+        });
     }
 
     void pickBox(GuiGraphics g, int x, int y, int w, String id, String value, LootOptions.Source options, Consumer<String> commit) {

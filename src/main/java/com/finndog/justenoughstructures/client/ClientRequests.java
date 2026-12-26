@@ -362,6 +362,7 @@ public final class ClientRequests {
             return;
         }
         reloads++;
+        PackToolsRequests.forgetFileNames();
         JesLog.debug("The server reloaded, so the {} loot tables' odds kept here are asked for again when wanted", ODDS_BY_TABLE.size());
         if (catalog != null && catalog.isDone()) {
             catalog = null;

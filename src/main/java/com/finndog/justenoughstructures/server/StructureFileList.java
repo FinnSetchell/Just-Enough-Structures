@@ -25,8 +25,10 @@ import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.packs.resources.ResourceManager;
+import net.minecraft.tags.TagKey;
 import net.minecraft.world.level.levelgen.structure.Structure;
 import net.minecraft.world.level.levelgen.structure.StructureSet;
+import net.minecraft.world.level.levelgen.structure.pools.StructureTemplatePool;
 
 /**
  * The files that make up one structure, for the editor's list, with the structures that share each. Its
@@ -46,9 +48,12 @@ public final class StructureFileList {
     /**
      * {@code scanned} is false while the loot index hasn't read the structure's pools yet, so only the first
      * is listed. {@code names} is what the files can name that only the server knows, by the keys below.
-     * {@code links} says which pool leads where, for the map, and is only worked out when it's asked for.
+     * It's empty when it wasn't asked for, as it's long. {@code links} says which pool leads where, for the map.
      */
     public record Files(List<Row> rows, boolean scanned, Map<String, List<ResourceLocation>> names, List<PoolLinks.Link> links) {
+        public Files with(List<PoolLinks.Link> found) {
+            return new Files(rows, scanned, names, found);
+        }
     }
 
     public static final String SETS = "sets";
@@ -76,30 +81,34 @@ public final class StructureFileList {
     }
 
     public static Files of(MinecraftServer server, ResourceLocation structure) {
-        return of(server, structure, false);
+        return of(server, structure, true);
     }
 
-    public static Files of(MinecraftServer server, ResourceLocation structure, boolean links) {
+    public static Files of(MinecraftServer server, ResourceLocation structure, boolean names) {
         ResourceManager resources = server.getResourceManager();
         JsonObject json = json(resources, structure);
         List<Row> rows = new ArrayList<>();
-        rows.add(row(server, Kind.STRUCTURE, structure, json, Set.of(structure)));
+        rows.add(row(server, Kind.STRUCTURE, structure, Set.of(structure), false));
         for (Map.Entry<ResourceKey<StructureSet>, StructureSet> entry : server.registryAccess().registryOrThrow(Registries.STRUCTURE_SET).entrySet()) {
             Set<ResourceLocation> members = new TreeSet<>();
             entry.getValue().structures().forEach(member -> member.structure().unwrapKey().ifPresent(key -> members.add(Ids.of(key))));
             if (members.contains(structure)) {
-                rows.add(row(server, Kind.SET, Ids.of(entry.getKey()), json, members));
+                rows.add(row(server, Kind.SET, Ids.of(entry.getKey()), members, false));
             }
         }
         ResourceLocation biomes = biomesOf(json);
         if (biomes != null) {
             Set<ResourceLocation> users = new TreeSet<>(Set.of(structure));
-            for (ResourceLocation other : structures(server).keySet()) {
-                if (biomes.equals(biomesOf(json(resources, other)))) {
+            for (Map.Entry<ResourceKey<Structure>, Structure> entry : server.registryAccess().registryOrThrow(Registries.STRUCTURE).entrySet()) {
+                ResourceLocation other = Ids.of(entry.getKey());
+                // As the game has it, unless it's edited: reading every structure's file takes a while with many mods.
+                ResourceLocation named = StructureFiles.has(Kind.STRUCTURE, other) ? biomesOf(json(resources, other))
+                        : entry.getValue().biomes().unwrapKey().map(TagKey::location).orElse(null);
+                if (biomes.equals(named)) {
                     users.add(other);
                 }
             }
-            rows.add(row(server, Kind.BIOMES, biomes, json, users));
+            rows.add(row(server, Kind.BIOMES, biomes, users, true));
         }
         Map<ResourceLocation, Map<String, String>> parts = LootIndexStore.partsByStructure();
         Map<String, String> own = parts.getOrDefault(structure, Map.of());
@@ -109,22 +118,19 @@ public final class StructureFileList {
             pools.add(start);
         }
         pools.addAll(aliasTargets(json));
+        Set<ResourceLocation> fallbacks = fallbacks(server, pools);
         for (ResourceLocation pool : pools) {
-            rows.add(row(server, Kind.POOL, pool, json, users(parts, "pool:" + pool, structure)));
+            rows.add(row(server, Kind.POOL, pool, users(parts, "pool:" + pool, structure), copyable(Kind.POOL, pool, json, fallbacks)));
         }
         for (ResourceLocation list : named(own, "processors:")) {
-            rows.add(row(server, Kind.PROCESSORS, list, json, users(parts, "processors:" + list, structure)));
+            rows.add(row(server, Kind.PROCESSORS, list, users(parts, "processors:" + list, structure), false));
         }
-        return new Files(rows, !own.isEmpty() || start == null, names(server), links ? PoolLinks.of(server, pools) : List.of());
+        return new Files(rows, !own.isEmpty() || start == null, names ? names(server) : Map.of(), List.of());
     }
 
-    private static Row row(MinecraftServer server, Kind kind, ResourceLocation id, JsonObject structure, Set<ResourceLocation> users) {
+    private static Row row(MinecraftServer server, Kind kind, ResourceLocation id, Set<ResourceLocation> users, boolean copyable) {
         LootOverrides.Status status = StructureFiles.has(kind, id) ? StructureFiles.view(server.getResourceManager(), kind, id).status() : LootOverrides.Status.NONE;
-        return new Row(kind, id, status, PackToolsServer.waitsForReopening(kind, id), users.size() > 1 && copyable(kind, id, structure), List.copyOf(users));
-    }
-
-    private static Registry<Structure> structures(MinecraftServer server) {
-        return server.registryAccess().registryOrThrow(Registries.STRUCTURE);
+        return new Row(kind, id, status, PackToolsServer.waitsForReopening(kind, id), users.size() > 1 && copyable, List.copyOf(users));
     }
 
     private static Set<ResourceLocation> named(Map<String, String> parts, String prefix) {
@@ -153,19 +159,33 @@ public final class StructureFileList {
     /**
      * Whether a structure can be given its own copy of a file it shares: its biomes and its first pool,
      * which it names itself, and from 1.21 any other pool, which it can give another name to. A pool's
-     * processors are named by the pool, and its place in a set isn't a file of its own.
+     * processors are named by the pool, and its place in a set isn't a file of its own. A pool another
+     * falls back on can't be, as the game looks for that one by its own name.
      */
-    private static boolean copyable(Kind kind, ResourceLocation id, JsonObject structure) {
+    private static boolean copyable(Kind kind, ResourceLocation id, JsonObject structure, Set<ResourceLocation> fallbacks) {
         if (structure == null) {
             return false;
         }
         if (kind == Kind.BIOMES) {
             return true;
         }
-        if (kind != Kind.POOL) {
+        if (kind != Kind.POOL || fallbacks.contains(id)) {
             return false;
         }
         return id.equals(id(structure, "start_pool")) || canAlias(structure) && !aliased(structure, id);
+    }
+
+    /** The pools some pools fall back on. */
+    private static Set<ResourceLocation> fallbacks(MinecraftServer server, Set<ResourceLocation> pools) {
+        Registry<StructureTemplatePool> registry = server.registryAccess().registryOrThrow(Registries.TEMPLATE_POOL);
+        Set<ResourceLocation> out = new TreeSet<>();
+        for (ResourceLocation id : pools) {
+            StructureTemplatePool pool = Regs.value(registry, id);
+            if (pool != null) {
+                pool.getFallback().unwrapKey().ifPresent(key -> out.add(Ids.of(key)));
+            }
+        }
+        return out;
     }
 
     /** Only the game's own jigsaw structures are known to use aliases; another mod's kind may ignore them. */
@@ -179,7 +199,7 @@ public final class StructureFileList {
 
     /** Where the structure's own copy of a file goes. */
     public static ResourceLocation copyId(ResourceLocation structure, ResourceLocation file) {
-        return Ids.of(file.getNamespace(), "jes/" + structure.getNamespace() + "/" + structure.getPath() + "/" + file.getPath());
+        return Ids.of(file.getNamespace(), "jes/" + structure.getNamespace() + "/" + structure.getPath() + "/-/" + file.getPath());
     }
 
     /** Gives a structure its own copy of a file it shares, and has the structure use that instead. The shared one isn't changed. */
@@ -187,22 +207,22 @@ public final class StructureFileList {
         ResourceManager resources = server.getResourceManager();
         JsonObject json = json(resources, structure);
         LootOverrides.View shared = StructureFiles.view(resources, kind, id);
-        if (!copyable(kind, id, json) || shared.current() == null) {
+        Set<ResourceLocation> fallbacks = kind != Kind.POOL ? Set.of()
+                : fallbacks(server, named(LootIndexStore.partsByStructure().getOrDefault(structure, Map.of()), "pool:"));
+        if (!copyable(kind, id, json, fallbacks) || shared.current() == null) {
             return Component.translatable("screen.justenoughstructures.files.cant_copy");
         }
         ResourceLocation copy = copyId(structure, id);
         if (kind == Kind.BIOMES) {
             json.addProperty("biomes", "#" + copy);
-        } else if (id.equals(id(json, "start_pool"))) {
-            json.addProperty("start_pool", copy.toString());
         } else {
-            JsonArray aliases = json.get("pool_aliases") instanceof JsonArray there ? there : new JsonArray();
-            JsonObject alias = new JsonObject();
-            alias.addProperty("type", "minecraft:direct");
-            alias.addProperty("alias", id.toString());
-            alias.addProperty("target", copy.toString());
-            aliases.add(alias);
-            json.add("pool_aliases", aliases);
+            if (id.equals(id(json, "start_pool"))) {
+                json.addProperty("start_pool", copy.toString());
+            }
+            // The first pool too, as pieces further on can lead back to it.
+            if (canAlias(json) && !aliased(json, id)) {
+                alias(json, id, copy);
+            }
         }
         // The copy first, as the structure can't name it before it's there.
         boolean there = StructureFiles.has(kind, copy);
@@ -220,6 +240,16 @@ public final class StructureFileList {
             return pointed.message();
         }
         return Component.translatable("screen.justenoughstructures.files.copied");
+    }
+
+    private static void alias(JsonObject structure, ResourceLocation pool, ResourceLocation copy) {
+        JsonArray aliases = structure.get("pool_aliases") instanceof JsonArray there ? there : new JsonArray();
+        JsonObject alias = new JsonObject();
+        alias.addProperty("type", "minecraft:direct");
+        alias.addProperty("alias", pool.toString());
+        alias.addProperty("target", copy.toString());
+        aliases.add(alias);
+        structure.add("pool_aliases", aliases);
     }
 
     // ------------------------------------------------------------------ the structure's own file

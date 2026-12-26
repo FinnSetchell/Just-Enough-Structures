@@ -1929,6 +1929,11 @@ public final class JesGameTests {
         StructureFileTests.linksTheOutpostsPools(helper);
     }
 
+    @GameTest(template = EMPTY_STRUCTURE, batch = "structure_files")
+    public void editsWithoutWhatTheyNameAreLeftOut(GameTestHelper helper) {
+        StructureFileTests.editsWithoutWhatTheyNameAreLeftOut(helper);
+    }
+
     // Reloads the server's datapacks, so it runs on its own rather than alongside other tests.
     @GameTest(template = EMPTY_STRUCTURE, batch = "worldgen_reload", timeoutTicks = 2400)
     public void onlyTagsChangeOnReload(GameTestHelper helper) {

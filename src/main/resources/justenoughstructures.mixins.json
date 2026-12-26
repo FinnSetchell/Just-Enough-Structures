@@ -23,6 +23,7 @@
     "LevelTicksMixin",
     "LootIntegrationsCacheMixin",
     "ListPoolElementAccessor",
+    "MultiPackResourceManagerMixin",
     "PackRepositoryMixin",
     "PlayerListAccessor",
     "ServerChunkCacheGuardMixin",

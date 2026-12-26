@@ -347,7 +347,7 @@ final class DatapackOverrides {
     }
 
     /** A fingerprint of a file that ignores spacing, so reformatting a file isn't taken as a change. */
-    private static String hash(String json) {
+    static String hash(String json) {
         String normalised;
         try {
             normalised = JsonParser.parseString(json).toString();

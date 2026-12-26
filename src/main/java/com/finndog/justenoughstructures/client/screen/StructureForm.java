@@ -385,6 +385,13 @@ final class StructureForm extends JsonForm<StructureForm.Host> {
 
     /** A piece of another kind, keeping what the two kinds share. */
     private static JsonObject freshElement(JsonObject from, String type) {
+        List<String> singles = List.of("minecraft:single_pool_element", "minecraft:legacy_single_pool_element");
+        if (singles.contains(type) && singles.contains(full(JsonPaths.string(from, "element_type", "")))) {
+            // The same settings, so all of them stay.
+            JsonObject same = from.deepCopy();
+            same.addProperty("element_type", type);
+            return same;
+        }
         JsonObject out = object("element_type", type);
         String projection = JsonPaths.string(from, "projection", "rigid");
         switch (type) {

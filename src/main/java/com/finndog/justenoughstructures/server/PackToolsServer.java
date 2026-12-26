@@ -10,6 +10,7 @@ import com.finndog.justenoughstructures.catalog.StructureCatalog;
 import com.finndog.justenoughstructures.catalog.StructureInfo;
 import com.finndog.justenoughstructures.loot.LootOdds;
 import com.finndog.justenoughstructures.loot.LootRolls;
+import com.finndog.justenoughstructures.loot.PoolLinks;
 import com.finndog.justenoughstructures.mixin.StructureTemplateAccessor;
 import com.finndog.justenoughstructures.network.Blobs;
 import com.finndog.justenoughstructures.network.LootCodecs;
@@ -78,6 +79,8 @@ public final class PackToolsServer {
     private static final Set<String> REOPEN = ConcurrentHashMap.newKeySet();
     /** The last read of the pieces' spots and what it was for, kept until the scan changes or a /reload. Server thread only. */
     private static SpotsRead spotsRead;
+    /** The last read of where a structure's pools lead, kept the same way. Server thread only. */
+    private static LinksRead linksRead;
     /** Whether changed containers and spawners are used, as it was at the last /reload, while a change to it waits for the next; else null. */
     private static volatile Boolean containerChangesKept;
     /** Each player's newest loot editor draft being rolled, so ones the editor has already moved on from stop. */
@@ -101,6 +104,11 @@ public final class PackToolsServer {
         return REOPEN.contains(PackToolsState.fileKey(kind, id));
     }
 
+    /** Whether a structure file was saved or its edit removed since the game last read it. */
+    public static boolean changed(StructureFiles.Kind kind, ResourceLocation id) {
+        return (kind.reloads() ? PENDING : REOPEN).contains(PackToolsState.fileKey(kind, id));
+    }
+
     /** Whether anything saved, an edit or the container switch, is waiting for a /reload to take effect. */
     public static boolean anyWaiting() {
         return !PENDING.isEmpty() || containerChangesKept != null;
@@ -114,6 +122,7 @@ public final class PackToolsServer {
     /** When the server stops. */
     static void stopped() {
         REOPEN.clear();
+        linksRead = null;
         LATEST_DRAFT.clear();
     }
 
@@ -476,13 +485,37 @@ public final class PackToolsServer {
     }
 
     /** The files that make up a structure, for the file editor's list. */
-    public static PackToolsCodecs.FilesReply filesFor(ServerPlayer player, ResourceLocation structure, boolean links) {
-        return PackToolsAccess.allowed(player) ? new PackToolsCodecs.FilesReply(StructureFileList.of(Players.server(player), structure, links), null)
+    public static PackToolsCodecs.FilesReply filesFor(ServerPlayer player, ResourceLocation structure, boolean names) {
+        return PackToolsAccess.allowed(player) ? new PackToolsCodecs.FilesReply(StructureFileList.of(Players.server(player), structure, names), null)
                 : new PackToolsCodecs.FilesReply(null, noPermission());
     }
 
-    public static void onRequestFiles(ServerPlayer player, int requestId, ResourceLocation structure, boolean links) {
-        PackToolsCodecs.FilesReply reply = filesFor(player, structure, links);
+    /** With {@code links}, the reply waits for the pools' pieces to be read, off the server thread. */
+    public static void onRequestFiles(ServerPlayer player, int requestId, ResourceLocation structure, boolean links, boolean names) {
+        PackToolsCodecs.FilesReply reply = filesFor(player, structure, names);
+        if (!links || reply.files() == null) {
+            sendFiles(player, requestId, reply);
+            return;
+        }
+        MinecraftServer server = Players.server(player);
+        Set<ResourceLocation> pools = new TreeSet<>();
+        reply.files().rows().stream().filter(row -> row.kind() == StructureFiles.Kind.POOL).forEach(row -> pools.add(row.id()));
+        int generation = LootIndexStore.generation();
+        if (linksRead == null || linksRead.generation() != generation || !linksRead.pools().equals(pools) || linksRead.links().isCompletedExceptionally()) {
+            linksRead = new LinksRead(generation, pools, PieceSpots.links(server, pools));
+        }
+        linksRead.links().whenComplete((found, e) -> server.execute(() -> {
+            if (e != null) {
+                JesLog.warnOnce("pool-links", "Couldn't read where the pools of {} lead", structure, e);
+            }
+            sendFiles(player, requestId, new PackToolsCodecs.FilesReply(reply.files().with(e != null ? List.of() : found), null));
+        }));
+    }
+
+    private record LinksRead(int generation, Set<ResourceLocation> pools, CompletableFuture<List<PoolLinks.Link>> links) {
+    }
+
+    private static void sendFiles(ServerPlayer player, int requestId, PackToolsCodecs.FilesReply reply) {
         JesServer.sendBlob(player, JesNetwork.KIND_FILES, requestId, Blobs.deflate(Blobs.toBytes(player.level().registryAccess(), buf -> PackToolsCodecs.writeFiles(buf, reply))));
     }
 
@@ -494,8 +527,12 @@ public final class PackToolsServer {
         JesServer.sendBlob(player, JesNetwork.KIND_FILE, requestId, Blobs.deflate(Blobs.toBytes(player.level().registryAccess(), buf -> PackToolsCodecs.writeTable(buf, reply))));
     }
 
-    public static Component saveFile(ServerPlayer player, StructureFiles.Kind kind, ResourceLocation id, String json) {
+    /** {@code was} is the {@link StructureFiles#fingerprint} of the file as the player opened it, so a newer save isn't lost. */
+    public static Component saveFile(ServerPlayer player, StructureFiles.Kind kind, ResourceLocation id, String json, String was) {
         return allowed(player, () -> {
+            if (!was.equals(StructureFiles.fingerprint(StructureFiles.view(Players.server(player).getResourceManager(), kind, id)))) {
+                return Component.translatable("screen.justenoughstructures.files.changed_since");
+            }
             Outcome saved = StructureFiles.save(Players.server(player).getResourceManager(), kind, id, json);
             return saved.done() && !kind.reloads() ? Component.translatable("screen.justenoughstructures.files.saved") : saved.message();
         });
@@ -506,7 +543,7 @@ public final class PackToolsServer {
         return allowed(player, () -> switch (asked.what()) {
             case JesNetwork.ACTION_KEEP -> StructureFiles.keep(Players.server(player).getResourceManager(), asked.kind(), asked.id()).message();
             case JesNetwork.ACTION_REMOVE -> {
-                Outcome removed = StructureFiles.remove(asked.kind(), asked.id());
+                Outcome removed = StructureFiles.remove(Players.server(player).getResourceManager(), asked.kind(), asked.id());
                 yield removed.done() && !asked.kind().reloads() ? Component.translatable("screen.justenoughstructures.files.removed") : removed.message();
             }
             case JesNetwork.ACTION_COPY -> StructureFileList.copy(Players.server(player), asked.structure(), asked.kind(), asked.id());
@@ -705,9 +742,10 @@ public final class PackToolsServer {
                     file = PackToolsCodecs.readFileDraft(Blobs.fromBytes(server.registryAccess(), Blobs.inflate(done.bytes(), Uploads.MOST_UNPACKED)));
                 } catch (RuntimeException e) {
                     JesLog.warnOnce("upload:" + player.getUUID(), "Ignoring an upload from {} that didn't read: {}", player.getName().getString(), e.getMessage());
+                    sendEditReply(player, done.requestId(), Component.translatable("screen.justenoughstructures.files.invalid", String.valueOf(e.getMessage())), null);
                     return;
                 }
-                sendEditReply(player, done.requestId(), saveFile(player, file.kind(), file.draft().id(), file.draft().json()), null);
+                sendEditReply(player, done.requestId(), saveFile(player, file.kind(), file.draft().id(), file.draft().json(), file.was()), null);
                 return;
             }
             PackToolsCodecs.Draft draft;

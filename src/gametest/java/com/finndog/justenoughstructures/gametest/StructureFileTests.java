@@ -32,6 +32,7 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.packs.PackResources;
 import net.minecraft.server.packs.PackType;
 import net.minecraft.server.packs.repository.Pack;
+import net.minecraft.server.packs.resources.MultiPackResourceManager;
 import net.minecraft.server.packs.resources.ResourceManager;
 
 /** A structure's files edited in Pack tools: saved, refused when the game couldn't load them, and copied for one structure. */
@@ -160,6 +161,57 @@ public final class StructureFileTests {
         helper.succeed();
     }
 
+    /**
+     * An edit naming a file nothing has is left out as a world opens, as is one naming that, and other edits
+     * stay. A file another edit names can't be removed, so that's only from the packs changing.
+     */
+    public static void editsWithoutWhatTheyNameAreLeftOut(GameTestHelper helper) {
+        ResourceManager resources = helper.getLevel().getServer().getResourceManager();
+        ResourceLocation first = Ids.parse("jes_test/first");
+        ResourceLocation second = Ids.parse("jes_test/second");
+        inFreshFolder(dir -> {
+            saves(helper, resources, Kind.POOL, second, "{\"fallback\": \"minecraft:empty\", \"elements\": []}");
+            saves(helper, resources, Kind.POOL, first, "{\"fallback\": \"" + second + "\", \"elements\": []}");
+            saves(helper, resources, Kind.STRUCTURE, OUTPOST, edited(resources, Kind.STRUCTURE, OUTPOST, json -> json.addProperty("start_pool", first.toString())));
+            saves(helper, resources, Kind.PROCESSORS, ROT, StructureFiles.view(resources, Kind.PROCESSORS, ROT).original());
+            helper.assertTrue(used(resources).equals(Set.of("jes_test/first", "jes_test/second", "pillager_outpost", "outpost_rot")), "with all there, the world gets " + used(resources));
+            expect(helper, StructureFiles.remove(resources, Kind.POOL, second).message(), "files.still_used");
+            helper.assertTrue(StructureFiles.has(Kind.POOL, second), "a file another edit names was removed");
+            StructureFiles.remove(Kind.POOL, second);
+            helper.assertTrue(used(resources).equals(Set.of("outpost_rot")), "with a pool gone, the world gets " + used(resources));
+        });
+        helper.succeed();
+    }
+
+    private static void saves(GameTestHelper helper, ResourceManager resources, Kind kind, ResourceLocation id, String json) {
+        String before = StructureFiles.fingerprint(StructureFiles.view(resources, kind, id));
+        Outcome saved = StructureFiles.save(resources, kind, id, json);
+        helper.assertTrue(saved.done(), id + " was refused: " + saved.message().getString());
+        helper.assertTrue(json.equals(StructureFiles.view(resources, kind, id).original())
+                || !before.equals(StructureFiles.fingerprint(StructureFiles.view(resources, kind, id))), id + " looks the same once saved");
+    }
+
+    /** The edits a world would open with, its other packs being the server's, by their names alone. */
+    private static Set<String> used(ResourceManager resources) {
+        List<Pack> packs = new ArrayList<>();
+        new OverridePack().loadPacks(packs::add);
+        List<PackResources> all = new ArrayList<>(resources.listPacks().filter(pack -> !JesPack.ID.equals(pack.packId())).toList());
+        try (PackResources edits = packs.get(0).open()) {
+            all.add(edits);
+            // As the game makes one before it reads anything. The server's own packs stay open.
+            ResourceManager world = new MultiPackResourceManager(PackType.SERVER_DATA, all);
+            Set<String> out = new HashSet<>();
+            for (Kind kind : Kind.values()) {
+                world.listResources(kind.folder(), file -> file.getPath().endsWith(".json")).forEach((file, resource) -> {
+                    if (JesPack.ID.equals(resource.sourcePackId())) {
+                        out.add(file.getPath().substring(kind.folder().length() + 1, file.getPath().length() - ".json".length()));
+                    }
+                });
+            }
+            return out;
+        }
+    }
+
     /** A structure given its own copy of a file uses that one, and the shared file isn't edited. */
     public static void copiesAreForOneStructure(GameTestHelper helper) {
         MinecraftServer server = helper.getLevel().getServer();
@@ -176,7 +228,10 @@ public final class StructureFileTests {
             }
             //? if >=1.21 {
             /*expect(helper, StructureFileList.copy(server, OUTPOST, Kind.POOL, FEATURES), "files.copied");
-            JsonObject alias = current(resources, Kind.STRUCTURE, OUTPOST).getAsJsonArray("pool_aliases").get(0).getAsJsonObject();
+            // The first pool has one too, for pieces that lead back to it.
+            JsonArray aliases = current(resources, Kind.STRUCTURE, OUTPOST).getAsJsonArray("pool_aliases");
+            helper.assertTrue(aliases.size() == 2, "the aliases are " + aliases);
+            JsonObject alias = aliases.get(1).getAsJsonObject();
             helper.assertTrue(alias.get("alias").getAsString().equals(FEATURES.toString())
                     && alias.get("target").getAsString().equals(StructureFileList.copyId(OUTPOST, FEATURES).toString()), "the alias is " + alias);
             *///?} else {

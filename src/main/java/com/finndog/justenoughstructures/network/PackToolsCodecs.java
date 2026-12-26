@@ -271,16 +271,17 @@ public final class PackToolsCodecs {
     }
 
     /** An edited structure file sent to the server. */
-    public record FileDraft(StructureFiles.Kind kind, Draft draft) {
+    public record FileDraft(StructureFiles.Kind kind, String was, Draft draft) {
     }
 
-    public static void writeFileDraft(FriendlyByteBuf buf, StructureFiles.Kind kind, ResourceLocation id, String json) {
+    public static void writeFileDraft(FriendlyByteBuf buf, StructureFiles.Kind kind, String was, ResourceLocation id, String json) {
         buf.writeEnum(kind);
+        buf.writeUtf(was);
         writeDraft(buf, id, json);
     }
 
     public static FileDraft readFileDraft(FriendlyByteBuf buf) {
-        return new FileDraft(buf.readEnum(StructureFiles.Kind.class), readDraft(buf));
+        return new FileDraft(buf.readEnum(StructureFiles.Kind.class), buf.readUtf(), readDraft(buf));
     }
 
     /** An edited table sent to the server: its id and its JSON. */

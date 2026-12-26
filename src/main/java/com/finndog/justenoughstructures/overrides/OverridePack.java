@@ -4,15 +4,19 @@ import com.finndog.justenoughstructures.Folders;
 import com.finndog.justenoughstructures.JesLog;
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.function.Consumer;
 import java.util.stream.Stream;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.packs.PackResources;
 import net.minecraft.server.packs.PackType;
 import net.minecraft.server.packs.PathPackResources;
 import net.minecraft.server.packs.repository.Pack;
@@ -50,9 +54,20 @@ public final class OverridePack implements RepositorySource {
         }
     }
 
+    /** Once a world's datapacks are all known, leaves out the edits that need something none of them has. */
+    public static void stacked(List<PackResources> packs) {
+        for (PackResources pack : packs) {
+            if (pack instanceof CheckedResources checked) {
+                checked.leaveOutUnmet(packs);
+            }
+        }
+    }
+
     /** The folder as a datapack, less any loot table that doesn't load. */
     static final class CheckedResources extends PathPackResources {
         private final Set<ResourceLocation> broken;
+        /** Structure files that name something no pack has: see {@link #leaveOutUnmet}. */
+        private volatile Set<ResourceLocation> unmet = Set.of();
 
         //? if >=1.21 {
         /*CheckedResources(PackLocationInfo location, Path root, Set<ResourceLocation> broken) {
@@ -68,16 +83,56 @@ public final class OverridePack implements RepositorySource {
 
         @Override
         public IoSupplier<InputStream> getResource(PackType type, ResourceLocation location) {
-            return broken.contains(location) ? null : super.getResource(type, location);
+            return broken.contains(location) || unmet.contains(location) ? null : super.getResource(type, location);
         }
 
         @Override
         public void listResources(PackType type, String namespace, String path, ResourceOutput output) {
             super.listResources(type, namespace, path, (location, supplier) -> {
-                if (!broken.contains(location)) {
+                if (!broken.contains(location) && !unmet.contains(location)) {
                     output.accept(location, supplier);
                 }
             });
+        }
+
+        /**
+         * Leaves out each edited structure file that names something neither the other packs nor the edits
+         * left have, as no world opens with one: it was in a datapack only another world has, or its mod
+         * dropped it. Leaving one out can leave another without what it names, so it looks until none is.
+         */
+        void leaveOutUnmet(List<PackResources> packs) {
+            Map<ResourceLocation, Set<ResourceLocation>> kept = new HashMap<>();
+            unmet = Set.of();
+            for (String namespace : getNamespaces(PackType.SERVER_DATA)) {
+                for (StructureFiles.Kind kind : StructureFiles.Kind.values()) {
+                    listResources(PackType.SERVER_DATA, namespace, kind.folder(), (location, supplier) -> {
+                        try (InputStream in = supplier.get()) {
+                            kept.put(location, StructureFileCheck.needs(kind, new String(in.readAllBytes(), StandardCharsets.UTF_8)));
+                        } catch (IOException e) {
+                            JesLog.debug("Couldn't read the edited structure file {}", location, e);
+                        }
+                    });
+                }
+            }
+            Map<ResourceLocation, Boolean> elsewhere = new HashMap<>();
+            Set<ResourceLocation> out = new HashSet<>();
+            boolean again = true;
+            while (again) {
+                again = false;
+                for (ResourceLocation location : List.copyOf(kept.keySet())) {
+                    for (ResourceLocation needed : kept.get(location)) {
+                        if (!kept.containsKey(needed) && !elsewhere.computeIfAbsent(needed, file -> packs.stream()
+                                .anyMatch(pack -> pack != this && pack.getResource(PackType.SERVER_DATA, file) != null))) {
+                            kept.remove(location);
+                            out.add(location);
+                            again = true;
+                            JesLog.warnOnce("override-unmet:" + location + "|" + needed, "Leaving out the edited structure file {}, as it needs {}, which isn't there", location, needed);
+                            break;
+                        }
+                    }
+                }
+            }
+            unmet = Set.copyOf(out);
         }
 
         /** Leaves out a structure's file the game couldn't load, or whose mods are gone, as with it no world would open. */

@@ -55,7 +55,7 @@ public final class JesPack {
         Files.createDirectories(root);
         JsonObject pack = new JsonObject();
         pack.addProperty("pack_format", PACK_FORMAT);
-        pack.addProperty("description", "Loot tables edited in Just Enough Structures");
+        pack.addProperty("description", "Edits made in Just Enough Structures");
         JsonObject json = new JsonObject();
         json.add("pack", pack);
         JsonFiles.write(mcmeta, json);

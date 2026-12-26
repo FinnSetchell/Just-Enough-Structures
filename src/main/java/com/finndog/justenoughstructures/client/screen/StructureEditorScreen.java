@@ -17,9 +17,13 @@ import com.google.gson.JsonParser;
 import com.mojang.blaze3d.platform.InputConstants;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.CompletableFuture;
 import java.util.function.Consumer;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
@@ -119,6 +123,9 @@ public final class StructureEditorScreen extends JsonFileEditorScreen implements
     private final StructureMap map;
     private List<PoolLinks.Link> links;
     private boolean saving;
+    /** Whether the server is making a copy, which changes the structure's own file, so nothing can be changed meanwhile. */
+    private boolean copying;
+    private int busyFor;
     private static final int NO_REPLY_TICKS = 600;
     private int waited;
     private Component loadProblem;
@@ -152,7 +159,8 @@ public final class StructureEditorScreen extends JsonFileEditorScreen implements
 
     /** Asks for the list of files, again after each save. */
     private void list() {
-        PackToolsRequests.files(structure, mapped).thenAccept(reply -> {
+        boolean withLinks = mapped && links == null;
+        PackToolsRequests.files(structure, withLinks).thenAccept(reply -> {
             if (reply.problem() != null) {
                 loadProblem = reply.problem();
                 return;
@@ -162,8 +170,10 @@ public final class StructureEditorScreen extends JsonFileEditorScreen implements
             scanned = reply.files().scanned();
             added.removeIf(row -> rows.stream().anyMatch(other -> key(other).equals(key(row))));
             LootOptions.forget();
-            if (mapped) {
+            if (withLinks) {
                 links = reply.files().links();
+            }
+            if (mapped && links != null) {
                 layMap();
             }
         });
@@ -172,7 +182,22 @@ public final class StructureEditorScreen extends JsonFileEditorScreen implements
     private void layMap() {
         Edit edit = edits.get(new Key(StructureFiles.Kind.STRUCTURE, structure));
         String start = edit == null || edit.draft == null ? "" : JsonPaths.string(edit.draft, "start_pool", "");
-        map.lay(allRows(), links, start.isEmpty() ? null : ResourceLocation.tryParse(start));
+        // Where the structure has its own copy of a pool, that's what the ones before it lead to.
+        Map<ResourceLocation, ResourceLocation> copies = new HashMap<>();
+        if (edit != null && edit.draft != null && edit.draft.get("pool_aliases") instanceof JsonArray aliases) {
+            for (JsonElement alias : aliases) {
+                ResourceLocation from = ResourceLocation.tryParse(JsonPaths.string(alias, "alias", ""));
+                ResourceLocation to = ResourceLocation.tryParse(JsonPaths.string(alias, "target", ""));
+                if (from != null && to != null && !to.getPath().isEmpty()) {
+                    copies.put(from, to);
+                }
+            }
+        }
+        Set<PoolLinks.Link> drawn = new LinkedHashSet<>();
+        for (PoolLinks.Link link : links) {
+            drawn.add(new PoolLinks.Link(copies.getOrDefault(link.from(), link.from()), link.processors() ? link.to() : copies.getOrDefault(link.to(), link.to()), link.processors()));
+        }
+        map.lay(allRows(), List.copyOf(drawn), start.isEmpty() ? null : ResourceLocation.tryParse(start));
     }
 
     private static Key key(StructureFileList.Row row) {
@@ -188,8 +213,8 @@ public final class StructureEditorScreen extends JsonFileEditorScreen implements
     }
 
     /** Gets a file from the server. {@code afresh} shows it as it is there, dropping what's typed here. */
-    private void fetch(Edit edit, boolean afresh) {
-        PackToolsRequests.file(edit.key.kind(), edit.key.id()).thenAccept(reply -> {
+    private CompletableFuture<Void> fetch(Edit edit, boolean afresh) {
+        return PackToolsRequests.file(edit.key.kind(), edit.key.id()).thenAccept(reply -> {
             if (reply.problem() != null) {
                 edit.problem = reply.problem();
                 return;
@@ -475,6 +500,25 @@ public final class StructureEditorScreen extends JsonFileEditorScreen implements
     private void revert() {
         commitEditing();
         Edit edit = current();
+        if (edit.rawText != null && !edit.settle()) {
+            // Undo can't bring back JSON that doesn't read.
+            unlessKept(() -> revert(edit));
+            return;
+        }
+        revert(edit);
+    }
+
+    /** Asks before the open file's unsaved changes are dropped for good. */
+    private void unlessKept(Runnable drop) {
+        minecraft.setScreen(new ConfirmScreen(yes -> {
+            minecraft.setScreen(this);
+            if (yes) {
+                drop.run();
+            }
+        }, Component.translatable(PREFIX + "lose"), Component.empty()));
+    }
+
+    private void revert(Edit edit) {
         edit.rawText = null;
         edit.draft = parse(edit.key.kind(), edit.view.original());
         if (edit.draft == null) {
@@ -521,17 +565,34 @@ public final class StructureEditorScreen extends JsonFileEditorScreen implements
         }
         changed.sort(Comparator.comparingInt(edit -> SAVE_ORDER.indexOf(edit.key.kind())));
         saving = true;
-        saveNext(changed, 0);
+        busyFor = 0;
+        saveNext(changed, 0, 0, changed.stream().anyMatch(edit -> !edit.key.kind().reloads()));
     }
 
-    private void saveNext(List<Edit> changed, int index) {
-        Edit edit = changed.get(index);
+    /**
+     * Saves the first of the files left. One that names a file still to be saved goes to the back of the
+     * queue; {@code putBack} counts those since the last that saved, so it ends when none left can be.
+     */
+    private void saveNext(List<Edit> left, int done, int putBack, boolean reopen) {
+        Edit edit = left.get(0);
         String json = edit.json();
-        PackToolsRequests.saveFile(edit.key.kind(), edit.key.id(), json).thenAccept(reply -> {
+        PackToolsRequests.saveFile(edit.key.kind(), edit.key.id(), json, edit.view).thenAccept(reply -> {
+            busyFor = 0;
             boolean saved = says(reply.message(), "files.saved", "override.saved");
+            if (!saved && says(reply.message(), "files.missing") && putBack + 1 < left.size()) {
+                left.add(left.remove(0));
+                saveNext(left, done, putBack + 1, reopen);
+                return;
+            }
             if (!saved) {
-                saving = false;
-                if (minecraft.screen == this && !edit.key.equals(picked)) {
+                if (says(reply.message(), "files.changed_since")) {
+                    // Saving again replaces the newer one, now the player knows of it.
+                    fetch(edit, false).thenRun(() -> saving = false);
+                } else {
+                    saving = false;
+                }
+                mapped = false;
+                if (minecraft.screen == this) {
                     pick(edit.key, edit.part);
                 }
                 note(reply.message(), ToolsUi.bad());
@@ -540,14 +601,15 @@ public final class StructureEditorScreen extends JsonFileEditorScreen implements
             }
             // Something typed while it was being saved is still unsaved.
             edit.dirty = !json.equals(edit.json());
-            fetch(edit, false);
-            if (index + 1 < changed.size()) {
-                saveNext(changed, index + 1);
+            CompletableFuture<Void> fetched = fetch(edit, false);
+            left.remove(0);
+            if (!left.isEmpty()) {
+                saveNext(left, done + 1, 0, reopen);
                 return;
             }
-            saving = false;
-            boolean reopen = changed.stream().anyMatch(other -> !other.key.kind().reloads());
-            note(changed.size() == 1 ? reply.message() : Component.translatable(PREFIX + (reopen ? "saved_all" : "saved_all_reload"), changed.size()), ToolsUi.good());
+            // Not before the file is back, as the next save says which version it was made from.
+            fetched.thenRun(() -> saving = false);
+            note(done == 0 ? reply.message() : Component.translatable(PREFIX + (reopen ? "saved_all" : "saved_all_reload"), done + 1), ToolsUi.good());
             list();
         });
     }
@@ -571,17 +633,29 @@ public final class StructureEditorScreen extends JsonFileEditorScreen implements
             note(Component.translatable(PREFIX + "save_first"), ToolsUi.changed());
             return;
         }
+        if (action == JesNetwork.ACTION_REMOVE && edit.dirty) {
+            unlessKept(() -> send(edit, action));
+            return;
+        }
+        send(edit, action);
+    }
+
+    private void send(Edit edit, int action) {
+        copying = action == JesNetwork.ACTION_COPY;
+        busyFor = 0;
         PackToolsRequests.fileAction(edit.key.kind(), edit.key.id(), structure, action).thenAccept(reply -> {
+            copying = false;
+            boolean done = says(reply.message(), "files.copied", "files.removed", "override.removed", "override.kept");
             if (action == JesNetwork.ACTION_COPY && says(reply.message(), "files.copied")) {
                 edits.clear();
                 ResourceLocation copy = StructureFileList.copyId(structure, edit.key.id());
                 openFile(edit.key.kind(), copy.toString());
             } else if (action == JesNetwork.ACTION_REMOVE) {
-                fetch(edit, true);
+                fetch(edit, done);
             } else {
                 fetch(edit, false);
             }
-            note(reply.message(), ToolsUi.good());
+            note(reply.message(), done ? ToolsUi.good() : ToolsUi.bad());
             list();
         });
     }
@@ -599,6 +673,11 @@ public final class StructureEditorScreen extends JsonFileEditorScreen implements
         // A server with an older JES doesn't know the question, so it never answers.
         if (rows == null && loadProblem == null && ++waited > NO_REPLY_TICKS) {
             loadProblem = Component.translatable(PREFIX + "no_reply");
+        }
+        if ((saving || copying) && ++busyFor > NO_REPLY_TICKS) {
+            saving = false;
+            copying = false;
+            note(Component.translatable(PREFIX + "no_reply"), ToolsUi.bad());
         }
         Edit edit = current();
         if (undoButton != null && redoButton != null) {
@@ -624,6 +703,9 @@ public final class StructureEditorScreen extends JsonFileEditorScreen implements
 
     @Override
     public boolean keyPressed(int key, int scan, int modifiers) {
+        if (copying && key != InputConstants.KEY_ESCAPE) {
+            return true;
+        }
         boolean enter = key == InputConstants.KEY_RETURN || key == InputConstants.KEY_NUMPADENTER || key == InputConstants.KEY_TAB;
         if (key == InputConstants.KEY_ESCAPE) {
             if (choice != null) {
@@ -681,6 +763,14 @@ public final class StructureEditorScreen extends JsonFileEditorScreen implements
 
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
+        if (copying) {
+            return true;
+        }
+        // Before the bar, which asks whether anything's unsaved as it leaves.
+        boolean typing = inline != null && inline.isMouseOver(mouseX, mouseY) || suggestions != null && suggestions.contains(mouseX, mouseY);
+        if (editingId != null && (!typing || button > InputConstants.MOUSE_BUTTON_MIDDLE)) {
+            commitEditing();
+        }
         if (navBar.mouseClicked(mouseX, mouseY, button)) {
             return true;
         }
@@ -700,9 +790,6 @@ public final class StructureEditorScreen extends JsonFileEditorScreen implements
                 pickSuggestion(clicked);
             }
             return true;
-        }
-        if (editingId != null && !(inline != null && inline.isMouseOver(mouseX, mouseY))) {
-            commitEditing();
         }
         if (button == InputConstants.MOUSE_BUTTON_LEFT) {
             heldBar = rawBar == null ? null : rawBar.grab(mouseX, mouseY);

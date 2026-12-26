@@ -13,7 +13,7 @@ public final class PoolLinks {
 
     /**
      * For each pool, the pools its pieces' jigsaw blocks and its fallback name, and the processor lists its
-     * pieces use. Reads every piece of those pools, as the loot scan does. Server thread only.
+     * pieces use. Reads every piece of those pools, as the loot scan does, so not on the server thread.
      */
     public static List<Link> of(MinecraftServer server, Collection<ResourceLocation> pools) {
         PoolScan scan = new PoolScan(server);

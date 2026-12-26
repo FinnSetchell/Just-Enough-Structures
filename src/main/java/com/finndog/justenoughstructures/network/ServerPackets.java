@@ -91,7 +91,7 @@ public final class ServerPackets {
             } else if (action instanceof Requests.Spots spots) {
                 server.execute(() -> PackToolsServer.onRequestSpots(player, spots.requestId()));
             } else if (action instanceof Requests.Files files) {
-                server.execute(() -> PackToolsServer.onRequestFiles(player, files.requestId(), files.structure(), files.links()));
+                server.execute(() -> PackToolsServer.onRequestFiles(player, files.requestId(), files.structure(), files.links(), files.names()));
             } else if (action instanceof Requests.File file) {
                 server.execute(() -> PackToolsServer.onRequestFile(player, file.requestId(), file.kind(), file.id()));
             } else if (action instanceof Requests.FileAction file) {

@@ -3,6 +3,7 @@ package com.finndog.justenoughstructures.server;
 import com.finndog.justenoughstructures.JesLog;
 import com.finndog.justenoughstructures.Threads;
 import com.finndog.justenoughstructures.capture.LoadedPieces;
+import com.finndog.justenoughstructures.loot.PoolLinks;
 import com.finndog.justenoughstructures.mixin.StructureTemplateAccessor;
 import com.finndog.justenoughstructures.overrides.ContainerPatches;
 import com.finndog.justenoughstructures.overrides.SpawnerPatches;
@@ -88,6 +89,11 @@ public final class PieceSpots {
             });
             return new Spots(true, structures, pieces);
         });
+    }
+
+    /** Which of some pools lead where, read as the spots are. */
+    static CompletableFuture<List<PoolLinks.Link>> links(MinecraftServer server, Set<ResourceLocation> pools) {
+        return CompletableFuture.supplyAsync(() -> PoolLinks.of(server, pools), READERS);
     }
 
     /** The spots in one piece's first palette, which is the one changes are made to; none if it can't be read. */

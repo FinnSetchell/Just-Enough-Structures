@@ -66,15 +66,16 @@ public final class StructureFileCheck {
         } catch (JsonParseException e) {
             return JsonFiles.problem(e);
         }
-        if (!(parsed instanceof JsonObject object)) {
+        // A processor list can be written as just the list.
+        if (!(parsed instanceof JsonObject || parsed instanceof JsonArray && kind == Kind.PROCESSORS)) {
             return cantLoad("not an object");
         }
         if (kind == Kind.BIOMES) {
-            return biomes(id, object, server);
+            return biomes(id, parsed.getAsJsonObject(), server);
         }
         Names names = new Names(server == null ? null : server.registryAccess());
         try {
-            Optional<String> problem = problem(codec(kind), names.ops(), object);
+            Optional<String> problem = problem(codec(kind), names.ops(), parsed);
             if (problem.isPresent()) {
                 return cantLoad(problem.get());
             }
@@ -86,6 +87,46 @@ public final class StructureFileCheck {
             JesLog.debug("Couldn't check the {} {} before the world loads", kind.folder(), id, e);
         }
         return names.missing.isEmpty() ? null : missing(names.missing.iterator().next());
+    }
+
+    /**
+     * The files an edit needs, by where they are in a datapack: those of everything it names that's kept
+     * in one. Without them the game doesn't open the world.
+     */
+    static Set<ResourceLocation> needs(Kind kind, String json) {
+        JsonElement parsed;
+        try {
+            parsed = JsonParser.parseString(json);
+        } catch (JsonParseException e) {
+            return Set.of();
+        }
+        Names names = new Names(null);
+        if (kind == Kind.BIOMES) {
+            if (parsed instanceof JsonObject tag && tag.get("values") instanceof JsonArray values) {
+                for (JsonElement value : values) {
+                    boolean required = value.isJsonPrimitive() || value instanceof JsonObject object && !(object.get("required") instanceof JsonElement set
+                            && set.isJsonPrimitive() && !set.getAsBoolean());
+                    String entry = required ? StructureFiles.tagEntry(value) : "";
+                    boolean ofTag = entry.startsWith("#");
+                    ResourceLocation biome = ResourceLocation.tryParse(ofTag ? entry.substring(1) : entry);
+                    if (required && biome != null) {
+                        names.needed.add(file(ofTag ? Kind.BIOMES.folder() : "worldgen/biome", biome));
+                    }
+                }
+            }
+            return names.needed;
+        }
+        try {
+            problem(codec(kind), names.ops(), parsed);
+        } catch (RuntimeException | LinkageError e) {
+            // Some mods' codecs look inside what they name, which isn't loaded: what was read up to there counts.
+            JesLog.debug("Couldn't read all that a file in {} names", kind.folder(), e);
+        }
+        return names.needed;
+    }
+
+    static ResourceLocation file(String folder, ResourceLocation id) {
+        return Ids.of(id.getNamespace(), folder + "/" + id.getPath() + ".json");
     }
 
     private static Codec<?> codec(Kind kind) {
@@ -149,6 +190,8 @@ public final class StructureFileCheck {
     private static final class Names {
         private final RegistryAccess loaded;
         final Set<String> missing = new LinkedHashSet<>();
+        /** The files of what's named, whether or not they're there. */
+        final Set<ResourceLocation> needed = new LinkedHashSet<>();
 
         Names(RegistryAccess loaded) {
             this.loaded = loaded;
@@ -184,17 +227,25 @@ public final class StructureFileCheck {
             private final HolderOwner<T> owner = new HolderOwner<>() {
             };
             private final Kind kind;
+            /** The folder what's named is kept in, or null if it isn't kept in a datapack or a world opens without it. */
+            private final String folder;
             /** The game's own, or null before a world has loaded, or for a registry that isn't kept with the world's. */
             private final HolderLookup.RegistryLookup<T> game;
 
             Getter(ResourceKey<? extends Registry<? extends T>> registry) {
                 this.kind = kindOf(registry);
+                this.folder = kind != null ? kind.folder() : registry.equals(Registries.PLACED_FEATURE) ? "worldgen/placed_feature"
+                        : registry.equals(Registries.BIOME) ? "worldgen/biome" : null;
                 this.game = loaded == null ? null : loaded.<T>lookup(registry).orElse(null);
             }
 
             @Override
             public Optional<Holder.Reference<T>> get(ResourceKey<T> key) {
-                Optional<Holder.Reference<T>> there = game == null ? Optional.empty() : game.get(key);
+                if (folder != null) {
+                    needed.add(file(folder, Ids.of(key)));
+                }
+                Optional<Holder.Reference<T>> there = game == null || kind != null && StructureFiles.goneOnceReopened(kind, Ids.of(key))
+                        ? Optional.empty() : game.get(key);
                 if (there.isEmpty() && game != null && (kind == null || !StructureFiles.has(kind, Ids.of(key)))) {
                     missing.add(Ids.of(key).toString());
                 }
@@ -203,7 +254,11 @@ public final class StructureFileCheck {
 
             @Override
             public Optional<HolderSet.Named<T>> get(TagKey<T> tag) {
-                Optional<HolderSet.Named<T>> there = game == null ? Optional.empty() : game.get(tag);
+                if (isBiomes(tag)) {
+                    needed.add(file(Kind.BIOMES.folder(), tag.location()));
+                }
+                Optional<HolderSet.Named<T>> there = game == null || isBiomes(tag) && StructureFiles.goneOnceReopened(Kind.BIOMES, tag.location())
+                        ? Optional.empty() : game.get(tag);
                 if (there.isEmpty() && game != null && !(isBiomes(tag) && StructureFiles.has(Kind.BIOMES, tag.location()))) {
                     missing.add("#" + tag.location());
                 }

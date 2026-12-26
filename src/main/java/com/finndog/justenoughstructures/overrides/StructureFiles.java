@@ -1,5 +1,6 @@
 package com.finndog.justenoughstructures.overrides;
 
+import com.finndog.justenoughstructures.server.JesServer;
 import com.finndog.justenoughstructures.server.PackToolsServer;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
@@ -14,7 +15,9 @@ import java.util.EnumMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.packs.resources.Resource;
 import net.minecraft.server.packs.resources.ResourceManager;
 
@@ -91,6 +94,33 @@ public final class StructureFiles {
 
     public static Outcome keep(ResourceManager resources, Kind kind, ResourceLocation id) {
         return FILES.get(kind).keep(resources, id);
+    }
+
+    /** The same, unless it's a file no mod has that another edit still names, as no world would open without it. */
+    public static Outcome remove(ResourceManager resources, Kind kind, ResourceLocation id) {
+        if (has(kind, id) && view(resources, kind, id).original() == null) {
+            ResourceLocation file = StructureFileCheck.file(kind.folder(), id);
+            for (Kind other : Kind.values()) {
+                for (ResourceLocation edited : statuses(resources, other).keySet()) {
+                    String json = other == kind && edited.equals(id) ? null : view(resources, other, edited).current();
+                    if (json != null && StructureFileCheck.needs(other, json).contains(file)) {
+                        return new Outcome(false, Component.translatable("screen.justenoughstructures.files.still_used", edited.toString()));
+                    }
+                }
+            }
+        }
+        return remove(kind, id);
+    }
+
+    /** Whether a file the open world still has won't be there in the next: one of the dev's own whose edit was removed since. */
+    static boolean goneOnceReopened(Kind kind, ResourceLocation id) {
+        MinecraftServer server = JesServer.running();
+        return server != null && PackToolsServer.changed(kind, id) && !has(kind, id) && view(server.getResourceManager(), kind, id).original() == null;
+    }
+
+    /** Tells apart what a file and its original are at one time from another, so a save can't undo one made since. */
+    public static String fingerprint(LootOverrides.View view) {
+        return DatapackOverrides.hash(String.valueOf(view.current())) + DatapackOverrides.hash(String.valueOf(view.original()));
     }
 
     public static Outcome remove(Kind kind, ResourceLocation id) {

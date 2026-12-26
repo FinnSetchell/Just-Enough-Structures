@@ -187,19 +187,26 @@ public final class PackToolsRequests {
     /** What a structure's files can name that only the server knows, from the last list of files it sent. */
     private static Map<String, List<ResourceLocation>> fileNames = Map.of();
 
+    /** After a /reload there may be other pieces, so the next list asks for them again. */
+    static void forgetFileNames() {
+        fileNames = Map.of();
+    }
+
     public static List<ResourceLocation> fileNames(String key) {
         return fileNames.getOrDefault(key, List.of());
     }
 
     /** The files that make up a structure, for the file editor's list, and with {@code links} which pools lead where, for its map. */
     public static CompletableFuture<PackToolsCodecs.FilesReply> files(ResourceLocation structure, boolean links) {
-        return ClientRequests.ask(FILES, requestId -> ClientRequests.send(new Requests.Files(requestId, structure, links)));
+        return ClientRequests.ask(FILES, requestId -> ClientRequests.send(new Requests.Files(requestId, structure, links, fileNames.isEmpty())));
     }
 
     static void onFiles(int requestId, FriendlyByteBuf buf) {
         PackToolsCodecs.FilesReply reply = PackToolsCodecs.readFiles(buf);
         if (reply.files() != null) {
-            fileNames = reply.files().names();
+            if (!reply.files().names().isEmpty()) {
+                fileNames = reply.files().names();
+            }
         }
         ClientRequests.answer(FILES, requestId, reply);
     }
@@ -209,9 +216,9 @@ public final class PackToolsRequests {
         return ClientRequests.ask(TABLES, requestId -> ClientRequests.send(new Requests.File(requestId, kind, id)));
     }
 
-    /** Saves an edited structure file. The reply says when it's used. */
-    public static CompletableFuture<EditReply> saveFile(StructureFiles.Kind kind, ResourceLocation id, String json) {
-        return ClientRequests.ask(EDITS, requestId -> sendUpload(JesNetwork.KIND_SAVE_FILE, requestId, buf -> PackToolsCodecs.writeFileDraft(buf, kind, id, json)));
+    /** Saves an edited structure file, opened as {@code was}. The reply says when it's used. */
+    public static CompletableFuture<EditReply> saveFile(StructureFiles.Kind kind, ResourceLocation id, String json, LootOverrides.View was) {
+        return ClientRequests.ask(EDITS, requestId -> sendUpload(JesNetwork.KIND_SAVE_FILE, requestId, buf -> PackToolsCodecs.writeFileDraft(buf, kind, StructureFiles.fingerprint(was), id, json)));
     }
 
     /** Keeps an edited file, turns its edit off, or gives {@code structure} its own copy of it. */
