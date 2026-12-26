@@ -16,6 +16,7 @@ import net.minecraft.locale.Language;
 import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.item.ItemStack;
 
 /**
  * A form drawn from a JSON file each frame, its controls bound to paths in the file: text and number
@@ -45,6 +46,11 @@ abstract class JsonForm<H extends JsonForm.Host> {
 
         /** Opens a list under {@code rect} to choose one of {@code options}. */
         void choose(int[] rect, List<String> options, Function<String, String> names, String current, Consumer<String> pick);
+
+        /** Whether all of a field just added can be seen, to start typing in it. If not, the editor scrolls to it and it's asked again. */
+        default boolean reveal(int[] rect) {
+            return true;
+        }
 
         /** Shows why typed text was refused. */
         void refused(Component why);
@@ -260,7 +266,7 @@ abstract class JsonForm<H extends JsonForm.Host> {
         int right = x + w - 4;
         if (action != null) {
             right -= Gui.fineWidth(font, action.getString());
-            ui.link(g, action, right, y + 4, true, onAction);
+            ui.headLink(g, action, right, y + 4, onAction);
         }
         Gui.drawClipped(g, font, title.getString(), x + 4, y + 3, Math.max(20, right - x - 10), 0xFFFFFFFF, true);
         return y + 16;
@@ -310,7 +316,7 @@ abstract class JsonForm<H extends JsonForm.Host> {
     }
 
     int labelled(GuiGraphics g, int x, int y, int w, String label, Control control) {
-        Gui.fineClipped(g, font, label, x + 4, y + (FIELD - Gui.fineLine(font)) / 2 + 1, labelW - 8, Gui.labelSoft());
+        Gui.fineClipped(g, font, label, x + 4, y + (FIELD - Gui.fineLine(font)) / 2 + 1, labelW - 8, Gui.labelSoftSmall());
         rowY = y;
         rowLabel = label.isEmpty() ? null : label;
         control.draw(x + labelW, w - labelW - 4);
@@ -345,7 +351,7 @@ abstract class JsonForm<H extends JsonForm.Host> {
             Gui.drawClipped(g, font, shown, x + 4, y + 3, w - 8, 0xFFE0E0E0, false);
         }
         ui.spot(x, y, w, FIELD, () -> host.edit(id, rect, shown, typed));
-        if (id.equals(pendingEdit)) {
+        if (id.equals(pendingEdit) && host.reveal(rect)) {
             pendingEdit = null;
             host.edit(id, rect, shown, typed);
         }
@@ -425,6 +431,11 @@ abstract class JsonForm<H extends JsonForm.Host> {
         });
     }
 
+    /** What a field shows for an id that's one of its options, or null for one the game doesn't know. */
+    String shownName(LootOptions.Source options, String id) {
+        return options.name(id);
+    }
+
     void pickBox(GuiGraphics g, int x, int y, int w, String id, String value, LootOptions.Source options, Consumer<String> commit) {
         int[] rect = {x, y, w, FIELD};
         host.drawn(id, rect);
@@ -432,10 +443,16 @@ abstract class JsonForm<H extends JsonForm.Host> {
         boolean over = ui.hovered(x, y, w, FIELD);
         g.fill(x, y, x + w, y + FIELD, over || editing ? 0xFFFFFFFF : 0xFFA0A0A0);
         g.fill(x + 1, y + 1, x + w - 1, y + FIELD - 1, 0xFF000000);
-        String name = options.name(value.trim());
+        String name = shownName(options, value.trim());
         if (!editing) {
+            ItemStack icon = options.icon(value.trim());
+            int textX = x + 4;
+            if (!icon.isEmpty()) {
+                Gui.smallItem(g, icon, x + 2, y + 1);
+                textX += 12;
+            }
             int colour = name != null || value.isBlank() ? 0xFFE0E0E0 : 0xFFFFC060;
-            Gui.drawClipped(g, font, name != null ? name : value, x + 4, y + 3, w - 16, colour, false);
+            Gui.drawClipped(g, font, name != null ? name : value, textX, y + 3, x + w - 12 - textX, colour, false);
             for (int i = 0; i < 4; i++) {
                 g.fill(x + w - 10 + i, y + 5 + i, x + w - 3 - i, y + 6 + i, 0xFFA0A0A0);
             }
@@ -444,7 +461,7 @@ abstract class JsonForm<H extends JsonForm.Host> {
             }
         }
         ui.spot(x, y, w, FIELD, () -> host.edit(id, rect, value, commit, options));
-        if (id.equals(pendingEdit)) {
+        if (id.equals(pendingEdit) && host.reveal(rect)) {
             pendingEdit = null;
             host.edit(id, rect, value, commit, options);
         }
@@ -551,7 +568,7 @@ abstract class JsonForm<H extends JsonForm.Host> {
     int objectList(GuiGraphics g, int x, int y, int w, String key, String path, java.util.function.Supplier<JsonObject> fresh, ObjectFields fields) {
         int count = size(path);
         y += 2;
-        Gui.fineClipped(g, font, label(key).getString(), x + 4, y + 1, w - 60, Gui.labelSoft());
+        Gui.fineClipped(g, font, label(key).getString(), x + 4, y + 1, w - 60, Gui.labelSoftSmall());
         Component add = text("add");
         ui.link(g, add, x + w - 4 - Gui.fineWidth(font, add.getString()), y + 1, true, () -> append(path, fresh.get()));
         y += Gui.fineLine(font) + 4;

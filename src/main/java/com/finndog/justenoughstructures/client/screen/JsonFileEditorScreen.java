@@ -11,6 +11,7 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.narration.NarrationSupplier;
 import net.minecraft.network.chat.Component;
+import net.minecraft.world.item.ItemStack;
 
 /**
  * A screen that edits a JSON file through a {@link JsonForm}: the one text box that moves to the
@@ -291,13 +292,17 @@ abstract class JsonFileEditorScreen extends BackdropScreen implements JsonForm.H
             int widest = rect[2];
             for (int i = 0; i < Math.min(shown.size(), 300); i++) {
                 LootOptions.Option option = shown.get(i);
-                widest = Math.max(widest, font.width(option.name()) + (sameAsId(option) ? 0 : Gui.fineWidth(font, option.id()) + 8) + 12);
+                widest = Math.max(widest, iconRoom() + font.width(option.name()) + (sameAsId(option) ? 0 : Gui.fineWidth(font, option.id()) + 8) + 12);
             }
             w = Math.min(widest, Math.min(Math.max(rect[2], 320), width - 8));
             h = Math.min(shown.size(), ROWS) * LINE + 2;
             x = Math.max(4, Math.min(rect[0], width - w - 4));
             int below = rect[1] + rect[3] + 1;
             y = below + h <= height - 4 ? below : Math.max(4, rect[1] - h - 1);
+        }
+
+        private int iconRoom() {
+            return source.hasIcons() ? 13 : 0;
         }
 
         private boolean sameAsId(LootOptions.Option option) {
@@ -323,7 +328,11 @@ abstract class JsonFileEditorScreen extends BackdropScreen implements JsonForm.H
                 }
                 int right = x + w - (shown.size() > ROWS ? 8 : 3);
                 int idRoom = sameAsId(option) ? 0 : Math.min(Gui.fineWidth(font, option.id()), (right - x) / 2);
-                Gui.drawClipped(g, font, option.name(), x + 4, cy + 2, right - x - 6 - (idRoom > 0 ? idRoom + 6 : 0), 0xFFE0E0E0, false);
+                ItemStack icon = source.icon(option.id());
+                if (!icon.isEmpty()) {
+                    Gui.smallItem(g, icon, x + 2, cy);
+                }
+                Gui.drawClipped(g, font, option.name(), x + 4 + iconRoom(), cy + 2, right - x - 6 - iconRoom() - (idRoom > 0 ? idRoom + 6 : 0), 0xFFE0E0E0, false);
                 if (idRoom > 0) {
                     Gui.fineClipped(g, font, option.id(), right - idRoom, cy + 3, idRoom, 0xFF8C8C8C);
                 }

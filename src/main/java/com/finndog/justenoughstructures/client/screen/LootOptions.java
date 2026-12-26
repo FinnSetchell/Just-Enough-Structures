@@ -13,6 +13,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.function.Function;
 import java.util.function.Supplier;
+import java.util.stream.Collectors;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.Registry;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -21,6 +22,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.DyeColor;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.properties.Property;
@@ -42,11 +44,24 @@ final class LootOptions {
     /** A list of options built on first use, with a name lookup by id. */
     static final class Source {
         private final Supplier<List<Option>> make;
+        /** Gives an option's picture by its id, or null for options with none. */
+        private final Function<String, ItemStack> picture;
+        private final Map<String, ItemStack> icons = new HashMap<>();
         private List<Option> list;
         private Map<String, String> names;
 
-        private Source(Supplier<List<Option>> make) {
+        private Source(Supplier<List<Option>> make, Function<String, ItemStack> picture) {
             this.make = make;
+            this.picture = picture;
+        }
+
+        boolean hasIcons() {
+            return picture != null;
+        }
+
+        /** The item that stands for {@code id}, like a mob's spawn egg, or an empty one. */
+        ItemStack icon(String id) {
+            return picture == null ? ItemStack.EMPTY : icons.computeIfAbsent(id, picture);
         }
 
         List<Option> list() {
@@ -76,7 +91,11 @@ final class LootOptions {
     private static final List<Source> ALL = new ArrayList<>();
 
     private static Source source(Supplier<List<Option>> make) {
-        Source source = new Source(make);
+        return source(make, null);
+    }
+
+    private static Source source(Supplier<List<Option>> make, Function<String, ItemStack> picture) {
+        Source source = new Source(make, picture);
         ALL.add(source);
         return source;
     }
@@ -84,9 +103,9 @@ final class LootOptions {
     static final Source ITEMS = source(() -> registry(BuiltInRegistries.ITEM, item -> StructureNames.item(item).getString(), "minecraft:air"));
     /** Item tags as tag entries and item predicates write them, without a "#". */
     static final Source ITEM_TAG_IDS = source(() -> tags(BuiltInRegistries.ITEM, ""));
-    static final Source BLOCKS = source(() -> registry(BuiltInRegistries.BLOCK, block -> block.getName().getString(), "minecraft:air"));
+    static final Source BLOCKS = source(() -> blocks("minecraft:air"), LootOptions::blockIcon);
     /** What a processor can look for or put in a block's place, air too. */
-    static final Source BLOCKS_AND_AIR = source(() -> registry(BuiltInRegistries.BLOCK, block -> block.getName().getString(), null));
+    static final Source BLOCKS_AND_AIR = source(() -> blocks(null), LootOptions::blockIcon);
     //? if >=1.21 {
     /*static final Source ENCHANTMENTS = source(() -> fromServer(Registries.ENCHANTMENT, enchantment -> enchantment.description().getString()));
     static final Source POTIONS = source(() -> registry(BuiltInRegistries.POTION,
@@ -113,7 +132,8 @@ final class LootOptions {
     *///?} else {
     static final Source INSTRUMENT_TAGS = source(() -> tags(BuiltInRegistries.INSTRUMENT, "#"));
     //?}
-    static final Source ENTITY_TYPES = source(() -> registry(BuiltInRegistries.ENTITY_TYPE, type -> type.getDescription().getString(), null));
+    static final Source ENTITY_TYPES = source(() -> registry(BuiltInRegistries.ENTITY_TYPE, type -> type.getDescription().getString(), null),
+            LootOptions::entityIcon);
     /** An entity predicate's type: an entity, or with a "#", a tag of them. */
     static final Source ENTITY_TYPES_OR_TAGS = source(() -> {
         List<Option> out = new ArrayList<>(ENTITY_TYPES.list());
@@ -124,7 +144,8 @@ final class LootOptions {
     static final Source BIOMES_OR_TAGS = either(BIOMES, LootOptions::biomeTags);
     static final Source DIMENSIONS = source(LootOptions::dimensions);
     static final Source LOOT_TABLES = source(() -> server(state -> state.tables(), StructureNames::lootTable));
-    static final Source STRUCTURES = source(() -> serverNames(PackToolsState.STRUCTURES, id -> StructureNames.structure(Ids.parse(id))));
+    static final Source STRUCTURES = source(() -> apart(serverNames(PackToolsState.STRUCTURES, id -> StructureNames.structure(Ids.parse(id))),
+            id -> StructureNames.mod(id.getNamespace())));
     /** Structure tags, as an explorer map's destination writes them, without a "#". */
     static final Source STRUCTURE_TAGS = source(() -> serverNames(PackToolsState.STRUCTURE_TAGS, null));
     static final Source PREDICATES = source(() -> serverNames(PackToolsState.PREDICATES, null));
@@ -190,16 +211,15 @@ final class LootOptions {
     static final Source PROCESSOR_LISTS = files(StructureFileList.PROCESSORS);
     static final Source FEATURES = files(StructureFileList.FEATURES);
     static final Source PIECES = files(StructureFileList.PIECES);
-    static final Source STRUCTURE_TYPES = source(() -> registry(BuiltInRegistries.STRUCTURE_TYPE, null, null));
-    static final Source PLACEMENT_TYPES = source(() -> registry(BuiltInRegistries.STRUCTURE_PLACEMENT, null, null));
-    static final Source ELEMENT_TYPES = source(() -> registry(BuiltInRegistries.STRUCTURE_POOL_ELEMENT, null, null));
-    static final Source PROCESSOR_TYPES = source(() -> registry(BuiltInRegistries.STRUCTURE_PROCESSOR, null, null));
+    static final Source STRUCTURE_TYPES = source(() -> kinds(BuiltInRegistries.STRUCTURE_TYPE, "structure_type"));
+    static final Source PLACEMENT_TYPES = source(() -> kinds(BuiltInRegistries.STRUCTURE_PLACEMENT, "placement_type"));
+    static final Source ELEMENT_TYPES = source(() -> kinds(BuiltInRegistries.STRUCTURE_POOL_ELEMENT, "piece_type"));
+    static final Source PROCESSOR_TYPES = source(() -> kinds(BuiltInRegistries.STRUCTURE_PROCESSOR, "processor_type"));
     //? if >=26.4 {
-    /*static final Source RULE_TESTS = source(() -> registry(BuiltInRegistries.RULE_TEST_TYPE, null, null));
+    /*static final Source RULE_TESTS = source(() -> kinds(BuiltInRegistries.RULE_TEST_TYPE, "rule_test"));
     *///?} else {
-    static final Source RULE_TESTS = source(() -> registry(BuiltInRegistries.RULE_TEST, null, null));
+    static final Source RULE_TESTS = source(() -> kinds(BuiltInRegistries.RULE_TEST, "rule_test"));
     //?}
-    static final Source POS_RULE_TESTS = source(() -> registry(BuiltInRegistries.POS_RULE_TEST, null, null));
     static final Source BLOCK_TAG_IDS = source(() -> tags(BuiltInRegistries.BLOCK, ""));
     static final Source BLOCK_TAGS = source(() -> tags(BuiltInRegistries.BLOCK, "#"));
     static final Source STEPS = words("step", "raw_generation", "lakes", "local_modifications", "underground_structures", "surface_structures",
@@ -246,7 +266,7 @@ final class LootOptions {
                 }
             }
             return out;
-        });
+        }, null);
     }
 
     /** The values one of a block's state properties can have. */
@@ -262,7 +282,7 @@ final class LootOptions {
                 }
             }
             return out;
-        });
+        }, null);
     }
 
     @SuppressWarnings({"unchecked", "rawtypes"})
@@ -305,7 +325,8 @@ final class LootOptions {
     *///?}
     private static List<Option> biomeTags() {
         Minecraft minecraft = Minecraft.getInstance();
-        return minecraft.level == null ? new ArrayList<>() : tags(minecraft.level.registryAccess().registryOrThrow(Registries.BIOME), "#");
+        return minecraft.level == null ? new ArrayList<>() : named(tags(minecraft.level.registryAccess().registryOrThrow(Registries.BIOME), "#"),
+                tag -> "#" + tag.name());
     }
 
     /** One list's options, then another's after them. */
@@ -334,6 +355,41 @@ final class LootOptions {
             out.add(new Option(id.toString(), shown == null || shown.isEmpty() ? pretty(id) : shown));
         }
         return sorted(out);
+    }
+
+    /** The game's own kinds of something, in plain words where the lang file has them, and mods' by their ids. */
+    private static <T> List<Option> kinds(Registry<T> registry, String key) {
+        return sorted(named(registry(registry, null, null), option -> option.id().startsWith("minecraft:")
+                ? Component.translatableWithFallback("screen.justenoughstructures.editor." + key + "." + option.id().substring("minecraft:".length()), option.name()).getString()
+                : option.name()));
+    }
+
+    private static List<Option> named(List<Option> options, Function<Option, String> name) {
+        return options.stream().map(option -> new Option(option.id(), name.apply(option))).collect(Collectors.toCollection(ArrayList::new));
+    }
+
+    private static List<Option> blocks(String leaveOut) {
+        return apart(registry(BuiltInRegistries.BLOCK, block -> block.getName().getString(), leaveOut), id -> StructureNames.pretty(id.getPath()));
+    }
+
+    /** Adds something from the id to names that more than one option has, like a torch's on a wall and one on the ground. */
+    private static List<Option> apart(List<Option> options, Function<ResourceLocation, String> more) {
+        Map<String, Integer> times = new HashMap<>();
+        options.forEach(option -> times.merge(option.name(), 1, Integer::sum));
+        return named(options, option -> {
+            String extra = times.get(option.name()) > 1 ? more.apply(Ids.parse(option.id())) : option.name();
+            return extra.equals(option.name()) ? option.name() : option.name() + " (" + extra + ")";
+        });
+    }
+
+    private static ItemStack blockIcon(String id) {
+        Block block = block(id);
+        return block == null ? ItemStack.EMPTY : new ItemStack(block);
+    }
+
+    private static ItemStack entityIcon(String id) {
+        ResourceLocation parsed = ResourceLocation.tryParse(id);
+        return parsed != null && BuiltInRegistries.ENTITY_TYPE.containsKey(parsed) ? InfoPanel.entityIcon(Regs.value(BuiltInRegistries.ENTITY_TYPE, parsed)) : ItemStack.EMPTY;
     }
 
     /** A registry's tags, each written with {@code prefix} before it: "#", or nothing where the setting is always a tag. */

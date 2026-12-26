@@ -13,29 +13,29 @@ import net.minecraft.world.item.ItemStack;
  */
 final class IconButton extends JesButton {
     private interface Icon {
-        void draw(GuiGraphics g, int x, int y);
+        void draw(GuiGraphics g, int x, int y, boolean active);
     }
 
     private final Icon icon;
     private final Supplier<Boolean> on;
 
     IconButton(int x, int y, Supplier<ItemStack> icon, Supplier<Boolean> on, Component label, OnPress onPress) {
-        this(x, y, (g, ix, iy) -> g.renderItem(icon.get(), ix, iy), on, label, onPress);
+        this(x, y, (g, ix, iy, active) -> g.renderItem(icon.get(), ix, iy), on, label, onPress);
     }
 
-    /** One of the browser's own 16x16 icons, white with its shadow. */
+    /** One of the browser's own 16x16 icons, white with its shadow, or grey like a label while the button can't be used. */
     IconButton(int x, int y, ResourceLocation icon, Component label, OnPress onPress) {
         this(x, y, icon, null, label, onPress);
     }
 
     /** The same as a toggle, drawn pressed in while {@code on} says so. */
     IconButton(int x, int y, ResourceLocation icon, Supplier<Boolean> on, Component label, OnPress onPress) {
-        this(x, y, (g, ix, iy) -> Gui.icon(g, icon, ix, iy, Icons.LARGE), on, label, onPress);
+        this(x, y, (g, ix, iy, active) -> Gui.icon(g, icon, ix, iy, Icons.LARGE, Icons.LARGE, active ? 0xFFFFFFFF : 0xFFA0A0A0, true), on, label, onPress);
     }
 
     /** A plain 16x16 texture as it is, for items that would animate, like a recovery compass with nowhere to point. */
     static IconButton itemTexture(int x, int y, ResourceLocation texture, Component label, OnPress onPress) {
-        return new IconButton(x, y, (g, ix, iy) -> Gui.blit(g, texture, ix, iy, 0, 0, 16, 16, 16, 16), null, label, onPress);
+        return new IconButton(x, y, (g, ix, iy, active) -> Gui.blit(g, texture, ix, iy, 0, 0, 16, 16, 16, 16), null, label, onPress);
     }
 
     private IconButton(int x, int y, Icon icon, Supplier<Boolean> on, Component label, OnPress onPress) {
@@ -60,7 +60,7 @@ final class IconButton extends JesButton {
             Gui.pressedButton(g, getX(), getY(), width, height, isHoveredOrFocused());
             Gui.push(g);
             Gui.translate(g, 0.5f, 0.5f);
-            icon.draw(g, getX() + 2, getY() + 2);
+            icon.draw(g, getX() + 2, getY() + 2, active);
             Gui.pop(g);
             return;
         }
@@ -69,6 +69,6 @@ final class IconButton extends JesButton {
         *///?} else {
         super.renderWidget(g, mouseX, mouseY, partialTick);
         //?}
-        icon.draw(g, getX() + 2, getY() + 2);
+        icon.draw(g, getX() + 2, getY() + 2, active);
     }
 }

@@ -304,6 +304,16 @@ final class ToolsUi {
         return w;
     }
 
+    /** A small link on a card's grey title bar: white like the title, yellow under the mouse. */
+    void headLink(GuiGraphics g, Component label, int x, int y, Runnable action) {
+        String text = label.getString();
+        int w = Gui.fineWidth(font, text);
+        int h = Gui.fineLine(font);
+        boolean over = hovered(x, y - 2, w, h + 4);
+        Gui.fineClipped(g, font, text, x, y, w + 1, over ? 0xFFFFFF55 : 0xFFFFFFFF, true);
+        add(x, y - 2, w, h + 4, action, text, Narration.button(label, true), true);
+    }
+
     /**
      * A 9-pixel icon button, its top left at x, y. The box behind it lights up in {@code lit} under the
      * mouse. {@code name} is its tooltip, and {@code label}, if given, lets the scripted scenarios find it.
