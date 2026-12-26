@@ -970,6 +970,15 @@ public final class StructureEditorScreen extends JsonFileEditorScreen implements
         fileAction(JesNetwork.ACTION_REMOVE);
     }
 
+    public void copyNow() {
+        fileAction(JesNetwork.ACTION_COPY);
+    }
+
+    /** The id of the file that's open. */
+    public String openId() {
+        return current().key.id().toString();
+    }
+
     @Override
     public Nav.Layer layer() {
         return new EditorLayer(structure);

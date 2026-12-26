@@ -105,14 +105,14 @@ final class StructureEditorScenario {
         return d;
     }
 
-    private static Director.Action open(Minecraft mc, String structure) {
+    static Director.Action open(Minecraft mc, String structure) {
         return chain(run(() -> mc.setScreen(new StructureEditorScreen(null, Ids.parse(structure)))),
                 until(() -> editor(mc) != null && editor(mc).loaded(), 1200),
                 check(() -> editor(mc).loaded(), () -> "the files of " + structure + " never came"),
                 pause(20));
     }
 
-    private static Director.Action file(Minecraft mc, Kind kind, String id, int part, String shot) {
+    static Director.Action file(Minecraft mc, Kind kind, String id, int part, String shot) {
         return chain(run(() -> editor(mc).pickFile(kind, id, part)),
                 until(() -> editor(mc).loaded(), 400),
                 check(() -> editor(mc).loaded(), () -> id + " never came"),
@@ -120,14 +120,14 @@ final class StructureEditorScenario {
                 shot == null ? pause(1) : shoot(shot));
     }
 
-    private static Director.Action close(Minecraft mc) {
+    static Director.Action close(Minecraft mc) {
         return chain(run(() -> {
             editor(mc).discard();
             editor(mc).onClose();
         }), until(() -> mc.screen == null, 100));
     }
 
-    private static StructureEditorScreen editor(Minecraft mc) {
+    static StructureEditorScreen editor(Minecraft mc) {
         return mc.screen instanceof StructureEditorScreen editor ? editor : null;
     }
 
