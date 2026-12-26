@@ -256,7 +256,7 @@ final class DiffScreen extends BackdropScreen implements Nav.Page {
         int column = (width - PAD * 2 - 18) / 2;
         int right = left + column + 6;
         Gui.drawClipped(g, font, title.getString(), left, TOP + 8, width - PAD * 2 - 16, Gui.label(), false);
-        Gui.band(g, font, Component.translatable("screen.justenoughstructures.editor.diff.theirs").getString(), left, TOP + 18, column, 12);
+        Gui.band(g, font, Component.translatable("screen.justenoughstructures.editor.diff." + (loot ? "theirs" : "theirs_file")).getString(), left, TOP + 18, column, 12);
         Gui.band(g, font, Component.translatable("screen.justenoughstructures.editor.diff.yours").getString(), right, TOP + 18, column, 12);
         Gui.inset(g, left, top(), column, bottom() - top(), Gui.Tone.LIGHT);
         Gui.inset(g, right, top(), column, bottom() - top(), Gui.Tone.LIGHT);

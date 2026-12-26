@@ -841,6 +841,7 @@
   "_comment.loot_editor_changes": "Loot table editor: what the mod changed since your edit",
   "screen.justenoughstructures.editor.diff.title": "Changes to %s",
   "screen.justenoughstructures.editor.diff.theirs": "The mod's table now",
+  "screen.justenoughstructures.editor.diff.theirs_file": "The mod's file now",
   "screen.justenoughstructures.editor.diff.yours": "Yours",
 
   "_comment.loot_editor_saving": "Saving loot table edits",

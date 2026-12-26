@@ -590,7 +590,7 @@ final class StructureForm extends JsonForm<StructureForm.Host> {
         List<String> shown = new ArrayList<>(List.of("predicate_type"));
         if (JsonPaths.get(draft(), at(path, "block")) instanceof JsonPrimitive) {
             shown.add("block");
-            y = row(g, x, y, w, "block", (cx, cw) -> pick(g, cx, y(), cw, at(path, "block"), LootOptions.BLOCKS, false));
+            y = row(g, x, y, w, "block", (cx, cw) -> pick(g, cx, y(), cw, at(path, "block"), LootOptions.BLOCKS_AND_AIR, false));
         }
         if (JsonPaths.get(draft(), at(path, "tag")) instanceof JsonPrimitive) {
             shown.add("tag");
@@ -661,7 +661,7 @@ final class StructureForm extends JsonForm<StructureForm.Host> {
         if (state != null && block.isEmpty()) {
             return row(g, x, y, w, key, (cx, cw) -> raw(g, cx, y(), cw, path));
         }
-        y = row(g, x, y, w, key, (cx, cw) -> pickBox(g, cx, y(), cw, path, block, LootOptions.BLOCKS, picked -> {
+        y = row(g, x, y, w, key, (cx, cw) -> pickBox(g, cx, y(), cw, path, block, LootOptions.BLOCKS_AND_AIR, picked -> {
             // Another block starts without properties, as this one's would be refused.
             if (!picked.isBlank() && !picked.trim().equals(block)) {
                 set(path, blockState(picked.trim(), null));
@@ -726,16 +726,18 @@ final class StructureForm extends JsonForm<StructureForm.Host> {
 
     /** A number, with what the mod has beside it when that's different. */
     private int numberRow(GuiGraphics g, int x, int y, int w, String key, String path, Kind kind) {
+        // A salt can have ten digits.
+        int box = key.equals("salt") ? SHORT + 20 : SHORT;
         return row(g, x, y, w, key, (cx, cw) -> {
-            number(g, cx, y(), SHORT, path, kind, "");
+            number(g, cx, y(), box, path, kind, "");
             JsonElement now = JsonPaths.get(draft(), path);
             JsonElement before = host.original() == null ? null : JsonPaths.get(host.original(), path);
             // A list's items may have moved, so what was at a place in one says nothing.
             if (before != null && before.isJsonPrimitive() && !before.equals(now) && !path.contains("elements") && !path.contains("processors.")) {
                 Component was = say("was", shown(before));
-                Gui.fine(g, font, was.getString(), cx + SHORT + 6, y() + 4, ToolsUi.changed());
+                Gui.fine(g, font, was.getString(), cx + box + 6, y() + 4, ToolsUi.changed());
                 Component back = say("put_back");
-                ui.link(g, back, cx + SHORT + 12 + Gui.fineWidth(font, was.getString()), y() + 4, true, () -> set(path, before.deepCopy()));
+                ui.link(g, back, cx + box + 12 + Gui.fineWidth(font, was.getString()), y() + 4, true, () -> set(path, before.deepCopy()));
             }
         });
     }

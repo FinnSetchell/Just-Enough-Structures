@@ -98,7 +98,14 @@ public final class StructureEditorScreen extends JsonFileEditorScreen implements
             draft = parsed;
             rawText = null;
             history.changed(draft.toString(), part, -1);
+            touched();
             return true;
+        }
+
+        /** Works out whether there's anything to save: going back to what's saved, by hand or with Undo, leaves nothing. */
+        void touched() {
+            JsonObject saved = view == null ? null : parse(key.kind(), view.current());
+            dirty = rawText != null || saved == null || !saved.equals(draft);
         }
 
         String json() {
@@ -125,7 +132,10 @@ public final class StructureEditorScreen extends JsonFileEditorScreen implements
     private boolean saving;
     /** Whether the server is making a copy, which changes the structure's own file, so nothing can be changed meanwhile. */
     private boolean copying;
+    private boolean sided;
     private int busyFor;
+    private static final int RELIST_TICKS = 100;
+    private int sinceListed;
     private static final int NO_REPLY_TICKS = 600;
     private int waited;
     private Component loadProblem;
@@ -151,6 +161,10 @@ public final class StructureEditorScreen extends JsonFileEditorScreen implements
         this.form = new StructureForm(Minecraft.getInstance().font, ui, this);
         this.map = new StructureMap(Minecraft.getInstance().font);
         this.picked = new Key(StructureFiles.Kind.STRUCTURE, structure);
+        if (PackToolsRequests.lastTools() == null) {
+            // The names of the structures to choose from come with what Pack tools shows.
+            PackToolsRequests.tools().thenAccept(tools -> LootOptions.forget());
+        }
         list();
         open(picked);
     }
@@ -159,7 +173,7 @@ public final class StructureEditorScreen extends JsonFileEditorScreen implements
 
     /** Asks for the list of files, again after each save. */
     private void list() {
-        boolean withLinks = mapped && links == null;
+        boolean withLinks = mapped && (links == null || !scanned);
         PackToolsRequests.files(structure, withLinks).thenAccept(reply -> {
             if (reply.problem() != null) {
                 loadProblem = reply.problem();
@@ -175,6 +189,9 @@ public final class StructureEditorScreen extends JsonFileEditorScreen implements
             }
             if (mapped && links != null) {
                 layMap();
+            }
+            if (minecraft != null && minecraft.screen == this && editingId == null && sided != hasSide()) {
+                rebuildWidgets();
             }
         });
     }
@@ -320,10 +337,20 @@ public final class StructureEditorScreen extends JsonFileEditorScreen implements
     public void changed() {
         Edit edit = current();
         edit.history.changed(edit.draft.toString(), edit.part, -1);
-        edit.dirty = true;
+        edit.touched();
+        forgetRefusal();
+    }
+
+    private void forgetRefusal() {
         if (message != null && messageColour == ToolsUi.bad()) {
             message = null;
         }
+    }
+
+    /** Whether the right column has anything to say about the open file. If not, the form gets its room. */
+    private boolean hasSide() {
+        StructureFileList.Row row = row();
+        return picked.kind() != StructureFiles.Kind.PROCESSORS || row != null && !row.users().isEmpty();
     }
 
     @Override
@@ -384,7 +411,8 @@ public final class StructureEditorScreen extends JsonFileEditorScreen implements
         contentBottom = height - PAD - 30;
         listX = left;
         listW = Math.max(110, Math.min(230, content * 28 / 100));
-        sideW = content >= 420 ? Math.max(110, Math.min(210, content * 24 / 100)) : 0;
+        sided = hasSide();
+        sideW = sided && content >= 420 ? Math.max(110, Math.min(210, content * 24 / 100)) : 0;
         sideX = right - sideW;
         formX = listX + listW + 6;
         formW = (sideW > 0 ? sideX - 6 : right) - formX;
@@ -492,7 +520,8 @@ public final class StructureEditorScreen extends JsonFileEditorScreen implements
         if (step != null) {
             edit.draft = JsonParser.parseString(step.table()).getAsJsonObject();
             edit.part = step.pool();
-            edit.dirty = true;
+            edit.touched();
+            forgetRefusal();
             choice = null;
         }
     }
@@ -525,7 +554,7 @@ public final class StructureEditorScreen extends JsonFileEditorScreen implements
             edit.rawText = edit.view.original();
         }
         edit.part = -1;
-        edit.dirty = true;
+        edit.touched();
         if (edit.draft != null) {
             edit.history.changed(edit.draft.toString(), -1, -1);
         }
@@ -673,6 +702,11 @@ public final class StructureEditorScreen extends JsonFileEditorScreen implements
         // A server with an older JES doesn't know the question, so it never answers.
         if (rows == null && loadProblem == null && ++waited > NO_REPLY_TICKS) {
             loadProblem = Component.translatable(PREFIX + "no_reply");
+        }
+        // While the server reads the structure's pools, there may be more to list.
+        if (rows != null && !scanned && ++sinceListed >= RELIST_TICKS) {
+            sinceListed = 0;
+            list();
         }
         if ((saving || copying) && ++busyFor > NO_REPLY_TICKS) {
             saving = false;
@@ -888,6 +922,11 @@ public final class StructureEditorScreen extends JsonFileEditorScreen implements
         return rows != null && current() != null && current().view != null && (!mapped || links != null);
     }
 
+    /** Whether every pool the structure reaches is listed. */
+    public boolean allListed() {
+        return rows != null && scanned;
+    }
+
     /** Opens a file, and one of its pieces or processors, or -1 for the file itself. */
     public void pickFile(StructureFiles.Kind kind, String id, int part) {
         mapped = false;
@@ -1056,7 +1095,8 @@ public final class StructureEditorScreen extends JsonFileEditorScreen implements
                 : status == LootOverrides.Status.ACTIVE && edit.view.original() == null ? Component.translatable(PREFIX + "status.own")
                 : Component.translatable(PREFIX + "status." + status.name().toLowerCase(java.util.Locale.ROOT));
         int colour = message != null ? messageColour : ToolsUi.statusColours(kind)[1];
-        g.fill(PAD + 6 + inset, barY, width - PAD - 6 - inset, barY + 13, ToolsUi.statusColours(kind)[0]);
+        g.fill(PAD + 6 + inset, barY, width - PAD - 6 - inset, barY + 13, ToolsUi.statusColours(message == null ? kind : messageColour == ToolsUi.bad() ? ToolsUi.STATUS_BAD
+                : messageColour == ToolsUi.good() ? ToolsUi.STATUS_GOOD : ToolsUi.STATUS_CHANGED)[0]);
         int actionsLeft = right;
         List<OverrideChoices> choices = message != null ? List.of() : OverrideChoices.of(status);
         if (choices.isEmpty() && edit.view.original() != null && (edit.dirty || status != LootOverrides.Status.NONE)) {

@@ -786,6 +786,7 @@
   "_comment.loot_editor_changes": "战利品表编辑器：自你编辑以来模组所做的改动",
   "screen.justenoughstructures.editor.diff.title": "%s 的改动",
   "screen.justenoughstructures.editor.diff.theirs": "模组当前的表",
+  "screen.justenoughstructures.editor.diff.theirs_file": "模组当前的文件",
   "screen.justenoughstructures.editor.diff.yours": "你的版本",
 
   "_comment.loot_editor_saving": "保存战利品表编辑",

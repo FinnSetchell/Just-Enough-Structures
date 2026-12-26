@@ -85,6 +85,8 @@ final class LootOptions {
     /** Item tags as tag entries and item predicates write them, without a "#". */
     static final Source ITEM_TAG_IDS = source(() -> tags(BuiltInRegistries.ITEM, ""));
     static final Source BLOCKS = source(() -> registry(BuiltInRegistries.BLOCK, block -> block.getName().getString(), "minecraft:air"));
+    /** What a processor can look for or put in a block's place, air too. */
+    static final Source BLOCKS_AND_AIR = source(() -> registry(BuiltInRegistries.BLOCK, block -> block.getName().getString(), null));
     //? if >=1.21 {
     /*static final Source ENCHANTMENTS = source(() -> fromServer(Registries.ENCHANTMENT, enchantment -> enchantment.description().getString()));
     static final Source POTIONS = source(() -> registry(BuiltInRegistries.POTION,
