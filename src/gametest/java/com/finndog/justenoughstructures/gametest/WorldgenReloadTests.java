@@ -114,7 +114,7 @@ public final class WorldgenReloadTests {
                 stage[0] = 1;
             }
             helper.assertTrue(reloading[0].isDone(), "still putting the files back");
-            helper.assertTrue(failed[0] == null, failed[0]);
+            helper.assertTrue(failed[0] == null, String.valueOf(failed[0]));
             helper.assertTrue(voidHasOutposts(server) == voidBefore, "the biome tag wasn't put back");
         });
     }
