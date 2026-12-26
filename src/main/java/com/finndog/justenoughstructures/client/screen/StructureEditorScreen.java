@@ -1102,7 +1102,7 @@ public final class StructureEditorScreen extends JsonFileEditorScreen implements
                 : Component.translatable(PREFIX + (mapped ? "unsaved" : "unsaved_others"), others).getString();
         int markRoom = Gui.fineWidth(font, mark) + 8;
         String named = mapped || picked.equals(ownKey()) ? title.getString()
-                : Component.translatable(PREFIX + "title", StructureNames.structure(structure), names.of(picked.kind(), picked.id())).getString();
+                : Component.translatable(PREFIX + "title", StructureNames.structure(structure), StructureFilePane.label(allRows, names, picked)).getString();
         String shown = Gui.clip(font, named, right - x - markRoom);
         Gui.drawClipped(g, font, named, x, TOP + 6, right - x - markRoom, Gui.label(), false);
         Gui.fine(g, font, mark, x + font.width(shown) + 8, TOP + 7, ToolsUi.changed());

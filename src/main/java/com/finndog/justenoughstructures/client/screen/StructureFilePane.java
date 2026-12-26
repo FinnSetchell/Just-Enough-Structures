@@ -80,11 +80,8 @@ final class StructureFilePane {
         }
         int top = y;
         for (Kind kind : List.of(Kind.STRUCTURE, Kind.BIOMES, Kind.SET)) {
-            List<StructureFileList.Row> these = all.stream().filter(row -> row.kind() == kind).toList();
-            for (StructureFileList.Row row : these) {
-                // More than one of these is told apart by its id.
-                String name = text("kind." + kind.key()).getString();
-                String shown = these.size() > 1 ? name + ": " + host.names().of(kind, row.id()) : name;
+            for (StructureFileList.Row row : all.stream().filter(row -> row.kind() == kind).toList()) {
+                String shown = label(all, host.names(), key(row));
                 if (matches(row, shown, search)) {
                     y = file(g, x, y, w, row, shown);
                 }
@@ -219,6 +216,16 @@ final class StructureFilePane {
     /** How a file stands, in words. {@code reopen} is whether that waits for the world to be opened again. */
     static Component status(LootOverrides.Status status, boolean reopen) {
         return text("status." + (!reopen ? status.name().toLowerCase(Locale.ROOT) : status == LootOverrides.Status.NONE ? "removed" : "reopen"));
+    }
+
+    /** What a file is called: a pool or processor list by its name, and the others by what they're for, with the name too if there's more than one. */
+    static String label(List<StructureFileList.Row> all, StructureFileNames names, StructureEdit.Key file) {
+        String name = names.of(file.kind(), file.id());
+        if (file.kind() == Kind.POOL || file.kind() == Kind.PROCESSORS) {
+            return name;
+        }
+        String use = text("kind." + file.kind().key()).getString();
+        return all.stream().filter(row -> row.kind() == file.kind()).count() > 1 ? use + ": " + name : use;
     }
 
     private static Component text(String key, Object... args) {

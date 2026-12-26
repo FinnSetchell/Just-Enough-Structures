@@ -51,8 +51,11 @@ final class StructureStatusBar {
 
     /** {@code row} is the file in the list, or null if it isn't there. Over the map, {@code mapped}, only a message shows. */
     void render(GuiGraphics g, StructureEdit edit, boolean mapped, StructureFileList.Row row, Message message, int x, int right, int y) {
-        int kind = message != null ? kind(message) : mapped ? ToolsUi.STATUS_PLAIN : kind(edit);
-        Component said = message != null ? message.text() : mapped ? Component.empty() : standing(edit, row);
+        if (mapped && message == null) {
+            return;
+        }
+        int kind = message != null ? kind(message) : kind(edit);
+        Component said = message != null ? message.text() : standing(edit, row);
         int colour = message != null ? message.colour() : ToolsUi.statusColours(kind)[1];
         g.fill(x - EDGE, y, right + EDGE, y + HEIGHT, ToolsUi.statusColours(kind)[0]);
         if (!mapped) {
