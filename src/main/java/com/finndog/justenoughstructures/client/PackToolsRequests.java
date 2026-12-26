@@ -60,7 +60,6 @@ public final class PackToolsRequests {
         ClientRequests.cancelAll(FILES);
         fileNames = Map.of();
         ClientRequests.cancelAll(SPOTS);
-        ClientRequests.cancelAll(FILES);
         spots = null;
         if (tools != null) {
             tools.cancel(false);

@@ -24,6 +24,7 @@ import com.finndog.justenoughstructures.client.render.Highlight;
 import com.finndog.justenoughstructures.client.render.SnapshotView;
 import com.finndog.justenoughstructures.client.render.StructureViewport;
 import com.finndog.justenoughstructures.network.CaptureCodecs;
+import com.finndog.justenoughstructures.overrides.Outcome;
 import com.mojang.blaze3d.pipeline.TextureTarget;
 import com.mojang.blaze3d.platform.InputConstants;
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
@@ -2243,7 +2244,7 @@ public class JesScreen extends BackdropScreen implements Nav.Page {
 
     /** Whether a reply from the server says it did what was asked, by the message's key. */
     static boolean replyIs(Component reply, String keyEnd) {
-        return reply != null && reply.getContents() instanceof TranslatableContents t && t.getKey().endsWith(keyEnd);
+        return Outcome.says(reply, keyEnd);
     }
 
     /**

@@ -10,11 +10,11 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Predicate;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
-import net.minecraft.world.item.ItemStack;
 
 /**
  * The structure's files as a map: where it goes and its biomes round the structure, then its first pool,
@@ -29,15 +29,19 @@ final class StructureMap {
     private static final int LINE = 0xFFE0E0E0;
     /** Lines that lead back, or to a pool beside the one they leave, are fainter, as they cross the rest. */
     private static final int LINE_BACK = 0x60E0E0E0;
+    /** The lines of the file under the mouse, and all the others meanwhile. */
+    private static final int LINE_LIT = 0xFFFFFF55;
+    private static final int LINE_DIM = 0x30E0E0E0;
 
     /** What the map needs to know about a file to draw it. */
     interface Look {
         String name(StructureFileList.Row row);
 
-        ItemStack icon(StructureFileList.Row row);
+        /** What's been done to it, or null if it hasn't been opened. */
+        StructureEdit edit(StructureFileList.Row row);
 
-        /** Whether it's edited, saved or not. */
-        boolean changed(StructureFileList.Row row);
+        /** Whether it's the file the map was opened from. */
+        boolean from(StructureFileList.Row row);
 
         void open(StructureFileList.Row row);
     }
@@ -55,6 +59,8 @@ final class StructureMap {
     private double panX, panY;
     private int x, y, w, h;
     private boolean held;
+    /** The file to bring to the middle once the map knows how big it is, or null. */
+    private Predicate<StructureFileList.Row> centre;
 
     StructureMap(Font font) {
         this.font = font;
@@ -138,30 +144,54 @@ final class StructureMap {
         down = tallest * (H + DOWN) - DOWN;
     }
 
+    /** Brings a file to the middle, as near as the map goes, the next time it's drawn. */
+    void centreOn(Predicate<StructureFileList.Row> file) {
+        centre = file;
+    }
+
     void render(GuiGraphics g, ToolsUi ui, Look look, int x, int y, int w, int h) {
         this.x = x;
         this.y = y;
         this.w = w;
         this.h = h;
+        if (centre != null) {
+            nodes.stream().filter(node -> centre.test(node.row())).findFirst().ifPresent(node -> {
+                panX = 8 + node.x() + W / 2.0 - w / 2.0;
+                panY = 8 + node.y() + H / 2.0 - h / 2.0;
+            });
+            centre = null;
+        }
         keepIn();
         g.fill(x, y, x + w, y + h, 0xFF000000);
         g.fillGradient(x + 1, y + 1, x + w - 1, y + h - 1, 0xFF6E7C90, 0xFF343B48);
         Gui.scissor(g, x + 1, y + 1, x + w - 1, y + h - 1);
         int left = x + (across + 16 < w ? (w - across) / 2 : 8) - (int) Math.round(panX);
         int top = y + (down + 16 < h ? (h - down) / 2 : 8) - (int) Math.round(panY);
-        for (boolean back : new boolean[]{true, false}) {
-            for (Line line : lines) {
-                if (line.to().column() <= line.from().column() && line.from().column() > 0 == back) {
-                    line(g, line, left, top, back ? LINE_BACK : LINE);
-                } else if (!back && line.to().column() > line.from().column()) {
-                    line(g, line, left, top, LINE);
-                }
+        Node over = nodes.stream().filter(node -> ui.hovered(left + node.x(), top + node.y(), W, H) && ui.hovered(x + 1, y + 1, w - 2, h - 2)).findFirst().orElse(null);
+        // Those that lead back go under the rest, and the hovered file's over all of them.
+        for (Line line : lines) {
+            if (leadsBack(line)) {
+                line(g, line, left, top, over == null ? LINE_BACK : LINE_DIM);
+            }
+        }
+        for (Line line : lines) {
+            if (!leadsBack(line)) {
+                line(g, line, left, top, over == null ? LINE : LINE_DIM);
+            }
+        }
+        for (Line line : lines) {
+            if (line.from() == over || line.to() == over) {
+                line(g, line, left, top, LINE_LIT);
             }
         }
         for (Node node : nodes) {
             node(g, ui, look, node, left + node.x(), top + node.y());
         }
         Gui.endScissor(g);
+    }
+
+    private static boolean leadsBack(Line line) {
+        return line.to().column() <= line.from().column() && line.from().column() > 0;
     }
 
     private void line(GuiGraphics g, Line line, int left, int top, int colour) {
@@ -211,24 +241,24 @@ final class StructureMap {
         }
         StructureFileList.Row row = node.row();
         boolean over = ui.hovered(x1, y1, x2 - x1, y2 - y1);
+        if (look.from(row)) {
+            g.fill(nx - 1, ny - 1, nx + W + 1, ny + H + 1, 0xFFFFFFFF);
+        }
         g.fill(nx, ny, nx + W, ny + H, over ? 0xFFFFFFFF : 0xFF000000);
         Gui.tone(g, nx + 1, ny + 1, nx + W - 1, ny + H - 1, Gui.Tone.PANEL);
         g.fill(nx + 1, ny + 1, nx + W - 1, ny + 16, Gui.BAND);
-        Gui.smallItem(g, look.icon(row), nx + 3, ny + 2);
-        boolean changed = look.changed(row);
-        String name = look.name(row);
-        Gui.drawClipped(g, font, name, nx + 18, ny + 4, W - 22 - (changed ? 7 : 0), 0xFFFFFFFF, true);
-        if (changed) {
-            g.fill(nx + W - 8, ny + 6, nx + W - 4, ny + 10, 0xFFFFD27A);
-        }
+        Gui.smallItem(g, StructureFilePane.icon(row.kind()), nx + 3, ny + 2);
+        ui.press(x1, y1, x2 - x1, y2 - y1, () -> look.open(row), Narration.button(Component.literal(look.name(row))));
+        ui.tooltip(x1, y1, x2 - x1, y2 - y1, Component.literal(row.id().toString()));
+        // After the file's own tooltip, so a badge's shows over it.
+        int right = StructureFilePane.marks(g, ui, row, look.edit(row), nx + W - 4, ny + 4);
+        Gui.drawClipped(g, font, look.name(row), nx + 18, ny + 4, right - nx - 20, 0xFFFFFFFF, true);
         Component kind = Component.translatable("screen.justenoughstructures.files.map." + row.kind().key());
-        Gui.fine(g, font, kind.getString(), nx + 4, ny + 20, Gui.labelSoft());
+        Gui.fine(g, font, kind.getString(), nx + 4, ny + 20, Gui.labelSoftSmall());
         if (row.users().size() > 1) {
             String shared = "×" + row.users().size();
-            Gui.fine(g, font, shared, nx + W - 4 - Gui.fineWidth(font, shared), ny + 20, Gui.labelSoft());
+            Gui.fine(g, font, shared, nx + W - 4 - Gui.fineWidth(font, shared), ny + 20, Gui.labelSoftSmall());
         }
-        ui.press(x1, y1, x2 - x1, y2 - y1, () -> look.open(row), Narration.button(Component.literal(name)));
-        ui.tooltip(x1, y1, x2 - x1, y2 - y1, Component.literal(row.id().toString()));
     }
 
     private void keepIn() {

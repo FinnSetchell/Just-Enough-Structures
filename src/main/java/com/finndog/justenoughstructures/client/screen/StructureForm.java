@@ -6,14 +6,19 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Function;
+import java.util.function.Supplier;
+import java.util.regex.Pattern;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.item.ItemStack;
 
 /**
  * The form for the files that make up a structure: the structure, its set, a template pool, a processor
@@ -33,14 +38,34 @@ final class StructureForm extends JsonForm<StructureForm.Host> {
 
         /** Shows another file, adding it to the list if it isn't there. */
         void openFile(StructureFiles.Kind kind, String id);
+
+        StructureFileNames names();
+
+        /** Whether any of what's {@code h} high at {@code y} is in view. What isn't is left undrawn, as some files are very long. */
+        boolean inView(int y, int h);
     }
 
     private static final int SHORT = 54;
     /** How deep settings inside a mod's settings get their own fields. Deeper ones are shown as JSON. */
     private static final int DEEPEST = 5;
-    private static final List<String> ANCHORS = List.of("absolute", "above_bottom", "below_top");
     private static final List<String> SPREAD_HEIGHTS = List.of("minecraft:uniform", "minecraft:trapezoid", "minecraft:biased_to_bottom",
             "minecraft:very_biased_to_bottom");
+    /** A longer list than this starts with its cards folded. */
+    private static final int MOST_OPEN = 3;
+    private static final int CARD_HEAD = 14;
+    /** Text on a card's heading, which is the same light grey whatever the panel's colour. */
+    private static final int ON_HEAD = 0xFF202020;
+    private static final int LINE = 0xFF8B8B8B;
+    /** What the numbers of these fields count. */
+    private static final Map<String, String> UNITS = Map.of("spacing", "chunks", "separation", "chunks", "chunk_count", "chunks",
+            "max_distance", "blocks", "gravity_offset", "blocks", "size", "pieces");
+    /** Fields from 0 to 1 that read better as a percentage, shown beside them. */
+    private static final Set<String> FRACTIONS = Set.of("frequency", "integrity", "mossiness", "probability");
+    private static final Pattern IN_LIST = Pattern.compile("\\.\\d+(\\.|$)");
+
+    /** The cards that were folded or opened by hand, by their paths. */
+    private final Map<String, Boolean> open = new HashMap<>();
+    private int removals;
 
     StructureForm(Font font, ToolsUi ui, Host host) {
         super(font, ui, host);
@@ -80,14 +105,50 @@ final class StructureForm extends JsonForm<StructureForm.Host> {
             super.remove(path);
             return;
         }
-        JsonPaths.array(draft(), path.substring(0, path.lastIndexOf('.'))).remove(index);
+        String list = path.substring(0, path.lastIndexOf('.'));
+        JsonPaths.array(draft(), list).remove(index);
+        // What was at a place in the list isn't any more.
+        open.keySet().removeIf(card -> card.startsWith(list + "."));
+        removals++;
         host.changed();
     }
 
-    // ------------------------------------------------------------------ the structure
+    /** How many things have been taken out of lists, so the editor can tell when a click's place holds something else. */
+    int removals() {
+        return removals;
+    }
 
-    private static final List<String> STRUCTURE_KEYS = List.of("type", "biomes", "step", "terrain_adaptation", "spawn_overrides", "start_pool", "size",
-            "start_height", "project_start_to_heightmap", "max_distance_from_center", "use_expansion_hack", "start_jigsaw_name");
+    /** Another file is shown, so nothing's folded or about to be typed in. */
+    void reset() {
+        open.clear();
+        pendingEdit = null;
+    }
+
+    private boolean hidden(int y, int h) {
+        // A field just added has to be found to be typed in.
+        return pendingEdit == null && !host.inView(y, h);
+    }
+
+    @Override
+    int labelled(GuiGraphics g, int x, int y, int w, String label, Control control) {
+        return hidden(y, FIELD) ? y + FIELD + GAP : super.labelled(g, x, y, w, label, control);
+    }
+
+    /** Another of the structure's files goes by its short name, and a piece by the end of its id. The whole id is in the tooltip. */
+    @Override
+    String shownName(LootOptions.Source options, String id) {
+        String name = options.name(id);
+        StructureFiles.Kind kind = options == LootOptions.POOLS ? StructureFiles.Kind.POOL : options == LootOptions.PROCESSOR_LISTS ? StructureFiles.Kind.PROCESSORS
+                : options == LootOptions.SETS ? StructureFiles.Kind.SET : null;
+        ResourceLocation parsed = kind == null ? null : ResourceLocation.tryParse(id);
+        if (parsed != null && (name != null || full(id).equals("minecraft:empty"))) {
+            return host.names().of(kind, parsed);
+        }
+        return name != null && (options == LootOptions.PIECES || options == LootOptions.FEATURES)
+                ? StructureNames.pretty(id.substring(Math.max(id.lastIndexOf('/'), id.indexOf(':')) + 1)) : name;
+    }
+
+    // ------------------------------------------------------------------ the structure
 
     private int structure(GuiGraphics g, int x, int y, int w) {
         int top = y;
@@ -97,7 +158,9 @@ final class StructureForm extends JsonForm<StructureForm.Host> {
         y = row(g, x, y, w, "step", (cx, cw) -> choice(g, cx, y(), Math.min(cw, 170), "step", LootOptions.STEPS, false));
         y = row(g, x, y, w, "terrain_adaptation", (cx, cw) -> choice(g, cx, y(), Math.min(cw, 170), "terrain_adaptation", LootOptions.TERRAIN, true));
         y = end(g, x, top, y, w) + 4;
+        List<String> shown = new ArrayList<>(List.of("type", "biomes", "step", "terrain_adaptation", "spawn_overrides"));
         if (draft().has("start_pool")) {
+            shown.addAll(List.of("start_pool", "size", "max_distance_from_center", "start_height", "project_start_to_heightmap", "start_jigsaw_name", "use_expansion_hack"));
             top = y;
             y = head(g, x, y, w, say("card.pieces"), null, null);
             y = row(g, x, y, w, "start_pool", (cx, cw) -> fileField(g, cx, cw, "start_pool", LootOptions.POOLS, StructureFiles.Kind.POOL));
@@ -115,7 +178,7 @@ final class StructureForm extends JsonForm<StructureForm.Host> {
             y = end(g, x, top, y, w) + 4;
         }
         y = spawns(g, x, y, w) + 4;
-        return others(g, x, y, w, "", STRUCTURE_KEYS);
+        return others(g, x, y, w, "", shown);
     }
 
     /** The biomes: a tag with a link to its file, one biome, or a list of them. */
@@ -145,15 +208,17 @@ final class StructureForm extends JsonForm<StructureForm.Host> {
                 left.add(o.id());
             }
         });
-        int linkX = x + w - 4 - Gui.fineWidth(font, text("add").getString());
-        y = head(g, x, y, w, say("card.spawns"), left.isEmpty() ? null : text("add"), () -> host.choose(new int[]{linkX - 80, headY(), 100, FIELD}, left,
+        Component add = say("add_group");
+        int linkX = x + w - 4 - Gui.fineWidth(font, add.getString());
+        int linkY = y;
+        y = head(g, x, y, w, say("card.spawns"), left.isEmpty() ? null : add, () -> host.choose(new int[]{linkX - 80, linkY, 100, FIELD}, left,
                 id -> nameOf(LootOptions.SPAWN_GROUPS, id), "", id -> {
                     JsonObject fresh = object("bounding_box", "full");
                     fresh.add("spawns", new JsonArray());
                     set(at("spawn_overrides", id), fresh);
                 }));
         if (groups == null || groups.size() == 0) {
-            Gui.fine(g, font, say("spawns_none").getString(), x + 4, y + 2, Gui.labelSoft());
+            Gui.fine(g, font, say("spawns_none").getString(), x + 4, y + 2, Gui.labelSoftSmall());
             return end(g, x, top, y + Gui.fineLine(font) + 4, w);
         }
         for (String group : List.copyOf(groups.keySet())) {
@@ -163,8 +228,12 @@ final class StructureForm extends JsonForm<StructureForm.Host> {
                 removeX(g, cx + cw - 8, y(), () -> remove(path));
             });
             String list = at(path, "spawns");
-            y = objectList(g, x + INDENT, y, w - INDENT * 2, "spawns", list, StructureForm::freshSpawn,
-                    (cx, cy, cw, itemPath) -> {
+            float[] shares = shares(JsonPaths.array(draft(), list));
+            y = cards(g, x + INDENT, y, w - INDENT * 2, label("spawns"), list, say("add_mob"), StructureDefaults::spawn,
+                    (cx, cy, right, mob, i) -> {
+                        String type = JsonPaths.string(mob, "type", "");
+                        summary(g, summary(g, cx, cy, right, LootOptions.ENTITY_TYPES, type), cy, right, ItemStack.EMPTY, percent(shares[i]));
+                    }, (cx, cy, cw, itemPath) -> {
                         cy = row(g, cx, cy, cw, "mob", (fx, fw) -> pick(g, fx, y(), fw, at(itemPath, "type"), LootOptions.ENTITY_TYPES, false));
                         cy = numberRow(g, cx, cy, cw, "weight", at(itemPath, "weight"), Kind.INT);
                         // From 26.3 it's one count, a number or a range.
@@ -178,46 +247,20 @@ final class StructureForm extends JsonForm<StructureForm.Host> {
         return end(g, x, top, y, w);
     }
 
-    private static JsonObject freshSpawn() {
-        //? if >=26.3 {
-        /*return object("type", "minecraft:zombie", "weight", 1, "count", 1);
-        *///?} else {
-        return object("type", "minecraft:zombie", "weight", 1, "minCount", 1, "maxCount", 1);
-        //?}
-    }
-
-    /** Where the card title being drawn is, for a list opened from it. */
-    private int headY;
-
-    private int headY() {
-        return headY;
-    }
-
-    @Override
-    int head(GuiGraphics g, int x, int y, int w, Component title, Component action, Runnable onAction) {
-        if (action == null) {
-            return super.head(g, x, y, w, title, null, null);
-        }
-        return super.head(g, x, y, w, title, action, () -> {
-            headY = y;
-            onAction.run();
-        });
-    }
-
     /** A height: a number from the world's bottom, top or zero, or a random one between two of those. */
     private int height(GuiGraphics g, int x, int y, int w, String key, String path) {
         JsonObject height = JsonPaths.object(draft(), path);
-        String anchor = anchor(height);
+        String anchor = StructureDefaults.anchor(height);
         String type = height == null ? "" : full(JsonPaths.string(height, "type", ""));
         if (anchor == null && !SPREAD_HEIGHTS.contains(type)) {
             return row(g, x, y, w, key, (cx, cw) -> raw(g, cx, y(), cw, path));
         }
-        List<String> options = new ArrayList<>(ANCHORS);
+        List<String> options = new ArrayList<>(StructureDefaults.ANCHORS);
         options.addAll(SPREAD_HEIGHTS);
         y = row(g, x, y, w, key, (cx, cw) -> {
             int boxW = anchor == null ? Math.min(cw, 170) : Math.min(cw - SHORT - 4, 130);
             dropdown(g, cx, y(), boxW, path, options, id -> say("height." + id.substring(id.indexOf(':') + 1)).getString(), anchor == null ? type : anchor,
-                    picked -> set(path, freshHeight(height, picked)));
+                    picked -> set(path, StructureDefaults.height(height, picked)));
             if (anchor != null) {
                 number(g, cx + boxW + 4, y(), SHORT, at(path, anchor), Kind.INT, "0");
             }
@@ -228,22 +271,6 @@ final class StructureForm extends JsonForm<StructureForm.Host> {
         y = height(g, x + INDENT, y, w - INDENT, "height_least", at(path, "min_inclusive"));
         y = height(g, x + INDENT, y, w - INDENT, "height_most", at(path, "max_inclusive"));
         return settings(g, x + INDENT, y, w - INDENT, path, Set.of("type", "min_inclusive", "max_inclusive"), 1);
-    }
-
-    private static String anchor(JsonObject height) {
-        return height == null || height.size() != 1 ? null : ANCHORS.stream().filter(height::has).findFirst().orElse(null);
-    }
-
-    private static JsonObject freshHeight(JsonObject from, String picked) {
-        String anchor = anchor(from);
-        if (ANCHORS.contains(picked)) {
-            return object(picked, anchor == null ? 0 : from.get(anchor).getAsInt());
-        }
-        JsonObject out = object("type", picked);
-        boolean range = from.has("min_inclusive") && from.has("max_inclusive");
-        out.add("min_inclusive", range ? from.get("min_inclusive") : from.deepCopy());
-        out.add("max_inclusive", range ? from.get("max_inclusive") : from.deepCopy());
-        return out;
     }
 
     // ------------------------------------------------------------------ the set
@@ -286,10 +313,11 @@ final class StructureForm extends JsonForm<StructureForm.Host> {
 
         top = y;
         y = head(g, x, y, w, say("card.set_structures"), text("add"), () -> append("structures", object("structure", "", "weight", 1)));
-        JsonArray structures = JsonPaths.array(draft(), "structures");
-        for (int i = 0; structures != null && i < structures.size(); i++) {
+        float[] shares = shares(JsonPaths.array(draft(), "structures"));
+        y = weightedHead(g, x, y, w, shares.length);
+        for (int i = 0; i < shares.length; i++) {
             String path = at("structures", i);
-            y = weighted(g, x, y, w, path, at(path, "weight"), share(structures, i), (cx, cw) -> pick(g, cx, y(), cw, at(path, "structure"), LootOptions.STRUCTURES, false));
+            y = weighted(g, x, y, w, path, shares[i], (cx, cw) -> pick(g, cx, y(), cw, at(path, "structure"), LootOptions.STRUCTURES, false));
         }
         y = end(g, x, top, y, w) + 4;
         return others(g, x, y, w, "", List.of("placement", "structures"));
@@ -305,23 +333,18 @@ final class StructureForm extends JsonForm<StructureForm.Host> {
         y = end(g, x, top, y, w) + 4;
         top = y;
         y = head(g, x, y, w, say("card.pool_pieces"), text("add"), () -> {
-            append("elements", freshPiece());
+            append("elements", StructureDefaults.piece());
             host.pickPart(size("elements") - 1);
         });
         JsonArray elements = JsonPaths.array(draft(), "elements");
-        for (int i = 0; elements != null && i < elements.size(); i++) {
+        float[] shares = shares(elements);
+        y = weightedHead(g, x, y, w, shares.length);
+        for (int i = 0; i < shares.length; i++) {
             int index = i;
             JsonElement element = JsonPaths.get(elements.get(i), "element");
-            y = weighted(g, x, y, w, at("elements", i), at(at("elements", i), "weight"), share(elements, i), (cx, cw) -> partLink(g, cx, cw, pieceName(element), index));
+            y = weighted(g, x, y, w, at("elements", i), shares[i], (cx, cw) -> partLink(g, cx, cw, StructureFileNames.piece(element), index));
         }
         return end(g, x, top, y, w);
-    }
-
-    static JsonObject freshPiece() {
-        JsonObject element = object("element_type", "minecraft:single_pool_element", "location", "", "processors", "minecraft:empty", "projection", "rigid");
-        JsonObject out = object("weight", 1);
-        out.add("element", element);
-        return out;
     }
 
     private int piece(GuiGraphics g, int x, int y, int w, int index) {
@@ -330,11 +353,11 @@ final class StructureForm extends JsonForm<StructureForm.Host> {
             return pool(g, x, y, w);
         }
         int top = y;
-        y = head(g, x, y, w, Component.literal(pieceName(JsonPaths.get(draft(), at(path, "element")))), say("all_pieces"), () -> host.pickPart(-1));
-        JsonArray elements = JsonPaths.array(draft(), "elements");
+        y = head(g, x, y, w, Component.literal(StructureFileNames.piece(JsonPaths.get(draft(), at(path, "element")))), say("all_pieces"), () -> host.pickPart(-1));
+        float share = shares(JsonPaths.array(draft(), "elements"))[index];
         y = row(g, x, y, w, "weight", (cx, cw) -> {
             number(g, cx, y(), SHORT, at(path, "weight"), Kind.INT, "1");
-            soft(g, cx + SHORT + 6, percent(share(elements, index)));
+            soft(g, cx + SHORT + 6, percent(share));
         });
         y = element(g, x, y, w, at(path, "element"), 0);
         y = end(g, x, top, y, w) + 4;
@@ -344,7 +367,7 @@ final class StructureForm extends JsonForm<StructureForm.Host> {
     private int element(GuiGraphics g, int x, int y, int w, String path, int depth) {
         String typePath = at(path, "element_type");
         String type = full(JsonPaths.string(draft(), typePath, ""));
-        y = kindRow(g, x, y, w, typePath, LootOptions.ELEMENT_TYPES, picked -> freshElement(JsonPaths.object(draft(), path), picked));
+        y = kindRow(g, x, y, w, typePath, LootOptions.ELEMENT_TYPES, picked -> StructureDefaults.element(JsonPaths.object(draft(), path), picked));
         if (type.equals("minecraft:empty_pool_element")) {
             return y;
         }
@@ -355,8 +378,8 @@ final class StructureForm extends JsonForm<StructureForm.Host> {
         }
         if (type.equals("minecraft:list_pool_element") && depth < DEEPEST) {
             shown.add("elements");
-            y = objectList(g, x, y, w, "pieces", at(path, "elements"), () -> freshPiece().getAsJsonObject("element"),
-                    (cx, cy, cw, itemPath) -> element(g, cx, cy, cw, itemPath, depth + 1));
+            y = cards(g, x, y, w, label("pieces"), at(path, "elements"), text("add"), () -> StructureDefaults.piece().getAsJsonObject("element"),
+                    (cx, cy, right, inner, i) -> summary(g, cx, cy, right, ItemStack.EMPTY, StructureFileNames.piece(inner)), (cx, cy, cw, itemPath) -> element(g, cx, cy, cw, itemPath, depth + 1));
         }
         // Mods' kinds of piece mostly keep the game's names for these.
         if (JsonPaths.get(draft(), at(path, "location")) instanceof JsonPrimitive) {
@@ -383,93 +406,29 @@ final class StructureForm extends JsonForm<StructureForm.Host> {
         return settings(g, x, y, w, path, Set.copyOf(shown), 0);
     }
 
-    /** A piece of another kind, keeping what the two kinds share. */
-    private static JsonObject freshElement(JsonObject from, String type) {
-        List<String> singles = List.of("minecraft:single_pool_element", "minecraft:legacy_single_pool_element");
-        if (singles.contains(type) && singles.contains(full(JsonPaths.string(from, "element_type", "")))) {
-            // The same settings, so all of them stay.
-            JsonObject same = from.deepCopy();
-            same.addProperty("element_type", type);
-            return same;
-        }
-        JsonObject out = object("element_type", type);
-        String projection = JsonPaths.string(from, "projection", "rigid");
-        switch (type) {
-            case "minecraft:empty_pool_element" -> {
-                return out;
-            }
-            case "minecraft:feature_pool_element" -> out.addProperty("feature", JsonPaths.string(from, "feature", ""));
-            case "minecraft:list_pool_element" -> {
-                JsonArray elements = new JsonArray();
-                if (from.has("location")) {
-                    elements.add(from.deepCopy());
-                }
-                out.add("elements", elements);
-            }
-            case "minecraft:single_pool_element", "minecraft:legacy_single_pool_element" -> {
-                out.addProperty("location", JsonPaths.string(from, "location", ""));
-                out.add("processors", from.has("processors") ? from.get("processors") : new JsonPrimitive("minecraft:empty"));
-            }
-            default -> {
-                // A mod's kind: everything stays, for the mod to say what it wants.
-                from.entrySet().forEach(e -> {
-                    if (!e.getKey().equals("element_type")) {
-                        out.add(e.getKey(), e.getValue().deepCopy());
-                    }
-                });
-                return out;
-            }
-        }
-        out.addProperty("projection", projection);
-        return out;
-    }
-
-    /** What a pool's piece is called: its template's name, a feature's, or nothing for the empty one. */
-    static String pieceName(JsonElement element) {
-        String type = full(JsonPaths.string(element, "element_type", ""));
-        if (type.equals("minecraft:empty_pool_element")) {
-            return say("piece_nothing").getString();
-        }
-        for (String key : List.of("location", "feature")) {
-            String id = JsonPaths.string(element, key, "");
-            if (!id.isEmpty()) {
-                return StructureNames.pretty(id.substring(Math.max(id.lastIndexOf('/'), id.indexOf(':')) + 1));
-            }
-        }
-        JsonArray inside = JsonPaths.array(element, "elements");
-        if (inside != null && !inside.isEmpty()) {
-            return inside.size() == 1 ? pieceName(inside.get(0)) : say("piece_and_more", pieceName(inside.get(0)), inside.size() - 1).getString();
-        }
-        return say("piece_new").getString();
-    }
-
     // ------------------------------------------------------------------ processors
 
     private int processors(GuiGraphics g, int x, int y, int w) {
         int top = y;
         y = head(g, x, y, w, say("card.processors"), text("add"), () -> {
-            append("processors", freshProcessor("minecraft:rule"));
+            append("processors", StructureDefaults.processor("minecraft:rule"));
             host.pickPart(size("processors") - 1);
         });
         JsonArray list = JsonPaths.array(draft(), "processors");
         if (list == null || list.isEmpty()) {
-            Gui.fine(g, font, say("processors_none").getString(), x + 4, y + 2, Gui.labelSoft());
+            Gui.fine(g, font, say("processors_none").getString(), x + 4, y + 2, Gui.labelSoftSmall());
             y += Gui.fineLine(font) + 4;
         }
         for (int i = 0; list != null && i < list.size(); i++) {
             int index = i;
             JsonElement processor = list.get(i);
             y = labelled(g, x, y, w, String.valueOf(i + 1), (cx, cw) -> {
-                partLink(g, cx, cw - 12, processorName(processor), index);
+                partLink(g, cx, cw - 12, StructureFileNames.processor(processor), index);
                 removeX(g, cx + cw - 8, y(), () -> remove(at("processors", index)));
             });
         }
         y = end(g, x, top, y, w) + 4;
         return others(g, x, y, w, "", List.of("processors"));
-    }
-
-    static String processorName(JsonElement processor) {
-        return nameOf(LootOptions.PROCESSOR_TYPES, full(JsonPaths.string(processor, "processor_type", "")));
     }
 
     private int processor(GuiGraphics g, int x, int y, int w, int index) {
@@ -478,7 +437,7 @@ final class StructureForm extends JsonForm<StructureForm.Host> {
             return processors(g, x, y, w);
         }
         int top = y;
-        y = head(g, x, y, w, Component.literal(processorName(JsonPaths.get(draft(), path))), say("all_processors"), () -> host.pickPart(-1));
+        y = head(g, x, y, w, Component.literal(StructureFileNames.processor(JsonPaths.get(draft(), path))), say("all_processors"), () -> host.pickPart(-1));
         y = processorFields(g, x, y, w, path, 0);
         return end(g, x, top, y, w);
     }
@@ -486,12 +445,13 @@ final class StructureForm extends JsonForm<StructureForm.Host> {
     private int processorFields(GuiGraphics g, int x, int y, int w, String path, int depth) {
         String typePath = at(path, "processor_type");
         String type = full(JsonPaths.string(draft(), typePath, ""));
-        y = kindRow(g, x, y, w, typePath, LootOptions.PROCESSOR_TYPES, StructureForm::freshProcessor);
+        y = kindRow(g, x, y, w, typePath, LootOptions.PROCESSOR_TYPES, StructureDefaults::processor);
         List<String> shown = new ArrayList<>(List.of("processor_type"));
         switch (type) {
             case "minecraft:rule" -> {
                 shown.add("rules");
-                y = objectList(g, x, y, w, "rules", at(path, "rules"), StructureForm::freshRule, (cx, cy, cw, rule) -> {
+                y = cards(g, x, y, w, label("rules"), at(path, "rules"), text("add"), StructureDefaults::rule,
+                        (cx, cy, right, rule, i) -> ruleSummary(g, cx, cy, right, rule), (cx, cy, cw, rule) -> {
                     cy = test(g, cx, cy, cw, "rule_input", at(rule, "input_predicate"), LootOptions.RULE_TESTS);
                     cy = test(g, cx, cy, cw, "rule_location", at(rule, "location_predicate"), LootOptions.RULE_TESTS);
                     cy = state(g, cx, cy, cw, "rule_output", at(rule, "output_state"));
@@ -514,8 +474,8 @@ final class StructureForm extends JsonForm<StructureForm.Host> {
             }
             case "minecraft:block_ignore" -> {
                 shown.add("blocks");
-                y = objectList(g, x, y, w, "ignored_blocks", at(path, "blocks"), () -> object(STATE_ID, "minecraft:stone"),
-                        (cx, cy, cw, block) -> state(g, cx, cy, cw, "block", block));
+                y = cards(g, x, y, w, label("ignored_blocks"), at(path, "blocks"), text("add"), () -> object(StructureDefaults.STATE_ID, "minecraft:stone"),
+                        (cx, cy, right, block, i) -> summary(g, cx, cy, right, LootOptions.BLOCKS_AND_AIR, StructureDefaults.blockOf(block)), (cx, cy, cw, block) -> state(g, cx, cy, cw, "block", block));
             }
             case "minecraft:gravity" -> {
                 shown.addAll(List.of("heightmap", "offset"));
@@ -542,40 +502,6 @@ final class StructureForm extends JsonForm<StructureForm.Host> {
         return settings(g, x, y, w, path, Set.copyOf(shown), 0);
     }
 
-    static JsonObject freshProcessor(String type) {
-        JsonObject out = object("processor_type", type);
-        switch (type) {
-            case "minecraft:rule" -> {
-                JsonArray rules = new JsonArray();
-                rules.add(freshRule());
-                out.add("rules", rules);
-            }
-            case "minecraft:block_rot" -> out.addProperty("integrity", 0.9);
-            case "minecraft:block_age" -> out.addProperty("mossiness", 0.1);
-            case "minecraft:block_ignore" -> out.add("blocks", new JsonArray());
-            case "minecraft:gravity" -> {
-                out.addProperty("heightmap", "WORLD_SURFACE_WG");
-                out.addProperty("offset", 0);
-            }
-            case "minecraft:protected_blocks" -> out.addProperty("value", "#minecraft:features_cannot_replace");
-            case "minecraft:capped" -> {
-                out.addProperty("limit", 1);
-                out.add("delegate", freshProcessor("minecraft:rule"));
-            }
-            default -> {
-            }
-        }
-        return out;
-    }
-
-    private static JsonObject freshRule() {
-        JsonObject rule = new JsonObject();
-        rule.add("input_predicate", object("predicate_type", "minecraft:block_match", "block", "minecraft:stone"));
-        rule.add("location_predicate", object("predicate_type", "minecraft:always_true"));
-        rule.add("output_state", blockState("minecraft:cobblestone", null));
-        return rule;
-    }
-
     /** A check on a block in a processor's rule: what kind it is, then what that kind looks for. */
     private int test(GuiGraphics g, int x, int y, int w, String key, String path, LootOptions.Source types) {
         if (JsonPaths.object(draft(), path) == null) {
@@ -584,7 +510,7 @@ final class StructureForm extends JsonForm<StructureForm.Host> {
         String type = full(JsonPaths.string(draft(), at(path, "predicate_type"), ""));
         y = row(g, x, y, w, key, (cx, cw) -> choiceBox(g, cx, y(), Math.min(cw, 170), at(path, "predicate_type"), types, type, false, picked -> {
             if (!picked.equals(type)) {
-                set(path, freshTest(JsonPaths.object(draft(), path), picked));
+                set(path, StructureDefaults.test(JsonPaths.object(draft(), path), picked));
             }
         }));
         List<String> shown = new ArrayList<>(List.of("predicate_type"));
@@ -607,81 +533,69 @@ final class StructureForm extends JsonForm<StructureForm.Host> {
         return settings(g, x, y, w, path, Set.copyOf(shown), 1);
     }
 
-    private static JsonObject freshTest(JsonObject from, String type) {
-        JsonObject out = object("predicate_type", type);
-        String state = blockOf(from.get("block_state"));
-        String block = JsonPaths.string(from, "block", state.isEmpty() ? "minecraft:stone" : state);
-        String kind = type.substring(type.indexOf(':') + 1);
-        switch (type.startsWith("minecraft:") ? kind : "") {
-            case "block_match", "random_block_match" -> out.addProperty("block", block);
-            case "blockstate_match", "random_blockstate_match" -> out.add("block_state", blockState(block, null));
-            case "tag_match" -> out.addProperty("tag", JsonPaths.string(from, "tag", "minecraft:logs"));
-            default -> {
-            }
+    /** What a rule does, for its card's heading: the block it's for, what that becomes, and how often. */
+    private void ruleSummary(GuiGraphics g, int x, int y, int right, JsonElement rule) {
+        JsonElement test = JsonPaths.get(rule, "input_predicate");
+        String type = full(JsonPaths.string(test, "predicate_type", ""));
+        String block = JsonPaths.string(test, "block", StructureDefaults.blockOf(JsonPaths.get(test, "block_state")));
+        String tag = JsonPaths.string(test, "tag", "");
+        if (!block.isEmpty()) {
+            x = summary(g, x, y, right, LootOptions.BLOCKS_AND_AIR, block);
+        } else {
+            x = summary(g, x, y, right, ItemStack.EMPTY, !tag.isEmpty() ? "#" + nameOf(LootOptions.BLOCK_TAG_IDS, tag) : nameOf(LootOptions.RULE_TESTS, type));
         }
-        if (kind.startsWith("random_") && type.startsWith("minecraft:")) {
-            out.add("probability", from.has("probability") ? from.get("probability") : new JsonPrimitive(0.5));
+        if (x + Icons.SMALL < right) {
+            Gui.icon(g, Icons.CHEVRON_RIGHT, x, y + 3, Icons.SMALL, Icons.SMALL, ON_HEAD, false);
+            x = summary(g, x + Icons.SMALL + 3, y, right, LootOptions.BLOCKS_AND_AIR, StructureDefaults.blockOf(JsonPaths.get(rule, "output_state")));
         }
-        return out;
-    }
-
-    // A block as this version of the game writes it: from 26.3 just its id when it has no properties set.
-    //? if >=26.3 {
-    /*private static final String STATE_ID = "id";
-    private static final String STATE_PROPERTIES = "properties";
-    private static final boolean SHORT_STATES = true;
-    *///?} else {
-    private static final String STATE_ID = "Name";
-    private static final String STATE_PROPERTIES = "Properties";
-    private static final boolean SHORT_STATES = false;
-    //?}
-
-    /** The block a written block state is of, in either way of writing one, or nothing. */
-    private static String blockOf(JsonElement state) {
-        return state instanceof JsonPrimitive p && p.isString() ? p.getAsString()
-                : JsonPaths.string(state, STATE_ID, "");
-    }
-
-    private static JsonElement blockState(String block, JsonObject properties) {
-        boolean plain = properties == null || properties.size() == 0;
-        if (plain && SHORT_STATES) {
-            return new JsonPrimitive(block);
+        if (JsonPaths.get(test, "probability") instanceof JsonPrimitive chance && chance.isNumber()) {
+            summary(g, x, y, right, ItemStack.EMPTY, percent(chance.getAsFloat()));
         }
-        JsonObject out = object(STATE_ID, block);
-        if (!plain) {
-            out.add(STATE_PROPERTIES, properties);
-        }
-        return out;
     }
 
     /** A block and its properties, like which way it faces. */
     private int state(GuiGraphics g, int x, int y, int w, String key, String path) {
         JsonElement state = JsonPaths.get(draft(), path);
-        String block = blockOf(state);
+        String block = StructureDefaults.blockOf(state);
         if (state != null && block.isEmpty()) {
             return row(g, x, y, w, key, (cx, cw) -> raw(g, cx, y(), cw, path));
         }
         y = row(g, x, y, w, key, (cx, cw) -> pickBox(g, cx, y(), cw, path, block, LootOptions.BLOCKS_AND_AIR, picked -> {
             // Another block starts without properties, as this one's would be refused.
             if (!picked.isBlank() && !picked.trim().equals(block)) {
-                set(path, blockState(picked.trim(), null));
+                set(path, StructureDefaults.blockState(picked.trim(), null));
             }
         }));
-        JsonObject properties = JsonPaths.object(state, STATE_PROPERTIES);
-        for (LootOptions.Option property : LootOptions.properties(block).list()) {
+        JsonObject properties = StructureDefaults.properties(state);
+        for (LootOptions.Option property : properties(block)) {
             String current = JsonPaths.string(properties, property.id(), "");
             y = labelled(g, x, y, w, StructureNames.pretty(property.id()), (cx, cw) -> choiceBox(g, cx, y(), Math.min(cw, 110), at(path, "#" + property.id()),
-                    LootOptions.values(block, property.id()), current, true, picked -> {
-                        JsonObject changed = properties == null ? new JsonObject() : properties.deepCopy();
-                        if (picked.isEmpty()) {
-                            changed.remove(property.id());
-                        } else {
-                            changed.addProperty(property.id(), picked);
-                        }
-                        set(path, blockState(block, changed));
-                    }));
+                    LootOptions.values(block, property.id()), current, true, picked -> setProperty(path, property.id(), picked)));
         }
         return y;
+    }
+
+    /** The block can have been changed by what was being typed when the list of values was opened, and not have this property. */
+    private void setProperty(String path, String property, String value) {
+        JsonElement state = JsonPaths.get(draft(), path);
+        String block = StructureDefaults.blockOf(state);
+        if (properties(block).stream().noneMatch(there -> there.id().equals(property))) {
+            return;
+        }
+        JsonObject properties = StructureDefaults.properties(state);
+        JsonObject changed = properties == null ? new JsonObject() : properties.deepCopy();
+        if (value.isEmpty()) {
+            changed.remove(property);
+        } else {
+            changed.addProperty(property, value);
+        }
+        set(path, StructureDefaults.blockState(block, changed));
+    }
+
+    private final Map<String, List<LootOptions.Option>> properties = new HashMap<>();
+
+    private List<LootOptions.Option> properties(String block) {
+        return properties.computeIfAbsent(block, id -> LootOptions.properties(id).list());
     }
 
     // ------------------------------------------------------------------ biomes
@@ -694,6 +608,10 @@ final class StructureForm extends JsonForm<StructureForm.Host> {
         });
         JsonArray values = JsonPaths.array(draft(), "values");
         for (int i = 0; values != null && i < values.size(); i++) {
+            if (hidden(y, FIELD)) {
+                y += FIELD + 1;
+                continue;
+            }
             // An entry that may be missing is written as an object with its id.
             String entry = at("values", i);
             String path = values.get(i).isJsonObject() ? at(entry, "id") : entry;
@@ -714,7 +632,8 @@ final class StructureForm extends JsonForm<StructureForm.Host> {
             removeX(g, x + w - 12, y, () -> remove(entry));
             y += FIELD + 1;
         }
-        return end(g, x, top, y + 1, w);
+        y = end(g, x, top, y + 1, w) + 4;
+        return others(g, x, y, w, "", List.of("replace", "values"));
     }
 
     private boolean inOriginal(JsonElement value) {
@@ -724,26 +643,42 @@ final class StructureForm extends JsonForm<StructureForm.Host> {
 
     // ------------------------------------------------------------------ shared rows
 
-    /** A number, with what the mod has beside it when that's different. */
+    /** A number and what it counts, with what the mod has beside it when that's different. */
     private int numberRow(GuiGraphics g, int x, int y, int w, String key, String path, Kind kind) {
         // A salt can have ten digits.
         int box = key.equals("salt") ? SHORT + 20 : SHORT;
         return row(g, x, y, w, key, (cx, cw) -> {
             number(g, cx, y(), box, path, kind, "");
             JsonElement now = JsonPaths.get(draft(), path);
-            JsonElement before = host.original() == null ? null : JsonPaths.get(host.original(), path);
-            // A list's items may have moved, so what was at a place in one says nothing.
-            if (before != null && before.isJsonPrimitive() && !before.equals(now) && !path.contains("elements") && !path.contains("processors.")) {
-                Component was = say("was", shown(before));
-                Gui.fine(g, font, was.getString(), cx + box + 6, y() + 4, ToolsUi.changed());
-                Component back = say("put_back");
-                ui.link(g, back, cx + box + 12 + Gui.fineWidth(font, was.getString()), y() + 4, true, () -> set(path, before.deepCopy()));
+            int after = cx + box + 6;
+            String unit = UNITS.containsKey(key) ? say("unit." + UNITS.get(key)).getString()
+                    : FRACTIONS.contains(key) && now instanceof JsonPrimitive p && p.isNumber() ? percent(p.getAsFloat()) : "";
+            if (!unit.isEmpty()) {
+                Gui.fineClipped(g, font, unit, after, y() + 4, cx + cw - after, Gui.labelSoftSmall());
+                after += Gui.fineWidth(font, unit) + 8;
             }
+            putBack(g, after, cx + cw, path, now);
         });
     }
 
+    /** What the mod's file has for a changed number, and a link to go back to it, where there's room. */
+    private void putBack(GuiGraphics g, int x, int right, String path, JsonElement now) {
+        JsonElement before = host.original() == null ? null : JsonPaths.get(host.original(), path);
+        // A list's items may have moved, so what was at a place in one says nothing.
+        if (before == null || !before.isJsonPrimitive() || before.equals(now) || IN_LIST.matcher(path).find()) {
+            return;
+        }
+        String was = say("was", shown(before)).getString();
+        Component back = say("put_back");
+        int linkX = x + Gui.fineWidth(font, was) + 6;
+        if (linkX + Gui.fineWidth(font, back.getString()) <= right) {
+            Gui.fine(g, font, was, x, y() + 4, ToolsUi.changed());
+            ui.link(g, back, linkX, y() + 4, true, () -> set(path, before.deepCopy()));
+        }
+    }
+
     /** What kind a structure, placement, piece or processor is, and which mod adds that kind. */
-    private int kindRow(GuiGraphics g, int x, int y, int w, String path, LootOptions.Source types, java.util.function.Function<String, JsonObject> fresh) {
+    private int kindRow(GuiGraphics g, int x, int y, int w, String path, LootOptions.Source types, Function<String, JsonObject> fresh) {
         String current = full(JsonPaths.string(draft(), path, ""));
         y = row(g, x, y, w, "type", (cx, cw) -> choiceBox(g, cx, y(), Math.min(cw, 210), path, types, current, false, picked -> {
             if (picked.equals(current)) {
@@ -760,7 +695,7 @@ final class StructureForm extends JsonForm<StructureForm.Host> {
             int markX = x + labelW;
             String name = say("added_by", StructureNames.mod(mod)).getString();
             g.fill(markX, y - 1, markX + 3, y + Gui.fineLine(font) - 1, modColour(mod));
-            Gui.fine(g, font, name, markX + 6, y - 1, Gui.labelSoft());
+            Gui.fine(g, font, name, markX + 6, y - 1, Gui.labelSoftSmall());
             y += Gui.fineLine(font) + 2;
         }
         return y;
@@ -769,7 +704,7 @@ final class StructureForm extends JsonForm<StructureForm.Host> {
     private static final int[] MOD_COLOURS = {0xF9801D, 0xC74EBD, 0x3AB3DA, 0xFED83D, 0x80C71F, 0xF38BAA, 0x169C9C, 0x8932B8, 0x3C44AA, 0x5E7C16, 0xB02E26};
 
     /** A mod's colour, the same every time: one of the dyes. */
-    static int modColour(String mod) {
+    private static int modColour(String mod) {
         return 0xFF000000 | MOD_COLOURS[Math.floorMod(mod.hashCode(), MOD_COLOURS.length)];
     }
 
@@ -785,18 +720,103 @@ final class StructureForm extends JsonForm<StructureForm.Host> {
         }
     }
 
-    /** One of a list that's picked from by weight: what it is, its weight, its chance and a button to remove it. */
-    private int weighted(GuiGraphics g, int x, int y, int w, String path, String weightPath, float share, Control what) {
-        int weightW = 34;
-        int percentW = Gui.fineWidth(font, "100%") + 6;
+    private static final int WEIGHT_W = 34;
+
+    private int chanceW() {
+        return Math.max(Gui.fineWidth(font, "100%"), Gui.fineWidth(font, say("chance").getString())) + 8;
+    }
+
+    /** What the columns of the rows below are, above the first of them. */
+    private int weightedHead(GuiGraphics g, int x, int y, int w, int rows) {
+        if (rows == 0) {
+            return y;
+        }
         int right = x + w - 14;
+        String chance = say("chance").getString();
+        String weight = label("weight").getString();
+        Gui.fine(g, font, weight, right - chanceW() - WEIGHT_W, y + 1, Gui.labelSoftSmall());
+        Gui.fine(g, font, chance, right - Gui.fineWidth(font, chance) - 2, y + 1, Gui.labelSoftSmall());
+        return y + Gui.fineLine(font) + 3;
+    }
+
+    /** One of a list that's picked from by weight: what it is over a bar as long as its chance, its weight, the chance and a button to remove it. */
+    private int weighted(GuiGraphics g, int x, int y, int w, String path, float share, Control what) {
+        int below = y + FIELD + 6;
+        if (hidden(y, below - y)) {
+            return below;
+        }
+        int right = x + w - 14;
+        int whatW = right - WEIGHT_W - chanceW() - x - 10;
         rowY = y;
-        what.draw(x + 4, right - weightW - percentW - x - 10);
-        number(g, right - weightW - percentW, y, weightW, weightPath, Kind.INT, "1");
+        what.draw(x + 4, whatW);
+        g.fill(x + 4, y + FIELD + 1, x + 4 + whatW, y + FIELD + 3, 0xFFA0A0A0);
+        g.fill(x + 4, y + FIELD + 1, x + 4 + Math.round(whatW * share), y + FIELD + 3, Gui.BAR);
+        number(g, right - WEIGHT_W - chanceW(), y, WEIGHT_W, at(path, "weight"), Kind.INT, "1");
         String percent = percent(share);
-        Gui.fine(g, font, percent, right - Gui.fineWidth(font, percent) - 2, y + 4, Gui.labelSoft());
+        Gui.fine(g, font, percent, right - Gui.fineWidth(font, percent) - 2, y + 4, Gui.label());
         removeX(g, x + w - 12, y, () -> remove(path));
-        return y + FIELD + 2;
+        return below;
+    }
+
+    /** What an item of a list is, on its card's heading. */
+    private interface Heading {
+        void draw(int x, int y, int right, JsonElement item, int index);
+    }
+
+    /**
+     * A list of things with several settings each, like a processor's rules: a card for each, whose
+     * heading says what it is and folds it, and a link to add another. A long list starts folded.
+     */
+    private int cards(GuiGraphics g, int x, int y, int w, Component label, String path, Component add, Supplier<JsonObject> fresh, Heading heading, ObjectFields fields) {
+        JsonArray items = JsonPaths.array(draft(), path);
+        int count = items == null ? 0 : items.size();
+        y += 2;
+        int addW = Gui.fineWidth(font, add.getString());
+        Gui.fineClipped(g, font, label.getString(), x + 4, y + 1, w - addW - 12, Gui.labelSoftSmall());
+        ui.link(g, add, x + w - 4 - addW, y + 1, true, () -> {
+            append(path, fresh.get());
+            open.put(at(path, count), true);
+        });
+        y += Gui.fineLine(font) + 4;
+        int cx = x + INDENT;
+        int cw = w - INDENT * 2;
+        for (int i = 0; i < count; i++) {
+            String item = at(path, i);
+            boolean opened = open.getOrDefault(item, count <= MOST_OPEN);
+            int top = y;
+            if (!hidden(y, CARD_HEAD)) {
+                boolean over = ui.hovered(cx, y, cw - 14, CARD_HEAD);
+                g.fill(cx, y, cx + cw, y + CARD_HEAD, over ? 0xFFC8C8C8 : 0xFFB0B0B0);
+                Component fold = say(opened ? "fold" : "unfold", i + 1);
+                ui.press(cx, y, cw - 14, CARD_HEAD, () -> open.put(item, !opened), Narration.button(fold));
+                Gui.icon(g, opened ? Icons.FOLD_OPEN : Icons.FOLD_CLOSED, cx + 3, y + 3, Icons.SMALL, Icons.SMALL, ON_HEAD, false);
+                heading.draw(cx + 15, y, cx + cw - 16, items.get(i), i);
+                removeX(g, cx + cw - 10, y, () -> remove(item));
+            }
+            y += CARD_HEAD;
+            if (opened) {
+                y = fields.draw(cx, y + 2, cw, item);
+            }
+            y = end(g, cx, top, y, cw) + 2;
+        }
+        return y + 1;
+    }
+
+    /** Something named on a card's heading, with its picture. Returns the x after it. */
+    private int summary(GuiGraphics g, int x, int y, int right, LootOptions.Source source, String id) {
+        return summary(g, x, y, right, source.icon(id), nameOf(source, id));
+    }
+
+    private int summary(GuiGraphics g, int x, int y, int right, ItemStack icon, String text) {
+        if (!icon.isEmpty() && x + 12 <= right) {
+            Gui.smallItem(g, icon, x, y + 1);
+            x += 14;
+        }
+        if (x + 6 > right) {
+            return right;
+        }
+        Gui.fineClipped(g, font, text, x, y + 4, right - x, ON_HEAD);
+        return Math.min(right, x + Gui.fineWidth(font, text) + 5);
     }
 
     /** A piece's or processor's name, as a link to its own card. */
@@ -805,21 +825,21 @@ final class StructureForm extends JsonForm<StructureForm.Host> {
         ui.link(g, Component.literal(shown), x, y() + 3, false, () -> host.pickPart(index));
     }
 
-    static float share(JsonArray items, int index) {
+    /** How likely each of a list picked from by weight is. */
+    static float[] shares(JsonArray items) {
+        float[] out = new float[items == null ? 0 : items.size()];
         double total = 0;
-        for (JsonElement item : items) {
-            total += weight(item);
+        for (int i = 0; i < out.length; i++) {
+            total += weight(items.get(i));
         }
-        return total <= 0 ? 0 : (float) (weight(items.get(index)) / total);
+        for (int i = 0; i < out.length; i++) {
+            out[i] = total <= 0 ? 0 : (float) (weight(items.get(i)) / total);
+        }
+        return out;
     }
 
     private static double weight(JsonElement item) {
         return JsonPaths.get(item, "weight") instanceof JsonPrimitive p && p.isNumber() ? Math.max(0, p.getAsDouble()) : 1;
-    }
-
-    static String percent(float share) {
-        float percent = share * 100;
-        return percent >= 10 || percent == Math.rint(percent) ? Math.round(percent) + "%" : String.format(Locale.ROOT, "%.1f%%", percent);
     }
 
     /** The settings the form has no fields of its own for, on a card, when there are any. */
@@ -870,36 +890,40 @@ final class StructureForm extends JsonForm<StructureForm.Host> {
                 }
             });
         }
-        boolean object = value.isJsonObject() && value.getAsJsonObject().size() > 0;
-        boolean cards = value.isJsonArray() && !value.getAsJsonArray().isEmpty() && allObjects(value.getAsJsonArray());
-        if (depth >= DEEPEST || !object && !cards) {
-            return labelled(g, x, y, w, label, (cx, cw) -> raw(g, cx, y(), cw, path));
-        }
-        if (object) {
-            Gui.fineClipped(g, font, label, x + 4, y + 3, w - 8, Gui.labelSoft());
+        if (depth < DEEPEST && value instanceof JsonObject object && object.size() > 0) {
+            Gui.fineClipped(g, font, label, x + 4, y + 3, w - 8, Gui.labelSoftSmall());
             y += Gui.fineLine(font) + 5;
             int from = y;
             y = settings(g, x + INDENT, y, w - INDENT, path, Set.of(), depth + 1);
-            g.fill(x + 4, from, x + 5, y - 3, 0xFF8B8B8B);
+            g.fill(x + 4, from, x + 5, y - 3, LINE);
             return y;
         }
-        Gui.fineClipped(g, font, label, x + 4, y + 3, w - 60, Gui.labelSoft());
-        JsonArray items = value.getAsJsonArray();
-        Component add = text("add");
-        // Another like the last: a mod's settings can't be guessed.
-        ui.link(g, add, x + w - 4 - Gui.fineWidth(font, add.getString()), y + 3, true, () -> append(path, items.get(items.size() - 1).deepCopy()));
-        y += Gui.fineLine(font) + 6;
-        for (int i = 0; i < items.size(); i++) {
-            String item = at(path, i);
-            int top = y;
-            int cx = x + INDENT;
-            int cw = w - INDENT * 2;
-            g.fill(cx, y, cx + cw, y + 12, 0xFFB0B0B0);
-            Gui.fine(g, font, String.valueOf(i + 1), cx + 4, y + 2, Gui.labelSoft());
-            removeX(g, cx + cw - 9, y, () -> remove(item));
-            y = end(g, cx, top, settings(g, cx, y + 14, cw, item, Set.of(), depth + 1), cw) + 3;
+        if (depth < DEEPEST && value instanceof JsonArray items && !items.isEmpty() && allObjects(items)) {
+            boolean weighed = JsonPaths.get(items.get(0), "weight") != null;
+            float[] shares = shares(items);
+            // Another like the last: a mod's settings can't be guessed.
+            return cards(g, x, y, w, Component.literal(label), path, text("add"), () -> items.get(items.size() - 1).getAsJsonObject().deepCopy(),
+                    (cx, cy, right, item, i) -> {
+                        cx = firstNamed(g, cx, cy, right, item.getAsJsonObject(), i);
+                        if (weighed) {
+                            summary(g, cx, cy, right, ItemStack.EMPTY, percent(shares[i]));
+                        }
+                    }, (cx, cy, cw, item) -> settings(g, cx, cy, cw, item, Set.of(), depth + 1));
         }
-        return y;
+        return labelled(g, x, y, w, label, (cx, cw) -> raw(g, cx, y(), cw, path));
+    }
+
+    /** The first thing from the game that a mod's settings name, or their place in the list. */
+    private int firstNamed(GuiGraphics g, int x, int y, int right, JsonObject settings, int index) {
+        for (Map.Entry<String, JsonElement> e : settings.entrySet()) {
+            if (e.getValue() instanceof JsonPrimitive p && p.isString()) {
+                LootOptions.Source options = options(e.getKey(), p.getAsString());
+                if (options != null) {
+                    return summary(g, x, y, right, options.icon(p.getAsString()), String.valueOf(shownName(options, p.getAsString())));
+                }
+            }
+        }
+        return summary(g, x, y, right, ItemStack.EMPTY, String.valueOf(index + 1));
     }
 
     private static boolean allObjects(JsonArray items) {
@@ -936,13 +960,16 @@ final class StructureForm extends JsonForm<StructureForm.Host> {
         return named.stream().filter(source -> source.name(value) != null).findFirst().orElse(null);
     }
 
-    static String nameOf(LootOptions.Source source, String id) {
+    private static String nameOf(LootOptions.Source source, String id) {
         String name = source.name(id);
         return name != null ? name : id;
     }
 
-    /** An id with its namespace, as the game reads one without. */
-    static String full(String id) {
-        return id.isEmpty() || id.contains(":") ? id : "minecraft:" + id;
+    private static String full(String id) {
+        return StructureDefaults.full(id);
+    }
+
+    static String percent(float share) {
+        return share <= 0 ? "0%" : OddsList.percent(share);
     }
 }
