@@ -49,9 +49,6 @@ public final class StructureEditorScreen extends JsonFileEditorScreen implements
     private static final int SEARCH_H = 18;
     private static final int RELIST_TICKS = 100;
     private static final int NO_REPLY_TICKS = 600;
-    private static final int BAR_H = 13;
-    /** How many of the structures that share a file its tooltip names. */
-    private static final int MOST_USERS = 12;
 
     /** The ways of looking at the files, by the names of their buttons. */
     private enum Mode {
@@ -69,6 +66,7 @@ public final class StructureEditorScreen extends JsonFileEditorScreen implements
     private final StructureForm form;
     private final StructureFilePane pane;
     private final StructureMap map;
+    private final StructureStatusBar statusBar;
     private final StructureEdits edits = new StructureEdits(new StructureEdits.Store() {
         @Override
         public CompletableFuture<Component> save(StructureEdit edit, String json) {
@@ -103,8 +101,7 @@ public final class StructureEditorScreen extends JsonFileEditorScreen implements
     private int sinceListed;
     private int waited;
     private Component loadProblem;
-    private Component message;
-    private int messageColour;
+    private StructureStatusBar.Message message;
     private String searched = "";
 
     private final Map<Mode, Button> modeButtons = new EnumMap<>(Mode.class);
@@ -128,6 +125,22 @@ public final class StructureEditorScreen extends JsonFileEditorScreen implements
         this.form = new StructureForm(Minecraft.getInstance().font, ui, this);
         this.pane = new StructureFilePane(Minecraft.getInstance().font, ui, this);
         this.map = new StructureMap(Minecraft.getInstance().font);
+        this.statusBar = new StructureStatusBar(Minecraft.getInstance().font, ui, new StructureStatusBar.Actions() {
+            @Override
+            public void file(int action) {
+                fileAction(action);
+            }
+
+            @Override
+            public void merge() {
+                StructureEditorScreen.this.merge();
+            }
+
+            @Override
+            public void showChanges() {
+                StructureEditorScreen.this.showChanges();
+            }
+        });
         this.names = new StructureFileNames(structure, List.of());
         this.picked = ownKey();
         if (PackToolsRequests.lastTools() == null) {
@@ -377,8 +390,7 @@ public final class StructureEditorScreen extends JsonFileEditorScreen implements
     }
 
     private void note(Component text, int colour) {
-        message = text;
-        messageColour = colour;
+        message = new StructureStatusBar.Message(text, colour);
     }
 
     // ------------------------------------------------------------------ layout
@@ -951,7 +963,7 @@ public final class StructureEditorScreen extends JsonFileEditorScreen implements
 
     /** The lang key of the message in the bar, or nothing. */
     public String said() {
-        return message != null && message.getContents() instanceof TranslatableContents contents ? contents.getKey() : "";
+        return message != null && message.text().getContents() instanceof TranslatableContents contents ? contents.getKey() : "";
     }
 
     public void changesNow() {
@@ -1096,90 +1108,7 @@ public final class StructureEditorScreen extends JsonFileEditorScreen implements
         Gui.fine(g, font, mark, x + font.width(shown) + 8, TOP + 7, ToolsUi.changed());
         Gui.fineClipped(g, font, mapped ? Component.translatable(PREFIX + "map_hint").getString() : picked.id().toString(), x, TOP + 17, right - x, Gui.labelSoftSmall());
         if (edit != null && edit.view() != null) {
-            statusBar(g, edit, x, right, TOP + 30);
+            statusBar.render(g, edit, mapped, row(), message, x, right, TOP + 30);
         }
-    }
-
-    /** What was last said, or else how the open file stands, with what can be done about that and about others sharing it. */
-    private void statusBar(GuiGraphics g, StructureEdit edit, int x, int right, int y) {
-        StructureFileList.Row row = row();
-        LootOverrides.Status status = edit.view().status();
-        boolean mapped = mode == Mode.MAP;
-        Component said = message;
-        int kind = messageColour == ToolsUi.bad() ? ToolsUi.STATUS_BAD : messageColour == ToolsUi.good() ? ToolsUi.STATUS_GOOD : ToolsUi.STATUS_CHANGED;
-        int colour = messageColour;
-        if (said == null) {
-            boolean fresh = edit.view().original() == null && edit.view().current() == null;
-            boolean unsaved = edit.dirty() && (status == LootOverrides.Status.NONE || status == LootOverrides.Status.ACTIVE);
-            kind = mapped ? ToolsUi.STATUS_PLAIN : fresh ? ToolsUi.STATUS_NEW : unsaved ? ToolsUi.STATUS_CHANGED : ToolsSection.statusKind(status);
-            colour = ToolsUi.statusColours(kind)[1];
-            said = mapped ? Component.empty() : fresh ? Component.translatable(PREFIX + "status.new") : unsaved ? text("unsaved")
-                    : status == LootOverrides.Status.ACTIVE && edit.view().original() == null && (row == null || !row.reopen()) ? Component.translatable(PREFIX + "status.own")
-                    : StructureFilePane.status(status, row != null && row.reopen());
-        }
-        g.fill(PAD + 6 + inset, y, width - PAD - 6 - inset, y + BAR_H, ToolsUi.statusColours(kind)[0]);
-        if (!mapped) {
-            if (message == null && row != null && row.users().size() > 1) {
-                right = shared(g, row, right, y, x + font.width(said) + 10);
-            }
-            right = choices(g, edit, right, y);
-        }
-        String shown = Gui.clip(font, said.getString(), right - x - 6);
-        g.drawString(font, shown, x, y + 3, colour, false);
-        if (!shown.equals(said.getString())) {
-            ui.tooltip(x, y, right - x, BAR_H, said);
-        }
-    }
-
-    /** What can be done about how the file stands. Returns the x before the buttons. */
-    private int choices(GuiGraphics g, StructureEdit edit, int right, int y) {
-        List<OverrideChoices> choices = message != null ? List.of() : OverrideChoices.of(edit.view().status());
-        if (choices.isEmpty() && edit.view().original() != null && (edit.dirty() || edit.view().status() != LootOverrides.Status.NONE)) {
-            choices = List.of(OverrideChoices.SEE_CHANGES);
-        }
-        for (int i = choices.size() - 1; i >= 0; i--) {
-            OverrideChoices choice = choices.get(i);
-            right = button(g, choice.label(), right, y, switch (choice) {
-                case USE_MODS -> () -> fileAction(JesNetwork.ACTION_REMOVE);
-                case KEEP -> () -> fileAction(JesNetwork.ACTION_KEEP);
-                case MERGE -> this::merge;
-                case SEE_CHANGES -> this::showChanges;
-            });
-        }
-        return right;
-    }
-
-    /** Says that other structures use the file too, naming them in the tooltip, with a button to give this one its own copy. */
-    private int shared(GuiGraphics g, StructureFileList.Row row, int right, int y, int from) {
-        if (row.copyable()) {
-            right = button(g, Component.translatable(PREFIX + "copy"), right, y, () -> fileAction(JesNetwork.ACTION_COPY), Component.translatable(PREFIX + "copy_hint"));
-        }
-        String used = Component.translatable(PREFIX + "used_by", row.users().size()).getString();
-        int w = Math.min(font.width(used), right - from - 4);
-        if (w < 20) {
-            return right;
-        }
-        int x = right - w - 4;
-        Gui.drawClipped(g, font, used, x, y + 3, w, ToolsUi.changed(), false);
-        if (ui.hovered(x, y, w, BAR_H)) {
-            List<Component> lines = new ArrayList<>(List.of(Component.translatable(PREFIX + "shared_hint")));
-            row.users().stream().limit(MOST_USERS).forEach(user -> lines.add(Component.literal(user(user)).withStyle(ChatFormatting.GRAY)));
-            if (row.users().size() > MOST_USERS) {
-                lines.add(Component.translatable(PREFIX + "users_more", row.users().size() - MOST_USERS).withStyle(ChatFormatting.GRAY));
-            }
-            ui.tooltip(x, y, w, BAR_H, lines.toArray(Component[]::new));
-        }
-        return x - 6;
-    }
-
-    private static String user(ResourceLocation structure) {
-        String name = LootOptions.STRUCTURES.name(structure.toString());
-        return name != null ? name : StructureNames.structure(structure);
-    }
-
-    private int button(GuiGraphics g, Component label, int right, int y, Runnable action, Component... tip) {
-        int w = ui.buttonWidth(label);
-        ui.button(g, label, right - w, y, w, BAR_H, true, action, tip);
-        return right - w - 2;
     }
 }
