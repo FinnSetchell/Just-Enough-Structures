@@ -4,11 +4,14 @@ import static com.finndog.justenoughstructures.gametest.TestSupport.expect;
 import static com.finndog.justenoughstructures.gametest.TestSupport.key;
 
 import com.finndog.justenoughstructures.Ids;
+import com.finndog.justenoughstructures.JustEnoughStructures;
+import com.finndog.justenoughstructures.Regs;
 import com.finndog.justenoughstructures.loot.PoolLinks;
 import com.finndog.justenoughstructures.overrides.JesPack;
 import com.finndog.justenoughstructures.overrides.LootOverrides;
 import com.finndog.justenoughstructures.overrides.Outcome;
 import com.finndog.justenoughstructures.overrides.OverridePack;
+import com.finndog.justenoughstructures.overrides.StructureFileCheck;
 import com.finndog.justenoughstructures.overrides.StructureFiles;
 import com.finndog.justenoughstructures.overrides.StructureFiles.Kind;
 import com.finndog.justenoughstructures.overrides.TagEntry;
@@ -31,7 +34,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Consumer;
+import net.minecraft.core.RegistryAccess;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.packs.PackResources;
@@ -41,9 +47,9 @@ import net.minecraft.server.packs.PathPackResources;
 import net.minecraft.server.packs.repository.Pack;
 import net.minecraft.server.packs.resources.MultiPackResourceManager;
 import net.minecraft.server.packs.resources.ResourceManager;
+import net.minecraft.tags.TagKey;
 //? if >=1.21 {
 /*import java.util.Optional;
-import net.minecraft.network.chat.Component;
 import net.minecraft.server.packs.PackLocationInfo;
 import net.minecraft.server.packs.repository.PackSource;
 *///?}
@@ -119,6 +125,49 @@ public final class StructureFileTests {
             }
         });
         helper.succeed();
+    }
+
+    /** Every file the game loaded can be saved as it is, or the editor couldn't change anything else in it. */
+    public static void loadedFilesCanBeSaved(GameTestHelper helper) {
+        List<String> refused = refusedAsLoaded(helper.getLevel().getServer());
+        helper.assertTrue(refused.isEmpty(), refused.size() + " files can't be saved as they are, like " + refused.stream().limit(5).toList());
+        helper.succeed();
+    }
+
+    /** The files the game loaded that saving would refuse, unchanged, and why. */
+    public static List<String> refusedAsLoaded(MinecraftServer server) {
+        List<String> out = new ArrayList<>();
+        ResourceManager resources = server.getResourceManager();
+        for (Kind kind : Kind.values()) {
+            String folder = kind.folder() + "/";
+            int checked = 0;
+            for (ResourceLocation file : resources.listResources(kind.folder(), path -> path.getPath().endsWith(".json")).keySet()) {
+                ResourceLocation id = Ids.of(file.getNamespace(), file.getPath().substring(folder.length(), file.getPath().length() - ".json".length()));
+                if (!isLoaded(server, kind, id)) {
+                    continue;
+                }
+                checked++;
+                Component problem = StructureFileCheck.check(kind, id, StructureFiles.view(resources, kind, id).original());
+                if (problem != null) {
+                    out.add(kind + " " + id + ": " + problem.getString());
+                }
+            }
+            JustEnoughStructures.LOGGER.info("Checked {} files in {}", checked, kind.folder());
+        }
+        out.forEach(line -> JustEnoughStructures.LOGGER.info("Can't be saved as it is: {}", line));
+        return out;
+    }
+
+    /** Files can be left out for a mod that isn't there, and a tag for a biome that isn't. */
+    private static boolean isLoaded(MinecraftServer server, Kind kind, ResourceLocation id) {
+        RegistryAccess registries = server.registryAccess();
+        return switch (kind) {
+            case STRUCTURE -> registries.registryOrThrow(Registries.STRUCTURE).containsKey(id);
+            case SET -> registries.registryOrThrow(Registries.STRUCTURE_SET).containsKey(id);
+            case POOL -> registries.registryOrThrow(Registries.TEMPLATE_POOL).containsKey(id);
+            case PROCESSORS -> registries.registryOrThrow(Registries.PROCESSOR_LIST).containsKey(id);
+            case BIOMES -> Regs.tag(registries.registryOrThrow(Registries.BIOME), TagKey.create(Registries.BIOME, id)).isPresent();
+        };
     }
 
     /** Edits that would keep a world from opening are refused, and nothing is written. */

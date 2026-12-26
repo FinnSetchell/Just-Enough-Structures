@@ -56,7 +56,7 @@ public final class StructureFileCheck {
     }
 
     /** What's wrong with an edit, or null if the game can load it. With a world open, everything it names has to be there too. */
-    static Component check(Kind kind, ResourceLocation id, String json) {
+    public static Component check(Kind kind, ResourceLocation id, String json) {
         return check(kind, id, json, JesServer.running());
     }
 

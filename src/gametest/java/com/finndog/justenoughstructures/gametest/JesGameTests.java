@@ -1905,6 +1905,11 @@ public final class JesGameTests {
     }
 
     @GameTest(template = EMPTY_STRUCTURE, batch = "structure_files")
+    public void loadedFilesCanBeSaved(GameTestHelper helper) {
+        StructureFileTests.loadedFilesCanBeSaved(helper);
+    }
+
+    @GameTest(template = EMPTY_STRUCTURE, batch = "structure_files")
     public void brokenStructureFilesAreRefused(GameTestHelper helper) {
         StructureFileTests.brokenEditsAreRefused(helper);
     }
