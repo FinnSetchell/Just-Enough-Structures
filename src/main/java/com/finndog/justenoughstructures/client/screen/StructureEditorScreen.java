@@ -13,6 +13,7 @@ import com.google.gson.JsonParser;
 import com.mojang.blaze3d.platform.InputConstants;
 import java.util.ArrayList;
 import java.util.EnumMap;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
@@ -72,6 +73,9 @@ public final class StructureEditorScreen extends JsonFileEditorScreen implements
         public CompletableFuture<Component> save(StructureEdit edit, String json) {
             return PackToolsRequests.saveFile(edit.key().kind(), edit.key().id(), json, edit.view()).thenApply(reply -> {
                 busyFor = 0;
+                if (Outcome.says(reply.message(), "files.saved")) {
+                    savedHere.add(edit.key());
+                }
                 return reply.message();
             });
         }
@@ -85,6 +89,8 @@ public final class StructureEditorScreen extends JsonFileEditorScreen implements
     private List<StructureFileList.Row> rows;
     /** Files opened from another's field that the structure's list doesn't have, like a pool just named in it. */
     private final List<StructureFileList.Row> added = new ArrayList<>();
+    /** Files saved since this was opened that are used once the world is opened again. */
+    private final Set<StructureEdit.Key> savedHere = new HashSet<>();
     private List<StructureFileList.Row> allRows = List.of();
     private StructureFileNames names;
     private boolean scanned = true;
@@ -190,7 +196,13 @@ public final class StructureEditorScreen extends JsonFileEditorScreen implements
 
     private void relist() {
         List<StructureFileList.Row> all = new ArrayList<>(rows == null ? List.of() : rows);
-        all.addAll(added);
+        for (StructureFileList.Row row : added) {
+            // The server doesn't list it yet, so how it stands is what's known here.
+            StructureEdit.Key key = StructureFilePane.key(row);
+            StructureEdit edit = edits.get(key);
+            LootOverrides.Status status = edit == null || edit.view() == null ? row.status() : edit.view().status();
+            all.add(new StructureFileList.Row(row.kind(), row.id(), status, savedHere.contains(key), false, List.of()));
+        }
         allRows = List.copyOf(all);
         names = new StructureFileNames(structure, allRows);
     }
