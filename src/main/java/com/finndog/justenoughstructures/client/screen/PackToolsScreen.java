@@ -271,6 +271,13 @@ public final class PackToolsScreen extends BackdropScreen implements Nav.Page {
         minecraft.setScreen(editor);
     }
 
+    /** Opens the editor on the files that make up a structure. */
+    void editFiles(ResourceLocation structure) {
+        Nav.remember();
+        current().leaving();
+        minecraft.setScreen(new StructureEditorScreen(this, structure));
+    }
+
     /** Opens the editor on a new table, which can be named before it's saved. */
     void newTable() {
         ResourceLocation id = Ids.of(JustEnoughStructures.MOD_ID, "chests/new_table");

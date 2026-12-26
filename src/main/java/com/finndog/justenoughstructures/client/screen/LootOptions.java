@@ -4,6 +4,7 @@ import com.finndog.justenoughstructures.Ids;
 import com.finndog.justenoughstructures.Regs;
 import com.finndog.justenoughstructures.client.PackToolsRequests;
 import com.finndog.justenoughstructures.server.PackToolsState;
+import com.finndog.justenoughstructures.server.StructureFileList;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -118,6 +119,7 @@ final class LootOptions {
         return out;
     });
     static final Source BIOMES = source(LootOptions::biomes);
+    static final Source BIOMES_OR_TAGS = either(BIOMES, LootOptions::biomeTags);
     static final Source DIMENSIONS = source(LootOptions::dimensions);
     static final Source LOOT_TABLES = source(() -> server(state -> state.tables(), StructureNames::lootTable));
     static final Source STRUCTURES = source(() -> serverNames(PackToolsState.STRUCTURES, id -> StructureNames.structure(Ids.parse(id))));
@@ -131,7 +133,6 @@ final class LootOptions {
     static final Source ITEMS_OR_TAGS = either(ITEMS, () -> tags(BuiltInRegistries.ITEM, "#"));
     static final Source ENCHANTMENTS_OR_TAGS = either(ENCHANTMENTS, () -> fromServerTags(Registries.ENCHANTMENT));
     static final Source POTIONS_OR_TAGS = either(POTIONS, () -> tags(BuiltInRegistries.POTION, "#"));
-    static final Source BIOMES_OR_TAGS = either(BIOMES, LootOptions::biomeTags);
     static final Source STRUCTURES_OR_TAGS = either(STRUCTURES,
             () -> STRUCTURE_TAGS.list().stream().map(o -> new Option("#" + o.id(), o.name())).toList());
     *///?}
@@ -180,6 +181,49 @@ final class LootOptions {
         return out;
     });
     //?}
+
+    // What the files that make up a structure can name. Their kinds come from the game's registries, so mods' are listed too.
+    static final Source SETS = files(StructureFileList.SETS);
+    static final Source POOLS = files(StructureFileList.POOLS);
+    static final Source PROCESSOR_LISTS = files(StructureFileList.PROCESSORS);
+    static final Source FEATURES = files(StructureFileList.FEATURES);
+    static final Source PIECES = files(StructureFileList.PIECES);
+    static final Source STRUCTURE_TYPES = source(() -> registry(BuiltInRegistries.STRUCTURE_TYPE, null, null));
+    static final Source PLACEMENT_TYPES = source(() -> registry(BuiltInRegistries.STRUCTURE_PLACEMENT, null, null));
+    static final Source ELEMENT_TYPES = source(() -> registry(BuiltInRegistries.STRUCTURE_POOL_ELEMENT, null, null));
+    static final Source PROCESSOR_TYPES = source(() -> registry(BuiltInRegistries.STRUCTURE_PROCESSOR, null, null));
+    //? if >=26.4 {
+    /*static final Source RULE_TESTS = source(() -> registry(BuiltInRegistries.RULE_TEST_TYPE, null, null));
+    *///?} else {
+    static final Source RULE_TESTS = source(() -> registry(BuiltInRegistries.RULE_TEST, null, null));
+    //?}
+    static final Source POS_RULE_TESTS = source(() -> registry(BuiltInRegistries.POS_RULE_TEST, null, null));
+    static final Source BLOCK_TAG_IDS = source(() -> tags(BuiltInRegistries.BLOCK, ""));
+    static final Source BLOCK_TAGS = source(() -> tags(BuiltInRegistries.BLOCK, "#"));
+    static final Source STEPS = words("step", "raw_generation", "lakes", "local_modifications", "underground_structures", "surface_structures",
+            "strongholds", "underground_ores", "underground_decoration", "fluid_springs", "vegetal_decoration", "top_layer_modification");
+    //? if >=1.21 {
+    /*static final Source TERRAIN = words("terrain", "none", "bury", "beard_thin", "beard_box", "encapsulate");
+    *///?} else {
+    static final Source TERRAIN = words("terrain", "none", "bury", "beard_thin", "beard_box");
+    //?}
+    static final Source HEIGHTMAPS = words("heightmap", "WORLD_SURFACE_WG", "WORLD_SURFACE", "OCEAN_FLOOR_WG", "OCEAN_FLOOR", "MOTION_BLOCKING",
+            "MOTION_BLOCKING_NO_LEAVES");
+    static final Source PROJECTIONS = words("projection", "rigid", "terrain_matching");
+    static final Source SPREADS = words("spread", "linear", "triangular");
+    static final Source REDUCTIONS = words("reduction", "default", "legacy_type_1", "legacy_type_2", "legacy_type_3");
+    static final Source SPAWN_BOXES = words("spawn_box", "piece", "full");
+    static final Source SPAWN_GROUPS = words("spawn_group", "monster", "creature", "ambient", "axolotls", "underground_water_creature", "water_creature",
+            "water_ambient", "misc");
+
+    private static Source files(String key) {
+        return source(() -> {
+            List<Option> out = new ArrayList<>();
+            // By the whole path, as many pools and pieces share the last part of theirs.
+            PackToolsRequests.fileNames(key).forEach(id -> out.add(new Option(id.toString(), id.toString())));
+            return out;
+        });
+    }
 
     private LootOptions() {
     }
@@ -234,7 +278,7 @@ final class LootOptions {
             List<Option> out = new ArrayList<>();
             for (String id : ids) {
                 String path = id.contains(":") ? id.substring(id.indexOf(':') + 1) : id;
-                out.add(new Option(id, Component.translatableWithFallback("screen.justenoughstructures.editor." + kind + "." + path,
+                out.add(new Option(id, Component.translatableWithFallback("screen.justenoughstructures.editor." + kind + "." + path.toLowerCase(Locale.ROOT),
                         StructureNames.pretty(path)).getString()));
             }
             return out;
@@ -256,12 +300,13 @@ final class LootOptions {
                 : connection.registryAccess().registry(key).map(registry -> tags(registry, "#")).orElseGet(ArrayList::new);
     }
 
+    *///?}
     private static List<Option> biomeTags() {
         Minecraft minecraft = Minecraft.getInstance();
         return minecraft.level == null ? new ArrayList<>() : tags(minecraft.level.registryAccess().registryOrThrow(Registries.BIOME), "#");
     }
 
-    // One list's options, then another's after them.
+    /** One list's options, then another's after them. */
     private static Source either(Source first, Supplier<List<Option>> then) {
         return source(() -> {
             List<Option> out = new ArrayList<>(first.list());
@@ -270,7 +315,6 @@ final class LootOptions {
         });
     }
 
-    *///?}
     private static <T> List<Option> registry(Registry<T> registry, Function<T, String> name, String leaveOut) {
         List<Option> out = new ArrayList<>();
         for (ResourceLocation id : registry.keySet()) {

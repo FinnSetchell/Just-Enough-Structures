@@ -57,6 +57,8 @@ public final class PackToolsRequests {
         ClientRequests.cancelAll(TABLES);
         ClientRequests.cancelAll(EDITS);
         ClientRequests.cancelAll(PIECES);
+        ClientRequests.cancelAll(FILES);
+        fileNames = Map.of();
         ClientRequests.cancelAll(SPOTS);
         ClientRequests.cancelAll(FILES);
         spots = null;
@@ -182,13 +184,24 @@ public final class PackToolsRequests {
         return ClientRequests.ask(EDITS, requestId -> sendUpload(JesNetwork.KIND_CHOICES, requestId, buf -> PackToolsCodecs.writeChoices(buf, picks)));
     }
 
+    /** What a structure's files can name that only the server knows, from the last list of files it sent. */
+    private static Map<String, List<ResourceLocation>> fileNames = Map.of();
+
+    public static List<ResourceLocation> fileNames(String key) {
+        return fileNames.getOrDefault(key, List.of());
+    }
+
     /** The files that make up a structure, for the file editor's list. */
     public static CompletableFuture<PackToolsCodecs.FilesReply> files(ResourceLocation structure) {
         return ClientRequests.ask(FILES, requestId -> ClientRequests.send(new Requests.Files(requestId, structure)));
     }
 
     static void onFiles(int requestId, FriendlyByteBuf buf) {
-        ClientRequests.answer(FILES, requestId, PackToolsCodecs.readFiles(buf));
+        PackToolsCodecs.FilesReply reply = PackToolsCodecs.readFiles(buf);
+        if (reply.files() != null) {
+            fileNames = reply.files().names();
+        }
+        ClientRequests.answer(FILES, requestId, reply);
     }
 
     /** One of a structure's files, as {@link #table} gets a loot table. */

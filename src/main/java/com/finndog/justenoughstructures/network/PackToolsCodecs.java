@@ -250,6 +250,7 @@ public final class PackToolsCodecs {
             b.writeBoolean(row.copyable());
             writeList(b, row.users(), (c, user) -> c.writeResourceLocation(user));
         });
+        writeMap(buf, reply.files().names(), FriendlyByteBuf::writeUtf, (b, ids) -> writeList(b, ids, FriendlyByteBuf::writeResourceLocation));
     }
 
     public static FilesReply readFiles(FriendlyByteBuf buf) {
@@ -258,7 +259,8 @@ public final class PackToolsCodecs {
         }
         boolean scanned = buf.readBoolean();
         return new FilesReply(new StructureFileList.Files(readList(buf, b -> new StructureFileList.Row(b.readEnum(StructureFiles.Kind.class), b.readResourceLocation(),
-                b.readEnum(LootOverrides.Status.class), b.readBoolean(), b.readBoolean(), readList(b, c -> c.readResourceLocation()))), scanned), null);
+                b.readEnum(LootOverrides.Status.class), b.readBoolean(), b.readBoolean(), readList(b, c -> c.readResourceLocation()))), scanned,
+                readMap(buf, FriendlyByteBuf::readUtf, b -> readList(b, FriendlyByteBuf::readResourceLocation))), null);
     }
 
     /** An edited structure file sent to the server. */

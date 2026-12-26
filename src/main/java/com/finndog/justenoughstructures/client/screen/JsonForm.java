@@ -189,7 +189,7 @@ abstract class JsonForm<H extends JsonForm.Host> {
 
     /** A list of numbers, like a chance for each enchantment level, each with an x, and a link to add one. */
     int numberList(GuiGraphics g, int x, int y, int w, String key, String path) {
-        return listRows(g, x, y, w, text("field." + key).getString(), size(path), null, () -> append(path, JsonPaths.number(0)), (index, cx, cw) -> {
+        return listRows(g, x, y, w, label(key).getString(), size(path), null, () -> append(path, JsonPaths.number(0)), (index, cx, cw) -> {
             String itemPath = at(path, index);
             Gui.fine(g, font, text("level", index).getString(), cx, y() + 3, Gui.labelSoft());
             number(g, cx + 40, y(), 50, itemPath, Kind.NUMBER, "0");
@@ -199,7 +199,7 @@ abstract class JsonForm<H extends JsonForm.Host> {
 
     /** Lines of text, like lore: a box for each, an x to take it out, and a link to add another. */
     int textList(GuiGraphics g, int x, int y, int w, String key, String path) {
-        return listRows(g, x, y, w, text("field." + key).getString(), size(path), null, () -> append(path, new JsonPrimitive("")), (index, cx, cw) -> {
+        return listRows(g, x, y, w, label(key).getString(), size(path), null, () -> append(path, new JsonPrimitive("")), (index, cx, cw) -> {
             String itemPath = at(path, index);
             textComponent(g, cx, y(), cw - 12, itemPath);
             removeX(g, cx + cw - 8, y(), () -> remove(itemPath));
@@ -292,11 +292,21 @@ abstract class JsonForm<H extends JsonForm.Host> {
     /** A label and its control. Returns the y below them. */
     int row(GuiGraphics g, int x, int y, int w, String key, Control control) {
         // A tooltip on the label explaining the field, where the lang file has one.
-        String help = "screen.justenoughstructures.editor.help." + key;
+        String help = helpKey(key);
         if (Language.getInstance().has(help)) {
             ui.tooltip(x, y, labelW, FIELD, Component.translatable(help));
         }
-        return labelled(g, x, y, w, text("field." + key).getString(), control);
+        return labelled(g, x, y, w, label(key).getString(), control);
+    }
+
+    /** What a field is called. */
+    Component label(String key) {
+        return text("field." + key);
+    }
+
+    /** The lang key of what explains a field. */
+    String helpKey(String key) {
+        return "screen.justenoughstructures.editor.help." + key;
     }
 
     int labelled(GuiGraphics g, int x, int y, int w, String label, Control control) {
@@ -439,7 +449,7 @@ abstract class JsonForm<H extends JsonForm.Host> {
      */
     int idList(GuiGraphics g, int x, int y, int w, String key, String path, LootOptions.Source options, Component empty) {
         int count = size(path);
-        return listRows(g, x, y, w, text("field." + key).getString(), count, empty, () -> {
+        return listRows(g, x, y, w, label(key).getString(), count, empty, () -> {
             pendingEdit = at(path, count);
             append(path, new JsonPrimitive(""));
         }, (index, cx, cw) -> {
@@ -534,7 +544,7 @@ abstract class JsonForm<H extends JsonForm.Host> {
     int objectList(GuiGraphics g, int x, int y, int w, String key, String path, java.util.function.Supplier<JsonObject> fresh, ObjectFields fields) {
         int count = size(path);
         y += 2;
-        Gui.fineClipped(g, font, text("field." + key).getString(), x + 4, y + 1, w - 60, Gui.labelSoft());
+        Gui.fineClipped(g, font, label(key).getString(), x + 4, y + 1, w - 60, Gui.labelSoft());
         Component add = text("add");
         ui.link(g, add, x + w - 4 - Gui.fineWidth(font, add.getString()), y + 1, true, () -> append(path, fresh.get()));
         y += Gui.fineLine(font) + 4;

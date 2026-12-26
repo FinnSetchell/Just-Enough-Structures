@@ -41,22 +41,29 @@ final class DiffScreen extends BackdropScreen implements Nav.Page {
     private final String tableName;
     private final String theirs;
     private final String yours;
+    /** Whether they're loot tables, which are compared in the shape this game version writes. */
+    private final boolean loot;
     private final List<Row> rows;
     private final NavBar navBar = new NavBar(this);
     private final Scroll scroll = new Scroll(LINE * 3);
     private HeldBar heldBar;
 
     DiffScreen(Screen parent, String tableName, String theirs, String yours) {
+        this(parent, tableName, theirs, yours, true);
+    }
+
+    DiffScreen(Screen parent, String tableName, String theirs, String yours, boolean loot) {
         super(Component.translatable("screen.justenoughstructures.editor.diff.title", tableName));
         this.parent = parent;
         this.tableName = tableName;
         this.theirs = theirs;
         this.yours = yours;
-        this.rows = diff(lines(theirs), lines(yours));
+        this.loot = loot;
+        this.rows = diff(lines(theirs, loot), lines(yours, loot));
     }
 
     /** Where this is, for Back and Forward: the changes to one table, as they were. */
-    private record DiffLayer(String tableName, String theirs, String yours) implements Nav.Layer {
+    private record DiffLayer(String tableName, String theirs, String yours, boolean loot) implements Nav.Layer {
         @Override
         public Object key() {
             return List.of("diff", tableName);
@@ -69,13 +76,13 @@ final class DiffScreen extends BackdropScreen implements Nav.Page {
 
         @Override
         public Screen open(Screen below) {
-            return new DiffScreen(below, tableName, theirs, yours);
+            return new DiffScreen(below, tableName, theirs, yours, loot);
         }
     }
 
     @Override
     public Nav.Layer layer() {
-        return new DiffLayer(tableName, theirs == null ? "" : theirs, yours == null ? "" : yours);
+        return new DiffLayer(tableName, theirs == null ? "" : theirs, yours == null ? "" : yours, loot);
     }
 
     @Override
@@ -88,13 +95,13 @@ final class DiffScreen extends BackdropScreen implements Nav.Page {
      * converted to the format this game version writes, as a mod's file may use an older format with
      * the same meaning.
      */
-    private static List<String> lines(String json) {
+    private static List<String> lines(String json, boolean loot) {
         if (json == null) {
             return List.of();
         }
         try {
             JsonElement parsed = JsonParser.parseString(json);
-            if (parsed.isJsonObject()) {
+            if (loot && parsed.isJsonObject()) {
                 parsed = LootFormat.forGame(LootFormat.forEditing(parsed.getAsJsonObject()));
             }
             return Arrays.asList(PRETTY.toJson(parsed).split("\n"));

@@ -418,7 +418,7 @@ final class ToolsStructures extends ToolsSection {
                 List.of(new RowButton(Component.translatable("screen.justenoughstructures.tools.open_in_browser"),
                         hidden || screen.browser() == null ? null : () -> screen.showInBrowser(id, null),
                         hidden ? Component.translatable("screen.justenoughstructures.tools.open_hidden") : null),
-                        editInWorld(id)), null, 0, false) + 4;
+                        editInWorld(id), RowButton.of("files.open", () -> screen.editFiles(id))), null, 0, false) + 4;
 
         // What players are told, then what its definition says, scrolling together. There's always room
         // kept for the scroll bar, as the notes box can't change how it wraps once it's made.

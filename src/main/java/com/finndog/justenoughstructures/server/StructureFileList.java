@@ -11,6 +11,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParseException;
 import com.google.gson.JsonParser;
+import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -41,8 +42,35 @@ public final class StructureFileList {
     public record Row(Kind kind, ResourceLocation id, LootOverrides.Status status, boolean reopen, boolean copyable, List<ResourceLocation> users) {
     }
 
-    /** {@code scanned} is false while the loot index hasn't read the structure's pools yet, so only the first is listed. */
-    public record Files(List<Row> rows, boolean scanned) {
+    /**
+     * {@code scanned} is false while the loot index hasn't read the structure's pools yet, so only the first
+     * is listed. {@code names} is what the files can name that only the server knows, by the keys below.
+     */
+    public record Files(List<Row> rows, boolean scanned, Map<String, List<ResourceLocation>> names) {
+    }
+
+    public static final String SETS = "sets";
+    public static final String POOLS = "pools";
+    public static final String PROCESSORS = "processors";
+    public static final String FEATURES = "features";
+    public static final String PIECES = "pieces";
+
+    /** Every piece the server's packs hold, and the resources they were listed from: looking takes a while with many mods. */
+    private static List<ResourceLocation> pieces = List.of();
+    private static WeakReference<ResourceManager> piecesFrom = new WeakReference<>(null);
+
+    private static Map<String, List<ResourceLocation>> names(MinecraftServer server) {
+        ResourceManager resources = server.getResourceManager();
+        if (piecesFrom.get() != resources) {
+            pieces = new ArrayList<>(new TreeSet<>(server.getStructureManager().listTemplates().toList()));
+            piecesFrom = new WeakReference<>(resources);
+        }
+        return Map.of(SETS, ids(server, Registries.STRUCTURE_SET), POOLS, ids(server, Registries.TEMPLATE_POOL),
+                PROCESSORS, ids(server, Registries.PROCESSOR_LIST), FEATURES, ids(server, Registries.PLACED_FEATURE), PIECES, pieces);
+    }
+
+    private static <T> List<ResourceLocation> ids(MinecraftServer server, ResourceKey<Registry<T>> key) {
+        return new ArrayList<>(new TreeSet<>(server.registryAccess().registryOrThrow(key).keySet()));
     }
 
     public static Files of(MinecraftServer server, ResourceLocation structure) {
@@ -81,7 +109,7 @@ public final class StructureFileList {
         for (ResourceLocation list : named(own, "processors:")) {
             rows.add(row(server, Kind.PROCESSORS, list, json, users(parts, "processors:" + list, structure)));
         }
-        return new Files(rows, !own.isEmpty() || start == null);
+        return new Files(rows, !own.isEmpty() || start == null, names(server));
     }
 
     private static Row row(MinecraftServer server, Kind kind, ResourceLocation id, JsonObject structure, Set<ResourceLocation> users) {
