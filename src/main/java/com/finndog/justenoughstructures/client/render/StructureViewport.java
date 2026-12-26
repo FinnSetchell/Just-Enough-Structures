@@ -728,11 +728,19 @@ public final class StructureViewport implements AutoCloseable {
             RenderFailures.rethrowIfFatal(e);
             // A part failed while drawing. Start a new queue, so what it left in the old one is dropped.
             nodes = new SubmitNodeStorage();
-            // Drop the half-written vertex first, or closing the frame could fail on it and leave it open.
-            dropSpoiltVertex(features);
-            endFrame(features);
+            dropFailedFrame(features);
             RenderFailures.failed("Drawing block entities and mobs", "a preview", e);
         }
+    }
+
+    /^*
+     * Lets go of what a preview's frame that failed left in the game's feature drawing, so the world
+     * can be drawn again. Public for the scripted checks.
+     ^/
+    public static void dropFailedFrame(FeatureRenderDispatcher features) {
+        // Drop the half-written vertex first, or closing the frame could fail on it and leave it open.
+        dropSpoiltVertex(features);
+        endFrame(features);
     }
 
     // The feature dispatcher's staged vertex buffer, which it keeps between frames. A renderer that
