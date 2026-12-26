@@ -117,16 +117,17 @@ public final class StructureEditTests {
         return edits;
     }
 
-    /** Files are saved after those they can name, whatever order they were changed in, and a pool that names another after that one. */
+    /** Files are saved after those they can name, whatever order they were changed in. One that has to wait for another goes behind all that are left. */
     public static void namedFilesAreSavedFirst(GameTestHelper helper) {
         Server server = new Server();
         server.needs.put("first", "second");
+        server.needs.put("tower", "first");
         StructureEdits edits = changed(server, key(Kind.SET, "set"), key(Kind.STRUCTURE, "tower"), key(Kind.POOL, "first"), key(Kind.POOL, "second"),
                 key(Kind.PROCESSORS, "rot"));
         edits.open(key(Kind.BIOMES, "untouched"));
         Told told = new Told();
         helper.assertTrue(edits.save(told), "nothing was saved");
-        helper.assertTrue(server.saved.equals(List.of("rot", "second", "first", "tower", "set")), "saved in the order " + server.saved);
+        helper.assertTrue(server.saved.equals(List.of("rot", "second", "set", "first", "tower")), "saved in the order " + server.saved);
         helper.assertTrue(told.files == 5 && told.reopen && told.refused == null && edits.unsaved() == 0 && !edits.saving(),
                 told.files + " files were said to be saved, " + edits.unsaved() + " aren't, and it refused " + told.refused);
         helper.assertTrue(!edits.save(told), "with nothing changed, something was saved");
