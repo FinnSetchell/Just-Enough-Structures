@@ -1934,6 +1934,38 @@ public final class JesGameTests {
         StructureFileTests.editsWithoutWhatTheyNameAreLeftOut(helper);
     }
 
+    @GameTest(template = EMPTY_STRUCTURE, batch = "structure_files")
+    public void tagsAreJoined(GameTestHelper helper) {
+        StructureFileTests.tagsAreJoined(helper);
+    }
+
+    @GameTest(template = EMPTY_STRUCTURE, batch = "structure_files")
+    public void tagEntriesAreRead(GameTestHelper helper) {
+        StructureFileTests.tagEntriesAreRead(helper);
+    }
+
+    @GameTest(template = EMPTY_STRUCTURE, batch = "structure_files")
+    public void editsKeepTheModsTheyNeed(GameTestHelper helper) {
+        StructureFileTests.editsKeepTheModsTheyNeed(helper);
+    }
+
+    @GameTest(template = EMPTY_STRUCTURE, batch = "structure_files")
+    public void savesDontUndoNewerOnes(GameTestHelper helper) {
+        StructureFileTests.savesDontUndoNewerOnes(helper);
+    }
+
+    @GameTest(template = EMPTY_STRUCTURE, batch = "structure_files")
+    public void listsAreSentWhole(GameTestHelper helper) {
+        StructureFileTests.listsAreSentWhole(helper);
+    }
+
+    //? if !fabric {
+    /*@GameTest(template = EMPTY_STRUCTURE, batch = "structure_files")
+    public void loaderBiomeSetsAreRead(GameTestHelper helper) {
+        StructureFileTests.loaderBiomeSetsAreRead(helper);
+    }
+    *///?}
+
     // Reloads the server's datapacks, so it runs on its own rather than alongside other tests.
     @GameTest(template = EMPTY_STRUCTURE, batch = "worldgen_reload", timeoutTicks = 2400)
     public void onlyTagsChangeOnReload(GameTestHelper helper) {

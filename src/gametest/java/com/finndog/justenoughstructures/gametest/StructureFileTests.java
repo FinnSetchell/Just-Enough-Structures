@@ -11,6 +11,10 @@ import com.finndog.justenoughstructures.overrides.Outcome;
 import com.finndog.justenoughstructures.overrides.OverridePack;
 import com.finndog.justenoughstructures.overrides.StructureFiles;
 import com.finndog.justenoughstructures.overrides.StructureFiles.Kind;
+import com.finndog.justenoughstructures.overrides.TagEntry;
+import com.finndog.justenoughstructures.network.Blobs;
+import com.finndog.justenoughstructures.network.PackToolsCodecs;
+import com.finndog.justenoughstructures.server.PackToolsAccess;
 import com.finndog.justenoughstructures.server.PackToolsServer;
 import com.finndog.justenoughstructures.server.StructureFileList;
 import com.google.gson.JsonArray;
@@ -24,16 +28,25 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.function.Consumer;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.packs.PackResources;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.packs.PackType;
+import net.minecraft.server.packs.PathPackResources;
 import net.minecraft.server.packs.repository.Pack;
 import net.minecraft.server.packs.resources.MultiPackResourceManager;
 import net.minecraft.server.packs.resources.ResourceManager;
+//? if >=1.21 {
+/*import java.util.Optional;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.packs.PackLocationInfo;
+import net.minecraft.server.packs.repository.PackSource;
+*///?}
 
 /** A structure's files edited in Pack tools: saved, refused when the game couldn't load them, and copied for one structure. */
 public final class StructureFileTests {
@@ -71,6 +84,7 @@ public final class StructureFileTests {
             JesPack.setFolder(null);
             // What was saved here isn't in use, so nothing waits for it.
             PackToolsServer.reloaded();
+            PackToolsServer.forgetReopen();
         }
     }
 
@@ -100,7 +114,7 @@ public final class StructureFileTests {
                 helper.assertTrue(StructureFiles.statuses(resources, kind).keySet().equals(Set.of(id)), kind + " lists " + StructureFiles.statuses(resources, kind));
             }
             for (Kind kind : Kind.values()) {
-                helper.assertTrue(StructureFiles.remove(kind, idOf(kind)).done(), kind + " couldn't be removed");
+                helper.assertTrue(StructureFiles.undoSave(kind, idOf(kind)).done(), kind + " couldn't be removed");
                 helper.assertTrue(StructureFiles.view(resources, kind, idOf(kind)).status() == LootOverrides.Status.NONE, kind + " is still edited");
             }
         });
@@ -177,7 +191,7 @@ public final class StructureFileTests {
             helper.assertTrue(used(resources).equals(Set.of("jes_test/first", "jes_test/second", "pillager_outpost", "outpost_rot")), "with all there, the world gets " + used(resources));
             expect(helper, StructureFiles.remove(resources, Kind.POOL, second).message(), "files.still_used");
             helper.assertTrue(StructureFiles.has(Kind.POOL, second), "a file another edit names was removed");
-            StructureFiles.remove(Kind.POOL, second);
+            StructureFiles.undoSave(Kind.POOL, second);
             helper.assertTrue(used(resources).equals(Set.of("outpost_rot")), "with a pool gone, the world gets " + used(resources));
         });
         helper.succeed();
@@ -261,6 +275,143 @@ public final class StructureFileTests {
                 new PoolLinks.Link(featurePlates, FEATURES, false), new PoolLinks.Link(towers, Ids.parse("outpost_rot"), true))) {
             helper.assertTrue(links.contains(link), link + " isn't among " + links);
         }
+        helper.succeed();
+    }
+
+    /**
+     * A tag is shown as every pack together make it: one that replaces starts it again, one the game can't
+     * read is left out whole, and on Forge and NeoForge one can take out what others put in.
+     */
+    public static void tagsAreJoined(GameTestHelper helper) {
+        ResourceLocation tag = Ids.parse("jes_test:biomes");
+        String joined = joined(tag, "{\"values\": [\"minecraft:desert\"]}",
+                "{\"replace\": true, \"values\": [\"plains\", {\"id\": \"minecraft:taiga\", \"required\": false}]}",
+                "{\"values\": [\"minecraft:river\", 5]}",
+                "{\"values\": [\"minecraft:plains\", \"minecraft:beach\"], \"remove\": [\"minecraft:taiga\"]}");
+        JsonArray values = JsonParser.parseString(joined).getAsJsonObject().getAsJsonArray("values");
+        List<String> named = new ArrayList<>();
+        values.forEach(value -> named.add(TagEntry.read(value).name()));
+        //? if fabric {
+        List<String> expected = List.of("minecraft:plains", "minecraft:taiga", "minecraft:beach");
+        //?} else {
+        /*List<String> expected = List.of("minecraft:plains", "minecraft:beach");
+        *///?}
+        helper.assertTrue(named.equals(expected), "the tag has " + named + ", not " + expected);
+        helper.assertTrue(joined(tag, "{\"values\": 5}") == null, "a tag nothing can read was shown as one");
+        helper.succeed();
+    }
+
+    /** A tag as the packs with these files in, the first at the bottom, together make it. */
+    private static String joined(ResourceLocation tag, String... files) {
+        List<PackResources> packs = new ArrayList<>();
+        try {
+            for (String file : files) {
+                Path root = Files.createTempDirectory("jes-tag");
+                Path to = root.resolve("data").resolve(tag.getNamespace()).resolve(Kind.BIOMES.folder()).resolve(tag.getPath() + ".json");
+                Files.createDirectories(to.getParent());
+                Files.writeString(to, file);
+                //? if >=1.21 {
+                /*packs.add(new PathPackResources(new PackLocationInfo("jes-tag" + packs.size(), Component.empty(), PackSource.BUILT_IN, Optional.empty()), root));
+                *///?} else {
+                packs.add(new PathPackResources("jes-tag" + packs.size(), root, true));
+                //?}
+            }
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+        return StructureFiles.view(new MultiPackResourceManager(PackType.SERVER_DATA, packs), Kind.BIOMES, tag).original();
+    }
+
+    /** Both ways of writing a tag's entry are read, and what isn't one gives nothing. */
+    public static void tagEntriesAreRead(GameTestHelper helper) {
+        Map<String, TagEntry> expected = Map.of("\"plains\"", new TagEntry(Ids.parse("plains"), false, true),
+                "\"#minecraft:is_forest\"", new TagEntry(Ids.parse("is_forest"), true, true),
+                "{\"id\": \"mod:biome\", \"required\": false}", new TagEntry(Ids.parse("mod:biome"), false, false),
+                "{\"id\": \"#mod:tag\"}", new TagEntry(Ids.parse("mod:tag"), true, true));
+        expected.forEach((json, entry) -> {
+            TagEntry read = TagEntry.read(JsonParser.parseString(json));
+            helper.assertTrue(entry.equals(read), json + " was read as " + read);
+        });
+        for (String json : List.of("5", "{}", "[]", "\"Not An Id\"", "{\"id\": 5}")) {
+            helper.assertTrue(TagEntry.read(JsonParser.parseString(json)) == null, json + " was read as an entry");
+        }
+        helper.succeed();
+    }
+
+    /**
+     * An edit is kept with the mods it can't do without: those a file's conditions name are, and one only
+     * named by an entry of a tag that may be missing isn't.
+     */
+    public static void editsKeepTheModsTheyNeed(GameTestHelper helper) {
+        ResourceManager resources = helper.getLevel().getServer().getResourceManager();
+        inFreshFolder(dir -> {
+            saves(helper, resources, Kind.POOL, FEATURES, edited(resources, Kind.POOL, FEATURES, json -> json.add("fabric:load_conditions",
+                    JsonParser.parseString("[{\"condition\": \"fabric:all_mods_loaded\", \"values\": [\"justenoughstructures\"]}]"))));
+            saves(helper, resources, Kind.BIOMES, BIOMES, edited(resources, Kind.BIOMES, BIOMES, json -> json.getAsJsonArray("values")
+                    .add(JsonParser.parseString("{\"id\": \"justenoughstructures:no_such_biome\", \"required\": false}"))));
+            JsonObject meta = JsonParser.parseString(Files.readString(dir.resolve("overrides.json"))).getAsJsonObject();
+            String pool = String.valueOf(meta.get("worldgen/template_pool|" + FEATURES));
+            String tag = String.valueOf(meta.get("tags/worldgen/biome|" + BIOMES));
+            helper.assertTrue(pool.contains("\"justenoughstructures\""), "a mod the pool's conditions name wasn't kept with it: " + pool);
+            helper.assertTrue(!tag.contains("\"justenoughstructures\""), "a mod the tag can do without was kept with it: " + tag);
+        });
+        helper.succeed();
+    }
+
+    //? if neoforge {
+    /*private static final String EVERY_BIOME = "neoforge:any";
+    *///?} else {
+    private static final String EVERY_BIOME = "forge:any";
+    //?}
+
+    //? if !fabric {
+    /*// The sets of biomes only Forge and NeoForge have can be used, like the one of every biome.
+    public static void loaderBiomeSetsAreRead(GameTestHelper helper) {
+        ResourceManager resources = helper.getLevel().getServer().getResourceManager();
+        inFreshFolder(dir -> saves(helper, resources, Kind.STRUCTURE, OUTPOST, edited(resources, Kind.STRUCTURE, OUTPOST, json -> {
+            JsonObject set = new JsonObject();
+            set.addProperty("type", EVERY_BIOME);
+            json.add("biomes", set);
+        })));
+        helper.succeed();
+    }
+
+    *///?}
+    /** A save made from an older version of a file than the one that's there is refused, and nobody without Pack tools gets or changes a file. */
+    public static void savesDontUndoNewerOnes(GameTestHelper helper) {
+        ResourceManager resources = helper.getLevel().getServer().getResourceManager();
+        ServerPlayer player = TestPlayers.mock(helper);
+        PackToolsAccess.PermissionCheck permissions = PackToolsAccess.permissions();
+        try {
+            inFreshFolder(dir -> {
+                String opened = StructureFiles.fingerprint(StructureFiles.view(resources, Kind.POOL, FEATURES));
+                String mine = edited(resources, Kind.POOL, FEATURES, json -> json.getAsJsonArray("elements").remove(0));
+                PackToolsAccess.setPermissions((asked, node) -> false);
+                PackToolsAccess.forget();
+                helper.assertTrue(!key(PackToolsServer.saveFile(player, Kind.POOL, FEATURES, mine, opened)).contains("files.saved")
+                        && !StructureFiles.has(Kind.POOL, FEATURES), "someone who can't use Pack tools saved a file");
+                helper.assertTrue(PackToolsServer.filesFor(player, OUTPOST).files() == null, "someone who can't use Pack tools got a list of files");
+                PackToolsAccess.setPermissions((asked, node) -> true);
+                PackToolsAccess.forget();
+                expect(helper, PackToolsServer.saveFile(player, Kind.POOL, FEATURES, mine, opened), "files.saved");
+                expect(helper, PackToolsServer.saveFile(player, Kind.POOL, FEATURES, mine, opened), "files.changed_since");
+                String biomes = StructureFiles.fingerprint(StructureFiles.view(resources, Kind.BIOMES, BIOMES));
+                expect(helper, PackToolsServer.saveFile(player, Kind.BIOMES, BIOMES, StructureFiles.view(resources, Kind.BIOMES, BIOMES).original(), biomes), "files.saved_biomes");
+            });
+        } finally {
+            PackToolsAccess.setPermissions(permissions);
+            PackToolsAccess.forget();
+        }
+        helper.succeed();
+    }
+
+    /** The list of files reads back as it was sent. */
+    public static void listsAreSentWhole(GameTestHelper helper) {
+        StructureFileList.Files files = StructureFileList.of(helper.getLevel().getServer(), OUTPOST)
+                .with(Map.of("pools", List.of(FEATURES, ROT)), List.of(new PoolLinks.Link(FEATURES, ROT, true)));
+        byte[] sent = Blobs.toBytes(helper.getLevel().registryAccess(), buf -> PackToolsCodecs.writeFiles(buf, new PackToolsCodecs.FilesReply(files, null)));
+        StructureFileList.Files read = PackToolsCodecs.readFiles(Blobs.fromBytes(helper.getLevel().registryAccess(), sent)).files();
+        helper.assertTrue(files.equals(read), "sent " + files + " and got " + read);
         helper.succeed();
     }
 }
