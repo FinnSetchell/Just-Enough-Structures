@@ -685,7 +685,10 @@ final class StructureForm extends JsonForm<StructureForm.Host> {
     /** What kind a structure, placement, piece or processor is, and which mod adds that kind. */
     private int kindRow(GuiGraphics g, int x, int y, int w, String path, LootOptions.Source types, Function<String, JsonObject> fresh) {
         String current = full(JsonPaths.string(draft(), path, ""));
-        y = row(g, x, y, w, "type", (cx, cw) -> choiceBox(g, cx, y(), Math.min(cw, 210), path, types, current, false, picked -> {
+        String shown = types.name(current);
+        // Mods' own kinds can have long names, so it grows to fit.
+        int boxW = Math.max(210, font.width(shown == null ? current : shown) + 20);
+        y = row(g, x, y, w, "type", (cx, cw) -> choiceBox(g, cx, y(), Math.min(cw, boxW), path, types, current, false, picked -> {
             if (picked.equals(current)) {
                 return;
             }
