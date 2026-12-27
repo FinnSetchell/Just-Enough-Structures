@@ -799,18 +799,23 @@ public final class CaptureTests {
         helper.succeed();
     }
 
-    /** A structure whose templates are missing, like Ad Astra's venus bullet, names them. */
+    /** A structure whose templates are missing, like Ad Astra's venus bullet, names them: one made of pools, and one made of templates its code picks. */
     public static void missingTemplatesAreNamed(GameTestHelper helper) {
-        ResourceLocation id = Ids.of("minecraft", "pillager_outpost");
-        CaptureResult result = MissingTemplates.with("minecraft:pillager_outpost/", () -> StructureCapture.capture(helper.getLevel().getServer(), id, SEED));
+        namesItsMissingTemplate(helper, "pillager_outpost", "minecraft:pillager_outpost/base_plate");
+        namesItsMissingTemplate(helper, "shipwreck", "minecraft:shipwreck/");
+        helper.succeed();
+    }
+
+    private static void namesItsMissingTemplate(GameTestHelper helper, String structure, String template) {
+        ResourceLocation id = Ids.of("minecraft", structure);
+        CaptureResult result = MissingTemplates.with("minecraft:" + structure + "/", () -> StructureCapture.capture(helper.getLevel().getServer(), id, SEED));
         helper.assertFalse(result.succeeded(), "a structure with no templates shouldn't capture");
         // Read from the message's argument: a server without JES's language file gives only the key as text.
         String named = result.reason() != null && result.reason().getContents() instanceof TranslatableContents t && t.getArgs().length > 0
                 ? String.valueOf(t.getArgs()[0]) : "";
         helper.assertTrue(key(result).equals("screen.justenoughstructures.error.missing_template")
-                        && named.contains("minecraft:pillager_outpost/base_plate"),
-                "it should name its missing template, but said " + key(result) + ": " + named);
-        helper.succeed();
+                        && named.contains(template),
+                structure + " should name its missing template, but said " + key(result) + ": " + named);
     }
 
     /**
