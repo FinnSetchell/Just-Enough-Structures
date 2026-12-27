@@ -123,10 +123,13 @@ public final class PieceSpotsTests {
         asUser(settings, () -> PackToolsServer.onRequestSpots(player, 61));
         asUser(settings, () -> withoutScan(() -> PackToolsServer.onRequestSpots(player, 63)));
         boolean[] again = {false};
+        boolean[] sameScan = {false};
         helper.succeedWhen(() -> {
             if (replies.containsKey(61) && !again[0]) {
-                // Asked again: answered with what was read.
+                // Asked again: answered with what was read, unless an index build an earlier test left going has
+                // finished since, as the spots are read again from its scan.
                 again[0] = true;
+                sameScan[0] = java.util.Objects.equals(known, LootIndexStore.piecesByStructure());
                 asUser(settings, () -> PackToolsServer.onRequestSpots(player, 64));
             }
             helper.assertTrue(replies.keySet().equals(Set.of(61, 62, 63, 64)), "the spots were answered for the requests " + replies.keySet());
@@ -138,7 +141,7 @@ public final class PieceSpotsTests {
                 helper.assertTrue(!user.pieces().isEmpty(), "a Pack tools user was sent no spots");
                 helper.assertTrue(known.keySet().containsAll(user.structures().keySet()), "spots were sent for structures the scan doesn't know");
             }
-            helper.assertTrue(replies.get(64).equals(user), "asking again brought different spots");
+            helper.assertTrue(!sameScan[0] || replies.get(64).equals(user), "asking again brought different spots");
             PieceSpots.Spots refused = replies.get(62);
             helper.assertTrue(refused.ready() && refused.structures().isEmpty() && refused.pieces().isEmpty(),
                     "someone who can't use Pack tools was sent spots: " + refused.structures().keySet());
