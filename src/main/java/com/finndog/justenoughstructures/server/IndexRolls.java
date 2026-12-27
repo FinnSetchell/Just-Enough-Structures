@@ -40,7 +40,7 @@ public final class IndexRolls implements SpareTime.Job {
      * enough that an item of 1% is as good as never missed, so what they don't give can be left out as
      * too rare ({@link LootIndex#tooRare}).
      */
-    private static final int LEAST_ROLLS = 1000;
+    static final int LEAST_ROLLS = 1000;
     /** The most of the server's time a table gets for {@link #LEAST_ROLLS}. In a big modpack on a busy computer some take 11 seconds. */
     private static final long SLOW_TABLE_NANOS = TimeUnit.SECONDS.toNanos(15);
     /**
