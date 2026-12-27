@@ -496,6 +496,14 @@ public final class JesServer {
         ODDS_CACHE.put(odds.tableId(), odds);
     }
 
+    /** Keeps odds rolled for a player who asked for them. */
+    public static void keepPlayersOdds(MinecraftServer server, LootOdds odds, boolean loaded) {
+        ODDS_CACHE.put(odds.tableId(), odds);
+        if (loaded) {
+            OddsStore.keep(server, odds, true);
+        }
+    }
+
     /**
      * Hands {@code reply} the odds of a table that exists, rolled once and kept until a reload, with
      * the chances worked out from the table where the rolls fit it ({@link LootMath#withWorkedOutChances}).
@@ -537,10 +545,7 @@ public final class JesServer {
             if (ROLLING.get(table) == these) {
                 ROLLING.remove(table);
                 if (keep) {
-                    ODDS_CACHE.put(table, odds);
-                    if (loaded) {
-                        OddsStore.keep(server, odds, true);
-                    }
+                    keepPlayersOdds(server, odds, loaded);
                 }
             }
             these.forEach(waiter -> waiter.accept(odds));

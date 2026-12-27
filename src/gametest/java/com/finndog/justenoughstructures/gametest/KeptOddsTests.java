@@ -50,6 +50,8 @@ public final class KeptOddsTests {
     private static final ResourceLocation WITH_KINDS = Ids.parse("chests/ancient_city");
     /** The test mod's table of an apple, which only this test edits. */
     private static final ResourceLocation EDITED = Ids.parse("justenoughstructures_gametest:chests/edited_on_reload");
+    /** The test mod's table of an apple, which only the test of odds from few rolls keeps odds of. */
+    private static final ResourceLocation FEW_ROLLS = Ids.parse("justenoughstructures_gametest:chests/kept_from_few_rolls");
     /** The test mod's table of an apple, nested in {@link #NESTS_A_TABLE}, which only that test edits. */
     private static final ResourceLocation NESTED = Ids.parse("justenoughstructures_gametest:chests/nested_inner");
     private static final ResourceLocation NESTS_A_TABLE = Ids.parse("justenoughstructures_gametest:chests/nests_a_table");
@@ -153,6 +155,44 @@ public final class KeptOddsTests {
             helper.assertTrue(again.get().rows().size() == first.get().rows().size() && again.get().rolls() == first.get().rolls(),
                     "the kept odds of " + TABLE + " differ from the rolled ones");
         });
+    }
+
+    /**
+     * Odds a player asked for that a slow table's time only gave a few rolls miss items that aren't
+     * rare, so the loot index doesn't get to use them: it would leave those items out for good. They
+     * answer the next player until the index has rolled the table, and never replace what it kept.
+     */
+    public static void oddsFromFewRollsAreNotForTheIndex(GameTestHelper helper) {
+        MinecraftServer server = helper.getLevel().getServer();
+        helper.succeedWhen(() -> {
+            // Another test's /reload can be under way, and nothing is kept until it's over.
+            helper.assertTrue(OddsStore.isReady(), "kept odds aren't ready yet");
+            JesServer.forgetOdds(FEW_ROLLS);
+            LootOdds few = apples(279);
+            JesServer.keepPlayersOdds(server, few, true);
+            helper.assertTrue(OddsStore.forPlayers(server, FEW_ROLLS) == null, "the loot index would use a player's odds of only 279 rolls");
+            helper.assertTrue(answer(server) == few, "a player asking again wasn't answered with the odds already rolled");
+
+            LootOdds fromIndex = apples(1000);
+            JesServer.keepOdds(fromIndex);
+            JesServer.keepPlayersOdds(server, few, true);
+            helper.assertTrue(answer(server) == fromIndex, "a player's few rolls replaced the odds the loot index rolled");
+
+            JesServer.keepPlayersOdds(server, fromIndex, true);
+            LootOdds kept = OddsStore.forPlayers(server, FEW_ROLLS);
+            helper.assertTrue(kept == fromIndex, "a player's odds of 1,000 rolls weren't kept for the loot index: " + kept);
+        });
+    }
+
+    private static LootOdds answer(MinecraftServer server) {
+        AtomicReference<LootOdds> out = new AtomicReference<>();
+        JesServer.odds(server, FEW_ROLLS, LootRolls.table(server, FEW_ROLLS), out::set);
+        return out.get();
+    }
+
+    /** Odds of an apple in every one of {@code rolls} rolls. */
+    private static LootOdds apples(int rolls) {
+        return new LootOdds(FEW_ROLLS, rolls, 0, List.of(new LootOdds.Row(new ItemStack(Items.APPLE), rolls, rolls, 1, 1, Map.of())));
     }
 
     /**

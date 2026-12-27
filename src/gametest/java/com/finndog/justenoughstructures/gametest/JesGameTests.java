@@ -412,6 +412,11 @@ public final class JesGameTests {
         KeptOddsTests.keptOddsAnswerWithoutRolling(helper);
     }
 
+    @GameTest(template = EMPTY_STRUCTURE, timeoutTicks = 800)
+    public void oddsFromFewRollsAreNotForTheIndex(GameTestHelper helper) {
+        KeptOddsTests.oddsFromFewRollsAreNotForTheIndex(helper);
+    }
+
     // A batch of its own: on Fabric it renumbers two items for a moment, which no other test should see.
     // It waits for the loot index, so it has as long as the tests that build the index.
     @GameTest(template = EMPTY_STRUCTURE, batch = "kept_odds_file", timeoutTicks = 6000)
