@@ -18,6 +18,8 @@ import com.finndog.justenoughstructures.capture.StructureSnapshot;
 import com.finndog.justenoughstructures.client.FoundIn;
 import com.finndog.justenoughstructures.overrides.StructureFiles.Kind;
 import java.lang.reflect.Field;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Set;
 import java.util.TreeSet;
 import net.minecraft.client.Minecraft;
@@ -64,7 +66,12 @@ final class StructureReopenScenario {
         //?}
         Looks[] looks = new Looks[1];
         Director d = new Director(mc);
+        // Opened again without edits first, to tell what the game asks of any world with these mods.
+        List<String> before = new ArrayList<>();
+        List<String> after = new ArrayList<>();
         d.then(until(FoundIn::ready, 6000))
+                .then(closeAndOpen(mc, before))
+                .then(until(FoundIn::ready, 6000))
                 .then(look(mc, looks, modded))
                 .then(check(() -> features(looks[0]).size() > 1, () -> "the outpost only had " + features(looks[0]) + " before the edit"))
                 .then(check(() -> golem(looks[0].plains), () -> "plains villages had no golem before the edit: " + looks[0].plains))
@@ -117,19 +124,8 @@ final class StructureReopenScenario {
                     .then(shoot("sr08_modded_map"))
                     .then(close(mc));
         }
-        d.then(run(() -> {
-                    JustEnoughStructures.LOGGER.info("Before the edits are used the world's settings are {}", mc.getSingleplayerServer().getWorldData().worldGenSettingsLifecycle());
-                    leave(mc);
-                }))
-                .then(until(() -> mc.level == null && mc.getSingleplayerServer() == null, 1200))
-                .then(pause(40))
-                .then(run(() -> reopen(mc)))
-                .then(until(() -> {
-                    withoutBackup(mc);
-                    return mc.player != null && mc.level != null && mc.getSingleplayerServer() != null;
-                }, 2400))
-                .then(check(() -> mc.level != null, () -> "the world didn't open again, and shows " + mc.screen))
-                .then(pause(100))
+        d.then(closeAndOpen(mc, after))
+                .then(check(() -> before.equals(after), () -> "with edits the game asks " + after + " before opening the world, and without " + before))
                 .then(look(mc, looks, modded))
                 .then(check(() -> features(looks[0]).equals(Set.of("minecraft:pillager_outpost/feature_logs")),
                         () -> "after reopening the outpost has " + features(looks[0])));
@@ -211,16 +207,33 @@ final class StructureReopenScenario {
         mc.setScreen(new TitleScreen());
     }
 
-    /** Goes on when the game offers a backup first, as it can for a world with settings it calls experimental. */
-    private static void withoutBackup(Minecraft mc) {
-        if (mc.screen instanceof BackupConfirmScreen screen) {
-            try {
-                Field listener = Reflect.only(BackupConfirmScreen.class, BackupConfirmScreen.Listener.class);
-                listener.setAccessible(true);
-                ((BackupConfirmScreen.Listener) listener.get(screen)).proceed(false, false);
-            } catch (IllegalAccessException e) {
-                throw new IllegalStateException(e);
-            }
+    /** Closes the world and opens it again, going on without a backup if the game offers one. {@code asked} gets what it said. */
+    private static Director.Action closeAndOpen(Minecraft mc, List<String> asked) {
+        BackupConfirmScreen[] answered = new BackupConfirmScreen[1];
+        return chain(run(() -> leave(mc)),
+                until(() -> mc.level == null && mc.getSingleplayerServer() == null, 1200),
+                pause(40),
+                run(() -> reopen(mc)),
+                until(() -> {
+                    if (mc.screen instanceof BackupConfirmScreen screen && screen != answered[0]) {
+                        answered[0] = screen;
+                        asked.add(screen.getTitle().getString());
+                        JustEnoughStructures.LOGGER.info("Before opening the world the game asks: {}", screen.getTitle().getString());
+                        withoutBackup(screen);
+                    }
+                    return mc.player != null && mc.level != null && mc.getSingleplayerServer() != null;
+                }, 2400),
+                check(() -> mc.level != null, () -> "the world didn't open again, and shows " + mc.screen),
+                pause(100));
+    }
+
+    private static void withoutBackup(BackupConfirmScreen screen) {
+        try {
+            Field listener = Reflect.only(BackupConfirmScreen.class, BackupConfirmScreen.Listener.class);
+            listener.setAccessible(true);
+            ((BackupConfirmScreen.Listener) listener.get(screen)).proceed(false, false);
+        } catch (IllegalAccessException e) {
+            throw new IllegalStateException(e);
         }
     }
 
