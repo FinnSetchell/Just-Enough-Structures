@@ -3,6 +3,7 @@
 ## [1.4.2]
 
 ### Added
+- Edit a structure's files in the game (experimental, you may run into bugs): press Edit files in Pack tools to change its biomes, how often it generates, its pieces and its processors, as a form, as text or on a map
 - Minecraft 1.21.11 on Fabric, Forge and NeoForge, with JEI and REI
 
 ### Changed
