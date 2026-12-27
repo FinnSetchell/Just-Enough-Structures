@@ -144,6 +144,11 @@ public final class JesGameTests {
     }
 
     @GameTest(template = EMPTY_STRUCTURE)
+    public void hillStructuresFindAHill(GameTestHelper helper) {
+        CaptureTests.hillStructuresFindAHill(helper);
+    }
+
+    @GameTest(template = EMPTY_STRUCTURE)
     public void turnedOffStructuresSaySo(GameTestHelper helper) {
         CaptureTests.turnedOffStructuresSaySo(helper);
     }

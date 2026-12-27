@@ -6,6 +6,7 @@ import net.minecraft.world.level.NoiseColumn;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.ChunkGenerator;
+import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.levelgen.structure.Structure;
 
 /**
@@ -91,6 +92,20 @@ public final class StartRules {
      */
     public static boolean onMineCellsGrid(Structure.GenerationContext context) {
         return Math.abs(Math.floorMod(Levels.chunkX(context.chunkPos()), 64)) == 32 && Math.floorMod(Levels.chunkZ(context.chunkPos()), 16) == 0;
+    }
+
+    /**
+     * Starts only with the top block of the ground between y 65 and 85 at two corners of its chunk, as
+     * Kobolds' den does (kobolds 4.0.3, AbstractKoboldStructure.findGenerationPoint and heightCheck).
+     */
+    public static boolean onKoboldHills(Structure.GenerationContext context) {
+        return koboldHeight(context, context.chunkPos().getMinBlockX(), context.chunkPos().getMinBlockZ())
+                && koboldHeight(context, context.chunkPos().getMaxBlockX(), context.chunkPos().getMaxBlockZ());
+    }
+
+    private static boolean koboldHeight(Structure.GenerationContext context, int x, int z) {
+        int y = context.chunkGenerator().getFirstOccupiedHeight(x, z, Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, context.heightAccessor(), context.randomState());
+        return y > 64 && y < 86;
     }
 
     /** Reads the ground under the chunk and refuses, as a structure that finds no ground it likes. */

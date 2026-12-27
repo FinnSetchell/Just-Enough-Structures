@@ -778,6 +778,15 @@ public final class CaptureTests {
         helper.succeed();
     }
 
+    /** A structure that only starts on ground a little above the sea, like Kobolds' den, is built on a hill. */
+    public static void hillStructuresFindAHill(GameTestHelper helper) {
+        CaptureResult result = withRule(helper, "igloo", StartRules::onKoboldHills);
+        helper.assertTrue(result.succeeded(), "a structure that starts on hills should capture, but: " + result.error() + " " + attempts(result));
+        int ground = result.snapshot().terrain().surface() - 1;
+        helper.assertTrue(ground > 64 && ground < 86, "it should be on a hill, but its ground was at y " + ground);
+        helper.succeed();
+    }
+
     /** A structure whose code never lets it start without looking at anything, as one its mod turned off, says it may be turned off. */
     public static void turnedOffStructuresSaySo(GameTestHelper helper) {
         CaptureResult result = withRule(helper, "igloo", StartRules::never);
