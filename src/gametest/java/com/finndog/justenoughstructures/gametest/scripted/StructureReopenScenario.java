@@ -17,9 +17,11 @@ import com.finndog.justenoughstructures.capture.StructureCapture;
 import com.finndog.justenoughstructures.capture.StructureSnapshot;
 import com.finndog.justenoughstructures.client.FoundIn;
 import com.finndog.justenoughstructures.overrides.StructureFiles.Kind;
+import java.lang.reflect.Field;
 import java.util.Set;
 import java.util.TreeSet;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.screens.BackupConfirmScreen;
 import net.minecraft.client.gui.screens.TitleScreen;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
@@ -115,11 +117,17 @@ final class StructureReopenScenario {
                     .then(shoot("sr08_modded_map"))
                     .then(close(mc));
         }
-        d.then(run(() -> leave(mc)))
+        d.then(run(() -> {
+                    JustEnoughStructures.LOGGER.info("Before the edits are used the world's settings are {}", mc.getSingleplayerServer().getWorldData().worldGenSettingsLifecycle());
+                    leave(mc);
+                }))
                 .then(until(() -> mc.level == null && mc.getSingleplayerServer() == null, 1200))
                 .then(pause(40))
                 .then(run(() -> reopen(mc)))
-                .then(until(() -> mc.player != null && mc.level != null && mc.getSingleplayerServer() != null, 2400))
+                .then(until(() -> {
+                    withoutBackup(mc);
+                    return mc.player != null && mc.level != null && mc.getSingleplayerServer() != null;
+                }, 2400))
                 .then(check(() -> mc.level != null, () -> "the world didn't open again, and shows " + mc.screen))
                 .then(pause(100))
                 .then(look(mc, looks, modded))
@@ -201,6 +209,19 @@ final class StructureReopenScenario {
         mc.clearLevel(new TitleScreen());
         //?}
         mc.setScreen(new TitleScreen());
+    }
+
+    /** Goes on when the game offers a backup first, as it can for a world with settings it calls experimental. */
+    private static void withoutBackup(Minecraft mc) {
+        if (mc.screen instanceof BackupConfirmScreen screen) {
+            try {
+                Field listener = Reflect.only(BackupConfirmScreen.class, BackupConfirmScreen.Listener.class);
+                listener.setAccessible(true);
+                ((BackupConfirmScreen.Listener) listener.get(screen)).proceed(false, false);
+            } catch (IllegalAccessException e) {
+                throw new IllegalStateException(e);
+            }
+        }
     }
 
     private static void reopen(Minecraft mc) {
