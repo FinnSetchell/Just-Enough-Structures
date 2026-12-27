@@ -14,6 +14,7 @@
 - Crash when opening Found in structures in REI on 26.1.2 and newer
 - Esc going back and forth between REI and a structure
 - The chest button not working on REI's recipe screen on 26.1.2 and newer
+- Clicking inside a loot editor field no longer undoes what you were typing
 
 ## [1.4.1] - 2026-12-19
 
