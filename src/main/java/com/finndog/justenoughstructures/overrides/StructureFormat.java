@@ -9,7 +9,6 @@ import com.google.gson.JsonParser;
 import com.google.gson.JsonPrimitive;
 import java.util.List;
 import java.util.Set;
-import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
 
 /**
@@ -63,13 +62,15 @@ final class StructureFormat {
         }
     }
 
-    /** A block with a {@code Name}, and not something else with one, like a block entity's data. */
+    /**
+     * A block with a {@code Name}, and not something else with one, like a block entity's data. It needn't
+     * be in the game: a mod can still read a name a block had before.
+     */
     private static boolean isOldState(JsonObject object) {
         if (!OLD_STATE.containsAll(object.keySet()) || !(object.get("Name") instanceof JsonPrimitive name)) {
             return false;
         }
-        ResourceLocation block = ResourceLocation.tryParse(name.getAsString());
-        return block != null && BuiltInRegistries.BLOCK.containsKey(block);
+        return name.getAsString().indexOf(':') > 0 && ResourceLocation.tryParse(name.getAsString()) != null;
     }
 
     private static boolean isNumber(JsonElement json) {
