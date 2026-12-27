@@ -90,7 +90,8 @@ final class CapturePlaces {
     /**
      * Where else to try a structure, most likely first: its other biomes on its likeliest ground, high
      * ground in its land biomes, mountains first, other seeds at other spots, a cave under its
-     * likeliest ground, under a high roof for the Nether, and then the same on the rest of its terrains.
+     * likeliest ground, a hill for land or under a high roof for the Nether, and then the same on the
+     * rest of its terrains.
      */
     static List<Place> otherPlaces(Structure structure, List<SandboxTerrain> terrains, long seed, Registry<Biome> biomes,
                                            ServerLevel dimension) {
@@ -113,6 +114,11 @@ final class CapturePlaces {
             // After the low cave, so a structure that builds there now still does.
             out.add(new Place(SandboxTerrain.NETHER_CAVERN, null, START_CHUNK, seed, dimension));
             addSpots(out, SandboxTerrain.NETHER_CAVERN, seed, dimension);
+        }
+        if (first.kind() == SandboxTerrain.LAND) {
+            // After the rest of its land, so a structure that builds there now still does.
+            out.add(new Place(SandboxTerrain.HILL, null, START_CHUNK, seed, dimension));
+            addSpots(out, SandboxTerrain.HILL, seed, dimension);
         }
         for (SandboxTerrain terrain : terrains.subList(1, terrains.size())) {
             addBiomes(out, structure, terrain, seed, biomes, dimension);

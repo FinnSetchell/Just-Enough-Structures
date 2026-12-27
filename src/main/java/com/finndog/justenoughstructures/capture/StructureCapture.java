@@ -104,7 +104,7 @@ public final class StructureCapture {
      * a time cap. Counted in places, not time, so a preview comes out the same on slow and fast
      * machines. The time cap is only a safety net, and hitting it is a temporary failure.
      */
-    private static final int OTHER_PLACES = 192;
+    private static final int OTHER_PLACES = 224;
     private static final long OTHER_PLACES_NANOS = 30_000_000_000L;
     /**
      * Time limit for one call into structure code: finding its start, or placing one chunk of it.
