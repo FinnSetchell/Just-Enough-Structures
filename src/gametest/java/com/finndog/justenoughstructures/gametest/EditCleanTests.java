@@ -27,7 +27,7 @@ import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemp
  */
 public final class EditCleanTests {
     /** How long a structure may take to be placed before it counts as stuck. */
-    private static final int PLACE_TICKS = 1200;
+    private static final int PLACE_SECONDS = 60;
     /** How long it's left alone once placed, for its chunks to tick. */
     private static final int SETTLE_TICKS = 40;
     /**
@@ -123,13 +123,13 @@ public final class EditCleanTests {
             return;
         }
         if (EditSessions.placed(structure) == null) {
-            // -Djes.edit.place_seconds=N waits N seconds of real time instead: the test server ticks as fast as it can
-            // while it waits, so 1200 ticks can be over in two seconds while a big structure is still being laid out.
-            long seconds = Long.getLong("jes.edit.place_seconds", 0);
+            // In real time, as the test server ticks as fast as it can while it waits: 1200 ticks were once over in
+            // under a second, with the bastion still being laid out.
+            long seconds = Long.getLong("jes.edit.place_seconds", PLACE_SECONDS);
             if (waited == 0) {
                 startedWaiting = System.nanoTime();
             }
-            boolean waitedEnough = seconds > 0 ? System.nanoTime() - startedWaiting >= seconds * 1_000_000_000L : waited >= PLACE_TICKS;
+            boolean waitedEnough = System.nanoTime() - startedWaiting >= seconds * 1_000_000_000L;
             if (waitedEnough) {
                 skipped.add(structure + " (not placed in " + waited + " ticks)");
                 com.finndog.justenoughstructures.JustEnoughStructures.LOGGER.info("Edit-all {}/{}: {} not placed in {} ticks, {} s", index + 1, structures.size(), structure, waited,
