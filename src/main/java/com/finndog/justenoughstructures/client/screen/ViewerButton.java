@@ -144,7 +144,13 @@ public final class ViewerButton extends JesButton {
             ClientState.viewerButtonClicked = true;
             ClientState.save();
         }
-        Minecraft.getInstance().setScreen(new JesScreen(screen));
+        JesScreen browser = new JesScreen(screen);
+        //? if rei {
+        if (recipeScreen(screen) == Viewer.REI) {
+            browser.afterClose(JesReiPlugin.keepWhereBackGoes());
+        }
+        //?}
+        Minecraft.getInstance().setScreen(browser);
     }
 
     /** The chest in place of the words, which stay the button's name for the narrator, as on the Pack tools button. */
