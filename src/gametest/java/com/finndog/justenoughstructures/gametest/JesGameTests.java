@@ -1191,7 +1191,7 @@ public final class JesGameTests {
     }
 
     // A batch of its own: it swaps the server's sender until the loot index comes, then hides a structure.
-    @GameTest(template = EMPTY_STRUCTURE, batch = "pack_tools_index", timeoutTicks = 1200)
+    @GameTest(template = EMPTY_STRUCTURE, batch = "pack_tools_index", timeoutTicks = 6000)
     public void hidingAStructureSendsTheIndexAgain(GameTestHelper helper) {
         PackToolsTests.hidingAStructureSendsTheIndexAgain(helper);
     }

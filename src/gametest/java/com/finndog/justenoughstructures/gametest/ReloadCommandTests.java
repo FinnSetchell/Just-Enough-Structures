@@ -68,6 +68,7 @@ public final class ReloadCommandTests {
         AtomicReference<CompletableFuture<?>> saved = new AtomicReference<>();
         AtomicInteger generated = new AtomicInteger();
         Path[] marker = {null};
+        Path[] inUse = {null};
         Path[] oddsFile = {null};
         // What other setups saved, which stays.
         List<Path> others = new CopyOnWriteArrayList<>();
@@ -106,22 +107,30 @@ public final class ReloadCommandTests {
                 // So there's a file of kept odds, and the saved scan is written, before the command forgets them.
                 OddsStore.save(server);
                 saved.set(LootIndexStore.workSoFarDone());
+                if (everything) {
+                    // The folder in use can be for what an earlier test had changed and has since undone, which the
+                    // command rightly leaves, as it empties the one for the game as it's set up now.
+                    inUse[0] = SavedPreviews.current();
+                    SavedPreviews.use(server, CacheKeys.fingerprint(server));
+                }
                 stage[0] = 1;
             }
             if (stage[0] == 1) {
-                if (!saved.get().isDone()) {
+                boolean picked = !everything || SavedPreviews.current() != null;
+                if (!saved.get().isDone() || !picked) {
                     pace.keep();
                 }
                 helper.assertTrue(saved.get().isDone(), "the loot index is still saving, before " + command);
+                helper.assertTrue(picked, "no folder of saved first views was in use before " + command);
                 oddsFile[0] = OddsStore.fileNow();
                 if (oddsFile[0] == null || !Files.exists(oddsFile[0])) {
                     failed[0] = "no loot chances were kept on disk before " + command + ", so this shows nothing";
                     helper.assertTrue(false, failed[0]);
                 }
                 Path previews = SavedPreviews.current();
-                if (everything && previews == null) {
-                    failed[0] = "no folder of saved first views was in use before " + command;
-                    helper.assertTrue(false, failed[0]);
+                if (everything && !previews.equals(inUse[0])) {
+                    JustEnoughStructures.LOGGER.info("In the test of {}: the saved first views in use were {}, and those for the game as it's set up now are {}",
+                            command, inUse[0], previews);
                 }
                 try {
                     // So it can be told whether the command deleted them, whatever is saved there after.
@@ -168,7 +177,8 @@ public final class ReloadCommandTests {
             // They're deleted on a thread of their own and not used until then, which can be just after it's said.
             if (everything && Files.exists(marker[0])) {
                 pace.keep();
-                helper.assertTrue(false, "the saved first views are still there after " + command);
+                helper.assertTrue(false, "the saved first views are still there after " + command + ", in " + marker[0].getParent().getFileName()
+                        + ", with " + SavedPreviews.current() + " in use");
             }
             List<Path> gone = others.stream().filter(other -> !Files.exists(other)).toList();
             tidy.run();
