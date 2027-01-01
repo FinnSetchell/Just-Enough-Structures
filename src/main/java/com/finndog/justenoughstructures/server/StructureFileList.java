@@ -238,12 +238,21 @@ public final class StructureFileList {
             }
         }
         // The copy first, as the structure can't name it before it's there.
-        // One left from before that nothing uses any more is made afresh, as what's asked for is the file as it is now.
+        // One left from before that nothing uses any more is moved aside and made afresh, as what's asked for is the file as it is now.
         String old = StructureFiles.has(kind, copy) ? StructureFiles.view(resources, kind, copy).current() : null;
         boolean made = old == null || StructureFiles.editNaming(resources, kind, copy) == null;
         if (made) {
+            if (StructureFiles.has(kind, copy)) {
+                Outcome moved = StructureFiles.undoSave(kind, copy);
+                if (!moved.done()) {
+                    return moved.message();
+                }
+            }
             Outcome copied = StructureFiles.save(resources, kind, copy, shared.current());
             if (!copied.done()) {
+                if (old != null) {
+                    StructureFiles.save(resources, kind, copy, old);
+                }
                 return copied.message();
             }
         }

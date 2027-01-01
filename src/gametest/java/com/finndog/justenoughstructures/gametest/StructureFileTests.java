@@ -34,6 +34,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Consumer;
+import java.util.stream.Stream;
 import net.minecraft.core.RegistryAccess;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -271,6 +272,14 @@ public final class StructureFileTests {
         helper.succeed();
     }
 
+    private static PackResources pack(String id, Path root) {
+        //? if >=1.21 {
+        /*return new PathPackResources(new PackLocationInfo(id, Component.empty(), PackSource.BUILT_IN, Optional.empty()), root);
+        *///?} else {
+        return new PathPackResources(id, root, true);
+        //?}
+    }
+
     private static void saves(GameTestHelper helper, ResourceManager resources, Kind kind, ResourceLocation id, String json) {
         String before = StructureFiles.fingerprint(StructureFiles.view(resources, kind, id));
         Outcome saved = StructureFiles.save(resources, kind, id, json);
@@ -279,11 +288,12 @@ public final class StructureFileTests {
                 || !before.equals(StructureFiles.fingerprint(StructureFiles.view(resources, kind, id))), id + " looks the same once saved");
     }
 
-    /** The edits a world would open with, its other packs being the server's, by their names alone. */
-    private static Set<String> used(ResourceManager resources) {
+    /** The edits a world would open with, its other packs being the server's and these above them, by their names alone. */
+    private static Set<String> used(ResourceManager resources, PackResources... more) {
         List<Pack> packs = new ArrayList<>();
         new OverridePack().loadPacks(packs::add);
         List<PackResources> all = new ArrayList<>(resources.listPacks().filter(pack -> !JesPack.ID.equals(pack.packId())).toList());
+        all.addAll(List.of(more));
         try (PackResources edits = packs.get(0).open()) {
             all.add(edits);
             // As the game makes one before it reads anything. The server's own packs stay open.
@@ -348,11 +358,27 @@ public final class StructureFileTests {
                 helper.assertTrue(StructureFiles.undoSave(Kind.STRUCTURE, OUTPOST).done(), "the structure's edit couldn't be removed");
                 expect(helper, StructureFileList.copy(server, OUTPOST, kind, shared), "files.copied");
                 helper.assertTrue(current(resources, kind, copy).equals(current(resources, kind, shared)), kind + ": copying again gave the old copy");
+                helper.assertTrue(movedAside(dir, copy).stream().anyMatch(json -> json.getAsJsonArray(kind == Kind.POOL ? "elements" : "values").isEmpty()),
+                        kind + ": the old copy's changes are gone, with " + movedAside(dir, copy) + " in the removed folder");
                 helper.assertTrue(StructureFiles.undoSave(Kind.STRUCTURE, OUTPOST).done() && StructureFiles.remove(resources, kind, copy).done(),
                         kind + ": a copy nothing names couldn't be removed");
             }
         });
         helper.succeed();
+    }
+
+    /** What's been moved aside of a file, by its name alone. */
+    private static List<JsonObject> movedAside(Path dir, ResourceLocation id) throws IOException {
+        List<JsonObject> out = new ArrayList<>();
+        Path removed = dir.resolve("removed");
+        if (Files.isDirectory(removed)) {
+            try (Stream<Path> files = Files.walk(removed)) {
+                for (Path file : files.filter(path -> path.toString().replace('\\', '/').endsWith(id.getPath() + ".json")).toList()) {
+                    out.add(JsonParser.parseString(Files.readString(file)).getAsJsonObject());
+                }
+            }
+        }
+        return out;
     }
 
     /** Pools and processor lists made in the editor are listed as soon as they're saved, however many files lead to them. */
@@ -438,11 +464,7 @@ public final class StructureFileTests {
                 Path to = root.resolve("data").resolve(id.getNamespace()).resolve(kind.folder()).resolve(id.getPath() + ".json");
                 Files.createDirectories(to.getParent());
                 Files.writeString(to, file);
-                //? if >=1.21 {
-                /*packs.add(new PathPackResources(new PackLocationInfo("jes-pack" + packs.size(), Component.empty(), PackSource.BUILT_IN, Optional.empty()), root));
-                *///?} else {
-                packs.add(new PathPackResources("jes-pack" + packs.size(), root, true));
-                //?}
+                packs.add(pack("jes-pack" + packs.size(), root));
             }
         } catch (IOException e) {
             throw new UncheckedIOException(e);
