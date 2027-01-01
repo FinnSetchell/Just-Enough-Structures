@@ -29,6 +29,7 @@ import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.EnumMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -269,6 +270,28 @@ public final class StructureFileTests {
             StructureFiles.undoSave(Kind.POOL, second);
             helper.assertTrue(used(resources).equals(Set.of("outpost_rot")), "with a pool gone, the world gets " + used(resources));
         });
+        helper.succeed();
+    }
+
+    /**
+     * A structure whose own copy of a file is left out as a world opens, as it names something gone since,
+     * is left out with it: it would open, but without its biomes or some of its pieces.
+     */
+    public static void structuresGoWithTheirCopies(GameTestHelper helper) {
+        MinecraftServer server = helper.getLevel().getServer();
+        ResourceManager resources = server.getResourceManager();
+        Map<Kind, ResourceLocation> copied = new EnumMap<>(Map.of(Kind.BIOMES, BIOMES));
+        //? if >=1.21 {
+        /*copied.put(Kind.POOL, FEATURES);
+        *///?}
+        copied.forEach((kind, shared) -> inFreshFolder(dir -> {
+            expect(helper, StructureFileList.copy(server, OUTPOST, kind, shared), "files.copied");
+            helper.assertTrue(used(resources).contains("pillager_outpost"), kind + ": the outpost's edit isn't used with its copy there");
+            ResourceLocation copy = StructureFileList.copyId(OUTPOST, shared);
+            Files.writeString(dir.resolve("data").resolve(copy.getNamespace()).resolve(kind.folder()).resolve(copy.getPath() + ".json"), kind == Kind.BIOMES
+                    ? "{\"replace\": true, \"values\": [\"jes_test:gone\"]}" : "{\"fallback\": \"jes_test:gone\", \"elements\": []}");
+            helper.assertTrue(used(resources).isEmpty(), kind + ": with the copy left out, the world still gets " + used(resources));
+        }));
         helper.succeed();
     }
 

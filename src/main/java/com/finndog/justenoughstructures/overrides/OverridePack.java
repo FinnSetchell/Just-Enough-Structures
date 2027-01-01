@@ -9,6 +9,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -99,15 +100,20 @@ public final class OverridePack implements RepositorySource {
          * Leaves out each edited structure file that names something neither the other packs nor the edits
          * left have, as no world opens with one: it was in a datapack only another world has, or its mod
          * dropped it. Leaving one out can leave another without what it names, so it looks until none is.
+         * A structure also goes with its own copy of its biomes or of a pool: a world opens without those,
+         * but the structure would have no biomes, or lack pieces.
          */
         void leaveOutUnmet(List<PackResources> packs) {
             Map<ResourceLocation, Set<ResourceLocation>> kept = new HashMap<>();
+            Map<ResourceLocation, Set<ResourceLocation>> named = new HashMap<>();
             unmet = Set.of();
             for (String namespace : getNamespaces(PackType.SERVER_DATA)) {
                 for (StructureFiles.Kind kind : StructureFiles.Kind.values()) {
                     listResources(PackType.SERVER_DATA, namespace, kind.folder(), (location, supplier) -> {
                         try (InputStream in = supplier.get()) {
-                            kept.put(location, StructureFileCheck.needs(kind, new String(in.readAllBytes(), StandardCharsets.UTF_8)));
+                            String json = new String(in.readAllBytes(), StandardCharsets.UTF_8);
+                            kept.put(location, StructureFileCheck.needs(kind, json));
+                            named.put(location, StructureFileCheck.names(kind, json));
                         } catch (IOException e) {
                             JesLog.debug("Couldn't read the edited structure file {}", location, e);
                         }
@@ -120,7 +126,9 @@ public final class OverridePack implements RepositorySource {
             while (again) {
                 again = false;
                 for (ResourceLocation location : List.copyOf(kept.keySet())) {
-                    for (ResourceLocation needed : kept.get(location)) {
+                    Set<ResourceLocation> needs = new LinkedHashSet<>(kept.get(location));
+                    named.get(location).stream().filter(file -> broken.contains(file) || out.contains(file)).forEach(needs::add);
+                    for (ResourceLocation needed : needs) {
                         if (!kept.containsKey(needed) && !elsewhere.computeIfAbsent(needed, file -> packs.stream()
                                 .anyMatch(pack -> pack != this && pack.getResource(PackType.SERVER_DATA, file) != null))) {
                             kept.remove(location);

@@ -2020,6 +2020,11 @@ public final class JesGameTests {
     }
 
     @GameTest(template = EMPTY_STRUCTURE, batch = "structure_files")
+    public void structuresGoWithTheirCopies(GameTestHelper helper) {
+        StructureFileTests.structuresGoWithTheirCopies(helper);
+    }
+
+    @GameTest(template = EMPTY_STRUCTURE, batch = "structure_files")
     public void newerFilesAreTakenIn(GameTestHelper helper) {
         StructureEditTests.newerFilesAreTakenIn(helper);
     }
