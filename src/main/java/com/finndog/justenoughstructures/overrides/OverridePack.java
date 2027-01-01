@@ -26,7 +26,9 @@ import net.minecraft.server.packs.resources.IoSupplier;
 import net.minecraft.server.packs.resources.Resource;
 import net.minecraft.server.packs.resources.ResourceManager;
 //? if >=1.21 {
-/*import net.minecraft.server.packs.PackLocationInfo;
+/*import java.util.Optional;
+import net.minecraft.server.packs.PackLocationInfo;
+import net.minecraft.server.packs.repository.KnownPack;
 *///?}
 
 /**
@@ -68,6 +70,9 @@ public final class OverridePack implements RepositorySource {
 
     /** The folder as a datapack, less any loot table that doesn't load. */
     static final class CheckedResources extends PathPackResources {
+        //? if >=1.21 {
+        /*private static final Optional<KnownPack> KNOWN = Optional.of(new KnownPack("justenoughstructures", "edits", "1"));
+        *///?}
         private final Set<ResourceLocation> broken;
         /** Structure files that name something no pack has: see {@link #leaveOutUnmet}. */
         private volatile Set<ResourceLocation> unmet = Set.of();
@@ -83,6 +88,16 @@ public final class OverridePack implements RepositorySource {
             this.broken = broken;
         }
         //?}
+
+        //? if >=1.21 {
+        /*// The game takes what's from a pack it doesn't know as experimental, and warns of it each time the world is
+        // opened. Only the files say it's known, not the pack's location, which is what's compared with a joining
+        // player's packs: theirs has other edits under the same name, so they have to be sent all of it.
+        @Override
+        public Optional<KnownPack> knownPackInfo() {
+            return KNOWN;
+        }
+        *///?}
 
         @Override
         public IoSupplier<InputStream> getResource(PackType type, ResourceLocation location) {

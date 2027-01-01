@@ -16,6 +16,17 @@ import com.google.gson.JsonParser;
 import com.google.gson.JsonPrimitive;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.JsonOps;
+//? if >=1.21 {
+/*import com.mojang.serialization.Lifecycle;
+import java.util.HashMap;
+import java.util.Set;
+import java.util.stream.Collectors;
+import net.minecraft.core.RegistrySynchronization;
+import net.minecraft.nbt.NbtOps;
+import net.minecraft.server.packs.repository.KnownPack;
+import net.minecraft.server.packs.repository.PackRepository;
+import net.minecraft.server.packs.repository.ServerPacksSource;
+*///?}
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
@@ -90,6 +101,10 @@ public final class WorldgenReloadTests {
             JsonObject tag = original(server, "tags/worldgen/biome/has_structure/pillager_outpost");
             tag.getAsJsonArray("values").add("minecraft:the_void");
             write(dir, "tags/worldgen/biome/has_structure/pillager_outpost", tag);
+            // Not something Pack tools edits, but the folder is a datapack, so it can be put in by hand.
+            JsonObject plains = original(server, "worldgen/biome/plains");
+            plains.addProperty("temperature", 0.375);
+            write(dir, "worldgen/biome/plains", plains);
         } catch (IOException e) {
             throw new AssertionError("couldn't write the edited files", e);
         }
@@ -124,7 +139,8 @@ public final class WorldgenReloadTests {
     /** What's wrong, or null if everything is as it should be after the reload. */
     private static String check(MinecraftServer server, Map<String, String> before, boolean voidBefore) {
         Map<String, String> after = readAll(server.registryAccess());
-        Map<String, String> reopened = readAll(asOpened(server));
+        RegistryAccess.Frozen opened = asOpened(server);
+        Map<String, String> reopened = readAll(opened);
         boolean voidAfter = voidHasOutposts(server);
         StringBuilder wrong = new StringBuilder();
         for (Edit<?> edit : EDITS) {
@@ -138,12 +154,50 @@ public final class WorldgenReloadTests {
         if (voidBefore || !voidAfter) {
             wrong.append("biome tag: ").append(voidBefore).append(", ").append(voidAfter);
         }
+        //? if >=1.21 {
+        /*wrong.append(experimental(server, opened));
+        *///?}
         // What's drawn now is still the old structure, so it can't be kept as what the edited files give.
         if (SavedLootTests.firstViews(server).equals(CacheKeys.fingerprint(server))) {
             wrong.append("; previews made now are kept as those of the edited files");
         }
         return wrong.length() == 0 ? null : "before, after /reload, as opened: " + wrong;
     }
+
+    //? if >=1.21 {
+    /*// The edits don't count as experimental, or the game warns of them each time the world is opened. Nor is their
+    // pack offered as one a joining player may have already, as theirs holds other edits.
+    private static String experimental(MinecraftServer server, RegistryAccess.Frozen opened) {
+        StringBuilder wrong = new StringBuilder();
+        for (Edit<?> edit : EDITS) {
+            Lifecycle lifecycle = lifecycle(opened, edit);
+            if (lifecycle != Lifecycle.stable()) {
+                wrong.append("; the edited ").append(edit.folder()).append(" counts as ").append(lifecycle);
+            }
+        }
+        if (server.getResourceManager().listPacks().anyMatch(pack -> JesPack.ID.equals(pack.packId()) && pack.location().knownPackInfo().isPresent())) {
+            wrong.append("; the edits' pack is offered to joining players");
+        }
+        // What a player with JES is sent, whose game knows every pack it says it does.
+        PackRepository theirs = ServerPacksSource.createVanillaTrustedRepository();
+        theirs.reload();
+        Set<KnownPack> known = theirs.getAvailablePacks().stream().flatMap(pack -> pack.location().knownPackInfo().stream()).collect(Collectors.toSet());
+        Map<String, String> sent = new HashMap<>();
+        RegistrySynchronization.packRegistries(RegistryOps.create(NbtOps.INSTANCE, withRest(server, opened)), opened, known, (registry, entries) -> {
+            if (registry.equals(Registries.BIOME)) {
+                entries.forEach(entry -> sent.put(entry.id().toString(), entry.data().map(Object::toString).orElse("left out")));
+            }
+        });
+        if (!sent.get("minecraft:plains").contains("temperature:0.375f") || !sent.get("minecraft:desert").equals("left out")) {
+            wrong.append("; a joining player is sent the edited plains as ").append(sent.get("minecraft:plains")).append(" and the desert as ").append(sent.get("minecraft:desert"));
+        }
+        return wrong.toString();
+    }
+
+    private static <T> Lifecycle lifecycle(RegistryAccess access, Edit<T> edit) {
+        return access.registryOrThrow(edit.registry()).registrationInfo(ResourceKey.create(edit.registry(), Ids.parse(edit.id()))).orElseThrow().lifecycle();
+    }
+    *///?}
 
     private static Map<String, String> readAll(RegistryAccess access) {
         Map<String, String> out = new LinkedHashMap<>();
@@ -158,7 +212,7 @@ public final class WorldgenReloadTests {
     }
 
     /** The world's data read afresh with the datapacks as they are now, by what the game reads it with when a world opens. */
-    private static RegistryAccess asOpened(MinecraftServer server) {
+    private static RegistryAccess.Frozen asOpened(MinecraftServer server) {
         //? if >=26.3 {
         /*RegistryAccess.Frozen fixed = server.registries().getAccessForLoading(RegistryLayer.WORLD);
         return RegistryDataLoader.load(server.getResourceManager(), lookups(fixed), RegistryDataLoader.WORLD_REGISTRIES, Runnable::run).join();
@@ -171,6 +225,15 @@ public final class WorldgenReloadTests {
         *///?} else {
         RegistryAccess.Frozen fixed = server.registries().getAccessForLoading(RegistryLayer.WORLDGEN);
         return RegistryDataLoader.load(server.getResourceManager(), fixed, RegistryDataLoader.WORLDGEN_REGISTRIES);
+        //?}
+    }
+
+    /** A world's data along with the blocks and the like it names, as the game sends it to a joining player. */
+    private static RegistryAccess withRest(MinecraftServer server, RegistryAccess.Frozen opened) {
+        //? if >=26.3 {
+        /*return server.registries().replaceFrom(RegistryLayer.WORLD, opened).compositeAccess();
+        *///?} else {
+        return server.registries().replaceFrom(RegistryLayer.WORLDGEN, opened).compositeAccess();
         //?}
     }
 
