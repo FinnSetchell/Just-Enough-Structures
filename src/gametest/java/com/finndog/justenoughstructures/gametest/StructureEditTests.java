@@ -64,6 +64,27 @@ public final class StructureEditTests {
         helper.succeed();
     }
 
+    /**
+     * A newer file from the server, saved by someone else meanwhile, is taken in when nothing was changed
+     * here, so it isn't left to be undone by the next save. The same file again changes nothing.
+     */
+    public static void newerFilesAreTakenIn(GameTestHelper helper) {
+        Server server = new Server();
+        server.files.put("tower", "{\"size\": 5}");
+        StructureEdits edits = new StructureEdits(server);
+        StructureEdit edit = edits.open(key(Kind.STRUCTURE, "tower"));
+        server.files.put("tower", "{\"size\": 6}");
+        server.fetch(edit);
+        helper.assertTrue(!edit.dirty() && edit.draft().get("size").getAsInt() == 6 && !edit.canUndo(),
+                "someone else's save came in as unsaved " + edit.dirty() + ", showing " + edit.json());
+
+        edit.draft().addProperty("size", 8);
+        edit.changed();
+        helper.assertTrue(edits.save(new Told()) && server.saved.equals(List.of("tower")), "the change wasn't saved");
+        helper.assertTrue(!edit.dirty() && edit.step(false) && edit.draft().get("size").getAsInt() == 6, "a save can't be undone once it's read back");
+        helper.succeed();
+    }
+
     /** Stands in for the server: it refuses a file while one it names isn't saved yet, and keeps the order they were saved in. */
     private static final class Server implements StructureEdits.Store {
         final Map<String, String> needs = new HashMap<>();

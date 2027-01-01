@@ -249,12 +249,17 @@ public final class StructureEditorScreen extends JsonFileEditorScreen implements
                 return;
             }
             boolean first = edit.view() == null;
+            if (edit == current() && edit.outdated(reply.view())) {
+                // What's being typed counts as changed here, so the file stays as it's shown.
+                commitEditing();
+            }
+            boolean newer = edit.outdated(reply.view());
             edit.loaded(reply.view(), afresh);
             if (edit.key().equals(ownKey())) {
                 layMap();
             }
             // After a save there's nothing new to lay out, and doing so would take the text box from whoever is typing.
-            if (edit == current() && showing() && (first || afresh)) {
+            if (edit == current() && showing() && (first || afresh || newer)) {
                 rebuildWidgets();
             }
         });

@@ -96,17 +96,37 @@ public final class StructureEdit {
         return typed == null && draft != null && draft.equals(original);
     }
 
-    /** Takes in the file from the server. What's been changed here stays, unless {@code afresh}. */
+    /** Whether the server's file is another than the one shown, with nothing changed here that should stay. */
+    public boolean outdated(LootOverrides.View from) {
+        if (dirty || draft == null && typed == null) {
+            return false;
+        }
+        JsonObject saved = saved(from);
+        if (saved == null) {
+            return !json().equals(from.current() != null ? from.current() : from.original());
+        }
+        return !saved.equals(typed != null ? parse(key.kind(), typed) : draft);
+    }
+
+    /**
+     * Takes in the file from the server. What's been changed here stays, unless {@code afresh}. If nothing
+     * was, a newer file is shown as it is: kept as it was here, the next save would undo it.
+     */
     public void loaded(LootOverrides.View from, boolean afresh) {
+        boolean newer = outdated(from);
         view = from;
         problem = null;
         original = parse(key.kind(), from.original());
-        if (!afresh && (draft != null || typed != null)) {
+        if (!afresh && !newer && (draft != null || typed != null)) {
             touched();
             return;
         }
+        if (newer) {
+            // The piece that was shown may not be in it.
+            part = -1;
+        }
         String json = from.current() != null ? from.current() : from.original();
-        draft = saved();
+        draft = saved(from);
         typed = draft == null ? json : null;
         dirty = false;
         history.start(draft == null ? null : draft.toString());
@@ -147,13 +167,13 @@ public final class StructureEdit {
 
     /** Works out whether there's anything to save: going back to what's saved, by hand or with Undo, leaves nothing. */
     private void touched() {
-        JsonObject saved = view == null ? null : saved();
+        JsonObject saved = view == null ? null : saved(view);
         dirty = saved == null || !saved.equals(typed != null ? parse(key.kind(), typed) : draft);
     }
 
     /** The file as it is on the server, or null if it can't be read. One that isn't there yet starts as an empty one. */
-    private JsonObject saved() {
-        String json = view.current() != null ? view.current() : view.original();
+    private JsonObject saved(LootOverrides.View from) {
+        String json = from.current() != null ? from.current() : from.original();
         return json == null ? blank(key.kind()) : parse(key.kind(), json);
     }
 
