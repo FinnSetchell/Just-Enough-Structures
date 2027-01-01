@@ -1,9 +1,13 @@
 # Changelog
 
-## [1.4.2] - 2027-01-01
+## [Unreleased]
 
 ### Added
 - Edit a structure's files in the game (experimental, you may run into bugs): press Edit files in Pack tools to change its biomes, how often it generates, its pieces and its processors, as a form, as text or on a map
+
+## [1.4.2] - 2027-01-01
+
+### Added
 - Minecraft 1.21.11 on Fabric, Forge and NeoForge, with JEI and REI
 
 ### Changed
