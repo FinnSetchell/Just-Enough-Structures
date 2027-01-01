@@ -355,6 +355,7 @@ public final class JesServer {
         Uploads.clear();
         RequestLimits.clear();
         LootIndexStore.stop();
+        CacheKeys.stopped();
         SpareTime.clear();
         SavedPreviews.stop();
         BROWSING.clear();

@@ -16,6 +16,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 import java.util.TreeSet;
+import java.util.stream.Stream;
 import net.minecraft.SharedConstants;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
@@ -47,11 +48,14 @@ public final class CacheKeys {
     private static final String LOOT_MODIFIERS = "loot_modifiers";
     /** Loot Integrations' files. */
     private static final String LOOT_INTEGRATIONS = "loot";
-    private static final List<String> SOURCES = List.of(Folders.STRUCTURES, "worldgen/structure", "worldgen/template_pool",
-            "worldgen/processor_list", LOOT_MODIFIERS);
+    /** What the game reads only as a world opens, not on a /reload. */
+    private static final List<String> WORLDGEN = List.of("worldgen/structure", "worldgen/template_pool", "worldgen/processor_list");
+    private static final List<String> SOURCES = Stream.of(List.of(Folders.STRUCTURES), WORLDGEN, List.of(LOOT_MODIFIERS)).flatMap(List::stream).toList();
 
     /** Added to the odds' key, as a changed loot modifier changes it. Test hook. */
     private static volatile String oddsSalt = "";
+    /** The {@link #WORLDGEN} files the running server opened with, or null before they're first read. */
+    private static volatile Opened opened;
     // For the debug log: what each source file hashed to last time, to say which ones changed.
     private static volatile Map<String, String> lastFiles = Map.of();
 
@@ -111,12 +115,22 @@ public final class CacheKeys {
         oddsSalt = salt;
     }
 
+    private record Opened(MinecraftServer server, String hash) {
+    }
+
+    /** Forgets what the server opened with, when it stops. */
+    static void stopped() {
+        opened = null;
+    }
+
     /**
      * A hash of the game and mod versions, every structure, pool, processor, template and loot
      * modifier file, in every mod and datapack, and Pack tools' changes to templates: what the
      * structure list's pictures and its saved first views are
-     * kept under, as a structure's picture can change with any of them. Null if the files couldn't be
-     * read. The loot index's scan is kept under {@link #scan} instead, structure by structure.
+     * kept under, as a structure's picture can change with any of them. While the files read only as a
+     * world opens are others than the server opened with, those are in it too: what's drawn then is still
+     * the old structures, which isn't what the same files give once the world is opened again. Null if the
+     * files couldn't be read. The loot index's scan is kept under {@link #scan} instead, structure by structure.
      */
     public static String fingerprint(MinecraftServer server) {
         return sources(server).fingerprint();
@@ -137,6 +151,13 @@ public final class CacheKeys {
             hashFiles(hasher, server.getResourceManager(), SOURCES, files);
             // Pack tools' changes, as read when the templates are, at the start and on each /reload.
             LootOverrides.hashPatches(hasher);
+            String worldgen = worldgen(files);
+            Opened first = opened;
+            if (first == null || first.server() != server) {
+                opened = new Opened(server, worldgen);
+            } else if (!first.hash().equals(worldgen)) {
+                hasher.putString("opened with " + first.hash(), StandardCharsets.UTF_8);
+            }
             if (JesLog.enabled()) {
                 logChanges(files);
             }
@@ -145,6 +166,17 @@ public final class CacheKeys {
             JesLog.debug("Couldn't fingerprint the loot index's sources, so it won't be saved", e);
             return new Sources(null, Map.of());
         }
+    }
+
+    private static String worldgen(Map<String, String> files) {
+        Hasher hasher = Hashing.sha256().newHasher();
+        new TreeMap<>(files).forEach((file, hash) -> {
+            String path = file.substring(file.indexOf(':') + 1);
+            if (WORLDGEN.stream().anyMatch(folder -> path.startsWith(folder + "/"))) {
+                hasher.putString(file + "|" + hash + "|", StandardCharsets.UTF_8);
+            }
+        });
+        return hasher.hash().toString();
     }
 
     /** A hasher with the format, the game's version and every mod's version in it. */

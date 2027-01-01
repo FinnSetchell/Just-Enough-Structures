@@ -250,16 +250,7 @@ public final class SavedLootTests {
         text(odds, RemovedItems.fingerprint());
         same(helper, "the kept chances", odds.hash().toString(), CacheKeys.odds(server));
 
-        Hasher fingerprint = Hashing.sha256().newHasher();
-        text(fingerprint, "11|" + game + "|");
-        mods.forEach((id, version) -> text(fingerprint, id + "@" + version + "|"));
-        files(server, fingerprint, Folders.STRUCTURES, "worldgen/structure", "worldgen/template_pool", "worldgen/processor_list", "loot_modifiers");
-        try {
-            LootOverrides.hashPatches(fingerprint);
-        } catch (IOException e) {
-            throw new AssertionError("couldn't read the template changes", e);
-        }
-        same(helper, "the first views", fingerprint.hash().toString(), CacheKeys.fingerprint(server));
+        same(helper, "the first views", firstViews(server), CacheKeys.fingerprint(server));
 
         Registry<Structure> structures = server.registryAccess().registryOrThrow(Registries.STRUCTURE);
         Registry<StructureTemplatePool> pools = server.registryAccess().registryOrThrow(Registries.TEMPLATE_POOL);
@@ -293,6 +284,25 @@ public final class SavedLootTests {
         JustEnoughStructures.LOGGER.info("In the test of what saved loot is kept under: scan {}, rolls {}, chances {}, first views {}, chest tables {}",
                 CacheKeys.scan(), CacheKeys.rolls(server), CacheKeys.odds(server), CacheKeys.fingerprint(server), tables.hash());
         helper.succeed();
+    }
+
+    /** What the first views are kept under in a world opened with the files as they are now. */
+    static String firstViews(MinecraftServer server) {
+        //? if >=1.21.11 {
+        /*String game = SharedConstants.getCurrentVersion().name();
+        *///?} else {
+        String game = SharedConstants.getCurrentVersion().getName();
+        //?}
+        Hasher fingerprint = Hashing.sha256().newHasher();
+        text(fingerprint, "11|" + game + "|");
+        new TreeMap<>(JustEnoughStructures.modVersions()).forEach((id, version) -> text(fingerprint, id + "@" + version + "|"));
+        files(server, fingerprint, Folders.STRUCTURES, "worldgen/structure", "worldgen/template_pool", "worldgen/processor_list", "loot_modifiers");
+        try {
+            LootOverrides.hashPatches(fingerprint);
+        } catch (IOException e) {
+            throw new AssertionError("couldn't read the template changes", e);
+        }
+        return fingerprint.hash().toString();
     }
 
     /**

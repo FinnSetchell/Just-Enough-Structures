@@ -9,6 +9,7 @@ import com.finndog.justenoughstructures.Regs;
 import com.finndog.justenoughstructures.WorldgenJson;
 import com.finndog.justenoughstructures.client.screen.JsonPaths;
 import com.finndog.justenoughstructures.overrides.JesPack;
+import com.finndog.justenoughstructures.server.CacheKeys;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
@@ -116,6 +117,7 @@ public final class WorldgenReloadTests {
             helper.assertTrue(reloading[0].isDone(), "still putting the files back");
             helper.assertTrue(failed[0] == null, String.valueOf(failed[0]));
             helper.assertTrue(voidHasOutposts(server) == voidBefore, "the biome tag wasn't put back");
+            helper.assertTrue(SavedLootTests.firstViews(server).equals(CacheKeys.fingerprint(server)), "with the files back as they were, previews are kept under another key");
         });
     }
 
@@ -135,6 +137,10 @@ public final class WorldgenReloadTests {
         JustEnoughStructures.LOGGER.info("Reload test: the biome tag had the void: {}, after /reload {}", voidBefore, voidAfter);
         if (voidBefore || !voidAfter) {
             wrong.append("biome tag: ").append(voidBefore).append(", ").append(voidAfter);
+        }
+        // What's drawn now is still the old structure, so it can't be kept as what the edited files give.
+        if (SavedLootTests.firstViews(server).equals(CacheKeys.fingerprint(server))) {
+            wrong.append("; previews made now are kept as those of the edited files");
         }
         return wrong.length() == 0 ? null : "before, after /reload, as opened: " + wrong;
     }
