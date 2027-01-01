@@ -4,9 +4,11 @@ import com.finndog.justenoughstructures.Ids;
 import com.finndog.justenoughstructures.JesLog;
 import com.finndog.justenoughstructures.JustEnoughStructures;
 import com.finndog.justenoughstructures.Nbt;
+import com.finndog.justenoughstructures.Regs;
 import com.finndog.justenoughstructures.capture.CaptureResult;
 import com.finndog.justenoughstructures.capture.LevelRandom;
 import com.finndog.justenoughstructures.capture.LoadedPieces;
+import com.finndog.justenoughstructures.capture.SandboxTerrain;
 import com.finndog.justenoughstructures.capture.SpawnerPools;
 import com.finndog.justenoughstructures.capture.StructureCapture;
 import com.finndog.justenoughstructures.capture.StructureSnapshot;
@@ -755,5 +757,87 @@ public final class CaptureTests {
         CaptureResult result = StructureCapture.capture(helper.getLevel().getServer(), Ids.of("justenoughstructures", "does_not_exist"), SEED);
         helper.assertFalse(result.succeeded(), "an unknown structure should not capture");
         helper.succeed();
+    }
+
+    /**
+     * A structure that hangs from the Nether's roof, like Better Nether's ghast hive and Moog's Nether
+     * Structures' hanging spire, is built under the high roof terrain. Stands in with the Nether fossil
+     * starting only where their code would (StartRules.underHighRoof).
+     */
+    public static void hangingStructuresFindTheNetherRoof(GameTestHelper helper) {
+        CaptureResult result = withRule(helper, "nether_fossil", StartRules::underHighRoof);
+        helper.assertTrue(result.succeeded(), "a structure hanging from the roof should capture, but: " + result.error() + " " + attempts(result));
+        helper.assertTrue(result.snapshot().terrain() == SandboxTerrain.NETHER_CAVERN, "it should hang under the high roof, but was on " + result.snapshot().terrain());
+        helper.succeed();
+    }
+
+    /** A structure that only starts in chunks on a grid, like Mine Cells' promenade wall, is found a chunk on it. */
+    public static void gridStructuresFindTheirChunks(GameTestHelper helper) {
+        CaptureResult result = withRule(helper, "igloo", StartRules::onMineCellsGrid);
+        helper.assertTrue(result.succeeded(), "a structure on a chunk grid should capture, but: " + result.error() + " " + attempts(result));
+        helper.succeed();
+    }
+
+    /** A structure that only starts on ground a little above the sea, like Kobolds' den, is built on a hill. */
+    public static void hillStructuresFindAHill(GameTestHelper helper) {
+        CaptureResult result = withRule(helper, "igloo", StartRules::onKoboldHills);
+        helper.assertTrue(result.succeeded(), "a structure that starts on hills should capture, but: " + result.error() + " " + attempts(result));
+        int ground = result.snapshot().terrain().surface() - 1;
+        helper.assertTrue(ground > 64 && ground < 86, "it should be on a hill, but its ground was at y " + ground);
+        helper.succeed();
+    }
+
+    /** A structure whose code never lets it start without looking at anything, as one its mod turned off, says it may be turned off. */
+    public static void turnedOffStructuresSaySo(GameTestHelper helper) {
+        CaptureResult result = withRule(helper, "igloo", StartRules::never);
+        helper.assertFalse(result.succeeded(), "a structure that never starts shouldn't capture");
+        helper.assertTrue(key(result).equals("screen.justenoughstructures.error.never_starts"), "it should say it may be turned off, but said " + key(result));
+        // One that looks at the ground before refusing found none it liked, and says that.
+        CaptureResult looked = withRule(helper, "nether_fossil", StartRules::noGroundLiked);
+        helper.assertTrue(key(looked).equals("screen.justenoughstructures.error.nowhere_to_generate"),
+                "one that looked at the ground should say it found nowhere, but said " + key(looked));
+        helper.succeed();
+    }
+
+    /** A structure whose templates are missing, like Ad Astra's venus bullet, names them: one made of pools, and one made of templates its code picks. */
+    public static void missingTemplatesAreNamed(GameTestHelper helper) {
+        namesItsMissingTemplate(helper, "pillager_outpost", "minecraft:pillager_outpost/base_plate");
+        namesItsMissingTemplate(helper, "shipwreck", "minecraft:shipwreck/");
+        helper.succeed();
+    }
+
+    private static void namesItsMissingTemplate(GameTestHelper helper, String structure, String template) {
+        ResourceLocation id = Ids.of("minecraft", structure);
+        CaptureResult result = MissingTemplates.with("minecraft:" + structure + "/", () -> StructureCapture.capture(helper.getLevel().getServer(), id, SEED));
+        helper.assertFalse(result.succeeded(), "a structure with no templates shouldn't capture");
+        // Read from the message's argument: a server without JES's language file gives only the key as text.
+        String named = result.reason() != null && result.reason().getContents() instanceof TranslatableContents t && t.getArgs().length > 0
+                ? String.valueOf(t.getArgs()[0]) : "";
+        helper.assertTrue(key(result).equals("screen.justenoughstructures.error.missing_template")
+                        && named.contains(template),
+                structure + " should name its missing template, but said " + key(result) + ": " + named);
+    }
+
+    /**
+     * A superflat world has no biome layout of its own, so biome edges are looked for in the usual
+     * Overworld one, which JES makes. Biolith fails on a biome source that no dimension was made with
+     * (BiomeTies); a structure should still go through every place and say why it found none.
+     */
+    public static void madeUpLayoutsWorkWithBiomeMods(GameTestHelper helper) {
+        CaptureResult result = BiomeTies.with(() -> withRule(helper, "igloo", StartRules::never));
+        helper.assertTrue(key(result).equals("screen.justenoughstructures.error.never_starts"),
+                "it should say it never starts, but said " + key(result) + ": " + result.error() + " " + attempts(result));
+        helper.succeed();
+    }
+
+    private static CaptureResult withRule(GameTestHelper helper, String name, StartRules.Rule rule) {
+        MinecraftServer server = helper.getLevel().getServer();
+        ResourceLocation id = Ids.of("minecraft", name);
+        Structure structure = Regs.value(server.registryAccess().registryOrThrow(Registries.STRUCTURE), id);
+        return StartRules.with(structure, rule, () -> StructureCapture.capture(server, id, SEED));
+    }
+
+    private static String key(CaptureResult result) {
+        return result.reason() != null && result.reason().getContents() instanceof TranslatableContents t ? t.getKey() : String.valueOf(result.reason());
     }
 }

@@ -1,10 +1,13 @@
 package com.finndog.justenoughstructures.gametest;
 
 import com.finndog.justenoughstructures.Ids;
+import com.finndog.justenoughstructures.client.FoundIn;
+import com.finndog.justenoughstructures.client.screen.OddsList;
 import com.finndog.justenoughstructures.compat.foundin.FoundInRecipe;
 import com.finndog.justenoughstructures.loot.LootIndex;
 import com.finndog.justenoughstructures.loot.LootOdds;
 import com.finndog.justenoughstructures.loot.StructureScan;
+import com.finndog.justenoughstructures.server.IndexRolls;
 import com.finndog.justenoughstructures.server.LootIndexStore;
 import com.lootintegrations.loot.GlobalLootModifierIntegration;
 import com.lootintegrations.loot.LootModifierManager;
@@ -42,6 +45,8 @@ public final class NeverRolledTests {
     private static final ResourceLocation INTEGRATED = Ids.of("justenoughstructures_gametest", "chests/integrated_chest");
     /** An eye of ender 30% of the time, as End Remastered adds its eyes to vanilla chests. */
     private static final ResourceLocation SOURCE = Ids.of("justenoughstructures_gametest", "chests/integrated_source");
+    /** 5,000 sticks, which makes it slow to roll, and an eye of ender that a chance of nothing keeps out of every roll. */
+    private static final ResourceLocation SLOW = Ids.of("justenoughstructures_gametest", "chests/slow_to_roll");
     private static final ResourceLocation EYE = Ids.parse("ender_eye");
     private static final ResourceLocation STICK = Ids.parse("stick");
     private static final ResourceLocation DIAMOND = Ids.parse("diamond");
@@ -99,28 +104,77 @@ public final class NeverRolledTests {
     }
 
     /**
-     * Odds from a player's full 2,000 rolls or more that give an item more than 0.1% of the time keep it;
-     * at 0.1% itself, under it or never, it's taken out. Odds from fewer rolls, as a table slow to roll
-     * gets, take nothing out, as an item near 1% can miss all of them. Nor do odds none of whose rolls
-     * worked, as they say nothing about the table.
+     * A table so slow to roll that its share of the server's time ends before its 2,000 rolls do is
+     * judged like any other: the eye its rolls never give is taken out. Prominence II has hundreds of
+     * these, and Found in listed every rare item of each. The slowest, 279 rolls in three seconds on a
+     * busy computer, still gets the 1,000 rolls that don't miss an item of 1%, and no more.
+     */
+    public static void indexLeavesOutRareLootOfSlowTables(GameTestHelper helper) {
+        long thousandRolls = 3_000_000_000L / 279 * 1000;
+        helper.assertTrue(IndexRolls.limit(999) > thousandRolls, "a slow table is stopped before its 1,000 rolls, after " + IndexRolls.limit(999) + " ns");
+        helper.assertTrue(IndexRolls.limit(1000) < thousandRolls, "a slow table is rolled on past its 1,000 rolls, for " + IndexRolls.limit(1000) + " ns");
+        MinecraftServer server = helper.getLevel().getServer();
+        StructureScan scan = StructureScan.of(Map.of(STRUCTURE, Set.of(SLOW)), Map.of(), Map.of(), Set.of(), Map.of(), Map.of(), "", Map.of());
+        helper.assertTrue(LootIndex.of(server, scan).itemsByTable().getOrDefault(SLOW, Set.of()).equals(Set.of(EYE, STICK)),
+                "reading " + SLOW + " doesn't list its eye and stick, so this test shows nothing");
+        AtomicReference<LootIndexStore.Rolls> done = new AtomicReference<>();
+        LootIndexStore.rollAsTheIndexDoes(server, scan, done::set);
+        helper.succeedWhen(() -> {
+            helper.assertTrue(done.get() != null, "the slow table hasn't been rolled yet");
+            Set<ResourceLocation> listed = done.get().index().itemsByTable().getOrDefault(SLOW, Set.of());
+            helper.assertTrue(listed.equals(Set.of(STICK)), "after its rolls " + SLOW + " is listed as giving " + listed + ", not only the stick");
+        });
+    }
+
+    /**
+     * Odds that give an item more than 0.1% of the time keep it; at 0.1% itself, under it or never,
+     * it's taken out, also where the rolls were cut short. Odds from only a few rolls take nothing out,
+     * as they miss items that come often, nor do odds none of whose rolls worked.
      */
     public static void onlyRollsThatWorkedTakeItemsOut(GameTestHelper helper) {
         Set<ResourceLocation> read = Set.of(EYE, STICK);
-        LootOdds more = odds(2000, 3);
-        helper.assertTrue(LootIndex.tooRare(read, more).isEmpty(), "an eye 3 times in 2,000 is taken out: " + LootIndex.tooRare(read, more));
-        // 0.1% exactly, as 2 in 2,000, under it, and never.
-        for (LootOdds rare : List.of(odds(2000, 2), odds(5000, 1), odds(2000, 0))) {
+        for (LootOdds more : List.of(odds(2000, 3), odds(1000, 2), odds(360, 1))) {
+            helper.assertTrue(LootIndex.tooRare(read, more).isEmpty(),
+                    "an eye " + hits(more) + " times in " + more.rolls() + " is taken out: " + LootIndex.tooRare(read, more));
+        }
+        // 0.1% exactly, as 2 in 2,000, under it, and never, in full rolls and in rolls cut short.
+        for (LootOdds rare : List.of(odds(2000, 2), odds(5000, 1), odds(2000, 0), odds(1000, 1), odds(1999, 0), odds(360, 0))) {
             helper.assertTrue(LootIndex.tooRare(read, rare).equals(Set.of(EYE)),
                     "an eye " + hits(rare) + " times in " + rare.rolls() + " takes out " + LootIndex.tooRare(read, rare));
         }
-        // Rolls cut short, as Loot Integrations' tables are at about 360: never, and 0.1% exactly.
-        for (LootOdds cutShort : List.of(odds(360, 0), odds(1999, 0), odds(1000, 1))) {
-            helper.assertTrue(LootIndex.tooRare(read, cutShort).isEmpty(),
-                    "an eye " + hits(cutShort) + " times in only " + cutShort.rolls() + " rolls takes out " + LootIndex.tooRare(read, cutShort));
-        }
+        LootOdds few = odds(LootOdds.ENOUGH_ROLLS - 1, 0);
+        helper.assertTrue(LootIndex.tooRare(read, few).isEmpty(), "only " + few.rolls() + " rolls take out " + LootIndex.tooRare(read, few));
         LootOdds failed = new LootOdds(NEVER, 0, 0, List.of(), 500);
         helper.assertTrue(failed.unrollable() && LootIndex.tooRare(read, failed).isEmpty(),
                 "rolls that all failed take out " + LootIndex.tooRare(read, failed));
+        helper.succeed();
+    }
+
+    /**
+     * The odds a screen gets leave out what comes at 0.1% or less, so no list shows it, and Found in's
+     * list leaves out a structure whose chests give the item that rarely, once all their odds are in.
+     */
+    public static void screensNeverGetRareLoot(GameTestHelper helper) {
+        LootOdds rare = odds(2000, 2);
+        LootOdds more = odds(2000, 3);
+        helper.assertTrue(rare.shown().rows().size() == 1 && rare.shown().rows().get(0).example().is(Items.STICK),
+                "a screen gets " + rare.shown().rows().size() + " rows of a stick and an eye at 0.1%");
+        helper.assertTrue(more.shown().rows().size() == 2, "a screen gets " + more.shown().rows().size() + " rows of a stick and an eye at 0.15%");
+        helper.assertTrue(rare.shown().rolls() == 2000 && rare.shown().tableId().equals(NEVER), "leaving out the eye changed the rest: " + rare.shown());
+        // Nothing left to list isn't the same as giving nothing.
+        LootOdds onlyRare = new LootOdds(NEVER, 2000, 0, List.of(rare.rows().get(1)));
+        String text = OddsList.noItems(onlyRare.shown()).getContents().toString();
+        helper.assertTrue(text.contains("only_rare_loot"), "a table of only rare loot reads " + text);
+
+        Set<ResourceLocation> both = Set.of(NEVER, RARE);
+        helper.assertTrue(FoundIn.tooRare(Items.ENDER_EYE, both, table -> rare), "a structure with the eye at 0.1% in both its chests stays in the list");
+        helper.assertTrue(!FoundIn.tooRare(Items.ENDER_EYE, both, table -> table.equals(RARE) ? more : rare),
+                "a structure with the eye at 0.15% in one of its chests is left out");
+        helper.assertTrue(!FoundIn.tooRare(Items.ENDER_EYE, both, table -> table.equals(RARE) ? null : rare),
+                "a structure is left out before all its chests' odds are in");
+        LootOdds failed = new LootOdds(RARE, 0, 0, List.of(), 500);
+        helper.assertTrue(!FoundIn.tooRare(Items.ENDER_EYE, both, table -> table.equals(RARE) ? failed : rare),
+                "a structure is left out though one of its chests couldn't be rolled");
         helper.succeed();
     }
 

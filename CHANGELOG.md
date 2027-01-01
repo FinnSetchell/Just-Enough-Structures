@@ -1,6 +1,6 @@
 # Changelog
 
-## [1.4.2]
+## [1.4.2] - 2027-01-01
 
 ### Added
 - Edit a structure's files in the game (experimental, you may run into bugs): press Edit files in Pack tools to change its biomes, how often it generates, its pieces and its processors, as a form, as text or on a map
@@ -9,12 +9,16 @@
 ### Changed
 - Edit plots no longer change a structure by themselves, such as its chests, rails and redstone
 - A shorter message when you enter the edit dimension
+- Loot that almost never comes up (0.1% or less) is no longer listed
 
 ### Fixed
+- Many structures that never showed a preview now do, such as kobold dens
+- Crash after previews failed to draw on 26.2 and newer
 - Crash on start with newer NeoForge 26.4
 - Crash when opening Found in structures in REI on 26.1.2 and newer
 - Esc going back and forth between REI and a structure
 - The chest button not working on REI's recipe screen on 26.1.2 and newer
+- Clicking inside a loot editor field no longer undoes what you were typing
 
 ## [1.4.1] - 2026-12-19
 

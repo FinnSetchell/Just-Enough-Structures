@@ -21,12 +21,10 @@ import me.shedaniel.rei.api.client.gui.widgets.Widgets;
 import me.shedaniel.rei.api.client.registry.display.DisplayCategory;
 import me.shedaniel.rei.api.common.category.CategoryIdentifier;
 import me.shedaniel.rei.api.common.util.EntryStacks;
-import me.shedaniel.rei.impl.client.REIRuntimeImpl;
 //? if <26.1 {
 import net.minecraft.client.gui.GuiGraphics;
 //?}
 import net.minecraft.client.gui.components.events.GuiEventListener;
-import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 //? if >=1.21.11 {
 /*import net.minecraft.client.input.MouseButtonEvent;
@@ -125,15 +123,9 @@ final class FoundInReiCategory implements DisplayCategory<FoundInDisplay> {
             return button == InputConstants.MOUSE_BUTTON_LEFT && containsMouse(mouseX, mouseY) && open(recipe);
         }
 
-        /**
-         * Opens the row's structure in the browser. REI's recipe screen goes back to the last screen
-         * that opened that isn't REI's own, which the browser becomes, so Back would go round between
-         * the two; closing the browser gives REI back the screen it went back to before. REI's API can
-         * only read that screen, so it's set through REI's runtime, the same in REI 12 to 26.
-         */
+        /** Opens the row's structure in the browser. */
         private static boolean open(FoundInRecipe recipe) {
-            Screen back = REIRuntime.getInstance().getPreviousScreen();
-            return FoundInRow.open(recipe, () -> REIRuntimeImpl.getInstance().setPreviousScreen(back));
+            return FoundInRow.open(recipe, JesReiPlugin.keepWhereBackGoes());
         }
 
         @Override

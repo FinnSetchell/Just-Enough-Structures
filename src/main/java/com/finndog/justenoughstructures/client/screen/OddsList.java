@@ -52,9 +52,10 @@ public final class OddsList {
         return Math.max(0, rows * (ROW + 1) - 1);
     }
 
-    /** What shows for odds with no items: that the table never gives anything, or that none of its rolls worked. */
+    /** What shows for odds with no items: that the table never gives anything, only loot too rare to show, or that none of its rolls worked. */
     public static Component noItems(LootOdds odds) {
-        return Component.translatable(odds.unrollable() ? "screen.justenoughstructures.cant_roll" : "screen.justenoughstructures.always_empty");
+        return Component.translatable(odds.unrollable() ? "screen.justenoughstructures.cant_roll"
+                : odds.emptyRolls() < odds.rolls() ? "screen.justenoughstructures.only_rare_loot" : "screen.justenoughstructures.always_empty");
     }
 
     /** A table's rows, most likely first, or rarest first. */

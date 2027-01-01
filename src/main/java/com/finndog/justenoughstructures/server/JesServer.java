@@ -497,6 +497,22 @@ public final class JesServer {
     }
 
     /**
+     * Keeps odds rolled for a player who asked for them. The loot index goes by what {@link OddsStore}
+     * keeps, and would leave out every item a slow table's few rolls missed. So odds of fewer rolls than
+     * it would make itself only answer the next players, until it has rolled the table.
+     */
+    public static void keepPlayersOdds(MinecraftServer server, LootOdds odds, boolean loaded) {
+        if (!odds.workedOut() && odds.rolls() + odds.failedRolls() < IndexRolls.LEAST_ROLLS) {
+            ODDS_CACHE.putIfAbsent(odds.tableId(), odds);
+            return;
+        }
+        ODDS_CACHE.put(odds.tableId(), odds);
+        if (loaded) {
+            OddsStore.keep(server, odds, true);
+        }
+    }
+
+    /**
      * Hands {@code reply} the odds of a table that exists, rolled once and kept until a reload, with
      * the chances worked out from the table where the rolls fit it ({@link LootMath#withWorkedOutChances}).
      * {@code loot} is handed in so that a test's needn't be a loaded table. Server thread only.
@@ -537,10 +553,7 @@ public final class JesServer {
             if (ROLLING.get(table) == these) {
                 ROLLING.remove(table);
                 if (keep) {
-                    ODDS_CACHE.put(table, odds);
-                    if (loaded) {
-                        OddsStore.keep(server, odds, true);
-                    }
+                    keepPlayersOdds(server, odds, loaded);
                 }
             }
             these.forEach(waiter -> waiter.accept(odds));

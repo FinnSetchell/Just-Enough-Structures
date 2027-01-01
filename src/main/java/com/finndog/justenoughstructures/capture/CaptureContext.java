@@ -1,6 +1,7 @@
 package com.finndog.justenoughstructures.capture;
 
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.Set;
 import java.util.function.BooleanSupplier;
 import net.minecraft.resources.ResourceLocation;
@@ -24,6 +25,12 @@ final class CaptureContext {
     final EditLayout[] forEdit;
     /** Templates that couldn't be loaded during the capture. Null in a test sandbox. */
     final Set<ResourceLocation> notLoaded;
+    /** Templates with no file that the pieces of a start that placed nothing were made from. */
+    final Set<ResourceLocation> missing = new LinkedHashSet<>();
+    /** Whether a start was found anywhere, and how often structure code looking for one read the terrain or a biome. */
+    boolean started;
+    private boolean finding;
+    private int reads;
     /** The time limit per call into structure code, and when the current call started. */
     private final long step;
     private long since = System.nanoTime();
@@ -57,6 +64,23 @@ final class CaptureContext {
     /** The capture or test sandbox on this thread, or null. */
     static CaptureContext current() {
         return CURRENT.get();
+    }
+
+    /** Marks structure code as looking for a start, or done looking. */
+    void finding(boolean on) {
+        finding = on;
+    }
+
+    /** Counts structure code reading the terrain or a biome, if it's looking for a start. */
+    void read() {
+        if (finding) {
+            reads++;
+        }
+    }
+
+    /** Whether structure code never found a start, nor read anything while it looked: it refused before looking. */
+    boolean refusedUnseen() {
+        return !started && reads == 0;
     }
 
     /** Starts the time limit for the next call into structure code. */

@@ -1176,6 +1176,10 @@ public final class EditPlaceTests {
         int[] reloadsBefore = {0};
         List<CompletableFuture<Void>> reloads = new ArrayList<>();
         Runnable putAway = () -> {
+            if (failed[0] != null) {
+                // The game's summary of a failed test leaves out the reason on some versions.
+                com.finndog.justenoughstructures.JustEnoughStructures.LOGGER.info("In the test of saved mobs: {}", failed[0]);
+            }
             EditSessions.leave(player);
             LootOverrides.setFolder(null);
             BlockPatches.load();
@@ -1212,6 +1216,8 @@ public final class EditPlaceTests {
                         putAway.run();
                         helper.fail(failed[0]);
                     }
+                    // The game only finds a mob once its chunk is far enough loaded, which can be just after the structure is placed.
+                    helper.assertTrue(level.isPositionEntityTicking(floor), "the chunk of the mob's floor isn't ticking yet");
                     int unsavedBefore = placed.unsaved(level, false);
                     Zombie zombie = new Zombie(level);
                     zombie.setPos(floor.getX() + 0.5, floor.getY() + 1, floor.getZ() + 0.5);

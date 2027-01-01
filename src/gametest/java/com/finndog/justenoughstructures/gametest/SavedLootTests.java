@@ -221,9 +221,9 @@ public final class SavedLootTests {
 
     /**
      * What the scan, its rolls, the kept chances and the saved first views are kept under is what it
-     * was before 1.4.0, but for the scan's format in the scan and first views, 10 since rare loot is
-     * kept with the rolls, and the kept chances' format, 4 since Loot Integrations rolls afresh in JES's
-     * rolls, and so is the hash of each template pool, processor list, structure and template.
+     * was before 1.4.0, but for the scan's format in the scan and first views, 11 since loot too rare to
+     * show is left out of slow tables too, and the kept chances' format, 5 since those get more rolls,
+     * and so is the hash of each template pool, processor list, structure and template.
      */
     public static void savedLootIsKeptUnderTheSameKeys(GameTestHelper helper) {
         MinecraftServer server = helper.getLevel().getServer();
@@ -234,7 +234,7 @@ public final class SavedLootTests {
         //?}
         Map<String, String> mods = new TreeMap<>(JustEnoughStructures.modVersions());
 
-        StringBuilder pack = new StringBuilder("10|" + game + "|" + mods.get("justenoughstructures") + "|");
+        StringBuilder pack = new StringBuilder("11|" + game + "|" + mods.get("justenoughstructures") + "|");
         mods.keySet().forEach(mod -> pack.append(mod).append('|'));
         same(helper, "the scan", Hashing.sha256().hashString(pack, StandardCharsets.UTF_8).toString(), CacheKeys.scan());
 
@@ -244,14 +244,14 @@ public final class SavedLootTests {
         same(helper, "the scan's rolls", rolls.hash().toString(), CacheKeys.rolls(server));
 
         Hasher odds = Hashing.sha256().newHasher();
-        text(odds, "4|" + game + "|");
+        text(odds, "5|" + game + "|");
         mods.forEach((id, version) -> text(odds, id + "@" + version + "|"));
         files(server, odds, "loot_modifiers", "loot");
         text(odds, RemovedItems.fingerprint());
         same(helper, "the kept chances", odds.hash().toString(), CacheKeys.odds(server));
 
         Hasher fingerprint = Hashing.sha256().newHasher();
-        text(fingerprint, "10|" + game + "|");
+        text(fingerprint, "11|" + game + "|");
         mods.forEach((id, version) -> text(fingerprint, id + "@" + version + "|"));
         files(server, fingerprint, Folders.STRUCTURES, "worldgen/structure", "worldgen/template_pool", "worldgen/processor_list", "loot_modifiers");
         try {

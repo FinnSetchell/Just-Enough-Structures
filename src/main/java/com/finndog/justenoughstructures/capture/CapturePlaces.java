@@ -28,6 +28,7 @@ import net.minecraft.world.level.biome.FixedBiomeSource;
 import net.minecraft.world.level.biome.MultiNoiseBiomeSource;
 import net.minecraft.world.level.biome.MultiNoiseBiomeSourceParameterList;
 import net.minecraft.world.level.biome.MultiNoiseBiomeSourceParameterLists;
+import net.minecraft.world.level.dimension.LevelStem;
 import net.minecraft.world.level.levelgen.NoiseBasedChunkGenerator;
 import net.minecraft.world.level.levelgen.NoiseGeneratorSettings;
 import net.minecraft.world.level.levelgen.RandomState;
@@ -47,6 +48,9 @@ final class CapturePlaces {
     private static final int EDGE_SPOTS = 24;
     private static final int EDGE_RINGS = 48;
     private static final int EDGE_STEP = 2;
+    /** Chunks apart, and how far out, on the grid of chunks tried for structures that only start in some. */
+    private static final int GRID_STEP = 8;
+    private static final int GRID_SIZE = 64;
     /** Climates made for worlds that have none, by dimension, and the server they belong to. */
     private static final Map<ResourceKey<Level>, RandomState> CLIMATES = new HashMap<>();
     private static WeakReference<MinecraftServer> climatesFor = new WeakReference<>(null);
@@ -86,7 +90,8 @@ final class CapturePlaces {
     /**
      * Where else to try a structure, most likely first: its other biomes on its likeliest ground, high
      * ground in its land biomes, mountains first, other seeds at other spots, a cave under its
-     * likeliest ground, and then the same on the rest of its terrains.
+     * likeliest ground, a hill for land or under a high roof for the Nether, and then the same on the
+     * rest of its terrains.
      */
     static List<Place> otherPlaces(Structure structure, List<SandboxTerrain> terrains, long seed, Registry<Biome> biomes,
                                            ServerLevel dimension) {
@@ -105,11 +110,38 @@ final class CapturePlaces {
             out.add(new Place(cave, null, START_CHUNK, seed, dimension));
             addSpots(out, cave, seed, dimension);
         }
+        if (first.kind() == SandboxTerrain.NETHER) {
+            // After the low cave, so a structure that builds there now still does.
+            out.add(new Place(SandboxTerrain.NETHER_CAVERN, null, START_CHUNK, seed, dimension));
+            addSpots(out, SandboxTerrain.NETHER_CAVERN, seed, dimension);
+        }
+        if (first.kind() == SandboxTerrain.LAND) {
+            // After the rest of its land, so a structure that builds there now still does.
+            out.add(new Place(SandboxTerrain.HILL, null, START_CHUNK, seed, dimension));
+            addSpots(out, SandboxTerrain.HILL, seed, dimension);
+        }
         for (SandboxTerrain terrain : terrains.subList(1, terrains.size())) {
             addBiomes(out, structure, terrain, seed, biomes, dimension);
         }
         for (SandboxTerrain terrain : terrains.subList(1, terrains.size())) {
             addSpots(out, terrain, seed, dimension);
+        }
+        return out;
+    }
+
+    /**
+     * Chunks on a grid every 8 chunks, 64 across, for structures that only start in some chunks and
+     * pick their own spots, like Mine Cells' prison, which wants chunk x and z each 8 more than a
+     * multiple of 16. Chunk 0, 0 has been tried already.
+     */
+    static List<Place> gridPlaces(SandboxTerrain terrain, long seed, ServerLevel dimension) {
+        List<Place> out = new ArrayList<>();
+        for (int x = 0; x < GRID_SIZE; x += GRID_STEP) {
+            for (int z = 0; z < GRID_SIZE; z += GRID_STEP) {
+                if (x != 0 || z != 0) {
+                    out.add(new Place(terrain, null, new ChunkPos(x, z), seed, dimension));
+                }
+            }
         }
         return out;
     }
@@ -195,8 +227,15 @@ final class CapturePlaces {
         if (preset == null) {
             return null;
         }
-        return MultiNoiseBiomeSource.createFromPreset(Regs.holderOrThrow(
+        BiomeSource layout = MultiNoiseBiomeSource.createFromPreset(Regs.holderOrThrow(
                 server.registryAccess().registryOrThrow(Registries.MULTI_NOISE_BIOME_SOURCE_PARAMETER_LIST), preset));
+        // A world's biome source reaches it through its dimension's stem, where mods that change biome
+        // layouts set the source up (Biolith ties it to its dimension type there, and fails without).
+        // So this one gets a stem too, as if the dimension were generated from noise.
+        ResourceKey<NoiseGeneratorSettings> settings = level.dimension() == Level.NETHER ? NoiseGeneratorSettings.NETHER : NoiseGeneratorSettings.OVERWORLD;
+        new LevelStem(level.dimensionTypeRegistration(), new NoiseBasedChunkGenerator(layout,
+                Regs.holderOrThrow(server.registryAccess().registryOrThrow(Registries.NOISE_SETTINGS), settings)));
+        return layout;
     }
 
     /** The biome at a spot in quarter-chunk units. */

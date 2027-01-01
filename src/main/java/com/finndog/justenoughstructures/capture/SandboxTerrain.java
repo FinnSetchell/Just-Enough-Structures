@@ -34,7 +34,14 @@ public enum SandboxTerrain {
      */
     CAVE(63, 64),
     /** Netherrack with a cave inside it, for structures that look for a floor under a roof, like Formations Nether's. */
-    NETHER_CAVE(32, 41);
+    NETHER_CAVE(32, 41),
+    /**
+     * Netherrack with a high roof over it, as the Nether has, for structures that hang from the roof,
+     * like Better Nether's ghast hive and Moog's Nether Structures' hanging spire.
+     */
+    NETHER_CAVERN(32, 41),
+    /** Land a little above the sea, for structures that only start on ground between flat land and a peak, like Kobolds' den. */
+    HILL(63, 76);
 
     /** The air of {@link #CAVE}'s two caves, from each floor to its roof. */
     private static final int CAVE_BOTTOM = -15;
@@ -44,6 +51,9 @@ public enum SandboxTerrain {
     /** The air of {@link #NETHER_CAVE}, low enough for a roof over all but the tallest structures. */
     private static final int NETHER_CAVE_BOTTOM = 8;
     private static final int NETHER_CAVE_TOP = 18;
+    /** The roof of {@link #NETHER_CAVERN}, with room under it for a structure as tall as the open Nether has. */
+    private static final int NETHER_ROOF_BOTTOM = 119;
+    private static final int NETHER_ROOF_TOP = 127;
 
     private final int seaLevel;
     private final int surface;
@@ -67,17 +77,17 @@ public enum SandboxTerrain {
         return switch (this) {
             case SHALLOW_OCEAN, DEEP_OCEAN -> OCEAN;
             case LAVA_SEA -> NETHER;
-            case HIGH_LAND, CAVE -> LAND;
-            case NETHER_CAVE -> NETHER;
+            case HIGH_LAND, HILL, CAVE -> LAND;
+            case NETHER_CAVE, NETHER_CAVERN -> NETHER;
             default -> this;
         };
     }
 
     public BlockState stateAt(int y) {
         return switch (this) {
-            case LAND -> y <= 59 ? Blocks.STONE.defaultBlockState()
-                    : y <= 62 ? Blocks.DIRT.defaultBlockState()
-                    : y == 63 ? Blocks.GRASS_BLOCK.defaultBlockState()
+            case LAND, HILL, HIGH_LAND -> y <= surface - 5 ? Blocks.STONE.defaultBlockState()
+                    : y <= surface - 2 ? Blocks.DIRT.defaultBlockState()
+                    : y == surface - 1 ? Blocks.GRASS_BLOCK.defaultBlockState()
                     : Blocks.AIR.defaultBlockState();
             case OCEAN, SHALLOW_OCEAN, DEEP_OCEAN -> y <= surface - 4 ? Blocks.STONE.defaultBlockState()
                     : y < surface ? Blocks.SAND.defaultBlockState()
@@ -90,13 +100,10 @@ public enum SandboxTerrain {
                     : Blocks.AIR.defaultBlockState();
             case END -> y >= 0 && y <= 64 ? Blocks.END_STONE.defaultBlockState() : Blocks.AIR.defaultBlockState();
             case VOID -> Blocks.AIR.defaultBlockState();
-            case HIGH_LAND -> y <= 145 ? Blocks.STONE.defaultBlockState()
-                    : y <= 148 ? Blocks.DIRT.defaultBlockState()
-                    : y == 149 ? Blocks.GRASS_BLOCK.defaultBlockState()
-                    : Blocks.AIR.defaultBlockState();
             case CAVE -> y >= CAVE_BOTTOM && y <= CAVE_TOP || y >= HIGH_CAVE_BOTTOM && y <= HIGH_CAVE_TOP
                     ? Blocks.AIR.defaultBlockState() : LAND.stateAt(y);
             case NETHER_CAVE -> y >= NETHER_CAVE_BOTTOM && y <= NETHER_CAVE_TOP ? Blocks.AIR.defaultBlockState() : NETHER.stateAt(y);
+            case NETHER_CAVERN -> y >= NETHER_ROOF_BOTTOM && y <= NETHER_ROOF_TOP ? Blocks.NETHERRACK.defaultBlockState() : NETHER.stateAt(y);
         };
     }
 }

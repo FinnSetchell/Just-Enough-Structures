@@ -728,11 +728,19 @@ public final class StructureViewport implements AutoCloseable {
             RenderFailures.rethrowIfFatal(e);
             // A part failed while drawing. Start a new queue, so what it left in the old one is dropped.
             nodes = new SubmitNodeStorage();
-            // Drop the half-written vertex first, or closing the frame could fail on it and leave it open.
-            dropSpoiltVertex(features);
-            endFrame(features);
+            dropFailedFrame(features);
             RenderFailures.failed("Drawing block entities and mobs", "a preview", e);
         }
+    }
+
+    /^*
+     * Lets go of what a preview's frame that failed left in the game's feature drawing, so the world
+     * can be drawn again. Public for the scripted checks.
+     ^/
+    public static void dropFailedFrame(FeatureRenderDispatcher features) {
+        // Drop the half-written vertex first, or closing the frame could fail on it and leave it open.
+        dropSpoiltVertex(features);
+        endFrame(features);
     }
 
     // The feature dispatcher's staged vertex buffer, which it keeps between frames. A renderer that
@@ -757,24 +765,25 @@ public final class StructureViewport implements AutoCloseable {
 
     /^*
      * Resets the staged vertex buffer after a preview's frame failed. Nothing in it was going to be
-     * drawn, and it may end partway through a vertex. The memory it wrote is released too, or it would
-     * be drawn with the next batch.
+     * drawn, and it may end partway through a vertex. All the memory the frame wrote is let go of:
+     * the parts finished before the failure were never uploaded, which is what lets go of them
+     * otherwise, and the game only writes from the top again once every part is let go of. Kept,
+     * they would make it grow with every frame until the game crashed. The draws that pointed at
+     * them are dropped too, as closing the frame may not get that far.
      ^/
     private static void dropSpoiltVertex(FeatureRenderDispatcher features) {
         if (STAGED == null || STAGED_BUILDER == null || STAGED_DRAW == null || STAGED_MEMORY == null) {
             return;
         }
         try {
-            Object staged = STAGED.get(features);
-            if (STAGED_BUILDER.get(staged) == null) {
-                return;
-            }
+            net.minecraft.client.renderer.StagedVertexBuffer staged = (net.minecraft.client.renderer.StagedVertexBuffer) STAGED.get(features);
             STAGED_BUILDER.set(staged, null);
             STAGED_DRAW.set(staged, null);
-            com.mojang.blaze3d.vertex.ByteBufferBuilder.Result left = ((com.mojang.blaze3d.vertex.ByteBufferBuilder) STAGED_MEMORY.get(staged)).build();
-            if (left != null) {
-                left.close();
-            }
+            com.mojang.blaze3d.vertex.ByteBufferBuilder memory = (com.mojang.blaze3d.vertex.ByteBufferBuilder) STAGED_MEMORY.get(staged);
+            // A half-written part is made into one first, as discarding lets go only of finished parts.
+            memory.build();
+            memory.discard();
+            staged.endDraw();
         } catch (ReflectiveOperationException | RuntimeException e) {
             JesLog.warnOnce("staged-vertices-drop", "Couldn't let go of what a failed renderer left in the game's feature drawing: {}", e.toString());
         }

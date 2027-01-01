@@ -79,6 +79,21 @@ final class EditorScenario {
                 .then(click())
                 .then(pause(30))
                 .then(shoot("e03b_function_added"))
+                // A click in the field being typed in moves the cursor, and what was typed stays.
+                .then(moveTo(() -> field(mc, "pools.0.entries.1.weight"), 8))
+                .then(click())
+                .then(type("12", 2))
+                .then(click())
+                .then(type("3", 2))
+                .then(pressKey(InputConstants.KEY_RETURN))
+                .then(pause(5))
+                .then(run(() -> {
+                    String weight = String.valueOf(JsonParser.parseString(editor(mc).draftText()).getAsJsonObject().getAsJsonArray("pools").get(0).getAsJsonObject()
+                            .getAsJsonArray("entries").get(1).getAsJsonObject().get("weight"));
+                    if (!weight.equals("123")) {
+                        throw new IllegalStateException("Typing 12, clicking in the field and typing 3 made the weight " + weight);
+                    }
+                }))
                 // Typing a weight into its field, and making the new function's count a range.
                 .then(moveTo(() -> field(mc, "pools.0.entries.1.weight"), 8))
                 .then(click())

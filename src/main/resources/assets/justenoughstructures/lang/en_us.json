@@ -131,6 +131,8 @@
   "screen.justenoughstructures.terrain.high_land": "High ground",
   "screen.justenoughstructures.terrain.cave": "Cave",
   "screen.justenoughstructures.terrain.nether_cave": "Cave in netherrack",
+  "screen.justenoughstructures.terrain.nether_cavern": "Under the Nether's roof",
+  "screen.justenoughstructures.terrain.hill": "Hill",
 
   "_comment.loot_tab": "Loot tab",
   "screen.justenoughstructures.tab.loot": "Loot",
@@ -148,6 +150,7 @@
   "screen.justenoughstructures.sort_rare": "Rarest first",
   "screen.justenoughstructures.rolling": "Rolling...",
   "screen.justenoughstructures.always_empty": "Never gives anything",
+  "screen.justenoughstructures.only_rare_loot": "Only gives loot too rare to list",
   "screen.justenoughstructures.cant_roll": "Couldn't roll this loot table",
   "screen.justenoughstructures.failed_rolls": "%s of the rolls failed, so these chances are from the rest",
   "screen.justenoughstructures.unknown_chance": "?",
@@ -1360,6 +1363,8 @@
   "screen.justenoughstructures.error.interrupted": "Interrupted",
   "screen.justenoughstructures.error.unknown_structure": "Unknown structure %s",
   "screen.justenoughstructures.error.nowhere_to_generate": "It didn't find anywhere to generate on any terrain",
+  "screen.justenoughstructures.error.missing_template": "Its mod is missing the file it's built from: %s",
+  "screen.justenoughstructures.error.never_starts": "It wouldn't start anywhere. It may be turned off, or need a mod you don't have",
   "screen.justenoughstructures.error.crashed": "It crashed while generating: %s",
   "screen.justenoughstructures.error.too_wide": "It's %s chunks across, over the limit of %s",
   "screen.justenoughstructures.error.too_big": "It's %s x %s x %s blocks, too big to show",
@@ -1372,6 +1377,7 @@
   "screen.justenoughstructures.attempt.other_place": "%s: started somewhere else",
   "screen.justenoughstructures.attempt.own_dimension": "Trying again in its own dimension, %s",
   "screen.justenoughstructures.attempt.other_places": "Its other biomes, high ground and other seeds didn't work either",
+  "screen.justenoughstructures.attempt.grid": "Nor did chunks on a grid",
   "screen.justenoughstructures.attempt.biome_edges": "Nor did spots where its biome meets another",
   "screen.justenoughstructures.attempt.out_of_time": "Stopped trying other places, as it was taking too long",
 

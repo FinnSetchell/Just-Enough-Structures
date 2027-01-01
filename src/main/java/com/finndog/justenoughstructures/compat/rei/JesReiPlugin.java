@@ -33,6 +33,7 @@ import me.shedaniel.rei.api.client.view.ViewSearchBuilder;
 import me.shedaniel.rei.api.common.category.CategoryIdentifier;
 import me.shedaniel.rei.api.common.entry.EntryStack;
 import me.shedaniel.rei.api.common.util.EntryStacks;
+import me.shedaniel.rei.impl.client.REIRuntimeImpl;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -65,6 +66,18 @@ public class JesReiPlugin implements REIClientPlugin {
         registry.add(new FoundInReiCategory());
         registry.registerVisibilityPredicate(category -> hidden(category) ? EventResult.interruptFalse() : EventResult.pass());
         Minecraft.getInstance().execute(JesReiPlugin::listen);
+    }
+
+    /**
+     * Call before opening the browser from REI's recipe screen, and run what it returns once the browser
+     * has closed. The recipe screen goes back to the last screen that opened that isn't REI's own, which
+     * the browser becomes, so Back would go round between the two: this gives REI back the screen it went
+     * back to before. REI's API can only read that screen, so it's set through REI's runtime, the same in
+     * REI 12 to 26.
+     */
+    public static Runnable keepWhereBackGoes() {
+        Screen back = REIRuntime.getInstance().getPreviousScreen();
+        return () -> REIRuntimeImpl.getInstance().setPreviousScreen(back);
     }
 
     /** Whether the player's chest loot setting hides this tab. */

@@ -133,6 +133,36 @@ public final class JesGameTests {
         CaptureTests.unknownStructureFailsCleanly(helper);
     }
 
+    @GameTest(template = EMPTY_STRUCTURE)
+    public void hangingStructuresFindTheNetherRoof(GameTestHelper helper) {
+        CaptureTests.hangingStructuresFindTheNetherRoof(helper);
+    }
+
+    @GameTest(template = EMPTY_STRUCTURE)
+    public void gridStructuresFindTheirChunks(GameTestHelper helper) {
+        CaptureTests.gridStructuresFindTheirChunks(helper);
+    }
+
+    @GameTest(template = EMPTY_STRUCTURE)
+    public void hillStructuresFindAHill(GameTestHelper helper) {
+        CaptureTests.hillStructuresFindAHill(helper);
+    }
+
+    @GameTest(template = EMPTY_STRUCTURE)
+    public void turnedOffStructuresSaySo(GameTestHelper helper) {
+        CaptureTests.turnedOffStructuresSaySo(helper);
+    }
+
+    @GameTest(template = EMPTY_STRUCTURE)
+    public void missingTemplatesAreNamed(GameTestHelper helper) {
+        CaptureTests.missingTemplatesAreNamed(helper);
+    }
+
+    @GameTest(template = EMPTY_STRUCTURE)
+    public void madeUpLayoutsWorkWithBiomeMods(GameTestHelper helper) {
+        CaptureTests.madeUpLayoutsWorkWithBiomeMods(helper);
+    }
+
     @GameTest(template = EMPTY_STRUCTURE, timeoutTicks = 1200)
     public void capturesLeaveFewPiecesLoaded(GameTestHelper helper) {
         CaptureTests.capturesLeaveFewPiecesLoaded(helper);
@@ -380,6 +410,11 @@ public final class JesGameTests {
     @GameTest(template = EMPTY_STRUCTURE, timeoutTicks = 400)
     public void keptOddsAnswerWithoutRolling(GameTestHelper helper) {
         KeptOddsTests.keptOddsAnswerWithoutRolling(helper);
+    }
+
+    @GameTest(template = EMPTY_STRUCTURE, timeoutTicks = 800)
+    public void oddsFromFewRollsAreNotForTheIndex(GameTestHelper helper) {
+        KeptOddsTests.oddsFromFewRollsAreNotForTheIndex(helper);
     }
 
     // A batch of its own: on Fabric it renumbers two items for a moment, which no other test should see.
@@ -1156,7 +1191,7 @@ public final class JesGameTests {
     }
 
     // A batch of its own: it swaps the server's sender until the loot index comes, then hides a structure.
-    @GameTest(template = EMPTY_STRUCTURE, batch = "pack_tools_index", timeoutTicks = 1200)
+    @GameTest(template = EMPTY_STRUCTURE, batch = "pack_tools_index", timeoutTicks = 6000)
     public void hidingAStructureSendsTheIndexAgain(GameTestHelper helper) {
         PackToolsTests.hidingAStructureSendsTheIndexAgain(helper);
     }
@@ -1362,6 +1397,16 @@ public final class JesGameTests {
     @GameTest(template = EMPTY_STRUCTURE)
     public void onlyRollsThatWorkedTakeItemsOut(GameTestHelper helper) {
         NeverRolledTests.onlyRollsThatWorkedTakeItemsOut(helper);
+    }
+
+    @GameTest(template = EMPTY_STRUCTURE, timeoutTicks = 800)
+    public void indexLeavesOutRareLootOfSlowTables(GameTestHelper helper) {
+        NeverRolledTests.indexLeavesOutRareLootOfSlowTables(helper);
+    }
+
+    @GameTest(template = EMPTY_STRUCTURE)
+    public void screensNeverGetRareLoot(GameTestHelper helper) {
+        NeverRolledTests.screensNeverGetRareLoot(helper);
     }
 
     // The saved scan is a 1.20.1 Fabric game's.

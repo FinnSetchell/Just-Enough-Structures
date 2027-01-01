@@ -16,6 +16,13 @@ import net.minecraft.world.item.ItemStack;
 public record LootOdds(ResourceLocation tableId, int rolls, int emptyRolls, List<Row> rows, int failedRolls, boolean workedOut) {
     /** How many times a table is rolled for a player's odds. A table some mod makes slow to roll gets fewer. */
     public static final int FULL_ROLLS = 2000;
+    /** The fewest rolls that say an item is rare: an item of 1% is missing from about one in three odds of this many, and rarer ones from more. */
+    public static final int ENOUGH_ROLLS = 100;
+    /**
+     * The chance per container at or under which loot is shown nowhere: not in a loot list, nor in
+     * Found in. Most players don't need to know of loot that rare. 0.1% itself is left out.
+     */
+    public static final double LEAST_SHOWN = 0.001;
 
     /** Odds counted from rolls. */
     public LootOdds(ResourceLocation tableId, int rolls, int emptyRolls, List<Row> rows, int failedRolls) {
@@ -30,6 +37,16 @@ public record LootOdds(ResourceLocation tableId, int rolls, int emptyRolls, List
     /** Whether the table was rolled and none of its rolls worked, so nothing is known of what it gives. */
     public boolean unrollable() {
         return rolls == 0 && failedRolls > 0;
+    }
+
+    /** Whether the item comes too rarely to be shown ({@link #LEAST_SHOWN}). */
+    public boolean tooRare(Row row) {
+        return (double) row.hits() / rolls <= LEAST_SHOWN;
+    }
+
+    /** These odds as screens show them, without the items that come too rarely ({@link #tooRare}). */
+    public LootOdds shown() {
+        return new LootOdds(tableId, rolls, emptyRolls, rows.stream().filter(row -> !tooRare(row)).toList(), failedRolls, workedOut);
     }
 
     public static final class Row {

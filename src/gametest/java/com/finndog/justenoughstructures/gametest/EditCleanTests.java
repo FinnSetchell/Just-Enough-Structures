@@ -3,6 +3,7 @@ package com.finndog.justenoughstructures.gametest;
 import static com.finndog.justenoughstructures.gametest.TestSupport.packToolsFor;
 
 import com.finndog.justenoughstructures.Ids;
+import com.finndog.justenoughstructures.Players;
 import com.finndog.justenoughstructures.server.EditPlots;
 import com.finndog.justenoughstructures.server.EditSessions;
 import com.finndog.justenoughstructures.server.PlacedStructure;
@@ -26,9 +27,14 @@ import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemp
  */
 public final class EditCleanTests {
     /** How long a structure may take to be placed before it counts as stuck. */
-    private static final int PLACE_TICKS = 1200;
+    private static final int PLACE_SECONDS = 60;
     /** How long it's left alone once placed, for its chunks to tick. */
     private static final int SETTLE_TICKS = 40;
+    /**
+     * How often a structure is entered again when something else ends the edit before it's placed, like
+     * Prominence's tutorial moving a player who has just joined out of the edit dimension.
+     */
+    private static final int ENTRIES = 3;
 
     /**
      * The structures the normal run loads, one for each way a placed structure was seen to change by
@@ -75,13 +81,21 @@ public final class EditCleanTests {
             ServerConfig.set(before);
             com.finndog.justenoughstructures.JustEnoughStructures.LOGGER.info("In the test of every structure placed clean: {} structures, "
                     + "{} with changes, not placed: {}", structures.size(), changed.size(), skipped);
-            if (changed.isEmpty()) {
-                helper.succeed();
-            } else {
+            if (!changed.isEmpty()) {
                 helper.fail(changed.size() + " of " + structures.size() + " structures have unsaved changes right after placing: " + String.join(" || ", changed));
+            } else if (!skipped.isEmpty() && !Boolean.getBoolean("jes.edit.all")) {
+                // Every structure installed is only reported on; the ones the normal run picked must all be placed.
+                helper.fail("not placed: " + skipped);
+            } else {
+                helper.succeed();
             }
             return;
         }
+        enter(helper, player, structures, index, changed, skipped, before, 1);
+    }
+
+    private static void enter(GameTestHelper helper, ServerPlayer player, List<ResourceLocation> structures, int index,
+                              List<String> changed, List<String> skipped, ServerConfig.Settings before, int entries) {
         ResourceLocation structure = structures.get(index);
         EditSessions.Result entered = EditSessions.enter(player, structure);
         if (!entered.done()) {
@@ -90,20 +104,32 @@ public final class EditCleanTests {
             next(helper, player, structures, index + 1, changed, skipped, before);
             return;
         }
-        waitPlaced(helper, player, structures, index, changed, skipped, before, 0);
+        if (index == 0 && entries == 1 && !Boolean.getBoolean("jes.edit.all")) {
+            // As Prominence's tutorial does to a player who has just joined: moves them out of the edit dimension
+            // before the first structure is placed, so the normal run checks that the structure is entered again.
+            Players.teleport(player, helper.getLevel(), player.getX(), player.getY(), player.getZ(), player.getYRot(), player.getXRot());
+        }
+        waitPlaced(helper, player, structures, index, changed, skipped, before, 0, entries);
     }
 
     private static void waitPlaced(GameTestHelper helper, ServerPlayer player, List<ResourceLocation> structures, int index,
-                                   List<String> changed, List<String> skipped, ServerConfig.Settings before, int waited) {
+                                   List<String> changed, List<String> skipped, ServerConfig.Settings before, int waited, int entries) {
         ResourceLocation structure = structures.get(index);
+        if (EditSessions.placed(structure) == null && !EditSessions.editing(player) && entries < ENTRIES) {
+            // Something else ended the edit before the structure was placed, so its plot was emptied.
+            com.finndog.justenoughstructures.JustEnoughStructures.LOGGER.info("Edit-all {}/{}: {} was left after {} ticks, with the player moved to {}; "
+                    + "entering again", index + 1, structures.size(), structure, waited, Ids.of(Players.level(player).dimension()));
+            enter(helper, player, structures, index, changed, skipped, before, entries + 1);
+            return;
+        }
         if (EditSessions.placed(structure) == null) {
-            // -Djes.edit.place_seconds=N waits N seconds of real time instead: the test server ticks as fast as it can
-            // while it waits, so 1200 ticks can be over in two seconds while a big structure is still being laid out.
-            long seconds = Long.getLong("jes.edit.place_seconds", 0);
+            // In real time, as the test server ticks as fast as it can while it waits: 1200 ticks were once over in
+            // under a second, with the bastion still being laid out.
+            long seconds = Long.getLong("jes.edit.place_seconds", PLACE_SECONDS);
             if (waited == 0) {
                 startedWaiting = System.nanoTime();
             }
-            boolean waitedEnough = seconds > 0 ? System.nanoTime() - startedWaiting >= seconds * 1_000_000_000L : waited >= PLACE_TICKS;
+            boolean waitedEnough = System.nanoTime() - startedWaiting >= seconds * 1_000_000_000L;
             if (waitedEnough) {
                 skipped.add(structure + " (not placed in " + waited + " ticks)");
                 com.finndog.justenoughstructures.JustEnoughStructures.LOGGER.info("Edit-all {}/{}: {} not placed in {} ticks, {} s", index + 1, structures.size(), structure, waited,
@@ -111,7 +137,7 @@ public final class EditCleanTests {
                 EditSessions.leave(player);
                 next(helper, player, structures, index + 1, changed, skipped, before);
             } else {
-                helper.runAfterDelay(1, () -> waitPlaced(helper, player, structures, index, changed, skipped, before, waited + 1));
+                helper.runAfterDelay(1, () -> waitPlaced(helper, player, structures, index, changed, skipped, before, waited + 1, entries));
             }
             return;
         }

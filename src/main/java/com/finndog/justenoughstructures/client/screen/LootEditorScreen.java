@@ -927,7 +927,11 @@ public final class LootEditorScreen extends JsonFileEditorScreen implements Nav.
             }
             return true;
         }
-        if (editingId != null && !(inline != null && inline.isMouseOver(mouseX, mouseY))) {
+        if (editingId != null) {
+            if (inline != null && inline.isMouseOver(mouseX, mouseY)) {
+                // Moves the cursor. The field drawn under the box would start over.
+                return super.mouseClicked(mouseX, mouseY, button);
+            }
             commitEditing();
         }
         if (rawBar != null && button == InputConstants.MOUSE_BUTTON_LEFT) {
