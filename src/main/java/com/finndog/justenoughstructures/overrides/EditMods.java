@@ -7,7 +7,6 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParseException;
 import com.google.gson.JsonParser;
-import java.util.List;
 import java.util.Set;
 import java.util.TreeSet;
 import net.minecraft.resources.ResourceLocation;
@@ -19,9 +18,6 @@ import net.minecraft.server.packs.resources.ResourceManager;
  * that isn't there, which keeps every world from opening, so it's left out while one is gone.
  */
 final class EditMods {
-    /** Where the loaders keep what has to be so for a file to be loaded, like another mod being there. */
-    private static final List<String> CONDITIONS = List.of("fabric:load_conditions", "neoforge:conditions", "forge:conditions", "forge:condition");
-
     private EditMods() {
     }
 
@@ -81,7 +77,7 @@ final class EditMods {
     /** Every word in a file's conditions. Only those that are a loaded mod's id are kept. */
     private static void conditions(JsonElement json, Set<String> out) {
         if (json instanceof JsonObject object) {
-            CONDITIONS.stream().filter(object::has).forEach(key -> words(object.get(key), out));
+            LoadConditions.KEYS.stream().filter(object::has).forEach(key -> words(object.get(key), out));
         }
     }
 

@@ -2025,6 +2025,16 @@ public final class JesGameTests {
     }
 
     @GameTest(template = EMPTY_STRUCTURE, batch = "structure_files")
+    public void editsOfHiddenFilesAreLeftOut(GameTestHelper helper) {
+        StructureFileTests.editsOfHiddenFilesAreLeftOut(helper);
+    }
+
+    @GameTest(template = EMPTY_STRUCTURE, batch = "structure_files")
+    public void editsOfSwitchedOffFilesAreLeftOut(GameTestHelper helper) {
+        StructureFileTests.editsOfSwitchedOffFilesAreLeftOut(helper);
+    }
+
+    @GameTest(template = EMPTY_STRUCTURE, batch = "structure_files")
     public void newerFilesAreTakenIn(GameTestHelper helper) {
         StructureEditTests.newerFilesAreTakenIn(helper);
     }

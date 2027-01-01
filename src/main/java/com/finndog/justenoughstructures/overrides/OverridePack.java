@@ -23,6 +23,8 @@ import net.minecraft.server.packs.PathPackResources;
 import net.minecraft.server.packs.repository.Pack;
 import net.minecraft.server.packs.repository.RepositorySource;
 import net.minecraft.server.packs.resources.IoSupplier;
+import net.minecraft.server.packs.resources.Resource;
+import net.minecraft.server.packs.resources.ResourceManager;
 //? if >=1.21 {
 /*import net.minecraft.server.packs.PackLocationInfo;
 *///?}
@@ -55,11 +57,11 @@ public final class OverridePack implements RepositorySource {
         }
     }
 
-    /** Once a world's datapacks are all known, leaves out the edits that need something none of them has. */
-    public static void stacked(List<PackResources> packs) {
+    /** Once a world's datapacks are all known, leaves out the edits that need something the game wouldn't find in {@code world}. */
+    public static void stacked(ResourceManager world, List<PackResources> packs) {
         for (PackResources pack : packs) {
             if (pack instanceof CheckedResources checked) {
-                checked.leaveOutUnmet(packs);
+                checked.leaveOutUnmet(world);
             }
         }
     }
@@ -98,14 +100,17 @@ public final class OverridePack implements RepositorySource {
 
         /**
          * Leaves out each edited structure file that names something neither the other packs nor the edits
-         * left have, as no world opens with one: it was in a datapack only another world has, or its mod
-         * dropped it. Leaving one out can leave another without what it names, so it looks until none is.
+         * left have, as no world opens with one: it was in a datapack only another world has, its mod
+         * dropped it or has it switched off, or a datapack hides it. Leaving one out can leave another
+         * without what it names, so it looks until none is.
          * A structure also goes with its own copy of its biomes or of a pool: a world opens without those,
          * but the structure would have no biomes, or lack pieces.
          */
-        void leaveOutUnmet(List<PackResources> packs) {
+        void leaveOutUnmet(ResourceManager world) {
             Map<ResourceLocation, Set<ResourceLocation>> kept = new HashMap<>();
             Map<ResourceLocation, Set<ResourceLocation>> named = new HashMap<>();
+            // Edits of files that are switched off, which the game passes over like the files themselves.
+            Set<ResourceLocation> off = new HashSet<>();
             unmet = Set.of();
             for (String namespace : getNamespaces(PackType.SERVER_DATA)) {
                 for (StructureFiles.Kind kind : StructureFiles.Kind.values()) {
@@ -114,6 +119,9 @@ public final class OverridePack implements RepositorySource {
                             String json = new String(in.readAllBytes(), StandardCharsets.UTF_8);
                             kept.put(location, StructureFileCheck.needs(kind, json));
                             named.put(location, StructureFileCheck.names(kind, json));
+                            if (!LoadConditions.met(location, json)) {
+                                off.add(location);
+                            }
                         } catch (IOException e) {
                             JesLog.debug("Couldn't read the edited structure file {}", location, e);
                         }
@@ -127,10 +135,10 @@ public final class OverridePack implements RepositorySource {
                 again = false;
                 for (ResourceLocation location : List.copyOf(kept.keySet())) {
                     Set<ResourceLocation> needs = new LinkedHashSet<>(kept.get(location));
-                    named.get(location).stream().filter(file -> broken.contains(file) || out.contains(file)).forEach(needs::add);
+                    named.get(location).stream().filter(file -> broken.contains(file) || out.contains(file) || off.contains(file)).forEach(needs::add);
                     for (ResourceLocation needed : needs) {
-                        if (!kept.containsKey(needed) && !elsewhere.computeIfAbsent(needed, file -> packs.stream()
-                                .anyMatch(pack -> pack != this && pack.getResource(PackType.SERVER_DATA, file) != null))) {
+                        boolean there = kept.containsKey(needed) ? !off.contains(needed) : elsewhere.computeIfAbsent(needed, file -> loads(world, file));
+                        if (!there) {
                             kept.remove(location);
                             out.add(location);
                             again = true;
@@ -141,6 +149,18 @@ public final class OverridePack implements RepositorySource {
                 }
             }
             unmet = Set.copyOf(out);
+        }
+
+        /** Whether the game loads a file from the packs below the edits. It reads only the one on top, so that's the one whose conditions count. */
+        private static boolean loads(ResourceManager world, ResourceLocation file) {
+            List<Resource> stack = world.getResourceStack(file);
+            for (int i = stack.size() - 1; i >= 0; i--) {
+                if (!JesPack.ID.equals(stack.get(i).sourcePackId())) {
+                    String json = JsonFiles.textOf(stack.get(i));
+                    return json == null || LoadConditions.met(file, json);
+                }
+            }
+            return false;
         }
 
         /** Leaves out a structure's file the game couldn't load, or whose mods are gone, as with it no world would open. */

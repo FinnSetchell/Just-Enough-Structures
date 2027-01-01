@@ -295,6 +295,57 @@ public final class StructureFileTests {
         helper.succeed();
     }
 
+    /** An edit naming a file that a datapack's filter hides is left out as a world opens, as the game doesn't find it either. */
+    public static void editsOfHiddenFilesAreLeftOut(GameTestHelper helper) {
+        ResourceManager resources = helper.getLevel().getServer().getResourceManager();
+        inFreshFolder(dir -> {
+            saves(helper, resources, Kind.SET, OUTPOSTS, StructureFiles.view(resources, Kind.SET, OUTPOSTS).original());
+            saves(helper, resources, Kind.PROCESSORS, ROT, StructureFiles.view(resources, Kind.PROCESSORS, ROT).original());
+            Path root = Files.createTempDirectory("jes-filter");
+            Files.writeString(root.resolve("pack.mcmeta"), "{\"pack\": {\"pack_format\": 15, \"description\": \"\"}, \"filter\": {\"block\": "
+                    + "[{\"namespace\": \"minecraft\", \"path\": \"worldgen/structure/pillager_outpost.json\"}]}}");
+            Files.createDirectories(root.resolve("data"));
+            helper.assertTrue(used(resources).equals(Set.of("pillager_outposts", "outpost_rot")), "with nothing hidden, the world gets " + used(resources));
+            helper.assertTrue(used(resources, pack("jes-filter", root)).equals(Set.of("outpost_rot")),
+                    "with the outpost hidden, the world gets " + used(resources, pack("jes-filter", root)));
+        });
+        helper.succeed();
+    }
+
+    /** What keeps a file from being loaded without a mod that isn't there. Fabric 1.20.1 has none for structures' files. */
+    //? if fabric {
+    private static final String NEVER = "\"fabric:load_conditions\": [{\"condition\": \"fabric:all_mods_loaded\", \"values\": [\"jes_no_such_mod\"]}]";
+    //?} else if neoforge {
+    /*private static final String NEVER = "\"neoforge:conditions\": [{\"type\": \"neoforge:mod_loaded\", \"modid\": \"jes_no_such_mod\"}]";
+    *///?} else if >=1.21 {
+    /*private static final String NEVER = "\"forge:condition\": {\"type\": \"forge:mod_loaded\", \"modid\": \"jes_no_such_mod\"}";
+    *///?} else {
+    /*private static final String NEVER = "\"forge:conditions\": [{\"type\": \"forge:mod_loaded\", \"modid\": \"jes_no_such_mod\"}]";
+    *///?}
+
+    /** An edit naming a file its mod has switched off is left out as a world opens, whether the mod's own or edited too. */
+    public static void editsOfSwitchedOffFilesAreLeftOut(GameTestHelper helper) {
+        ResourceManager resources = helper.getLevel().getServer().getResourceManager();
+        JsonObject off = current(resources, Kind.STRUCTURE, OUTPOST);
+        JsonParser.parseString("{" + NEVER + "}").getAsJsonObject().entrySet().forEach(entry -> off.add(entry.getKey(), entry.getValue()));
+        inFreshFolder(dir -> {
+            saves(helper, resources, Kind.SET, OUTPOSTS, StructureFiles.view(resources, Kind.SET, OUTPOSTS).original());
+            Path root = Files.createTempDirectory("jes-off");
+            Path file = root.resolve("data/minecraft/worldgen/structure/pillager_outpost.json");
+            Files.createDirectories(file.getParent());
+            Files.writeString(file, off.toString());
+            //? if fabric && <1.21 {
+            Set<String> expected = Set.of("pillager_outposts");
+            //?} else {
+            /*Set<String> expected = Set.of();
+            *///?}
+            helper.assertTrue(used(resources, pack("jes-off", root)).equals(expected), "with the outpost off, the world gets " + used(resources, pack("jes-off", root)));
+            saves(helper, resources, Kind.STRUCTURE, OUTPOST, off.toString());
+            helper.assertTrue(used(resources).contains("pillager_outposts") == expected.contains("pillager_outposts"), "with the outpost edited and off, the world gets " + used(resources));
+        });
+        helper.succeed();
+    }
+
     private static PackResources pack(String id, Path root) {
         //? if >=1.21 {
         /*return new PathPackResources(new PackLocationInfo(id, Component.empty(), PackSource.BUILT_IN, Optional.empty()), root);
