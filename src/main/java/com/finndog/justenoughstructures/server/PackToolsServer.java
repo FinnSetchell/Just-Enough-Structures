@@ -613,13 +613,19 @@ public final class PackToolsServer {
 
     /** Keeps an edited file or turns its edit off. */
     public static Component fileAction(ServerPlayer player, Requests.FileAction asked) {
-        return allowed(player, () -> switch (asked.what()) {
-            case JesNetwork.ACTION_KEEP -> StructureFiles.keep(Players.server(player).getResourceManager(), asked.kind(), asked.id()).message();
-            case JesNetwork.ACTION_REMOVE -> {
-                Outcome removed = StructureFiles.remove(Players.server(player).getResourceManager(), asked.kind(), asked.id());
-                yield removed.done() && !asked.kind().reloads() ? Component.translatable("screen.justenoughstructures.files.removed") : removed.message();
+        return allowed(player, () -> {
+            ResourceManager resources = Players.server(player).getResourceManager();
+            if (!asked.was().equals(StructureFiles.fingerprint(StructureFiles.view(resources, asked.kind(), asked.id())))) {
+                return Component.translatable("screen.justenoughstructures.files.changed_meanwhile");
             }
-            default -> Component.translatable("screen.justenoughstructures.override.none");
+            return switch (asked.what()) {
+                case JesNetwork.ACTION_KEEP -> StructureFiles.keep(resources, asked.kind(), asked.id()).message();
+                case JesNetwork.ACTION_REMOVE -> {
+                    Outcome removed = StructureFiles.remove(resources, asked.kind(), asked.id());
+                    yield removed.done() && !asked.kind().reloads() ? Component.translatable("screen.justenoughstructures.files.removed") : removed.message();
+                }
+                default -> Component.translatable("screen.justenoughstructures.override.none");
+            };
         });
     }
 

@@ -259,7 +259,7 @@ public final class Requests {
             } else if (action == JesNetwork.TOOLS_FILE) {
                 return new File(requestId, buf.readEnum(StructureFiles.Kind.class), buf.readResourceLocation());
             } else if (action == JesNetwork.TOOLS_FILE_ACTION) {
-                return new FileAction(requestId, buf.readEnum(StructureFiles.Kind.class), buf.readResourceLocation(), buf.readResourceLocation(), buf.readVarInt());
+                return new FileAction(requestId, buf.readEnum(StructureFiles.Kind.class), buf.readResourceLocation(), buf.readUtf(), buf.readVarInt());
             }
             return null;
         }
@@ -375,8 +375,11 @@ public final class Requests {
         }
     }
 
-    /** Keeps an edited structure file or turns its edit off: {@link JesNetwork#ACTION_KEEP} or {@link JesNetwork#ACTION_REMOVE}. */
-    public record FileAction(int requestId, StructureFiles.Kind kind, ResourceLocation id, ResourceLocation structure, int what) implements ToolsAction {
+    /**
+     * Keeps an edited structure file or turns its edit off: {@link JesNetwork#ACTION_KEEP} or {@link JesNetwork#ACTION_REMOVE}.
+     * {@code was} is the {@link StructureFiles#fingerprint} of the file as the player has seen it.
+     */
+    public record FileAction(int requestId, StructureFiles.Kind kind, ResourceLocation id, String was, int what) implements ToolsAction {
         @Override
         public int action() {
             return JesNetwork.TOOLS_FILE_ACTION;
@@ -386,7 +389,7 @@ public final class Requests {
         public void writeFields(FriendlyByteBuf buf) {
             buf.writeEnum(kind);
             buf.writeResourceLocation(id);
-            buf.writeResourceLocation(structure);
+            buf.writeUtf(was);
             buf.writeVarInt(what);
         }
     }

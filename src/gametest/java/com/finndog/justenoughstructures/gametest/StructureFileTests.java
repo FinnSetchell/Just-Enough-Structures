@@ -18,7 +18,9 @@ import com.finndog.justenoughstructures.overrides.StructureFiles;
 import com.finndog.justenoughstructures.overrides.StructureFiles.Kind;
 import com.finndog.justenoughstructures.overrides.TagEntry;
 import com.finndog.justenoughstructures.network.Blobs;
+import com.finndog.justenoughstructures.network.JesNetwork;
 import com.finndog.justenoughstructures.network.PackToolsCodecs;
+import com.finndog.justenoughstructures.network.Requests;
 import com.finndog.justenoughstructures.server.PackToolsAccess;
 import com.finndog.justenoughstructures.server.PackToolsServer;
 import com.finndog.justenoughstructures.server.PackToolsState;
@@ -875,6 +877,34 @@ public final class StructureFileTests {
                 expect(helper, PackToolsServer.saveFile(player, Kind.POOL, FEATURES, mine, opened), "files.changed_since");
                 String biomes = StructureFiles.fingerprint(StructureFiles.view(resources, Kind.BIOMES, BIOMES));
                 expect(helper, PackToolsServer.saveFile(player, Kind.BIOMES, BIOMES, StructureFiles.view(resources, Kind.BIOMES, BIOMES).original(), biomes), "files.saved_biomes");
+            });
+        } finally {
+            PackToolsAccess.setPermissions(permissions);
+            PackToolsAccess.forget();
+        }
+        helper.succeed();
+    }
+
+    /** Deleting or keeping an edit does nothing once someone has saved the file again, as the player hasn't seen that one. */
+    public static void actionsLeaveNewerSaves(GameTestHelper helper) {
+        ResourceManager resources = helper.getLevel().getServer().getResourceManager();
+        ServerPlayer player = TestPlayers.mock(helper);
+        PackToolsAccess.PermissionCheck permissions = PackToolsAccess.permissions();
+        try {
+            PackToolsAccess.setPermissions((asked, node) -> true);
+            PackToolsAccess.forget();
+            inFreshFolder(dir -> {
+                saves(helper, resources, Kind.POOL, FEATURES, edited(resources, Kind.POOL, FEATURES, json -> json.getAsJsonArray("elements").remove(0)));
+                String seen = StructureFiles.fingerprint(StructureFiles.view(resources, Kind.POOL, FEATURES));
+                String newer = edited(resources, Kind.POOL, FEATURES, json -> json.getAsJsonArray("elements").remove(1));
+                saves(helper, resources, Kind.POOL, FEATURES, newer);
+                for (int action : new int[]{JesNetwork.ACTION_REMOVE, JesNetwork.ACTION_KEEP}) {
+                    expect(helper, PackToolsServer.fileAction(player, new Requests.FileAction(1, Kind.POOL, FEATURES, seen, action)), "files.changed_meanwhile");
+                    helper.assertTrue(JsonParser.parseString(newer).equals(current(resources, Kind.POOL, FEATURES)), "a save the player hadn't seen was changed");
+                }
+                String now = StructureFiles.fingerprint(StructureFiles.view(resources, Kind.POOL, FEATURES));
+                expect(helper, PackToolsServer.fileAction(player, new Requests.FileAction(1, Kind.POOL, FEATURES, now, JesNetwork.ACTION_REMOVE)), "files.removed");
+                helper.assertTrue(!StructureFiles.has(Kind.POOL, FEATURES), "the edit is still there");
             });
         } finally {
             PackToolsAccess.setPermissions(permissions);

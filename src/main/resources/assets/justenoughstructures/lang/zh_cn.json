@@ -826,6 +826,7 @@
   "screen.justenoughstructures.files.piece_missing": "没有名为 %s 的部件",
   "screen.justenoughstructures.files.no_piece": "有一个部件尚未选择。请选择一个或将其移除。",
   "screen.justenoughstructures.files.changed_since": "自您打开后，此文件已被更改。再次保存即可用您的版本替换它。",
+  "screen.justenoughstructures.files.changed_meanwhile": "自您打开后，有人保存了此文件，因此未执行任何操作。请先重新查看。",
   "screen.justenoughstructures.files.still_used": "%s 仍在使用此文件，请先修改它。",
   "screen.justenoughstructures.files.lose": "放弃对此文件未保存的更改？",
   "screen.justenoughstructures.files.tag_in_itself": "%s 不能出现在自己的列表中",

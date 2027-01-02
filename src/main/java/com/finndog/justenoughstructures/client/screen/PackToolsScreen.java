@@ -291,7 +291,13 @@ public final class PackToolsScreen extends BackdropScreen implements Nav.Page {
 
     /** Removes the edit of a file no structure uses, which the editor can't be opened on. */
     void removeFile(StructureFileList.Row file) {
-        PackToolsRequests.fileAction(file.kind(), file.id(), file.id(), JesNetwork.ACTION_REMOVE).thenAccept(reply -> replied(reply, "removed"));
+        PackToolsRequests.file(file.kind(), file.id()).thenAccept(sent -> {
+            if (sent.file().view() == null) {
+                say(sent.file().problem(), false);
+                return;
+            }
+            PackToolsRequests.fileAction(file.kind(), file.id(), sent.file().view(), JesNetwork.ACTION_REMOVE).thenAccept(reply -> replied(reply, "removed"));
+        });
     }
 
     /** Opens the editor on a new table, which can be named before it's saved. */

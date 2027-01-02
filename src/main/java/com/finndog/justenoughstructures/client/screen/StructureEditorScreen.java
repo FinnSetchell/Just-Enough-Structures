@@ -748,7 +748,7 @@ public final class StructureEditorScreen extends JsonFileEditorScreen implements
         busyFor = 0;
         // Nor typed: keys and clicks are ignored until the reply.
         setFocused(null);
-        PackToolsRequests.fileAction(edit.key().kind(), edit.key().id(), structure, action).thenAccept(reply -> {
+        PackToolsRequests.fileAction(edit.key().kind(), edit.key().id(), edit.view(), action).thenAccept(reply -> {
             if (!acting || asked != actions) {
                 // It was given up on, and more may have been changed since, so that stays.
                 fetch(edit, false);

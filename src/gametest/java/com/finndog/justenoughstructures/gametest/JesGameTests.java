@@ -2050,6 +2050,11 @@ public final class JesGameTests {
     }
 
     @GameTest(template = EMPTY_STRUCTURE, batch = "structure_files")
+    public void actionsLeaveNewerSaves(GameTestHelper helper) {
+        StructureFileTests.actionsLeaveNewerSaves(helper);
+    }
+
+    @GameTest(template = EMPTY_STRUCTURE, batch = "structure_files")
     public void leftOutEditsSayWhy(GameTestHelper helper) {
         StructureFileTests.leftOutEditsSayWhy(helper);
     }

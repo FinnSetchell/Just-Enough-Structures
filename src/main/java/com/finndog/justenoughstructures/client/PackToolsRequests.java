@@ -227,9 +227,9 @@ public final class PackToolsRequests {
         return ClientRequests.ask(EDITS, requestId -> sendUpload(JesNetwork.KIND_COPY_FILE, requestId, buf -> PackToolsCodecs.writeCopyDraft(buf, kind, structure, id, json)));
     }
 
-    /** Keeps an edited file or turns its edit off. */
-    public static CompletableFuture<EditReply> fileAction(StructureFiles.Kind kind, ResourceLocation id, ResourceLocation structure, int action) {
-        return ClientRequests.ask(EDITS, requestId -> ClientRequests.send(new Requests.FileAction(requestId, kind, id, structure, action)));
+    /** Keeps an edited file or turns its edit off, unless it's been saved again since it was {@code seen}. */
+    public static CompletableFuture<EditReply> fileAction(StructureFiles.Kind kind, ResourceLocation id, LootOverrides.View seen, int action) {
+        return ClientRequests.ask(EDITS, requestId -> ClientRequests.send(new Requests.FileAction(requestId, kind, id, StructureFiles.fingerprint(seen), action)));
     }
 
     /** Gets the odds of an edit that isn't saved yet. */

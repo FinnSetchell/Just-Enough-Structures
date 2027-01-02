@@ -884,6 +884,7 @@
   "screen.justenoughstructures.files.piece_missing": "There's no piece called %s",
   "screen.justenoughstructures.files.no_piece": "A piece hasn't been picked yet. Pick one or remove it.",
   "screen.justenoughstructures.files.changed_since": "This file has changed since you opened it. Save again to replace it with yours.",
+  "screen.justenoughstructures.files.changed_meanwhile": "Someone saved this file since you opened it, so nothing was done. Look at it again first.",
   "screen.justenoughstructures.files.still_used": "%s still uses this file. Change that one first.",
   "screen.justenoughstructures.files.lose": "Drop your unsaved changes to this file?",
   "screen.justenoughstructures.files.tag_in_itself": "%s can't be in its own list",
