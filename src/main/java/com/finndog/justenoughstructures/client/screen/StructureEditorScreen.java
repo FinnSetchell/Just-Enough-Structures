@@ -797,7 +797,6 @@ public final class StructureEditorScreen extends JsonFileEditorScreen implements
     @Override
     public void tick() {
         super.tick();
-        // A server with an older JES doesn't know the question, so it never answers.
         if (rows == null && loadProblem == null && ++waited > NO_REPLY_TICKS) {
             loadProblem = Component.translatable(PREFIX + "no_reply");
         }
@@ -809,7 +808,7 @@ public final class StructureEditorScreen extends JsonFileEditorScreen implements
         if ((edits.saving() || acting) && ++busyFor > NO_REPLY_TICKS) {
             edits.giveUp();
             acting = false;
-            note(Component.translatable(PREFIX + "no_reply"), ToolsUi.bad());
+            note(Component.translatable(PREFIX + "slow_reply"), ToolsUi.bad());
         }
         // Not while a file is being saved or acted on, as that fetches it too.
         if (reloads != ClientRequests.reloads() && !edits.saving() && !acting) {

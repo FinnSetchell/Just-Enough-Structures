@@ -422,7 +422,7 @@ public final class JesServer {
         ServerConfig.Settings settings = ServerConfig.get();
         FriendlyByteBuf buf = Blobs.buffer(player.level().registryAccess());
         Messages.writeBrowserSettings(buf, new Messages.BrowserSettings(settings.locatePermission(), settings.teleportPermission(), reloaded,
-                Locating.compassUsable(), PackToolsAccess.allowed(player), structuresChanged));
+                Locating.compassUsable(), PackToolsAccess.allowed(player), structuresChanged, JesNetwork.FEATURE_FILE_EDITOR));
         JesNetwork.send(player, JesNetwork.SETTINGS, buf);
     }
 

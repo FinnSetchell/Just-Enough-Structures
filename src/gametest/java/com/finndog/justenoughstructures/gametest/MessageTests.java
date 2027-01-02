@@ -189,16 +189,19 @@ public final class MessageTests {
     }
 
     public static void browserSettingsReadBack(GameTestHelper helper) {
-        // The two levels, then a byte for each switch, in the order the record has them.
+        // The two levels, a byte for each switch, in the order the record has them, then the features.
         for (int on = 0; on < 4; on++) {
-            Messages.BrowserSettings settings = new Messages.BrowserSettings(1, 3, on == 0, on == 1, on == 2, on == 3);
+            Messages.BrowserSettings settings = new Messages.BrowserSettings(1, 3, on == 0, on == 1, on == 2, on == 3, on);
             byte[] written = bytes(helper, buf -> Messages.writeBrowserSettings(buf, settings));
-            byte[] pinned = {1, 3, 0, 0, 0, 0};
+            byte[] pinned = {1, 3, 0, 0, 0, 0, (byte) on};
             pinned[2 + on] = 1;
             same(helper, written, pinned, "the browser's settings");
             Messages.BrowserSettings back = read(helper, written, Messages::readBrowserSettings);
             helper.assertTrue(back.equals(settings), "sent " + settings + " but read " + back);
         }
+        // A server from before the features leaves them off the end, and has none of them.
+        Messages.BrowserSettings older = read(helper, new byte[]{1, 3, 0, 1, 1, 0}, Messages::readBrowserSettings);
+        helper.assertTrue(older.equals(new Messages.BrowserSettings(1, 3, false, true, true, false, 0)), "an older server's settings read as " + older);
 
         ServerPlayer player = TestPlayers.mock(helper);
         ServerConfig.Settings before = ServerConfig.get();
@@ -209,13 +212,13 @@ public final class MessageTests {
             Locating.setCompassSearch((who, structure) -> Component.empty());
             Messages.BrowserSettings told = read(helper, only(helper, sent(player, JesNetwork.SETTINGS, () -> JesServer.onRequestCatalog(player)), "settings"),
                     Messages::readBrowserSettings);
-            helper.assertTrue(told.equals(new Messages.BrowserSettings(0, 3, false, true, false, false)), "a player who can't use Pack tools, with a compass, was told " + told);
+            helper.assertTrue(told.equals(new Messages.BrowserSettings(0, 3, false, true, false, false, JesNetwork.FEATURE_FILE_EDITOR)), "a player who can't use Pack tools, with a compass, was told " + told);
 
             // No compass, and Pack tools for everyone.
             ServerConfig.set(new ServerConfig.Settings(Set.of(), Set.of(), 2, 4, true, ServerConfig.PackTools.level(0)));
             Locating.setCompassSearch(null);
             told = read(helper, only(helper, sent(player, JesNetwork.SETTINGS, () -> JesServer.onRequestCatalog(player)), "settings"), Messages::readBrowserSettings);
-            helper.assertTrue(told.equals(new Messages.BrowserSettings(2, 4, false, false, true, false)), "a player who can use Pack tools, with no compass, was told " + told);
+            helper.assertTrue(told.equals(new Messages.BrowserSettings(2, 4, false, false, true, false, JesNetwork.FEATURE_FILE_EDITOR)), "a player who can use Pack tools, with no compass, was told " + told);
         } finally {
             Locating.setCompassSearch(compass);
             ServerConfig.set(before);

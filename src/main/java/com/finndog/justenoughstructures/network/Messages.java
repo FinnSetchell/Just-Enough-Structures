@@ -104,10 +104,11 @@ public final class Messages {
      * The server settings a player's browser gets: the permission levels for locate and teleport,
      * whether a held structure compass can be set searching, and whether the player can use Pack
      * tools. {@code reloaded} makes it drop what it cached before a /reload; {@code structuresChanged}
-     * drops only the structure list.
+     * drops only the structure list. {@code features} is what else the server can do, as
+     * {@link JesNetwork#FEATURE_FILE_EDITOR} and so on added up; one from before those sends none.
      */
     public record BrowserSettings(int locatePermission, int teleportPermission, boolean reloaded, boolean compassSearch, boolean packTools,
-                                  boolean structuresChanged) {
+                                  boolean structuresChanged, int features) {
     }
 
     public static void writeBrowserSettings(FriendlyByteBuf buf, BrowserSettings settings) {
@@ -117,6 +118,8 @@ public final class Messages {
         buf.writeBoolean(settings.compassSearch());
         buf.writeBoolean(settings.packTools());
         buf.writeBoolean(settings.structuresChanged());
+        // After the rest, where a JES from before this stops reading.
+        buf.writeVarInt(settings.features());
     }
 
     public static BrowserSettings readBrowserSettings(FriendlyByteBuf buf) {
@@ -126,7 +129,7 @@ public final class Messages {
         boolean compass = buf.readBoolean();
         boolean packTools = buf.readBoolean();
         boolean structuresChanged = buf.readBoolean();
-        return new BrowserSettings(locate, teleport, reloaded, compass, packTools, structuresChanged);
+        return new BrowserSettings(locate, teleport, reloaded, compass, packTools, structuresChanged, buf.isReadable() ? buf.readVarInt() : 0);
     }
 
     /** Each overridden loot table and its status. */

@@ -127,6 +127,9 @@ public final class JesNetwork {
     /** Keeps an edited file or turns the edit off. */
     public static final int TOOLS_FILE_ACTION = 8;
 
+    /** What a server can do that one of the same {@link #PROTOCOL} may not, in its settings. */
+    public static final int FEATURE_FILE_EDITOR = 1;
+
     private static ServerSender serverSender = (player, channel, buf) -> {
     };
     private static BiPredicate<ServerPlayer, ResourceLocation> serverCanSend = (player, channel) -> false;

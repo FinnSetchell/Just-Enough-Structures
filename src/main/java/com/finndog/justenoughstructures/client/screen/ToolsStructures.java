@@ -3,6 +3,7 @@ package com.finndog.justenoughstructures.client.screen;
 import com.finndog.justenoughstructures.catalog.StructureCatalog;
 import com.finndog.justenoughstructures.catalog.StructureInfo;
 import com.finndog.justenoughstructures.client.PackToolsRequests;
+import com.finndog.justenoughstructures.network.JesNetwork;
 import com.finndog.justenoughstructures.overrides.StructureNameFiles;
 import com.finndog.justenoughstructures.server.PackToolsState;
 import com.finndog.justenoughstructures.server.ServerConfig;
@@ -418,6 +419,13 @@ final class ToolsStructures extends ToolsSection {
         g.fill(x, y + LIST_ROW - 1, x + w, y + LIST_ROW, Gui.ink(0xFFB8B8B8, ToolsUi.LINE_ON_DARK));
     }
 
+    /** Greyed out where the server's JES is from before the editor, and would never answer it. */
+    private RowButton editFiles(ResourceLocation id) {
+        boolean there = PackToolsRequests.serverHas(JesNetwork.FEATURE_FILE_EDITOR);
+        return new RowButton(Component.translatable("screen.justenoughstructures.files.open"), there ? () -> screen.editFiles(id) : null,
+                there ? null : Component.translatable("screen.justenoughstructures.files.server_older"));
+    }
+
     /** The selected structure: a button to open it in the browser, what players are told, and its definition. */
     private void detail(GuiGraphics g, ToolsUi ui, int x, int y, int w, int h, StructureCatalog.Entry entry, ServerConfig.Settings settings,
                         PackToolsState state) {
@@ -427,7 +435,7 @@ final class ToolsStructures extends ToolsSection {
                 List.of(new RowButton(Component.translatable("screen.justenoughstructures.tools.open_in_browser"),
                         hidden || screen.browser() == null ? null : () -> screen.showInBrowser(id, null),
                         hidden ? Component.translatable("screen.justenoughstructures.tools.open_hidden") : null),
-                        editInWorld(id), RowButton.of("files.open", () -> screen.editFiles(id))), null, 0, false) + 4;
+                        editInWorld(id), editFiles(id)), null, 0, false) + 4;
 
         // What players are told, then what its definition says, scrolling together. There's always room
         // kept for the scroll bar, as the notes box can't change how it wraps once it's made.

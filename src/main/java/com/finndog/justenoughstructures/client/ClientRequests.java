@@ -348,7 +348,7 @@ public final class ClientRequests {
         locatePermission = settings.locatePermission();
         teleportPermission = settings.teleportPermission();
         compassSearch = settings.compassSearch();
-        PackToolsRequests.allow(settings.packTools());
+        PackToolsRequests.allow(settings.packTools(), settings.features());
         // The browser asks for edited tables when it opens, the first time before the server has said
         // this player may see them, and a /reload can change them, so ask now.
         PackToolsRequests.requestOverrides();

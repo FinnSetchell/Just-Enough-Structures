@@ -29,6 +29,7 @@ import net.minecraft.world.item.ItemStack;
  */
 public final class PackToolsRequests {
     private static boolean packTools;
+    private static int features;
     private static Map<ResourceLocation, LootOverrides.Status> overrides = Map.of();
     private static int nextUploadId = 1;
     private static final Map<Integer, CompletableFuture<PackToolsCodecs.TableReply>> TABLES = new HashMap<>();
@@ -54,6 +55,7 @@ public final class PackToolsRequests {
     /** Forgets everything Pack tools had from the server, as on leaving it. */
     static void reset() {
         packTools = false;
+        features = 0;
         overrides = Map.of();
         ClientRequests.cancelAll(TABLES);
         ClientRequests.cancelAll(OPENED);
@@ -133,8 +135,14 @@ public final class PackToolsRequests {
     }
 
     /** Whether the server's settings let this player use Pack tools. */
-    static void allow(boolean allowed) {
+    static void allow(boolean allowed, int serverFeatures) {
         packTools = allowed;
+        features = serverFeatures;
+    }
+
+    /** Whether the server can do something one with an older JES can't, like {@link JesNetwork#FEATURE_FILE_EDITOR}. */
+    public static boolean serverHas(int feature) {
+        return (features & feature) != 0;
     }
 
     /**
