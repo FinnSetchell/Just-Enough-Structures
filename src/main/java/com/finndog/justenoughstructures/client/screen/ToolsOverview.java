@@ -312,13 +312,14 @@ final class ToolsOverview extends ToolsSection {
                 details, words);
     }
 
-    /** A structure's file whose edit the game leaves out: which structure's, and why. */
+    /** A structure's file whose edit the game leaves out: which structure's, and why. One no structure uses can only be deleted. */
     private Edit fileEdit(StructureFileList.Row file) {
         ResourceLocation structure = file.users().isEmpty() ? null : file.users().get(0);
         String kindName = Component.translatable("screen.justenoughstructures.files.kind." + file.kind().key()).getString();
         String fileName = new StructureFileNames(structure != null ? structure : file.id(), List.of()).of(file.kind(), file.id());
         String name = structure != null ? StructureNames.structure(structure) : fileName;
-        List<RowButton> buttons = structure == null ? List.of() : List.of(RowButton.of("files.open", () -> screen.editFile(structure, file.kind(), file.id())));
+        List<RowButton> buttons = List.of(structure != null ? RowButton.of("files.open", () -> screen.editFile(structure, file.kind(), file.id()))
+                : RowButton.of("files.delete_edit", () -> screen.removeFile(file)));
         return new Edit("file:" + file.kind().key() + ":" + file.id(), StructureNames.mod((structure != null ? structure : file.id()).getNamespace()), true,
                 EnumSet.of(Kind.STRUCTURES), Icon.item(StructureFilePane.icon(file.kind())), name, null, 0,
                 name.equals(fileName) ? kindName : kindName + ": " + fileName, file.id().toString(),

@@ -14,8 +14,10 @@ import static com.finndog.justenoughstructures.gametest.scripted.StructureEditor
 import static com.finndog.justenoughstructures.gametest.scripted.StructureEditorScenario.file;
 import static com.finndog.justenoughstructures.gametest.scripted.StructureEditorScenario.open;
 
+import com.finndog.justenoughstructures.Ids;
 import com.finndog.justenoughstructures.client.FoundIn;
 import com.finndog.justenoughstructures.overrides.JesPack;
+import com.finndog.justenoughstructures.overrides.StructureFiles;
 import com.finndog.justenoughstructures.overrides.StructureFiles.Kind;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
@@ -36,6 +38,7 @@ final class StructureStatusScenario {
     private static final String FILES = "screen.justenoughstructures.files.";
     private static final String BIOMES = "minecraft:has_structure/pillager_outpost";
     private static final String ROT = "minecraft:outpost_rot";
+    private static final String LONELY = "minecraft:outpost_lonely";
     private static final int SMALL = 4;
 
     private StructureStatusScenario() {
@@ -86,12 +89,23 @@ final class StructureStatusScenario {
                 .then(until(() -> editor(mc).loaded(), 1200))
                 .then(settle(20, 400))
                 .then(shoot("st06_map_left_out"))
+                // Which structures use a file is known once their pools have been read.
+                .then(until(() -> editor(mc).allListed(), 4000))
+                .then(check(() -> editor(mc).allListed(), () -> "the outpost's pools were never read"))
                 .then(close(mc))
                 .then(pressBrowserKey())
                 .then(until(() -> Screens.browser(mc) != null && Screens.browser(mc).idle(), 600))
                 .then(moveTo(() -> Screens.browser(mc).button("tools"), 10))
                 .then(click())
-                .then(until(() -> Screens.tools(mc) != null && EditReview.spots(mc.screen).stream().anyMatch(spot -> openLabel().equals(spot.label())), 1200))
+                .then(until(() -> Screens.tools(mc) != null && Screens.tools(mc).loaded(), 1200))
+                .then(run(() -> Screens.tools(mc).pickFor("overview", "file:pool:" + LONELY)))
+                .then(settle(20, 400))
+                .then(bothSizes(mc, "st08_used_by_nothing"))
+                .then(moveTo(() -> EditReview.labelled(mc.screen, Component.translatable(FILES + "delete_edit").getString()), 12))
+                .then(click())
+                .then(until(() -> !StructureFiles.has(Kind.POOL, Ids.parse(LONELY)), 400))
+                .then(check(() -> !StructureFiles.has(Kind.POOL, Ids.parse(LONELY)), () -> "the edit no structure uses wasn't deleted"))
+                .then(run(() -> Screens.tools(mc).pickFor("overview", "file:processors:" + ROT)))
                 .then(settle(20, 400))
                 .then(bothSizes(mc, "st07_needs_a_look"))
                 .then(moveTo(() -> EditReview.labelled(mc.screen, openLabel()), 12))
@@ -133,7 +147,7 @@ final class StructureStatusScenario {
                 run(() -> ThumbnailScenario.setScale(mc, 2)), settle(10, 400));
     }
 
-    /** As if the processors had been edited with a mod that's been taken out since. */
+    /** As if the processors, and a pool no structure uses, had been edited with a mod that's been taken out since. */
     private static void loseTheMod() {
         Path meta = JesPack.folder().resolve("overrides.json");
         try {
@@ -141,6 +155,12 @@ final class StructureStatusScenario {
             JsonObject entry = kept.getAsJsonObject("worldgen/processor_list|" + ROT);
             entry.add("mods", JsonParser.parseString("[\"some_mod\"]"));
             entry.add("mod_names", JsonParser.parseString("{\"some_mod\": \"Some Mod\"}"));
+            JsonObject lonely = entry.deepCopy();
+            lonely.addProperty("base", "none");
+            kept.add("worldgen/template_pool|" + LONELY, lonely);
+            Path pool = JesPack.folder().resolve("data/minecraft/worldgen/template_pool/outpost_lonely.json");
+            Files.createDirectories(pool.getParent());
+            Files.writeString(pool, "{\"fallback\": \"minecraft:empty\", \"elements\": []}");
             Files.writeString(meta, kept.toString());
         } catch (IOException e) {
             throw new UncheckedIOException(e);
