@@ -29,8 +29,8 @@ public final class StructureEdits {
         /** All of them are saved: how many, the server's reply to the last, and whether any waits for the world to be opened again. */
         void all(int files, Component reply, boolean reopen);
 
-        /** The server refused this one, so it and those after it are still unsaved. */
-        void refused(StructureEdit edit, Component why);
+        /** The server refused this one, so it and those after it are still unsaved. {@code saved} are those before it. */
+        void refused(StructureEdit edit, Component why, List<StructureEdit> saved);
     }
 
     private final Store store;
@@ -95,7 +95,7 @@ public final class StructureEdits {
         }
         changed.sort(Comparator.comparingInt(edit -> SAVE_ORDER.indexOf(edit.key().kind())));
         saving = true;
-        saveNext(changed, 0, 0, changed.stream().anyMatch(edit -> !edit.key().kind().reloads()), then);
+        saveNext(changed, new ArrayList<>(), 0, changed.stream().anyMatch(edit -> !edit.key().kind().reloads()), then);
         return true;
     }
 
@@ -103,21 +103,22 @@ public final class StructureEdits {
      * Saves the first of the files left. One that names a file still to be saved goes to the back of the
      * queue; {@code putBack} counts those since the last that saved, so it ends when none left can be.
      */
-    private void saveNext(List<StructureEdit> left, int done, int putBack, boolean reopen, Saved then) {
+    private void saveNext(List<StructureEdit> left, List<StructureEdit> done, int putBack, boolean reopen, Saved then) {
         StructureEdit edit = left.get(0);
         String json = edit.json();
         store.save(edit, json).thenAccept(reply -> {
             boolean newPlace = Outcome.says(reply, "files.saved_biomes_reopen");
             if (newPlace || Outcome.says(reply, "files.saved") || Outcome.says(reply, "files.saved_biomes")) {
                 edit.saved(json);
+                done.add(edit);
                 CompletableFuture<Void> fetched = store.fetch(edit);
                 left.remove(0);
                 if (left.isEmpty()) {
                     // Not before the file is back, as the next save says which version it was made from.
                     fetched.thenRun(() -> saving = false);
-                    then.all(done + 1, reply, reopen || newPlace);
+                    then.all(done.size(), reply, reopen || newPlace);
                 } else {
-                    saveNext(left, done + 1, 0, reopen || newPlace, then);
+                    saveNext(left, done, 0, reopen || newPlace, then);
                 }
             } else if (Outcome.says(reply, "files.missing") && putBack + 1 < left.size()) {
                 left.add(left.remove(0));
@@ -129,7 +130,7 @@ public final class StructureEdits {
                 } else {
                     saving = false;
                 }
-                then.refused(edit, reply);
+                then.refused(edit, reply, done);
             }
         });
     }

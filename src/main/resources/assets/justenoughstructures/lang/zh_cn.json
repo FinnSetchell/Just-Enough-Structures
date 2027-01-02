@@ -845,6 +845,7 @@
   "screen.justenoughstructures.files.save_hint": "保存你更改过的所有文件",
   "screen.justenoughstructures.files.saved_all": "已保存 %s 个文件。重新打开世界后生效。",
   "screen.justenoughstructures.files.saved_all_reload": "已保存 %s 个文件。执行 /reload 后生效。",
+  "screen.justenoughstructures.files.saved_some": "已保存：%s。未能保存 %s：%s",
   "screen.justenoughstructures.files.nothing": "没有任何更改，无需保存",
   "screen.justenoughstructures.files.revert_hint": "恢复为模组的文件",
   "screen.justenoughstructures.files.reverted": "正在显示模组的文件",

@@ -131,6 +131,7 @@ public final class StructureEditTests {
         int files;
         boolean reopen;
         String refused;
+        List<String> before;
 
         @Override
         public void all(int files, Component reply, boolean reopen) {
@@ -139,7 +140,8 @@ public final class StructureEditTests {
         }
 
         @Override
-        public void refused(StructureEdit edit, Component why) {
+        public void refused(StructureEdit edit, Component why, List<StructureEdit> saved) {
+            before = saved.stream().map(done -> done.key().id().getPath()).toList();
             refused = edit.key().id().getPath() + " " + TestSupport.key(why).substring(FILES.length());
         }
     }
@@ -178,8 +180,8 @@ public final class StructureEditTests {
         StructureEdits edits = changed(server, key(Kind.POOL, "pool"), key(Kind.STRUCTURE, "tower"), key(Kind.SET, "set"));
         Told told = new Told();
         edits.save(told);
-        helper.assertTrue("tower invalid".equals(told.refused) && server.saved.equals(List.of("pool")) && edits.unsaved() == 2 && !edits.saving(),
-                "it refused " + told.refused + " after saving " + server.saved + ", with " + edits.unsaved() + " left");
+        helper.assertTrue("tower invalid".equals(told.refused) && List.of("pool").equals(told.before) && server.saved.equals(List.of("pool")) && edits.unsaved() == 2 && !edits.saving(),
+                "it refused " + told.refused + " and told of " + told.before + " after saving " + server.saved + ", with " + edits.unsaved() + " left");
 
         Server round = new Server();
         round.needs.put("a", "b");

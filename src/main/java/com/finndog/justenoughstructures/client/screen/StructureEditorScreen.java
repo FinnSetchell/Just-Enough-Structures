@@ -22,6 +22,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
+import java.util.stream.Collectors;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
@@ -660,18 +661,23 @@ public final class StructureEditorScreen extends JsonFileEditorScreen implements
             }
 
             @Override
-            public void refused(StructureEdit edit, Component why) {
+            public void refused(StructureEdit edit, Component why, List<StructureEdit> saved) {
                 // On top of this, a question or the changes may be open, which stay.
                 if (showing() && (mode == Mode.MAP || edit != current())) {
                     pick(edit.key(), edit.part());
                 }
-                note(why, ToolsUi.bad());
+                note(saved.isEmpty() ? why : Component.translatable(PREFIX + "saved_some", saved.stream().map(done -> label(done.key())).collect(Collectors.joining(", ")),
+                        label(edit.key()), why), ToolsUi.bad());
                 list();
             }
         });
         if (!any) {
             note(Component.translatable(PREFIX + "nothing"), ToolsUi.changed());
         }
+    }
+
+    private String label(StructureEdit.Key file) {
+        return StructureFilePane.label(allRows, names, file);
     }
 
     private void fileAction(int action) {

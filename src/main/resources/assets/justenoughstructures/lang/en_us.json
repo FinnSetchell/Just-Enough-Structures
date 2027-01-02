@@ -903,6 +903,7 @@
   "screen.justenoughstructures.files.save_hint": "Saves every file you've changed",
   "screen.justenoughstructures.files.saved_all": "%s files saved. They take effect once the world is opened again.",
   "screen.justenoughstructures.files.saved_all_reload": "%s files saved. They take effect after /reload.",
+  "screen.justenoughstructures.files.saved_some": "Saved %s. %s wasn't saved: %s",
   "screen.justenoughstructures.files.nothing": "Nothing has changed, so there's nothing to save",
   "screen.justenoughstructures.files.revert_hint": "Back to the mod's file",
   "screen.justenoughstructures.files.reverted": "Showing the mod's file",
