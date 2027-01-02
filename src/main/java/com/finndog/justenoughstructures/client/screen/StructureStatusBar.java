@@ -25,8 +25,8 @@ final class StructureStatusBar {
     /** The bar reaches this far past its text. */
     private static final int EDGE = 2;
 
-    /** Something said in place of how the file stands, in one of the colours of {@link ToolsUi}. */
-    record Message(Component text, int colour) {
+    /** Something said in place of how the file stands, in one of the colours of {@link ToolsUi}. {@code more} is for the tooltip, or null. */
+    record Message(Component text, int colour, Component more) {
     }
 
     /** What the bar's buttons do. */
@@ -78,7 +78,9 @@ final class StructureStatusBar {
         }
         String shown = Gui.clip(font, said.getString(), right - x - 6);
         g.drawString(font, shown, x, y + 3, colour, false);
-        if (!shown.equals(said.getString())) {
+        if (message != null && message.more() != null) {
+            ui.tooltip(x, y, right - x, HEIGHT, said, message.more());
+        } else if (!shown.equals(said.getString())) {
             ui.tooltip(x, y, right - x, HEIGHT, said);
         }
     }

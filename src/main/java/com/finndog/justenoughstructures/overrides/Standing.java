@@ -4,7 +4,8 @@ import net.minecraft.network.chat.Component;
 
 /**
  * How the edit of a structure's file stands with the game: whether it's in use, what it waits for, or
- * that it's left out. {@code why} says what for, and is null unless it's left out.
+ * that it's left out. {@code why} says what for. It's null for the others, unless the file as it's saved
+ * now can't be loaded: then it's what's wrong with it.
  */
 public record Standing(Use use, Component why) {
     /** Sent by number, so new ones go last. */
@@ -39,6 +40,11 @@ public record Standing(Use use, Component why) {
 
     public static Standing leftOut(Component why) {
         return new Standing(Use.LEFT_OUT, why);
+    }
+
+    /** The same, with what's wrong with the file as it's saved now. */
+    public Standing because(Component wrong) {
+        return why != null ? this : new Standing(use, wrong);
     }
 
     public boolean isLeftOut() {

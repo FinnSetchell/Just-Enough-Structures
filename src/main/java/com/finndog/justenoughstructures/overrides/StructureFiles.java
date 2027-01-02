@@ -114,6 +114,12 @@ public final class StructureFiles {
         return Standing.leftOut(Component.translatable("screen.justenoughstructures.files.left_out" + (original ? "" : ".nothing"), out.why()));
     }
 
+    /** The same for the file's own screen, which also says what's wrong with one broken by hand since. */
+    public static Standing standing(ResourceManager resources, Kind kind, ResourceLocation id, LootOverrides.View view) {
+        Standing standing = standing(resources, kind, id);
+        return view.status() == LootOverrides.Status.BROKEN ? standing.because(StructureFileCheck.check(kind, id, String.valueOf(view.current()))) : standing;
+    }
+
     /** The file as the mods and datapacks have it, or null if none of them has it. */
     static String original(ResourceManager resources, Kind kind, ResourceLocation id) {
         return FILES.get(kind).original(resources, id);

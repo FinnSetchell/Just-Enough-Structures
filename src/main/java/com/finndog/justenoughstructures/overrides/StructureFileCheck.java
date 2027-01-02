@@ -20,6 +20,8 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.stream.Stream;
 import net.minecraft.core.Holder;
 import net.minecraft.core.HolderGetter;
@@ -29,6 +31,7 @@ import net.minecraft.core.Registry;
 import net.minecraft.core.RegistryAccess;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.contents.TranslatableContents;
 import net.minecraft.resources.RegistryOps;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
@@ -48,6 +51,10 @@ import net.minecraft.world.level.levelgen.structure.templatesystem.StructureProc
  * every world from opening.
  */
 public final class StructureFileCheck {
+    /** The most of the game's own words that are told. Some hold the whole file, more than fits in a message to the player. */
+    private static final int MOST_WORDS = 300;
+    /** The game's words for a setting that isn't there. */
+    private static final Pattern NO_KEY = Pattern.compile("^No key \"?([\\w:]+)\"? in .*", Pattern.DOTALL);
     private static final String BIOME_FOLDER = "worldgen/biome";
     /** Whether a world with a structure whose tag of biomes nothing has doesn't open. Before, the structure just isn't found. */
     //? if >=1.21.11 {
@@ -81,7 +88,7 @@ public final class StructureFileCheck {
         }
         // A processor list can be written as just the list.
         if (!(parsed instanceof JsonObject || parsed instanceof JsonArray && kind == Kind.PROCESSORS)) {
-            return cantLoad("not an object");
+            return cantLoad(kind, parsed, server, "not an object");
         }
         if (kind == Kind.BIOMES) {
             return biomes(id, parsed.getAsJsonObject(), server);
@@ -90,11 +97,11 @@ public final class StructureFileCheck {
         try {
             Optional<String> problem = problem(codec(kind), names.ops(), parsed);
             if (problem.isPresent()) {
-                return cantLoad(problem.get());
+                return cantLoad(kind, parsed, server, problem.get());
             }
         } catch (RuntimeException | LinkageError e) {
             if (server != null) {
-                return cantLoad(e instanceof RuntimeException thrown ? DatapackOverrides.message(thrown) : e.toString());
+                return cantLoad(kind, parsed, server, e instanceof RuntimeException thrown ? DatapackOverrides.message(thrown) : e.toString());
             }
             // Some mods' codecs look inside what they name, which isn't loaded yet. It loaded when it was saved.
             JesLog.debug("Couldn't check the {} {} before the world loads", kind.folder(), id, e);
@@ -104,7 +111,13 @@ public final class StructureFileCheck {
         }
         // The game does without what the mod's own file names in vain, like a tag for another mod's biomes.
         names.missing.removeAll(missingBefore(kind, id, server));
-        return names.missing.isEmpty() ? null : missing(names.missing.iterator().next());
+        return names.missing.isEmpty() ? null : missing(kind, parsed, server, names.missing.iterator().next());
+    }
+
+    /** What's wrong without the words around it, for a sentence that has those too. */
+    public static Object reason(Component problem) {
+        return Outcome.says(problem, "files.invalid") && problem.getContents() instanceof TranslatableContents words && words.getArgs().length == 1
+                ? words.getArgs()[0] : problem;
     }
 
     /**
@@ -113,12 +126,12 @@ public final class StructureFileCheck {
      */
     static Component wrong(ResourceManager resources, Kind kind, ResourceLocation id, String json) {
         MinecraftServer server = JesServer.running();
-        List<FileChecks.Found> wrong = server == null ? List.of() : FileChecks.of(server, kind, json);
+        List<FileChecks.Found> wrong = server == null ? List.of() : FileChecks.of(server, kind, json).stream().filter(FileChecks.Found::silent).toList();
         if (wrong.isEmpty()) {
             return null;
         }
         List<FileChecks.Found> before = FileChecks.of(server, kind, originalOf(resources, kind, id));
-        return wrong.stream().filter(found -> before.stream().noneMatch(found::same)).findFirst().map(FileChecks.Found::said).orElse(null);
+        return wrong.stream().filter(found -> before.stream().noneMatch(found::same)).findFirst().map(found -> found.said("")).orElse(null);
     }
 
     /** The file as the mods have it. For a structure's own copy that's the one it was copied from. */
@@ -220,35 +233,45 @@ public final class StructureFileCheck {
     /** A tag naming a biome that isn't there, unless it says it's not required, is left out whole by the game. */
     private static Component biomes(ResourceLocation id, JsonObject tag, MinecraftServer server) {
         if (!(tag.get("values") instanceof JsonArray values)) {
-            return cantLoad("no \"values\" list");
+            return cantLoad(Kind.BIOMES, tag, server, "No key values in the tag");
         }
         for (JsonElement value : values) {
             TagEntry entry = TagEntry.read(value);
             if (entry == null) {
-                return cantLoad(value.toString());
+                return cantLoad(Kind.BIOMES, tag, server, value.toString());
             }
             if (entry.tag() && entry.id().equals(id)) {
-                return Component.translatable("screen.justenoughstructures.files.tag_in_itself", entry.name());
+                return FileChecks.placed("tag_in_itself", entry.name(), FileChecks.find(tag, entry.name(), ""), "");
             }
             if (server != null && entry.required()) {
                 Registry<Biome> biomes = server.registryAccess().registryOrThrow(Registries.BIOME);
                 boolean there = entry.tag() ? Regs.tag(biomes, TagKey.create(Registries.BIOME, entry.id())).isPresent() || StructureFiles.has(Kind.BIOMES, entry.id())
                         : biomes.containsKey(entry.id());
                 if (!there) {
-                    return missing(entry.name());
+                    return missing(Kind.BIOMES, tag, server, entry.name());
                 }
             }
         }
         // The rest of it, like whether it replaces the files under it: the game drops a tag with a file it can't read.
-        return problem(TagFile.CODEC, JsonOps.INSTANCE, tag).map(StructureFileCheck::cantLoad).orElse(null);
+        return problem(TagFile.CODEC, JsonOps.INSTANCE, tag).map(why -> cantLoad(Kind.BIOMES, tag, server, why)).orElse(null);
     }
 
-    private static Component cantLoad(String why) {
-        return Component.translatable("screen.justenoughstructures.files.invalid", why);
+    /** What keeps the game from loading a file: in plain words where they can be told, or else in the game's, {@code why}. */
+    private static Component cantLoad(Kind kind, JsonElement file, MinecraftServer server, String why) {
+        String game = why.length() > MOST_WORDS ? why.substring(0, MOST_WORDS) + "..." : why;
+        Matcher noKey = NO_KEY.matcher(why);
+        return plain(kind, file, server, game)
+                .orElseGet(() -> noKey.matches() ? Component.translatable("screen.justenoughstructures.files.field_missing", noKey.group(1))
+                        : Component.translatable("screen.justenoughstructures.files.invalid", game));
     }
 
-    private static Component missing(String what) {
-        return Component.translatable("screen.justenoughstructures.files.missing", what);
+    /** A name of something that isn't there, or what's wrong with the names first: the game takes an empty one for a name too. */
+    private static Component missing(Kind kind, JsonElement file, MinecraftServer server, String what) {
+        return plain(kind, file, server, "").orElseGet(() -> FileChecks.placed("missing", what, FileChecks.find(file, what, ""), ""));
+    }
+
+    private static Optional<Component> plain(Kind kind, JsonElement file, MinecraftServer server, String game) {
+        return FileChecks.of(server, kind, file).stream().filter(found -> !found.silent()).findFirst().map(found -> found.said(game));
     }
 
     /**

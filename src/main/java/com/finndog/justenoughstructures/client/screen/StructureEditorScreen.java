@@ -5,6 +5,7 @@ import com.finndog.justenoughstructures.client.PackToolsRequests;
 import com.finndog.justenoughstructures.loot.PoolLinks;
 import com.finndog.justenoughstructures.network.JesNetwork;
 import com.finndog.justenoughstructures.network.PackToolsCodecs;
+import com.finndog.justenoughstructures.overrides.FileChecks;
 import com.finndog.justenoughstructures.overrides.LootOverrides;
 import com.finndog.justenoughstructures.overrides.Outcome;
 import com.finndog.justenoughstructures.overrides.PoolAliases;
@@ -22,6 +23,8 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
@@ -53,6 +56,8 @@ public final class StructureEditorScreen extends JsonFileEditorScreen implements
     private static final int SEARCH_H = 18;
     private static final int RELIST_TICKS = 100;
     private static final int NO_REPLY_TICKS = 600;
+    /** What a place in a pool's or processor list's file starts with, for something in one of its pieces or processors. */
+    private static final Pattern PART = Pattern.compile("^(?:elements|processors)\\.(\\d+)");
 
     /** The ways of looking at the files, by the names of their buttons. */
     private enum Mode {
@@ -387,6 +392,7 @@ public final class StructureEditorScreen extends JsonFileEditorScreen implements
     public void changed() {
         current().changed();
         message = null;
+        form.mark(null);
     }
 
     @Override
@@ -429,7 +435,7 @@ public final class StructureEditorScreen extends JsonFileEditorScreen implements
     }
 
     private void note(Component text, int colour) {
-        message = new StructureStatusBar.Message(text, colour);
+        message = new StructureStatusBar.Message(text, colour, null);
     }
 
     // ------------------------------------------------------------------ layout
@@ -603,6 +609,7 @@ public final class StructureEditorScreen extends JsonFileEditorScreen implements
         commitEditing();
         if (current().step(redo)) {
             message = null;
+            form.mark(null);
             choice = null;
         }
     }
@@ -658,6 +665,7 @@ public final class StructureEditorScreen extends JsonFileEditorScreen implements
             return;
         }
         busyFor = 0;
+        form.mark(null);
         boolean any = edits.save(new StructureEdits.Saved() {
             @Override
             public void all(int files, Component reply, boolean reopen) {
@@ -673,12 +681,33 @@ public final class StructureEditorScreen extends JsonFileEditorScreen implements
                 }
                 note(saved.isEmpty() ? why : Component.translatable(PREFIX + "saved_some", saved.stream().map(done -> label(done.key())).collect(Collectors.joining(", ")),
                         label(edit.key()), why), ToolsUi.bad());
+                showWrong(edit, why);
                 list();
             }
         });
         if (!any) {
             note(Component.translatable(PREFIX + "nothing"), ToolsUi.changed());
         }
+    }
+
+    /** Opens the piece or processor with what the server won't take, with its field in red, and has the game's own words in the tooltip. */
+    private void showWrong(StructureEdit edit, Component why) {
+        String game = FileChecks.game(why);
+        if (!game.isEmpty()) {
+            message = new StructureStatusBar.Message(message.text(), message.colour(), Component.literal(game).withStyle(ChatFormatting.GRAY));
+        }
+        String path = FileChecks.place(why);
+        if (path == null || edit != current() || !showing() || mode != Mode.FORM) {
+            return;
+        }
+        Matcher part = PART.matcher(path);
+        int index = part.find() ? Integer.parseInt(part.group(1)) : -1;
+        if (index != edit.part()) {
+            StructureStatusBar.Message said = message;
+            pick(edit.key(), index);
+            message = said;
+        }
+        form.mark(path);
     }
 
     private String label(StructureEdit.Key file) {
@@ -1075,6 +1104,11 @@ public final class StructureEditorScreen extends JsonFileEditorScreen implements
 
     public void undoNow() {
         step(false);
+    }
+
+    /** The place in the file whose field is outlined in red, or nothing. */
+    public String marked() {
+        return form.marked() == null ? "" : form.marked();
     }
 
     /** The lang key of the message in the bar, or nothing. */

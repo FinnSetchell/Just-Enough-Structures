@@ -350,6 +350,7 @@ abstract class JsonForm<H extends JsonForm.Host> {
         if (!editing) {
             Gui.drawClipped(g, font, shown, x + 4, y + 3, w - 8, 0xFFE0E0E0, false);
         }
+        outline(g, id, rect);
         ui.spot(x, y, w, FIELD, () -> host.edit(id, rect, shown, typed));
         if (id.equals(pendingEdit) && host.reveal(rect)) {
             pendingEdit = null;
@@ -398,6 +399,7 @@ abstract class JsonForm<H extends JsonForm.Host> {
         g.fill(x + 1, y + 1, x + w - 1, y + FIELD - 1, over ? 0xFF7A7A7A : 0xFF6D6D6D);
         Gui.drawClipped(g, font, names.apply(current), x + 4, y + 3, w - 16, 0xFFFFFFFF, true);
         Gui.blit(g, Icons.DROPDOWN, x + w - 10, y + 5, 0, 0, Icons.DROPDOWN_W, Icons.DROPDOWN_H, Icons.DROPDOWN_W, Icons.DROPDOWN_H);
+        outline(g, id, rect);
         Component value = Component.literal(names.apply(current));
         ui.press(x, y, w, FIELD, () -> host.choose(rect, options, names, current, pick),
                 Narration.button(rowLabel == null ? value : CommonComponents.optionNameValue(Component.literal(rowLabel), value)));
@@ -406,6 +408,40 @@ abstract class JsonForm<H extends JsonForm.Host> {
     /** What the narrator calls a control on the row being drawn: the row's label, or {@code fallback} on a row without one. */
     Component named(Component fallback) {
         return rowLabel == null ? fallback : Component.literal(rowLabel);
+    }
+
+    private static final int WRONG = 0xFFFF5555;
+
+    /** Where something's wrong, which is outlined in red, or null. */
+    private String wrong;
+
+    /** Whether what's wrong still has to be scrolled to. */
+    boolean seeking;
+
+    /** Outlines the field at a path in red and scrolls to it, or with null none. */
+    void mark(String path) {
+        wrong = path;
+        seeking = path != null;
+    }
+
+    String marked() {
+        return wrong;
+    }
+
+    /** Outlines a field just drawn if it holds what's wrong, which may be further in, like a block state's name. */
+    private void outline(GuiGraphics g, String id, int[] rect) {
+        if (wrong == null || !wrong.equals(id) && !wrong.startsWith(id + ".")) {
+            return;
+        }
+        if (seeking && host.reveal(rect)) {
+            seeking = false;
+        }
+        int right = rect[0] + rect[2];
+        int bottom = rect[1] + rect[3];
+        g.fill(rect[0] - 1, rect[1] - 1, right + 1, rect[1] + 1, WRONG);
+        g.fill(rect[0] - 1, bottom - 1, right + 1, bottom + 1, WRONG);
+        g.fill(rect[0] - 1, rect[1] + 1, rect[0] + 1, bottom - 1, WRONG);
+        g.fill(right - 1, rect[1] + 1, right + 1, bottom - 1, WRONG);
     }
 
     /** A field just added to a list, to start typing in as soon as it's drawn. */

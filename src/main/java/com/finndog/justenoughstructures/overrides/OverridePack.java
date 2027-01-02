@@ -17,7 +17,6 @@ import java.util.Set;
 import java.util.function.Consumer;
 import java.util.stream.Stream;
 import net.minecraft.network.chat.Component;
-import net.minecraft.network.chat.contents.TranslatableContents;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.packs.PackResources;
 import net.minecraft.server.packs.PackType;
@@ -242,7 +241,7 @@ public final class OverridePack implements RepositorySource {
                     Component problem = StructureFileCheck.checkBeforeWorld(kind, id, Files.readString(file));
                     List<String> gone = StructureFiles.gone(root, kind, id);
                     reason = problem != null ? problem.getString() : gone.isEmpty() ? null : "it was made with " + String.join(", ", gone) + ", which isn't installed";
-                    why = problem != null ? text("broken", detail(problem)) : text(gone.size() == 1 ? "mod_gone" : "mods_gone", String.join(", ", gone));
+                    why = problem != null ? text("broken", StructureFileCheck.reason(problem)) : text(gone.size() == 1 ? "mod_gone" : "mods_gone", String.join(", ", gone));
                 } catch (IOException e) {
                     reason = String.valueOf(e.getMessage());
                     why = text("broken", reason);
@@ -252,12 +251,6 @@ public final class OverridePack implements RepositorySource {
                     JesLog.warnOnce("override:" + file + "|" + reason, "Leaving out the edited structure file {}, the game can't load it: {}", file, reason);
                 }
             }
-        }
-
-        /** What's wrong without the words around it, which the sentence it goes in has too. */
-        private static Object detail(Component problem) {
-            return Outcome.says(problem, "files.invalid") && problem.getContents() instanceof TranslatableContents words && words.getArgs().length == 1
-                    ? words.getArgs()[0] : problem;
         }
 
         static Map<ResourceLocation, Component> findBroken(Path root) {

@@ -19,8 +19,10 @@ import com.finndog.justenoughstructures.overrides.StructureFiles.Kind;
 import com.finndog.justenoughstructures.overrides.TagEntry;
 import com.finndog.justenoughstructures.network.Blobs;
 import com.finndog.justenoughstructures.network.JesNetwork;
+import com.finndog.justenoughstructures.network.Messages;
 import com.finndog.justenoughstructures.network.PackToolsCodecs;
 import com.finndog.justenoughstructures.network.Requests;
+import com.finndog.justenoughstructures.overrides.FileChecks;
 import com.finndog.justenoughstructures.server.PackToolsAccess;
 import com.finndog.justenoughstructures.server.PackToolsServer;
 import com.finndog.justenoughstructures.server.PackToolsState;
@@ -211,7 +213,7 @@ public final class StructureFileTests {
     public static void brokenEditsAreRefused(GameTestHelper helper) {
         ResourceManager resources = helper.getLevel().getServer().getResourceManager();
         inFreshFolder(dir -> {
-            refused(helper, resources, Kind.SET, json -> json.getAsJsonObject("placement").add("separation", new JsonPrimitive(99)), "files.invalid");
+            refused(helper, resources, Kind.SET, json -> json.getAsJsonObject("placement").add("separation", new JsonPrimitive(99)), "files.spacing_too_small");
             refused(helper, resources, Kind.STRUCTURE, json -> json.addProperty("start_pool", "minecraft:no_such_pool"), "files.missing");
             refused(helper, resources, Kind.STRUCTURE, json -> json.addProperty("biomes", "#minecraft:no_such_tag"), "files.missing");
             refused(helper, resources, Kind.POOL, json -> json.addProperty("fallback", "minecraft:no_such_pool"), "files.missing");
@@ -257,6 +259,48 @@ public final class StructureFileTests {
     private static JsonElement piece(String location) {
         return JsonParser.parseString("{\"weight\": 1, \"element\": {\"element_type\": \"minecraft:single_pool_element\", \"location\": \"" + location
                 + "\", \"processors\": \"minecraft:empty\", \"projection\": \"rigid\"}}");
+    }
+
+    /** What's wrong is told in plain words with the place it's at, which comes through to the player, and never at great length. */
+    public static void mistakesAreToldPlainly(GameTestHelper helper) {
+        ResourceManager resources = helper.getLevel().getServer().getResourceManager();
+        inFreshFolder(dir -> {
+            told(helper, resources, Kind.SET, json -> json.getAsJsonObject("placement").remove("spacing"), "files.field_empty", "placement.spacing");
+            told(helper, resources, Kind.SET, json -> json.getAsJsonObject("placement").addProperty("spacing", "many"), "files.not_a_number", "placement.spacing");
+            told(helper, resources, Kind.SET, json -> json.getAsJsonObject("placement").addProperty("separation", 99), "files.spacing_too_small", "placement.spacing");
+            told(helper, resources, Kind.STRUCTURE, json -> json.addProperty("start_pool", ""), "files.field_empty", "start_pool");
+            told(helper, resources, Kind.STRUCTURE, json -> json.addProperty("start_pool", "my_pack:no such"), "files.bad_name", "start_pool");
+            told(helper, resources, Kind.STRUCTURE, json -> json.addProperty("start_pool", "my_pack:none"), "files.missing", "start_pool");
+            told(helper, resources, Kind.POOL, json -> json.getAsJsonArray("elements").get(1).getAsJsonObject().remove("weight"), "files.field_empty", "elements.1.weight");
+            int next = current(resources, Kind.PROCESSORS, ROT).getAsJsonArray("processors").size();
+            told(helper, resources, Kind.PROCESSORS, json -> json.getAsJsonArray("processors").add(becomes("gold block")), "files.bad_block",
+                    "processors." + next + ".rules.0.output_state" + (blockState("x").startsWith("{") ? ".Name" : ""));
+            int biome = current(resources, Kind.BIOMES, BIOMES).getAsJsonArray("values").size();
+            told(helper, resources, Kind.BIOMES, json -> json.getAsJsonArray("values").add(""), "files.field_empty", "values." + biome);
+
+            Component game = StructureFileCheck.check(Kind.STRUCTURE, OUTPOST, edited(resources, Kind.STRUCTURE, OUTPOST, json -> json.addProperty("step", "x".repeat(5000))));
+            helper.assertTrue(game != null && game.getString().length() < 500, "the game's words are " + (game == null ? "gone" : game.getString().length() + " long"));
+
+            // One broken by hand says why it can't be loaded.
+            saves(helper, resources, Kind.SET, OUTPOSTS, edited(resources, Kind.SET, OUTPOSTS, json -> json.getAsJsonObject("placement").addProperty("spacing", 40)));
+            Files.writeString(dir.resolve("data/minecraft/worldgen/structure_set/pillager_outposts.json"),
+                    edited(resources, Kind.SET, OUTPOSTS, json -> json.getAsJsonObject("placement").remove("spacing")));
+            LootOverrides.View view = StructureFiles.view(resources, Kind.SET, OUTPOSTS);
+            Standing standing = StructureFiles.standing(resources, Kind.SET, OUTPOSTS, view);
+            byte[] sent = Blobs.toBytes(helper.getLevel().registryAccess(), buf -> PackToolsCodecs.writeFile(buf,
+                    new PackToolsCodecs.FileReply(new PackToolsCodecs.TableReply(view, null), standing)));
+            Component why = PackToolsCodecs.readFile(Blobs.fromBytes(helper.getLevel().registryAccess(), sent)).standing().why();
+            helper.assertTrue(why != null && key(why).endsWith("files.field_empty"), "a file broken by hand says " + why);
+        });
+        helper.succeed();
+    }
+
+    private static void told(GameTestHelper helper, ResourceManager resources, Kind kind, Consumer<JsonObject> change, String why, String place) {
+        Component said = StructureFiles.save(resources, kind, idOf(kind), edited(resources, kind, idOf(kind), change)).message();
+        byte[] sent = Blobs.toBytes(helper.getLevel().registryAccess(), buf -> Messages.writeEditReply(buf, new Messages.EditReply(1, said, null)));
+        Component got = Messages.readEditReply(Blobs.fromBytes(helper.getLevel().registryAccess(), sent)).message();
+        helper.assertTrue(key(got).endsWith(why) && place.equals(FileChecks.place(got)),
+                kind + " expected " + why + " at " + place + " but got " + key(got) + " at " + FileChecks.place(got) + ": " + got.getString());
     }
 
     /**
@@ -669,7 +713,7 @@ public final class StructureFileTests {
             ResourceLocation copy = StructureFileList.copyId(OUTPOST, BIOMES);
             helper.assertTrue(JsonParser.parseString(changed).equals(current(resources, Kind.BIOMES, copy)), "the copy holds " + current(resources, Kind.BIOMES, copy));
             helper.assertTrue(!StructureFiles.has(Kind.BIOMES, BIOMES), "the shared file was edited too");
-            expect(helper, StructureFileList.copy(server, OUTPOST, Kind.POOL, Ids.parse("pillager_outpost/base_plates"), "{\"elements\": 3}"), "files.invalid");
+            expect(helper, StructureFileList.copy(server, OUTPOST, Kind.POOL, Ids.parse("pillager_outpost/base_plates"), "{\"elements\": 3}"), "files.field_empty");
         });
         helper.succeed();
     }

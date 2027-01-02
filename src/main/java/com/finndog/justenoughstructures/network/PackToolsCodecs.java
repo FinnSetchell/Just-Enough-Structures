@@ -251,14 +251,15 @@ public final class PackToolsCodecs {
 
     private static void writeStanding(FriendlyByteBuf buf, Standing standing) {
         buf.writeEnum(standing.use());
-        if (standing.isLeftOut()) {
+        buf.writeBoolean(standing.why() != null);
+        if (standing.why() != null) {
             writeComponent(buf, standing.why());
         }
     }
 
     private static Standing readStanding(FriendlyByteBuf buf) {
         Standing.Use use = buf.readEnum(Standing.Use.class);
-        return new Standing(use, use == Standing.Use.LEFT_OUT ? readComponent(buf) : null);
+        return new Standing(use, buf.readBoolean() ? readComponent(buf) : null);
     }
 
     private static void writeRow(FriendlyByteBuf buf, StructureFileList.Row row) {

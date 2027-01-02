@@ -2,6 +2,7 @@ package com.finndog.justenoughstructures.client.screen;
 
 import com.finndog.justenoughstructures.overrides.LootOverrides;
 import com.finndog.justenoughstructures.overrides.Standing;
+import com.finndog.justenoughstructures.overrides.StructureFileCheck;
 import com.finndog.justenoughstructures.overrides.StructureFiles.Kind;
 import com.finndog.justenoughstructures.server.StructureFileList;
 import com.google.gson.JsonArray;
@@ -220,6 +221,9 @@ final class StructureFilePane {
 
     /** How a file stands, in words. */
     static Component status(LootOverrides.Status status, Standing standing) {
+        if (status == LootOverrides.Status.BROKEN && standing.why() != null && !standing.isLeftOut()) {
+            return text("status.broken_why", StructureFileCheck.reason(standing.why()));
+        }
         return switch (standing.use()) {
             case LEFT_OUT -> standing.why();
             case AFTER_REOPEN -> text("status." + (status == LootOverrides.Status.NONE ? "removed" : "reopen"));

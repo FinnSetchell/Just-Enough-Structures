@@ -582,8 +582,9 @@ public final class PackToolsServer {
     /** One of a structure's files, as it is now and as the mods have it. */
     public static void onRequestFile(ServerPlayer player, int requestId, StructureFiles.Kind kind, ResourceLocation id) {
         ResourceManager resources = Players.server(player).getResourceManager();
-        PackToolsCodecs.FileReply reply = PackToolsAccess.allowed(player)
-                ? new PackToolsCodecs.FileReply(new PackToolsCodecs.TableReply(StructureFiles.view(resources, kind, id), null), StructureFiles.standing(resources, kind, id))
+        LootOverrides.View view = PackToolsAccess.allowed(player) ? StructureFiles.view(resources, kind, id) : null;
+        PackToolsCodecs.FileReply reply = view != null
+                ? new PackToolsCodecs.FileReply(new PackToolsCodecs.TableReply(view, null), StructureFiles.standing(resources, kind, id, view))
                 : new PackToolsCodecs.FileReply(new PackToolsCodecs.TableReply(null, noPermission()), Standing.NONE);
         JesServer.sendBlob(player, JesNetwork.KIND_FILE, requestId, Blobs.deflate(Blobs.toBytes(player.level().registryAccess(), buf -> PackToolsCodecs.writeFile(buf, reply))));
     }

@@ -66,6 +66,8 @@ final class StructureForm extends JsonForm<StructureForm.Host> {
     /** The cards that were folded or opened by hand, by their paths. */
     private final Map<String, Boolean> open = new HashMap<>();
     private int removals;
+    private static final int MOST_SOUGHT = 3;
+    private int soughtFor;
 
     StructureForm(Font font, ToolsUi ui, Host host) {
         super(font, ui, host);
@@ -88,13 +90,22 @@ final class StructureForm extends JsonForm<StructureForm.Host> {
     /** Draws the file's card, or with {@code part} from 0 the card of one piece or processor. Returns the y below it. */
     int render(GuiGraphics g, int x, int y, int w, int part) {
         labelW = Math.max(56, Math.min(110, w / 3));
-        return switch (host.kind()) {
+        boolean sought = seeking;
+        int bottom = switch (host.kind()) {
             case STRUCTURE -> structure(g, x, y, w);
             case SET -> set(g, x, y, w);
             case POOL -> part < 0 ? pool(g, x, y, w) : piece(g, x, y, w, part);
             case PROCESSORS -> part < 0 ? processors(g, x, y, w) : processor(g, x, y, w, part);
             case BIOMES -> biomes(g, x, y, w);
         };
+        // Scrolling takes until the next frame. A place the form has no field for is never found.
+        if (sought && seeking && ++soughtFor > MOST_SOUGHT) {
+            seeking = false;
+        }
+        if (!seeking) {
+            soughtFor = 0;
+        }
+        return bottom;
     }
 
     /** Unlike a loot table's, a list left empty here stays, as the game wants most of them there. */
@@ -122,11 +133,21 @@ final class StructureForm extends JsonForm<StructureForm.Host> {
     void reset() {
         open.clear();
         pendingEdit = null;
+        mark(null);
+    }
+
+    /** Opens the cards what's wrong is in, too. */
+    @Override
+    void mark(String path) {
+        super.mark(path);
+        for (int dot = path == null ? -1 : path.indexOf('.'); dot >= 0; dot = path.indexOf('.', dot + 1)) {
+            open.put(path.substring(0, dot), true);
+        }
     }
 
     private boolean hidden(int y, int h) {
-        // A field just added has to be found to be typed in.
-        return pendingEdit == null && !host.inView(y, h);
+        // A field just added has to be found to be typed in, and one with something wrong to be scrolled to.
+        return pendingEdit == null && !seeking && !host.inView(y, h);
     }
 
     @Override
