@@ -1024,6 +1024,11 @@ public final class StructureEditorScreen extends JsonFileEditorScreen implements
         return message != null && message.text().getContents() instanceof TranslatableContents contents ? contents.getKey() : "";
     }
 
+    /** How the open file's edit stands with the game, by its name in {@link Standing.Use}. */
+    public String stands() {
+        return current().standing().use().name();
+    }
+
     public void changesNow() {
         showChanges();
     }

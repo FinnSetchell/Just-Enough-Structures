@@ -208,7 +208,7 @@ final class StructureReopenScenario {
     }
 
     /** Closes the world and opens it again, going on without a backup if the game offers one. {@code asked} gets what it said. */
-    private static Director.Action closeAndOpen(Minecraft mc, List<String> asked) {
+    static Director.Action closeAndOpen(Minecraft mc, List<String> asked) {
         BackupConfirmScreen[] answered = new BackupConfirmScreen[1];
         return chain(run(() -> leave(mc)),
                 until(() -> mc.level == null && mc.getSingleplayerServer() == null, 1200),

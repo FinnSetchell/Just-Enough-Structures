@@ -127,6 +127,7 @@ public final class Scenarios {
             case "structure_editor" -> StructureEditorScenario.build(mc);
             case "structure_files_check" -> StructureFilesCheckScenario.build(mc);
             case "structure_editor_reopen" -> StructureReopenScenario.build(mc);
+            case "structure_status" -> StructureStatusScenario.build(mc);
             //? if ftbquests {
             case "ftb_quests" -> FtbQuestsScenario.build(mc);
             //?}
