@@ -11,6 +11,7 @@ import static com.finndog.justenoughstructures.gametest.scripted.Director.until;
 import static com.finndog.justenoughstructures.gametest.scripted.EditReview.check;
 
 import com.finndog.justenoughstructures.Ids;
+import com.finndog.justenoughstructures.client.ClientRequests;
 import com.finndog.justenoughstructures.client.FoundIn;
 import com.finndog.justenoughstructures.client.screen.StructureEditorScreen;
 import com.finndog.justenoughstructures.overrides.StructureFiles.Kind;
@@ -105,8 +106,12 @@ final class StructureEditorScenario {
         return d;
     }
 
+    /** Opens the editor by itself. The list is asked for first, as by the browser, since only who has is told of a /reload. */
     static Director.Action open(Minecraft mc, String structure) {
-        return chain(run(() -> mc.setScreen(new StructureEditorScreen(null, Ids.parse(structure)))),
+        return chain(run(() -> {
+                    ClientRequests.catalog();
+                    mc.setScreen(new StructureEditorScreen(null, Ids.parse(structure)));
+                }),
                 until(() -> editor(mc) != null && editor(mc).loaded(), 1200),
                 check(() -> editor(mc).loaded(), () -> "the files of " + structure + " never came"),
                 settle(20, 400));

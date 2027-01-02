@@ -198,11 +198,13 @@ final class StructureClicksScenario {
                 .then(expect(() -> editor(mc) != null && !editor(mc).unsaved() && editor(mc).said().equals(FILES + "reverted"), () -> "Yes left the JSON unsaved"));
     }
 
-    /** The map, moved by dragging and with the wheel, and a file opened from it. */
+    /** A village's map, too big for a small window, moved by dragging and with the wheel, and a file opened from it. */
     private static void map(Minecraft mc, Director d) {
         int[][] at = new int[1][];
-        d.then(run(() -> ThumbnailScenario.setScale(mc, 4)))
-                .then(settle(10, 400))
+        d.then(close(mc))
+                .then(open(mc, "village_plains"))
+                .then(until(() -> editor(mc).allListed(), 4000))
+                .then(run(() -> ThumbnailScenario.setScale(mc, 4)))
                 .then(press(mc, () -> button(mc, FILES + "map")))
                 .then(until(() -> editor(mc).loaded(), 1200))
                 .then(settle(20, 400))
@@ -220,10 +222,14 @@ final class StructureClicksScenario {
                 .then(expect(() -> moved(at[0], pan(mc)), () -> "the wheel didn't move the map"))
                 .then(shoot("sk05_map_moved"))
                 .then(run(() -> ThumbnailScenario.setScale(mc, 2)))
-                .then(settle(20, 400))
-                .then(press(mc, () -> mapped(mc, "Base Plates")))
+                .then(press(mc, () -> button(mc, EDITOR + "form")))
+                .then(press(mc, () -> button(mc, FILES + "map")))
+                .then(until(() -> editor(mc).loaded(), 1200))
+                .then(press(mc, () -> mapped(mc, "Town Centers")))
                 .then(until(() -> editor(mc).loaded(), 400))
-                .then(expect(() -> editor(mc).openId().endsWith("base_plates") && editor(mc).fieldAt("fallback") != null, () -> "the map opened " + editor(mc).openId()));
+                .then(expect(() -> editor(mc).openId().endsWith("town_centers") && editor(mc).fieldAt("fallback") != null, () -> "the map opened " + editor(mc).openId()))
+                .then(close(mc))
+                .then(open(mc, "pillager_outpost"));
     }
 
     /** What the bar offers once the mod's file has changed: see the changes, merge, keep, or use the mod's. */
@@ -364,16 +370,16 @@ final class StructureClicksScenario {
     }
 
     private static Director.Action press(Minecraft mc, Supplier<int[]> target) {
-        return chain(moveTo(target, 10), click(), settle(5, 400));
+        return chain(settle(5, 400), moveTo(target, 10), click(), pause(5));
     }
 
     private static Director.Action expect(BooleanSupplier ok, Supplier<String> problem) {
-        return chain(pause(5), check(ok, problem));
+        return chain(settle(5, 400), check(ok, problem));
     }
 
     /** Clicks a field, types over what it holds, and presses Enter. */
     private static Director.Action typeIn(Minecraft mc, String path, String text) {
-        return chain(press(mc, () -> editor(mc).fieldAt(path)), type(text, 2), pressKey(InputConstants.KEY_RETURN), settle(5, 400));
+        return chain(press(mc, () -> editor(mc).fieldAt(path)), type(text, 2), pressKey(InputConstants.KEY_RETURN));
     }
 
     private static int[] labelled(Minecraft mc, String key) {
