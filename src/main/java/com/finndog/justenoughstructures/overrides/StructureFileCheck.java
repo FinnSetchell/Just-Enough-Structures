@@ -5,6 +5,7 @@ import com.finndog.justenoughstructures.JesLog;
 import com.finndog.justenoughstructures.Regs;
 import com.finndog.justenoughstructures.overrides.StructureFiles.Kind;
 import com.finndog.justenoughstructures.server.JesServer;
+import com.finndog.justenoughstructures.server.StructureFileList;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
@@ -16,6 +17,7 @@ import com.mojang.serialization.DynamicOps;
 import com.mojang.serialization.JsonOps;
 import com.mojang.serialization.Lifecycle;
 import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Stream;
@@ -31,6 +33,7 @@ import net.minecraft.resources.RegistryOps;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.packs.resources.ResourceManager;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.levelgen.structure.Structure;
@@ -103,9 +106,31 @@ public final class StructureFileCheck {
         return names.missing.isEmpty() ? null : missing(names.missing.iterator().next());
     }
 
+    /**
+     * What's wrong with an edit about to be saved that the game would load all the same, or null. What the
+     * mods' own file gets wrong can stay. Not for an edit that's saved already, as the game uses that one.
+     */
+    static Component wrong(ResourceManager resources, Kind kind, ResourceLocation id, String json) {
+        MinecraftServer server = JesServer.running();
+        List<FileChecks.Found> wrong = server == null ? List.of() : FileChecks.of(server, kind, json);
+        if (wrong.isEmpty()) {
+            return null;
+        }
+        List<FileChecks.Found> before = FileChecks.of(server, kind, originalOf(resources, kind, id));
+        return wrong.stream().filter(found -> before.stream().noneMatch(found::same)).findFirst().map(FileChecks.Found::said).orElse(null);
+    }
+
+    /** The file as the mods have it. For a structure's own copy that's the one it was copied from. */
+    private static String originalOf(ResourceManager resources, Kind kind, ResourceLocation id) {
+        String original = StructureFiles.original(resources, kind, id);
+        int own = id.getPath().indexOf(StructureFileList.OWN_COPY);
+        return original != null || own < 0 ? original
+                : StructureFiles.original(resources, kind, Ids.of(id.getNamespace(), id.getPath().substring(own + StructureFileList.OWN_COPY.length())));
+    }
+
     /** What the file as the mods have it names that isn't there. */
     private static Set<String> missingBefore(Kind kind, ResourceLocation id, MinecraftServer server) {
-        String original = StructureFiles.original(server.getResourceManager(), kind, id);
+        String original = originalOf(server.getResourceManager(), kind, id);
         Names names = new Names(server.registryAccess());
         try {
             if (original != null) {

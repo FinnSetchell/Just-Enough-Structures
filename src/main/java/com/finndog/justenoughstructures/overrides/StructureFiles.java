@@ -135,7 +135,8 @@ public final class StructureFiles {
     }
 
     public static Outcome save(ResourceManager resources, Kind kind, ResourceLocation id, String json) {
-        return FILES.get(kind).save(resources, id, json);
+        Component wrong = StructureFileCheck.wrong(resources, kind, id, json);
+        return wrong != null ? new Outcome(false, wrong) : FILES.get(kind).save(resources, id, json);
     }
 
     public static Outcome keep(ResourceManager resources, Kind kind, ResourceLocation id) {

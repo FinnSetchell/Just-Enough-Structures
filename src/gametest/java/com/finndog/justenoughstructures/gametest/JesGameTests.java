@@ -2030,6 +2030,11 @@ public final class JesGameTests {
     }
 
     @GameTest(template = EMPTY_STRUCTURE, batch = "structure_files")
+    public void namesMissingBeforeStay(GameTestHelper helper) {
+        StructureFileTests.namesMissingBeforeStay(helper);
+    }
+
+    @GameTest(template = EMPTY_STRUCTURE, batch = "structure_files")
     public void leftOutEditsSayWhy(GameTestHelper helper) {
         StructureFileTests.leftOutEditsSayWhy(helper);
     }

@@ -23,6 +23,7 @@ import com.finndog.justenoughstructures.server.PackToolsAccess;
 import com.finndog.justenoughstructures.server.PackToolsServer;
 import com.finndog.justenoughstructures.server.StructureFileList;
 import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.google.gson.JsonPrimitive;
@@ -215,6 +216,11 @@ public final class StructureFileTests {
                     .addProperty("processor_type", "minecraft:no_such_processor"), "files.invalid");
             refused(helper, resources, Kind.BIOMES, json -> json.getAsJsonArray("values").add("minecraft:no_such_biome"), "files.missing");
             refused(helper, resources, Kind.BIOMES, json -> json.getAsJsonArray("values").add("#" + BIOMES), "files.tag_in_itself");
+            refused(helper, resources, Kind.PROCESSORS, json -> json.getAsJsonArray("processors").add(becomes("minecraft:goldblock")), "files.block_missing");
+            refused(helper, resources, Kind.PROCESSORS, json -> json.getAsJsonArray("processors").add(JsonParser.parseString(
+                    "{\"processor_type\": \"minecraft:block_ignore\", \"blocks\": [" + blockState("minecraft:no_such_block") + "]}")), "files.block_missing");
+            refused(helper, resources, Kind.POOL, json -> json.getAsJsonArray("elements").add(piece("")), "files.no_piece");
+            refused(helper, resources, Kind.POOL, json -> json.getAsJsonArray("elements").add(piece("my_pack:tower_9")), "files.piece_missing");
             expect(helper, StructureFiles.save(resources, Kind.POOL, FEATURES, "{\"elements\": [").message(), "override.invalid_json_at");
             helper.assertTrue(!Files.exists(dir.resolve("data")), "a refused edit was written");
         });
@@ -224,6 +230,46 @@ public final class StructureFileTests {
     private static void refused(GameTestHelper helper, ResourceManager resources, Kind kind, Consumer<JsonObject> change, String why) {
         Outcome outcome = StructureFiles.save(resources, kind, idOf(kind), edited(resources, kind, idOf(kind), change));
         helper.assertTrue(!outcome.done() && key(outcome.message()).endsWith(why), kind + " expected " + why + " but got " + outcome.message().getString());
+    }
+
+    /** A rule that turns stone into a block, as this version of the game writes one. */
+    private static JsonElement becomes(String block) {
+        return JsonParser.parseString("{\"processor_type\": \"minecraft:rule\", \"rules\": [{\"input_predicate\": {\"predicate_type\": \"minecraft:block_match\", "
+                + "\"block\": \"minecraft:stone\"}, \"location_predicate\": {\"predicate_type\": \"minecraft:always_true\"}, \"output_state\": " + blockState(block) + "}]}");
+    }
+
+    private static String blockState(String block) {
+        //? if >=26.3 {
+        /*return "\"" + block + "\"";
+        *///?} else {
+        return "{\"Name\": \"" + block + "\"}";
+        //?}
+    }
+
+    private static JsonElement piece(String location) {
+        return JsonParser.parseString("{\"weight\": 1, \"element\": {\"element_type\": \"minecraft:single_pool_element\", \"location\": \"" + location
+                + "\", \"processors\": \"minecraft:empty\", \"projection\": \"rigid\"}}");
+    }
+
+    /**
+     * What the mod's own file names in vain can stay in an edit of it and in a structure's own copy,
+     * as the game does without it there already.
+     */
+    public static void namesMissingBeforeStay(GameTestHelper helper) {
+        MinecraftServer server = helper.getLevel().getServer();
+        ResourceLocation pool = Ids.parse("jes_test/vain_pieces");
+        String pieces = "{\"fallback\": \"minecraft:empty\", \"elements\": [" + piece("my_pack:tower_9") + "]}";
+        inFreshFolder(dir -> {
+            // From 1.21 the game doesn't open a world with a block that isn't there, so no mod has one.
+            //? if <1.21 {
+            ResourceLocation list = Ids.parse("jes_test/vain");
+            String rules = "{\"processors\": [" + becomes("minecraft:goldblock") + "]}";
+            saves(helper, packs(Kind.PROCESSORS, list, rules), Kind.PROCESSORS, list, rules);
+            //?}
+            saves(helper, packs(Kind.POOL, pool, pieces), Kind.POOL, pool, pieces);
+        });
+        inFreshFolder(dir -> expect(helper, StructureFiles.save(server.getResourceManager(), Kind.POOL, pool, pieces).message(), "files.piece_missing"));
+        helper.succeed();
     }
 
     /**
