@@ -103,12 +103,12 @@ public final class JesNetwork {
     public static final int KIND_FILE = 15;
     /** An upload: an edited structure file to save. */
     public static final int KIND_SAVE_FILE = 16;
+    /** An upload: a structure file as it's being changed, for a structure to have as its own copy. */
+    public static final int KIND_COPY_FILE = 18;
 
     /** Actions for {@link #TABLE_ACTION}. */
     public static final int ACTION_KEEP = 0;
     public static final int ACTION_REMOVE = 1;
-    /** For structure files only: gives the structure its own copy. */
-    public static final int ACTION_COPY = 2;
 
     /** Actions for {@link #TOOLS_ACTION}. */
     public static final int TOOLS_RULES = 0;
@@ -124,7 +124,7 @@ public final class JesNetwork {
     public static final int TOOLS_FILES = 6;
     /** Asks for one of those files, which comes back as a {@link #KIND_FILE} transfer. */
     public static final int TOOLS_FILE = 7;
-    /** Keeps an edited file, turns the edit off, or gives a structure its own copy of a shared one. */
+    /** Keeps an edited file or turns the edit off. */
     public static final int TOOLS_FILE_ACTION = 8;
 
     private static ServerSender serverSender = (player, channel, buf) -> {

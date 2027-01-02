@@ -85,6 +85,22 @@ public final class StructureEditTests {
         helper.succeed();
     }
 
+    /** What the server changes in a file itself goes under what's unsaved here, and both are saved next. */
+    public static void changesStayOverTheServers(GameTestHelper helper) {
+        StructureEdit edit = new StructureEdit(key(Kind.STRUCTURE, "tower"));
+        edit.loaded(view(edit, "{\"size\": 5, \"start_pool\": \"a\"}", "{\"size\": 5, \"start_pool\": \"a\"}"), false);
+        edit.draft().addProperty("size", 8);
+        edit.changed();
+        edit.rebase(view(edit, "{\"size\": 5, \"start_pool\": \"a\"}", "{\"size\": 5, \"start_pool\": \"copy\"}"));
+        helper.assertTrue(edit.dirty() && edit.draft().get("size").getAsInt() == 8 && edit.draft().get("start_pool").getAsString().equals("copy"), "the file became " + edit.json());
+
+        StructureEdit clean = new StructureEdit(key(Kind.STRUCTURE, "tower"));
+        clean.loaded(view(clean, "{\"size\": 5}", "{\"size\": 5}"), false);
+        clean.rebase(view(clean, "{\"size\": 5}", "{\"size\": 6}"));
+        helper.assertTrue(!clean.dirty() && clean.draft().get("size").getAsInt() == 6, "with nothing unsaved it became " + clean.json());
+        helper.succeed();
+    }
+
     /** Stands in for the server: it refuses a file while one it names isn't saved yet, and keeps the order they were saved in. */
     private static final class Server implements StructureEdits.Store {
         final Map<String, String> needs = new HashMap<>();

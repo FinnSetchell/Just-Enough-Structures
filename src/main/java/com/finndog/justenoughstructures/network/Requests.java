@@ -375,10 +375,7 @@ public final class Requests {
         }
     }
 
-    /**
-     * Keeps an edited file or turns its edit off, as {@link TableAction} does a loot table's, or with
-     * {@link JesNetwork#ACTION_COPY} gives {@code structure} its own copy of it.
-     */
+    /** Keeps an edited structure file or turns its edit off: {@link JesNetwork#ACTION_KEEP} or {@link JesNetwork#ACTION_REMOVE}. */
     public record FileAction(int requestId, StructureFiles.Kind kind, ResourceLocation id, ResourceLocation structure, int what) implements ToolsAction {
         @Override
         public int action() {

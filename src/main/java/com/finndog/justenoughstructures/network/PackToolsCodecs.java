@@ -319,6 +319,20 @@ public final class PackToolsCodecs {
         return new FileDraft(buf.readEnum(StructureFiles.Kind.class), buf.readUtf(), readDraft(buf));
     }
 
+    /** A file for {@code structure} to have its own copy of, which starts as the draft. */
+    public record CopyDraft(StructureFiles.Kind kind, ResourceLocation structure, Draft draft) {
+    }
+
+    public static void writeCopyDraft(FriendlyByteBuf buf, StructureFiles.Kind kind, ResourceLocation structure, ResourceLocation id, String json) {
+        buf.writeEnum(kind);
+        buf.writeResourceLocation(structure);
+        writeDraft(buf, id, json);
+    }
+
+    public static CopyDraft readCopyDraft(FriendlyByteBuf buf) {
+        return new CopyDraft(buf.readEnum(StructureFiles.Kind.class), buf.readResourceLocation(), readDraft(buf));
+    }
+
     /** An edited table sent to the server: its id and its JSON. */
     public static void writeDraft(FriendlyByteBuf buf, ResourceLocation id, String json) {
         buf.writeResourceLocation(id);

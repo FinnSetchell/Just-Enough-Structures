@@ -652,6 +652,21 @@ public final class StructureFileTests {
         helper.succeed();
     }
 
+    /** A copy holds what it's asked to, with a change that isn't saved, and the shared file stays as it was. */
+    public static void copiesTakeUnsavedChanges(GameTestHelper helper) {
+        MinecraftServer server = helper.getLevel().getServer();
+        ResourceManager resources = server.getResourceManager();
+        inFreshFolder(dir -> {
+            String changed = "{\"replace\": true, \"values\": [\"minecraft:desert\"]}";
+            expect(helper, StructureFileList.copy(server, OUTPOST, Kind.BIOMES, BIOMES, changed), "files.copied");
+            ResourceLocation copy = StructureFileList.copyId(OUTPOST, BIOMES);
+            helper.assertTrue(JsonParser.parseString(changed).equals(current(resources, Kind.BIOMES, copy)), "the copy holds " + current(resources, Kind.BIOMES, copy));
+            helper.assertTrue(!StructureFiles.has(Kind.BIOMES, BIOMES), "the shared file was edited too");
+            expect(helper, StructureFileList.copy(server, OUTPOST, Kind.POOL, Ids.parse("pillager_outpost/base_plates"), "{\"elements\": 3}"), "files.invalid");
+        });
+        helper.succeed();
+    }
+
     /**
      * A structure's own copy can't be removed while the structure names it. Once nothing does, copying again
      * starts from the shared file as it is, rather than from what the old copy had become.

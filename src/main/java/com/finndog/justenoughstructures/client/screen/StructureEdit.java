@@ -143,6 +143,22 @@ public final class StructureEdit {
         history.start(draft == null ? null : draft.toString());
     }
 
+    /**
+     * Takes in what the server itself has just changed in the file, like a structure's file naming its own
+     * copy of a pool, under what's unsaved here: where both changed the same, what's here stays.
+     */
+    public void rebase(LootOverrides.View from) {
+        JsonObject before = dirty && view != null ? saved(view) : null;
+        JsonObject now = saved(from);
+        if (before == null || now == null || !settle()) {
+            loaded(from, false);
+            return;
+        }
+        draft = JsonMerge.merge(before, draft, now).merged().getAsJsonObject();
+        loaded(from, false);
+        history.changed(draft.toString(), part, -1);
+    }
+
     public void failed(Component why) {
         problem = why;
     }

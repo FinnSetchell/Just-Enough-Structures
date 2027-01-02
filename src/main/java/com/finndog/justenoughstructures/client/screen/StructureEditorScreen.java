@@ -137,6 +137,11 @@ public final class StructureEditorScreen extends JsonFileEditorScreen implements
             }
 
             @Override
+            public void copy() {
+                StructureEditorScreen.this.copy();
+            }
+
+            @Override
             public void merge() {
                 StructureEditorScreen.this.merge();
             }
@@ -675,14 +680,60 @@ public final class StructureEditorScreen extends JsonFileEditorScreen implements
             return;
         }
         StructureEdit edit = current();
-        if (action == JesNetwork.ACTION_COPY && edits.unsaved() > 0) {
-            // The copy is of the saved file, and changes the structure's own file.
-            note(Component.translatable(PREFIX + "save_first"), ToolsUi.changed());
-        } else if (action == JesNetwork.ACTION_REMOVE && edit.dirty()) {
+        if (action == JesNetwork.ACTION_REMOVE && edit.dirty()) {
             unlessKept(() -> send(edit, action));
         } else {
             send(edit, action);
         }
+    }
+
+    /**
+     * Gives the structure its own copy of the open file, with what's unsaved in it. The shared file goes back
+     * to how it's saved. Other files keep their unsaved changes, and so does the structure's own, which the
+     * server has name the copy.
+     */
+    private void copy() {
+        commitEditing();
+        if (acting || edits.saving()) {
+            return;
+        }
+        StructureEdit edit = current();
+        StructureEdit own = edits.open(ownKey());
+        if (!edit.settle() || own.dirty() && !own.settle()) {
+            note(text("fix_json"), ToolsUi.bad());
+            return;
+        }
+        acting = true;
+        int asked = ++actions;
+        busyFor = 0;
+        setFocused(null);
+        PackToolsRequests.copyFile(edit.key().kind(), edit.key().id(), structure, edit.json()).thenAccept(reply -> {
+            boolean waited = acting && asked == actions;
+            boolean copied = Outcome.says(reply.message(), "files.copied");
+            if (waited) {
+                acting = false;
+            }
+            if (copied) {
+                StructureEdit.Key copy = new StructureEdit.Key(edit.key().kind(), StructureFileList.copyId(structure, edit.key().id()));
+                edits.close(copy);
+                PackToolsRequests.file(ownKey().kind(), structure).thenAccept(sent -> {
+                    if (sent.file().view() != null) {
+                        own.rebase(sent.file().view());
+                        own.stands(sent.standing());
+                        layMap();
+                    }
+                });
+                // If it was given up on, more may have been changed since, so that stays.
+                fetch(edit, waited);
+                if (waited) {
+                    openFile(copy.kind(), copy.id().toString());
+                }
+            }
+            if (waited) {
+                note(reply.message(), copied ? ToolsUi.good() : ToolsUi.bad());
+            }
+            list();
+        });
     }
 
     private void send(StructureEdit edit, int action) {
@@ -695,23 +746,13 @@ public final class StructureEditorScreen extends JsonFileEditorScreen implements
             if (!acting || asked != actions) {
                 // It was given up on, and more may have been changed since, so that stays.
                 fetch(edit, false);
-                if (edit != edits.get(ownKey())) {
-                    fetch(edits.open(ownKey()), false);
-                }
                 list();
                 return;
             }
             acting = false;
-            boolean copied = Outcome.says(reply.message(), "files.copied");
             boolean removed = Outcome.says(reply.message(), "files.removed") || Outcome.says(reply.message(), "override.removed");
-            if (copied) {
-                // The structure's own file names the copy now.
-                edits.clear();
-                openFile(edit.key().kind(), StructureFileList.copyId(structure, edit.key().id()).toString());
-            } else {
-                fetch(edit, removed);
-            }
-            note(reply.message(), copied || removed || Outcome.says(reply.message(), "override.kept") ? ToolsUi.good() : ToolsUi.bad());
+            fetch(edit, removed);
+            note(reply.message(), removed || Outcome.says(reply.message(), "override.kept") ? ToolsUi.good() : ToolsUi.bad());
             list();
         });
     }
@@ -1038,7 +1079,7 @@ public final class StructureEditorScreen extends JsonFileEditorScreen implements
     }
 
     public void copyNow() {
-        fileAction(JesNetwork.ACTION_COPY);
+        copy();
     }
 
     /** The id of the file that's open. */

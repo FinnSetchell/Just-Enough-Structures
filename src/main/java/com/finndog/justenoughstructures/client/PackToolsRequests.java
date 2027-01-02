@@ -222,7 +222,12 @@ public final class PackToolsRequests {
         return ClientRequests.ask(EDITS, requestId -> sendUpload(JesNetwork.KIND_SAVE_FILE, requestId, buf -> PackToolsCodecs.writeFileDraft(buf, kind, StructureFiles.fingerprint(was), id, json)));
     }
 
-    /** Keeps an edited file, turns its edit off, or gives {@code structure} its own copy of it. */
+    /** Gives {@code structure} its own copy of a file it shares, holding {@code json}. */
+    public static CompletableFuture<EditReply> copyFile(StructureFiles.Kind kind, ResourceLocation id, ResourceLocation structure, String json) {
+        return ClientRequests.ask(EDITS, requestId -> sendUpload(JesNetwork.KIND_COPY_FILE, requestId, buf -> PackToolsCodecs.writeCopyDraft(buf, kind, structure, id, json)));
+    }
+
+    /** Keeps an edited file or turns its edit off. */
     public static CompletableFuture<EditReply> fileAction(StructureFiles.Kind kind, ResourceLocation id, ResourceLocation structure, int action) {
         return ClientRequests.ask(EDITS, requestId -> ClientRequests.send(new Requests.FileAction(requestId, kind, id, structure, action)));
     }

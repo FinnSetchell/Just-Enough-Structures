@@ -277,14 +277,21 @@ public final class StructureFileList {
         return Ids.of(file.getNamespace(), "jes/" + structure.getNamespace() + "/" + structure.getPath() + OWN_COPY + file.getPath());
     }
 
-    /** Gives a structure its own copy of a file it shares, and has the structure use that instead. The shared one isn't changed. */
+    /** The same, with the copy as the shared file is now. */
     public static Component copy(MinecraftServer server, ResourceLocation structure, Kind kind, ResourceLocation id) {
+        return copy(server, structure, kind, id, StructureFiles.view(server.getResourceManager(), kind, id).current());
+    }
+
+    /**
+     * Gives a structure its own copy of a file it shares, holding {@code contents}, and has the structure use
+     * that instead. The shared one isn't changed.
+     */
+    public static Component copy(MinecraftServer server, ResourceLocation structure, Kind kind, ResourceLocation id, String contents) {
         ResourceManager resources = server.getResourceManager();
         JsonObject json = json(resources, structure);
-        LootOverrides.View shared = StructureFiles.view(resources, kind, id);
         Set<ResourceLocation> fallbacks = kind != Kind.POOL ? Set.of()
                 : fallbacks(server, named(LootIndexStore.partsByStructure().getOrDefault(structure, Map.of()), ScanParts.POOL));
-        if (!copyable(kind, id, json, fallbacks) || shared.current() == null) {
+        if (!copyable(kind, id, json, fallbacks) || contents == null) {
             return Component.translatable("screen.justenoughstructures.files.cant_copy");
         }
         ResourceLocation copy = copyId(structure, id);
@@ -302,7 +309,9 @@ public final class StructureFileList {
         // The copy first, as the structure can't name it before it's there.
         // One left from before that nothing uses any more is moved aside and made afresh, as what's asked for is the file as it is now.
         String old = StructureFiles.has(kind, copy) ? StructureFiles.view(resources, kind, copy).current() : null;
-        boolean made = old == null || StructureFiles.editNaming(resources, kind, copy) == null;
+        // One still named stays as it is, unless what's asked for has changes of its own.
+        boolean made = old == null || StructureFiles.editNaming(resources, kind, copy) == null
+                || !sameJson(contents, StructureFiles.view(resources, kind, id).current());
         if (made) {
             if (StructureFiles.has(kind, copy)) {
                 Outcome moved = StructureFiles.undoSave(kind, copy);
@@ -310,7 +319,7 @@ public final class StructureFileList {
                     return moved.message();
                 }
             }
-            Outcome copied = StructureFiles.save(resources, kind, copy, shared.current());
+            Outcome copied = StructureFiles.save(resources, kind, copy, contents);
             if (!copied.done()) {
                 if (old != null) {
                     StructureFiles.save(resources, kind, copy, old);
@@ -328,6 +337,14 @@ public final class StructureFileList {
             return pointed.message();
         }
         return Component.translatable("screen.justenoughstructures.files.copied");
+    }
+
+    private static boolean sameJson(String one, String other) {
+        try {
+            return other != null && JsonParser.parseString(one).equals(JsonParser.parseString(other));
+        } catch (JsonParseException e) {
+            return false;
+        }
     }
 
     // ------------------------------------------------------------------ the structure's own file

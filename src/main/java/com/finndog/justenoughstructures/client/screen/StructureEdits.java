@@ -73,6 +73,11 @@ public final class StructureEdits {
         edits.clear();
     }
 
+    /** Closes a file, so it's as the server has it when it's opened again. */
+    public void close(StructureEdit.Key key) {
+        edits.remove(key);
+    }
+
     /** Every file that's been opened. */
     public List<StructureEdit> opened() {
         return List.copyOf(edits.values());

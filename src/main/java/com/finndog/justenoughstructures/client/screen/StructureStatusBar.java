@@ -31,8 +31,11 @@ final class StructureStatusBar {
 
     /** What the bar's buttons do. */
     interface Actions {
-        /** Keeps, removes or copies the open file, by the numbers in {@link JesNetwork}. */
+        /** Keeps or removes the open file's edit, by the numbers in {@link JesNetwork}. */
         void file(int action);
+
+        /** Gives the structure its own copy of the open file. */
+        void copy();
 
         /** Puts the mod's changes into the edit. */
         void merge();
@@ -66,7 +69,9 @@ final class StructureStatusBar {
             if (edit.standing().use().needsReload()) {
                 right = button(g, Component.translatable("screen.justenoughstructures.tools.reload"), right, y, actions::reload);
             }
-            if (message == null) {
+            if (message != null && row != null && row.copyable()) {
+                right = copyButton(g, right, y);
+            } else if (message == null) {
                 right = row != null && row.users().size() > 1 ? shared(g, row, right, y, x + font.width(said) + 10) : right;
             }
             right = choices(g, edit, message != null, right, y);
@@ -130,7 +135,7 @@ final class StructureStatusBar {
     /** Says that other structures use the file too, naming them in the tooltip, with a button to give this one its own copy. */
     private int shared(GuiGraphics g, StructureFileList.Row row, int right, int y, int from) {
         if (row.copyable()) {
-            right = button(g, text("copy"), right, y, () -> actions.file(JesNetwork.ACTION_COPY), text("copy_hint"));
+            right = copyButton(g, right, y);
         }
         String used = text("used_by", row.users().size()).getString();
         int w = Math.min(font.width(used), right - from - 4);
@@ -148,6 +153,10 @@ final class StructureStatusBar {
             ui.tooltip(x, y, w, HEIGHT, lines.toArray(Component[]::new));
         }
         return x - 6;
+    }
+
+    private int copyButton(GuiGraphics g, int right, int y) {
+        return button(g, text("copy"), right, y, actions::copy, text("copy_hint"));
     }
 
     private static String name(ResourceLocation structure) {

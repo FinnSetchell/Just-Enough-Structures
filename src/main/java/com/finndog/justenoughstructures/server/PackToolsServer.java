@@ -606,7 +606,12 @@ public final class PackToolsServer {
         });
     }
 
-    /** Keeps an edited file, turns its edit off, or gives a structure its own copy. */
+    /** Gives a structure its own copy of a file it shares, as the player has changed it. The shared one stays as it's saved. */
+    public static Component copyFile(ServerPlayer player, PackToolsCodecs.CopyDraft copy) {
+        return allowed(player, () -> StructureFileList.copy(Players.server(player), copy.structure(), copy.kind(), copy.draft().id(), copy.draft().json()));
+    }
+
+    /** Keeps an edited file or turns its edit off. */
     public static Component fileAction(ServerPlayer player, Requests.FileAction asked) {
         return allowed(player, () -> switch (asked.what()) {
             case JesNetwork.ACTION_KEEP -> StructureFiles.keep(Players.server(player).getResourceManager(), asked.kind(), asked.id()).message();
@@ -614,7 +619,6 @@ public final class PackToolsServer {
                 Outcome removed = StructureFiles.remove(Players.server(player).getResourceManager(), asked.kind(), asked.id());
                 yield removed.done() && !asked.kind().reloads() ? Component.translatable("screen.justenoughstructures.files.removed") : removed.message();
             }
-            case JesNetwork.ACTION_COPY -> StructureFileList.copy(Players.server(player), asked.structure(), asked.kind(), asked.id());
             default -> Component.translatable("screen.justenoughstructures.override.none");
         });
     }
@@ -814,6 +818,18 @@ public final class PackToolsServer {
                     return;
                 }
                 sendEditReply(player, done.requestId(), saveFile(player, file.kind(), file.draft().id(), file.draft().json(), file.was()), null);
+                return;
+            }
+            if (done.kind() == JesNetwork.KIND_COPY_FILE) {
+                PackToolsCodecs.CopyDraft copy;
+                try {
+                    copy = PackToolsCodecs.readCopyDraft(Blobs.fromBytes(server.registryAccess(), Blobs.inflate(done.bytes(), Uploads.MOST_UNPACKED)));
+                } catch (RuntimeException e) {
+                    JesLog.warnOnce("upload:" + player.getUUID(), "Ignoring an upload from {} that didn't read: {}", player.getName().getString(), e.getMessage());
+                    sendEditReply(player, done.requestId(), Component.translatable("screen.justenoughstructures.files.invalid", String.valueOf(e.getMessage())), null);
+                    return;
+                }
+                sendEditReply(player, done.requestId(), copyFile(player, copy), null);
                 return;
             }
             PackToolsCodecs.Draft draft;
