@@ -284,6 +284,9 @@
   "screen.justenoughstructures.tools.section.structures": "结构",
   "screen.justenoughstructures.tools.applied": "所有改动均已生效",
   "screen.justenoughstructures.tools.waiting": "%s 项等待 /reload",
+  "screen.justenoughstructures.tools.waiting_reopen": "%s 项等待重新打开世界",
+  "screen.justenoughstructures.tools.waiting_both": "%s 项等待 /reload，%s 项等待重新打开世界",
+  "screen.justenoughstructures.tools.waiting_short": "%s 项等待中",
   "screen.justenoughstructures.tools.reload": "立即重载",
 
   "_comment.pack_tools_overview": "数据包工具：概览",
@@ -837,7 +840,7 @@
   "screen.justenoughstructures.files.unsaved_one": "1 个文件未保存",
   "screen.justenoughstructures.files.unsaved_other": "另有 1 个文件未保存",
   "screen.justenoughstructures.files.unsaved_others": "另有 %s 个文件未保存",
-  "screen.justenoughstructures.files.save_hint": "保存你更改过的所有文件。重新打开世界后，新区块会使用它们。",
+  "screen.justenoughstructures.files.save_hint": "保存你更改过的所有文件",
   "screen.justenoughstructures.files.saved_all": "已保存 %s 个文件。重新打开世界后生效。",
   "screen.justenoughstructures.files.saved_all_reload": "已保存 %s 个文件。执行 /reload 后生效。",
   "screen.justenoughstructures.files.save_first": "请先保存你的更改",

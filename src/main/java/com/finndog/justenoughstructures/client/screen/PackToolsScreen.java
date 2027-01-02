@@ -376,6 +376,15 @@ public final class PackToolsScreen extends BackdropScreen implements Nav.Page {
         PackToolsRequests.undoSpawner(template, pos).thenAccept(reply -> replied(reply, "spawner.removed"));
     }
 
+    /** What saved changes wait for, or that none do. */
+    private static Component standing(int waiting, int reopening) {
+        if (reopening == 0) {
+            return Component.translatable(waiting > 0 ? "screen.justenoughstructures.tools.waiting" : "screen.justenoughstructures.tools.applied", waiting);
+        }
+        return waiting == 0 ? Component.translatable("screen.justenoughstructures.tools.waiting_reopen", reopening)
+                : Component.translatable("screen.justenoughstructures.tools.waiting_both", waiting, reopening);
+    }
+
     private void reloadNow() {
         PackToolsRequests.reloadServer().thenAccept(reply -> {
             if (reply.message() != null) {
@@ -482,10 +491,16 @@ public final class PackToolsScreen extends BackdropScreen implements Nav.Page {
             ui.button(g, reload, right, rowY - 1, true, this::reloadNow);
             right -= 4;
         }
-        String status = Component.translatable(waiting > 0 ? "screen.justenoughstructures.tools.waiting" : "screen.justenoughstructures.tools.applied",
-                waiting).getString();
-        right -= Gui.fineWidth(font, status);
-        Gui.fine(g, font, status, right, rowY + 3, waiting > 0 ? ToolsUi.changed() : Gui.labelSoft());
+        int reopening = state == null ? 0 : state.waitingToReopen();
+        Component status = standing(waiting, reopening);
+        String shown = status.getString();
+        if (reopening > 0 && right - Gui.fineWidth(font, shown) < PAD + 26 + font.width(title)) {
+            // In a small window just how many, and the rest in the tooltip.
+            shown = Component.translatable("screen.justenoughstructures.tools.waiting_short", waiting + reopening).getString();
+            ui.tooltip(right - Gui.fineWidth(font, shown), rowY + 1, Gui.fineWidth(font, shown), 10, status);
+        }
+        right -= Gui.fineWidth(font, shown);
+        Gui.fine(g, font, shown, right, rowY + 3, waiting + reopening > 0 ? ToolsUi.changed() : Gui.labelSoft());
         int needs = state == null ? 0 : NeedsLook.count(state);
         String needsText = Component.translatable("screen.justenoughstructures.tools.needs_look_count", needs).getString();
         // Left out where it would run into the title: the Overview lists them too.

@@ -8,6 +8,7 @@ import com.finndog.justenoughstructures.overrides.LootOverrides;
 import com.finndog.justenoughstructures.overrides.Misfits;
 import com.finndog.justenoughstructures.overrides.MobPatches;
 import com.finndog.justenoughstructures.overrides.SpawnerPatches;
+import com.finndog.justenoughstructures.overrides.Standing;
 import com.finndog.justenoughstructures.overrides.StructureFiles;
 import java.util.List;
 import java.util.Map;
@@ -34,7 +35,7 @@ import net.minecraft.resources.ResourceLocation;
  * @param tables     every loot table the server has
  * @param names      other ids only the server has, for the loot table editor to list: {@link #STRUCTURES},
  *                   {@link #STRUCTURE_TAGS}, {@link #PREDICATES}, {@link #ITEM_MODIFIERS} and, from 26.1, {@link #CLOCKS}
- * @param files      each structure file edited, how it stands, and the structures that use it
+ * @param files      each structure file edited, or whose removed edit is still in use, how it stands, and the structures that use it
  */
 public record PackToolsState(ServerConfig.Settings settings, Set<String> pending, Map<ResourceLocation, LootOverrides.Status> overrides,
                              List<ContainerPatches.Patch> patches, List<SpawnerPatches.Patch> spawners, List<BlockPatches.Patch> blocks,
@@ -78,6 +79,11 @@ public record PackToolsState(ServerConfig.Settings settings, Set<String> pending
     /** How many changes are waiting for a /reload. */
     public int waiting() {
         return pending.size();
+    }
+
+    /** How many structure files wait for the world to be opened again. One that waits for a /reload first counts as that. */
+    public int waitingToReopen() {
+        return (int) files.stream().filter(file -> file.standing().use() == Standing.Use.AFTER_REOPEN).count();
     }
 
     public StructureInfo info(ResourceLocation structure) {

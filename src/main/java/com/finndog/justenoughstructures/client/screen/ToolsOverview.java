@@ -85,7 +85,8 @@ final class ToolsOverview extends ToolsSection {
     @Override
     String count() {
         PackToolsState state = screen.state();
-        return state == null || state.waiting() == 0 ? "" : String.valueOf(state.waiting());
+        int waiting = state == null ? 0 : state.waiting() + state.waitingToReopen();
+        return waiting == 0 ? "" : String.valueOf(waiting);
     }
 
     @Override

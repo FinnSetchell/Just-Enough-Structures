@@ -2035,6 +2035,11 @@ public final class JesGameTests {
     }
 
     @GameTest(template = EMPTY_STRUCTURE, batch = "structure_files")
+    public void filesWaitingAreCounted(GameTestHelper helper) {
+        StructureFileTests.filesWaitingAreCounted(helper);
+    }
+
+    @GameTest(template = EMPTY_STRUCTURE, batch = "structure_files")
     public void leftOutEditsSayWhy(GameTestHelper helper) {
         StructureFileTests.leftOutEditsSayWhy(helper);
     }

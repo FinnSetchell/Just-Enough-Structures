@@ -21,6 +21,7 @@ import com.finndog.justenoughstructures.network.Blobs;
 import com.finndog.justenoughstructures.network.PackToolsCodecs;
 import com.finndog.justenoughstructures.server.PackToolsAccess;
 import com.finndog.justenoughstructures.server.PackToolsServer;
+import com.finndog.justenoughstructures.server.PackToolsState;
 import com.finndog.justenoughstructures.server.StructureFileList;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
@@ -529,6 +530,36 @@ public final class StructureFileTests {
                 stands(helper, resources, Kind.BIOMES, copy, "AFTER_REOPEN");
                 PackToolsServer.forgetReopen();
                 stands(helper, resources, Kind.BIOMES, copy, "IN_USE");
+            });
+        } finally {
+            PackToolsServer.reloaded();
+            PackToolsServer.forgetReopen();
+        }
+        helper.succeed();
+    }
+
+    /**
+     * Pack tools counts what still waits for the world to be opened again once a /reload is done, an edit
+     * that was removed too, and has every file it counts in its list.
+     */
+    public static void filesWaitingAreCounted(GameTestHelper helper) {
+        MinecraftServer server = helper.getLevel().getServer();
+        ResourceManager resources = server.getResourceManager();
+        PackToolsServer.forgetReopen();
+        try {
+            inFreshFolder(dir -> {
+                saves(helper, resources, Kind.SET, OUTPOSTS, StructureFiles.view(resources, Kind.SET, OUTPOSTS).original());
+                saves(helper, resources, Kind.POOL, FEATURES, StructureFiles.view(resources, Kind.POOL, FEATURES).original());
+                saves(helper, resources, Kind.BIOMES, BIOMES, "{\"replace\": true, \"values\": [\"minecraft:desert\"]}");
+                PackToolsServer.reloaded();
+                PackToolsState state = PackToolsServer.state(server);
+                helper.assertTrue(state.waiting() == 0 && state.waitingToReopen() == 2, state.waiting() + " wait for a /reload and " + state.waitingToReopen() + " for the world");
+                helper.assertTrue(StructureFiles.remove(resources, Kind.POOL, FEATURES).done(), "the edit wasn't removed");
+                state = PackToolsServer.state(server);
+                helper.assertTrue(state.waitingToReopen() == 2, "with an edit removed, " + state.waitingToReopen() + " wait for the world");
+                helper.assertTrue(state.files().stream().map(StructureFileList.Row::id).toList().equals(List.of(OUTPOSTS, FEATURES, BIOMES)), "the files are " + state.files());
+                PackToolsServer.forgetReopen();
+                helper.assertTrue(PackToolsServer.state(server).waitingToReopen() == 0, "opened again, something still waits");
             });
         } finally {
             PackToolsServer.reloaded();

@@ -304,6 +304,9 @@
   "screen.justenoughstructures.tools.section.structures": "Structures",
   "screen.justenoughstructures.tools.applied": "Everything is applied",
   "screen.justenoughstructures.tools.waiting": "%s waiting for /reload",
+  "screen.justenoughstructures.tools.waiting_reopen": "%s waiting for the world to be opened again",
+  "screen.justenoughstructures.tools.waiting_both": "%s waiting for /reload, %s for the world to be opened again",
+  "screen.justenoughstructures.tools.waiting_short": "%s waiting",
   "screen.justenoughstructures.tools.reload": "Reload now",
   "screen.justenoughstructures.tools.needs_look_count": "%s need looking at",
 
@@ -895,7 +898,7 @@
   "screen.justenoughstructures.files.unsaved_one": "1 file not saved",
   "screen.justenoughstructures.files.unsaved_other": "1 other file not saved",
   "screen.justenoughstructures.files.unsaved_others": "%s other files not saved",
-  "screen.justenoughstructures.files.save_hint": "Saves every file you've changed. New chunks use them once the world is opened again.",
+  "screen.justenoughstructures.files.save_hint": "Saves every file you've changed",
   "screen.justenoughstructures.files.saved_all": "%s files saved. They take effect once the world is opened again.",
   "screen.justenoughstructures.files.saved_all_reload": "%s files saved. They take effect after /reload.",
   "screen.justenoughstructures.files.save_first": "Save your changes first",

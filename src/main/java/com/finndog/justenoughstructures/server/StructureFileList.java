@@ -143,7 +143,7 @@ public final class StructureFileList {
         }
     }
 
-    /** Every edited file, with the structures that use it. */
+    /** Every edited file, and each whose removed edit is still in use, with the structures that use it. */
     static List<Row> edited(MinecraftServer server) {
         ResourceManager resources = server.getResourceManager();
         List<Row> out = new ArrayList<>();
@@ -160,14 +160,19 @@ public final class StructureFileList {
             named.put(structure, files);
         }
         for (Kind kind : Kind.values()) {
-            for (ResourceLocation id : StructureFiles.statuses(resources, kind).keySet()) {
+            Set<ResourceLocation> ids = new TreeSet<>(StructureFiles.statuses(resources, kind).keySet());
+            ids.addAll(PackToolsServer.changed(kind));
+            for (ResourceLocation id : ids) {
                 Set<ResourceLocation> users = usersInGame(server, parts, kind, id);
                 named.forEach((structure, files) -> {
                     if (files.contains(StructureFiles.file(kind, id))) {
                         users.add(structure);
                     }
                 });
-                out.add(row(server, kind, id, users, false));
+                Row row = row(server, kind, id, users, false);
+                if (row.standing().use() != Standing.Use.NONE) {
+                    out.add(row);
+                }
             }
         }
         return out;

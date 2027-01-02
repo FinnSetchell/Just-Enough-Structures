@@ -1,5 +1,6 @@
 package com.finndog.justenoughstructures.server;
 
+import com.finndog.justenoughstructures.Ids;
 import com.finndog.justenoughstructures.JesLog;
 import com.finndog.justenoughstructures.JustEnoughStructures;
 import com.finndog.justenoughstructures.Players;
@@ -115,6 +116,17 @@ public final class PackToolsServer {
     /** Whether a structure file was saved or its edit removed since the game last read it. */
     public static boolean changed(StructureFiles.Kind kind, ResourceLocation id) {
         return (kind.reloads() ? PENDING : REOPEN).contains(PackToolsState.fileKey(kind, id));
+    }
+
+    /** The files of a kind saved, or whose edit was removed, since the world was opened. */
+    public static Set<ResourceLocation> changed(StructureFiles.Kind kind) {
+        if (kind.reloads()) {
+            return Set.copyOf(TAGS);
+        }
+        String before = kind.key() + ":";
+        Set<ResourceLocation> out = new TreeSet<>();
+        REOPEN.stream().filter(key -> key.startsWith(before)).forEach(key -> out.add(Ids.parse(key.substring(before.length()))));
+        return out;
     }
 
     /** Whether a biome tag was saved or its edit removed since the world was opened. */
