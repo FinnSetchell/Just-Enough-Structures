@@ -18,6 +18,7 @@ import com.finndog.justenoughstructures.network.Messages;
 import com.finndog.justenoughstructures.network.JesNetwork;
 import com.finndog.justenoughstructures.overrides.LootOverrides;
 import com.finndog.justenoughstructures.overrides.StructureNameFiles;
+import com.finndog.justenoughstructures.overrides.StructureFiles;
 import com.finndog.justenoughstructures.overrides.TemplatePatches;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -295,6 +296,7 @@ public final class JesServer {
         running = server;
         ServerConfig.load();
         TemplatePatches.reloadAll();
+        StructureFiles.opening(server.getResourceManager());
     }
 
     /** Drops what's cached from the current structures and loot. Called on start, after /reload and on stop. */

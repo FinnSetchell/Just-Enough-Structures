@@ -8,6 +8,7 @@ import com.finndog.justenoughstructures.overrides.Misfits;
 import com.finndog.justenoughstructures.overrides.MobPatches;
 import com.finndog.justenoughstructures.overrides.SpawnerPatches;
 import com.finndog.justenoughstructures.server.PackToolsState;
+import com.finndog.justenoughstructures.server.StructureFileList;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.EnumSet;
@@ -234,6 +235,7 @@ final class ToolsOverview extends ToolsSection {
         for (NeedsLook.Entry entry : NeedsLook.structures(state)) {
             out.add(structureEdit(state, entry));
         }
+        NeedsLook.files(state).forEach(file -> out.add(fileEdit(file)));
         Set<ResourceLocation> needLook = new HashSet<>(NeedsLook.tables(state));
         for (ResourceLocation table : NeedsLook.tables(state)) {
             out.add(tableEdit(table, state.overrides().get(table), true));
@@ -305,6 +307,19 @@ final class ToolsOverview extends ToolsSection {
                 Component.translatable("screen.justenoughstructures.tools.needs_choice", entry.misfits().size(), entry.fit()), ToolsUi.STATUS_CHANGED,
                 List.of(RowButton.of("tools.look", () -> Minecraft.getInstance().setScreen(new ChoicesScreen(screen, screen.state(), entry)))),
                 details, words);
+    }
+
+    /** A structure's file whose edit the game leaves out: which structure's, and why. */
+    private Edit fileEdit(StructureFileList.Row file) {
+        ResourceLocation structure = file.users().isEmpty() ? null : file.users().get(0);
+        String kindName = Component.translatable("screen.justenoughstructures.files.kind." + file.kind().key()).getString();
+        String fileName = new StructureFileNames(structure != null ? structure : file.id(), List.of()).of(file.kind(), file.id());
+        String name = structure != null ? StructureNames.structure(structure) : fileName;
+        List<RowButton> buttons = structure == null ? List.of() : List.of(RowButton.of("files.open", () -> screen.editFile(structure, file.kind(), file.id())));
+        return new Edit("file:" + file.kind().key() + ":" + file.id(), StructureNames.mod((structure != null ? structure : file.id()).getNamespace()), true,
+                EnumSet.noneOf(Kind.class), Icon.item(StructureFilePane.icon(file.kind())), name, null, 0,
+                name.equals(fileName) ? kindName : kindName + ": " + fileName, file.id().toString(),
+                StructureFilePane.status(file.status(), file.standing()), ToolsUi.STATUS_BAD, buttons, null, List.of());
     }
 
     /** An edited table: where it's used, its status, and what can be done with it. */

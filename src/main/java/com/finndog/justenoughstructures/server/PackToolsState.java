@@ -34,12 +34,13 @@ import net.minecraft.resources.ResourceLocation;
  * @param tables     every loot table the server has
  * @param names      other ids only the server has, for the loot table editor to list: {@link #STRUCTURES},
  *                   {@link #STRUCTURE_TAGS}, {@link #PREDICATES}, {@link #ITEM_MODIFIERS} and, from 26.1, {@link #CLOCKS}
+ * @param files      each structure file edited, how it stands, and the structures that use it
  */
 public record PackToolsState(ServerConfig.Settings settings, Set<String> pending, Map<ResourceLocation, LootOverrides.Status> overrides,
                              List<ContainerPatches.Patch> patches, List<SpawnerPatches.Patch> spawners, List<BlockPatches.Patch> blocks,
                              List<MobPatches.Patch> mobs, List<Misfits.Misfit> misfits, Map<ResourceLocation, List<ResourceLocation>> pieceStructures,
                              Map<ResourceLocation, Written> structures,
-                             List<StructureCatalog.Entry> hidden, List<ResourceLocation> tables, Map<String, List<ResourceLocation>> names) {
+                             List<StructureCatalog.Entry> hidden, List<ResourceLocation> tables, Map<String, List<ResourceLocation>> names, List<StructureFileList.Row> files) {
     public static final String STRUCTURES = "structures";
     public static final String STRUCTURE_TAGS = "structure_tags";
     public static final String PREDICATES = "predicates";

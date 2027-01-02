@@ -873,7 +873,7 @@ public final class MisfitTests {
                     pos.offset(i, 0, 0), i == 0 ? "x".repeat(40000) : "made " + i, i == 1 ? "" : "now " + i, reasons[i]));
         }
         PackToolsState state = new PackToolsState(ServerConfig.get(), Set.of(PackToolsState.blockKey(WRECK, PALETTE, pos)), Map.of(), List.of(), List.of(),
-                blocks, mobs, misfits, Map.of(WRECK, List.of(Ids.parse("shipwreck"), Ids.parse("shipwreck_beached")), GONE, List.of()), Map.of(), List.of(), List.of(), Map.of());
+                blocks, mobs, misfits, Map.of(WRECK, List.of(Ids.parse("shipwreck"), Ids.parse("shipwreck_beached")), GONE, List.of()), Map.of(), List.of(), List.of(), Map.of(), List.of());
         byte[] written = Blobs.toBytes(helper.getLevel().registryAccess(), buf -> PackToolsCodecs.writeTools(buf, state));
         FriendlyByteBuf buf = Blobs.fromBytes(helper.getLevel().registryAccess(), written);
         PackToolsState read = PackToolsCodecs.readTools(buf);
@@ -923,7 +923,7 @@ public final class MisfitTests {
         PackToolsState state = new PackToolsState(ServerConfig.get(), Set.of(),
                 Map.of(changed, LootOverrides.Status.ORIGINAL_CHANGED, broken, LootOverrides.Status.BROKEN, Ids.parse("chests/igloo_chest"), LootOverrides.Status.ACTIVE),
                 containers, spawners, blocks, mobs, misfits,
-                Map.of(shared, List.of(plains, snowy), onlyPlains, List.of(plains), fits, List.of(desert)), Map.of(), List.of(), List.of(), Map.of());
+                Map.of(shared, List.of(plains, snowy), onlyPlains, List.of(plains), fits, List.of(desert)), Map.of(), List.of(), List.of(), Map.of(), List.of());
 
         List<NeedsLook.Entry> entries = NeedsLook.structures(state);
         // The big house sorts before the small one. The small house has 4 blocks, a mob, a chest and a spawner changed.

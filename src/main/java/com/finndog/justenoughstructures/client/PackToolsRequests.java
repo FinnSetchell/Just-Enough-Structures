@@ -32,6 +32,7 @@ public final class PackToolsRequests {
     private static Map<ResourceLocation, LootOverrides.Status> overrides = Map.of();
     private static int nextUploadId = 1;
     private static final Map<Integer, CompletableFuture<PackToolsCodecs.TableReply>> TABLES = new HashMap<>();
+    private static final Map<Integer, CompletableFuture<PackToolsCodecs.FileReply>> OPENED = new HashMap<>();
     private static final Map<Integer, CompletableFuture<PackToolsCodecs.Piece>> PIECES = new HashMap<>();
     private static final Map<Integer, CompletableFuture<EditReply>> EDITS = new HashMap<>();
     private static final Map<Integer, CompletableFuture<PieceSpots.Spots>> SPOTS = new HashMap<>();
@@ -55,6 +56,7 @@ public final class PackToolsRequests {
         packTools = false;
         overrides = Map.of();
         ClientRequests.cancelAll(TABLES);
+        ClientRequests.cancelAll(OPENED);
         ClientRequests.cancelAll(EDITS);
         ClientRequests.cancelAll(PIECES);
         ClientRequests.cancelAll(FILES);
@@ -211,8 +213,8 @@ public final class PackToolsRequests {
     }
 
     /** One of a structure's files, as {@link #table} gets a loot table. */
-    public static CompletableFuture<PackToolsCodecs.TableReply> file(StructureFiles.Kind kind, ResourceLocation id) {
-        return ClientRequests.ask(TABLES, requestId -> ClientRequests.send(new Requests.File(requestId, kind, id)));
+    public static CompletableFuture<PackToolsCodecs.FileReply> file(StructureFiles.Kind kind, ResourceLocation id) {
+        return ClientRequests.ask(OPENED, requestId -> ClientRequests.send(new Requests.File(requestId, kind, id)));
     }
 
     /** Saves an edited structure file, opened as {@code was}. The reply says when it's used. */
@@ -302,6 +304,13 @@ public final class PackToolsRequests {
         CompletableFuture<PackToolsCodecs.TableReply> future = TABLES.remove(requestId);
         if (future != null) {
             future.complete(PackToolsCodecs.readTable(buf));
+        }
+    }
+
+    static void onFile(int requestId, FriendlyByteBuf buf) {
+        CompletableFuture<PackToolsCodecs.FileReply> future = OPENED.remove(requestId);
+        if (future != null) {
+            future.complete(PackToolsCodecs.readFile(buf));
         }
     }
 }

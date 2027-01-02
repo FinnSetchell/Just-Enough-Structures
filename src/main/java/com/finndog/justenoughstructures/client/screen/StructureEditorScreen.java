@@ -3,9 +3,11 @@ package com.finndog.justenoughstructures.client.screen;
 import com.finndog.justenoughstructures.client.PackToolsRequests;
 import com.finndog.justenoughstructures.loot.PoolLinks;
 import com.finndog.justenoughstructures.network.JesNetwork;
+import com.finndog.justenoughstructures.network.PackToolsCodecs;
 import com.finndog.justenoughstructures.overrides.LootOverrides;
 import com.finndog.justenoughstructures.overrides.Outcome;
 import com.finndog.justenoughstructures.overrides.PoolAliases;
+import com.finndog.justenoughstructures.overrides.Standing;
 import com.finndog.justenoughstructures.overrides.StructureFiles;
 import com.finndog.justenoughstructures.server.StructureFileList;
 import com.google.gson.JsonObject;
@@ -13,7 +15,6 @@ import com.google.gson.JsonParser;
 import com.mojang.blaze3d.platform.InputConstants;
 import java.util.ArrayList;
 import java.util.EnumMap;
-import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
@@ -73,9 +74,6 @@ public final class StructureEditorScreen extends JsonFileEditorScreen implements
         public CompletableFuture<Component> save(StructureEdit edit, String json) {
             return PackToolsRequests.saveFile(edit.key().kind(), edit.key().id(), json, edit.view()).thenApply(reply -> {
                 busyFor = 0;
-                if (Outcome.says(reply.message(), "files.saved")) {
-                    savedHere.add(edit.key());
-                }
                 return reply.message();
             });
         }
@@ -89,8 +87,6 @@ public final class StructureEditorScreen extends JsonFileEditorScreen implements
     private List<StructureFileList.Row> rows;
     /** Files opened from another's field that the structure's list doesn't have, like a pool just named in it. */
     private final List<StructureFileList.Row> added = new ArrayList<>();
-    /** Files saved since this was opened that are used once the world is opened again. */
-    private final Set<StructureEdit.Key> savedHere = new HashSet<>();
     private List<StructureFileList.Row> allRows = List.of();
     private StructureFileNames names;
     private boolean scanned = true;
@@ -198,10 +194,10 @@ public final class StructureEditorScreen extends JsonFileEditorScreen implements
         List<StructureFileList.Row> all = new ArrayList<>(rows == null ? List.of() : rows);
         for (StructureFileList.Row row : added) {
             // The server doesn't list it yet, so how it stands is what's known here.
-            StructureEdit.Key key = StructureFilePane.key(row);
-            StructureEdit edit = edits.get(key);
-            LootOverrides.Status status = edit == null || edit.view() == null ? row.status() : edit.view().status();
-            all.add(new StructureFileList.Row(row.kind(), row.id(), status, savedHere.contains(key), false, List.of()));
+            StructureEdit edit = edits.get(StructureFilePane.key(row));
+            boolean known = edit != null && edit.view() != null;
+            all.add(new StructureFileList.Row(row.kind(), row.id(), known ? edit.view().status() : row.status(),
+                    known ? edit.standing() : row.standing(), false, List.of()));
         }
         allRows = List.copyOf(all);
         names = new StructureFileNames(structure, allRows);
@@ -243,7 +239,8 @@ public final class StructureEditorScreen extends JsonFileEditorScreen implements
 
     /** Gets a file from the server. {@code afresh} shows it as it is there, dropping what's typed here. */
     private CompletableFuture<Void> fetch(StructureEdit edit, boolean afresh) {
-        return PackToolsRequests.file(edit.key().kind(), edit.key().id()).thenAccept(reply -> {
+        return PackToolsRequests.file(edit.key().kind(), edit.key().id()).thenAccept(sent -> {
+            PackToolsCodecs.TableReply reply = sent.file();
             if (reply.problem() != null) {
                 edit.failed(reply.problem());
                 return;
@@ -255,6 +252,10 @@ public final class StructureEditorScreen extends JsonFileEditorScreen implements
             }
             boolean newer = edit.outdated(reply.view());
             edit.loaded(reply.view(), afresh);
+            edit.stands(sent.standing());
+            if (added.stream().anyMatch(row -> StructureFilePane.key(row).equals(edit.key()))) {
+                relist();
+            }
             if (edit.key().equals(ownKey())) {
                 layMap();
             }
@@ -380,7 +381,7 @@ public final class StructureEditorScreen extends JsonFileEditorScreen implements
         }
         StructureEdit.Key key = new StructureEdit.Key(kind, parsed);
         if (allRows.stream().noneMatch(row -> StructureFilePane.key(row).equals(key))) {
-            added.add(new StructureFileList.Row(kind, parsed, LootOverrides.Status.NONE, false, false, List.of()));
+            added.add(new StructureFileList.Row(kind, parsed, LootOverrides.Status.NONE, Standing.NONE, false, List.of()));
             relist();
         }
         pick(key, -1);

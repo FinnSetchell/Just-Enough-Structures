@@ -26,6 +26,7 @@ import com.finndog.justenoughstructures.overrides.Misfits;
 import com.finndog.justenoughstructures.overrides.MobPatches;
 import com.finndog.justenoughstructures.overrides.Outcome;
 import com.finndog.justenoughstructures.overrides.SpawnerPatches;
+import com.finndog.justenoughstructures.overrides.Standing;
 import com.finndog.justenoughstructures.overrides.StructureFiles;
 import com.finndog.justenoughstructures.overrides.StructureInfoFiles;
 import com.finndog.justenoughstructures.overrides.StructureNameFiles;
@@ -185,7 +186,7 @@ public final class PackToolsServer {
         //?}
         return new PackToolsState(ServerConfig.get(), Set.copyOf(PENDING), LootOverrides.statuses(server.getResourceManager()),
                 ContainerPatches.all(), SpawnerPatches.all(), BlockPatches.all(), MobPatches.all(), Misfits.check(server.getStructureManager()),
-                LootIndexStore.structuresUsing(TemplatePatches.changed()), structures, hidden, tables, names);
+                LootIndexStore.structuresUsing(TemplatePatches.changed()), structures, hidden, tables, names, StructureFileList.edited(server));
     }
 
     //? if >=1.21.11 {
@@ -557,10 +558,11 @@ public final class PackToolsServer {
 
     /** One of a structure's files, as it is now and as the mods have it. */
     public static void onRequestFile(ServerPlayer player, int requestId, StructureFiles.Kind kind, ResourceLocation id) {
-        PackToolsCodecs.TableReply reply = PackToolsAccess.allowed(player)
-                ? new PackToolsCodecs.TableReply(StructureFiles.view(Players.server(player).getResourceManager(), kind, id), null)
-                : new PackToolsCodecs.TableReply(null, noPermission());
-        JesServer.sendBlob(player, JesNetwork.KIND_FILE, requestId, Blobs.deflate(Blobs.toBytes(player.level().registryAccess(), buf -> PackToolsCodecs.writeTable(buf, reply))));
+        ResourceManager resources = Players.server(player).getResourceManager();
+        PackToolsCodecs.FileReply reply = PackToolsAccess.allowed(player)
+                ? new PackToolsCodecs.FileReply(new PackToolsCodecs.TableReply(StructureFiles.view(resources, kind, id), null), StructureFiles.standing(resources, kind, id))
+                : new PackToolsCodecs.FileReply(new PackToolsCodecs.TableReply(null, noPermission()), Standing.NONE);
+        JesServer.sendBlob(player, JesNetwork.KIND_FILE, requestId, Blobs.deflate(Blobs.toBytes(player.level().registryAccess(), buf -> PackToolsCodecs.writeFile(buf, reply))));
     }
 
     /** {@code was} is the {@link StructureFiles#fingerprint} of the file as the player opened it, so a newer save isn't lost. */

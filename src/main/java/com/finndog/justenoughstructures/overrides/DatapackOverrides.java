@@ -14,6 +14,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParseException;
 import com.google.gson.JsonParser;
+import com.google.gson.JsonPrimitive;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -187,8 +188,14 @@ final class DatapackOverrides {
             entry.addProperty("saved", Instant.now().toString());
             if (kind.mods() != null) {
                 JsonArray mods = new JsonArray();
-                kind.mods().of(resources, id, json).forEach(mods::add);
+                // By name too, as once a mod is gone nothing else says what it was called.
+                JsonObject names = new JsonObject();
+                kind.mods().of(resources, id, json).forEach(mod -> {
+                    mods.add(mod);
+                    names.addProperty(mod, JustEnoughStructures.modName(mod));
+                });
                 entry.add("mods", mods);
+                entry.add("mod_names", names);
             }
             meta.add(kind.key(id), entry);
             writeBaseText(root, id, original);
@@ -294,7 +301,7 @@ final class DatapackOverrides {
     }
 
     /**
-     * The mods an edit was saved with that aren't loaded any more. What they added is gone with them, and
+     * The mods an edit was saved with that aren't loaded any more, by name. What they added is gone with them, and
      * a structure file that names something gone keeps the world from opening.
      */
     List<String> gone(Path root, ResourceLocation id) {
@@ -303,7 +310,8 @@ final class DatapackOverrides {
             if (readMeta(root).get(kind.key(id)) instanceof JsonObject entry && entry.get("mods") instanceof JsonArray mods) {
                 mods.forEach(mod -> {
                     if (!JustEnoughStructures.modVersions().containsKey(mod.getAsString())) {
-                        out.add(mod.getAsString());
+                        out.add(entry.get("mod_names") instanceof JsonObject names && names.get(mod.getAsString()) instanceof JsonPrimitive name
+                                ? name.getAsString() : mod.getAsString());
                     }
                 });
             }

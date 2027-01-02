@@ -2,6 +2,7 @@ package com.finndog.justenoughstructures.overrides;
 
 import com.finndog.justenoughstructures.Folders;
 import com.finndog.justenoughstructures.JesLog;
+import com.finndog.justenoughstructures.server.StructureFileList;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
@@ -16,6 +17,7 @@ import java.util.Set;
 import java.util.function.Consumer;
 import java.util.stream.Stream;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.contents.TranslatableContents;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.packs.PackResources;
 import net.minecraft.server.packs.PackType;
@@ -51,7 +53,7 @@ public final class OverridePack implements RepositorySource {
             return;
         }
         // The game opens the pack once to read its details and again to load it, so check once for both.
-        Set<ResourceLocation> broken = CheckedResources.findBroken(root);
+        Map<ResourceLocation, Component> broken = CheckedResources.findBroken(root);
         Pack pack = JesPack.alwaysOn(JesPack.ID, Component.translatable("pack.justenoughstructures.loot_overrides"), PackType.SERVER_DATA,
                 location -> new CheckedResources(location, root, broken));
         if (pack != null) {
@@ -63,9 +65,45 @@ public final class OverridePack implements RepositorySource {
     public static void stacked(ResourceManager world, List<PackResources> packs) {
         for (PackResources pack : packs) {
             if (pack instanceof CheckedResources checked) {
-                checked.leaveOutUnmet(world);
+                checked.leaveOutUnmet(world, packs);
             }
         }
+    }
+
+    /** The edited structure files the game doesn't use with these packs, by where they are, and why: words that go in a sentence. */
+    static Map<ResourceLocation, LeftOut> leftOut(ResourceManager world) {
+        Map<ResourceLocation, LeftOut> out = new HashMap<>();
+        world.listPacks().forEach(pack -> {
+            if (pack instanceof CheckedResources checked) {
+                checked.broken.forEach((file, why) -> out.put(file, new LeftOut(why, true)));
+                checked.unmet.forEach((file, why) -> out.put(file, new LeftOut(why, true)));
+                checked.off.forEach(file -> out.put(file, new LeftOut(text("conditions"), false)));
+            }
+        });
+        return out;
+    }
+
+    /** {@code original} is whether the game uses the file as the mods have it instead. */
+    record LeftOut(Component why, boolean original) {
+    }
+
+    private static Component text(String key, Object... args) {
+        return Component.translatable("screen.justenoughstructures.files.left_out." + key, args);
+    }
+
+    /** What a file is, with its name, as in "the pool minecraft:village/common/cats". */
+    private static Component what(ResourceLocation file) {
+        String path = file.getPath();
+        for (StructureFiles.Kind kind : StructureFiles.Kind.values()) {
+            if (path.startsWith(kind.folder() + "/")) {
+                String id = path.substring(kind.folder().length() + 1, path.length() - ".json".length());
+                int own = id.indexOf(StructureFileList.OWN_COPY);
+                return own < 0 ? text("what." + kind.key(), file.getNamespace() + ":" + id)
+                        : text("what.copy", text("what." + kind.key(), file.getNamespace() + ":" + id.substring(own + StructureFileList.OWN_COPY.length())));
+            }
+        }
+        String id = file.getNamespace() + ":" + path.substring(path.indexOf('/', path.indexOf('/') + 1) + 1, path.length() - ".json".length());
+        return text(path.startsWith("worldgen/biome/") ? "what.biome" : "what.feature", id);
     }
 
     /** The folder as a datapack, less any loot table that doesn't load. */
@@ -73,17 +111,19 @@ public final class OverridePack implements RepositorySource {
         //? if >=1.21 {
         /*private static final Optional<KnownPack> KNOWN = Optional.of(new KnownPack("justenoughstructures", "edits", "1"));
         *///?}
-        private final Set<ResourceLocation> broken;
-        /** Structure files that name something no pack has: see {@link #leaveOutUnmet}. */
-        private volatile Set<ResourceLocation> unmet = Set.of();
+        private final Map<ResourceLocation, Component> broken;
+        /** Structure files that name something no pack has, and why each is left out: see {@link #leaveOutUnmet}. */
+        private volatile Map<ResourceLocation, Component> unmet = Map.of();
+        /** Structure files whose own conditions aren't met, which the game passes over by itself. */
+        private volatile Set<ResourceLocation> off = Set.of();
 
         //? if >=1.21 {
-        /*CheckedResources(PackLocationInfo location, Path root, Set<ResourceLocation> broken) {
+        /*CheckedResources(PackLocationInfo location, Path root, Map<ResourceLocation, Component> broken) {
             super(location, root);
             this.broken = broken;
         }
         *///?} else {
-        CheckedResources(String id, Path root, Set<ResourceLocation> broken) {
+        CheckedResources(String id, Path root, Map<ResourceLocation, Component> broken) {
             super(id, root, true);
             this.broken = broken;
         }
@@ -101,13 +141,13 @@ public final class OverridePack implements RepositorySource {
 
         @Override
         public IoSupplier<InputStream> getResource(PackType type, ResourceLocation location) {
-            return broken.contains(location) || unmet.contains(location) ? null : super.getResource(type, location);
+            return broken.containsKey(location) || unmet.containsKey(location) ? null : super.getResource(type, location);
         }
 
         @Override
         public void listResources(PackType type, String namespace, String path, ResourceOutput output) {
             super.listResources(type, namespace, path, (location, supplier) -> {
-                if (!broken.contains(location) && !unmet.contains(location)) {
+                if (!broken.containsKey(location) && !unmet.containsKey(location)) {
                     output.accept(location, supplier);
                 }
             });
@@ -121,12 +161,12 @@ public final class OverridePack implements RepositorySource {
          * A structure also goes with its own copy of its biomes or of a pool: a world opens without those,
          * but the structure would have no biomes, or lack pieces.
          */
-        void leaveOutUnmet(ResourceManager world) {
+        void leaveOutUnmet(ResourceManager world, List<PackResources> packs) {
             Map<ResourceLocation, Set<ResourceLocation>> kept = new HashMap<>();
             Map<ResourceLocation, Set<ResourceLocation>> named = new HashMap<>();
             // Edits of files that are switched off, which the game passes over like the files themselves.
             Set<ResourceLocation> off = new HashSet<>();
-            unmet = Set.of();
+            unmet = Map.of();
             for (String namespace : getNamespaces(PackType.SERVER_DATA)) {
                 for (StructureFiles.Kind kind : StructureFiles.Kind.values()) {
                     listResources(PackType.SERVER_DATA, namespace, kind.folder(), (location, supplier) -> {
@@ -144,18 +184,19 @@ public final class OverridePack implements RepositorySource {
                 }
             }
             Map<ResourceLocation, Boolean> elsewhere = new HashMap<>();
-            Set<ResourceLocation> out = new HashSet<>();
+            Map<ResourceLocation, Component> out = new HashMap<>();
             boolean again = true;
             while (again) {
                 again = false;
                 for (ResourceLocation location : List.copyOf(kept.keySet())) {
                     Set<ResourceLocation> needs = new LinkedHashSet<>(kept.get(location));
-                    named.get(location).stream().filter(file -> broken.contains(file) || out.contains(file) || off.contains(file)).forEach(needs::add);
+                    named.get(location).stream().filter(file -> broken.containsKey(file) || out.containsKey(file) || off.contains(file)).forEach(needs::add);
                     for (ResourceLocation needed : needs) {
                         boolean there = kept.containsKey(needed) ? !off.contains(needed) : elsewhere.computeIfAbsent(needed, file -> loads(world, file));
                         if (!there) {
                             kept.remove(location);
-                            out.add(location);
+                            boolean left = broken.containsKey(needed) || out.containsKey(needed);
+                            out.put(location, text(left ? "left_too" : why(world, packs, needed), what(needed)));
                             again = true;
                             JesLog.warnOnce("override-unmet:" + location + "|" + needed, "Leaving out the edited structure file {}, as it needs {}, which isn't there", location, needed);
                             break;
@@ -163,7 +204,16 @@ public final class OverridePack implements RepositorySource {
                     }
                 }
             }
-            unmet = Set.copyOf(out);
+            unmet = Map.copyOf(out);
+            this.off = Set.copyOf(off);
+        }
+
+        /** Why the game finds no such file: nothing has it, it's switched off, or a datapack's filter hides it. */
+        private String why(ResourceManager world, List<PackResources> packs, ResourceLocation file) {
+            if (!world.getResourceStack(file).isEmpty()) {
+                return "switched_off";
+            }
+            return packs.stream().anyMatch(pack -> pack != this && pack.getResource(PackType.SERVER_DATA, file) != null) ? "hidden" : "missing";
         }
 
         /** Whether the game loads a file from the packs below the edits. It reads only the one on top, so that's the one whose conditions count. */
@@ -179,7 +229,7 @@ public final class OverridePack implements RepositorySource {
         }
 
         /** Leaves out a structure's file the game couldn't load, or whose mods are gone, as with it no world would open. */
-        private static void findBrokenStructureFile(Path root, Path file, Path relative, String namespace, Set<ResourceLocation> out) {
+        private static void findBrokenStructureFile(Path root, Path file, Path relative, String namespace, Map<ResourceLocation, Component> out) {
             for (StructureFiles.Kind kind : StructureFiles.Kind.values()) {
                 String path = JesPack.under(relative, kind.folder());
                 ResourceLocation id = path == null ? null : ResourceLocation.tryBuild(namespace, path.substring(0, path.length() - ".json".length()));
@@ -187,22 +237,31 @@ public final class OverridePack implements RepositorySource {
                     continue;
                 }
                 String reason;
+                Component why;
                 try {
                     Component problem = StructureFileCheck.checkBeforeWorld(kind, id, Files.readString(file));
                     List<String> gone = StructureFiles.gone(root, kind, id);
                     reason = problem != null ? problem.getString() : gone.isEmpty() ? null : "it was made with " + String.join(", ", gone) + ", which isn't installed";
+                    why = problem != null ? text("broken", detail(problem)) : text(gone.size() == 1 ? "mod_gone" : "mods_gone", String.join(", ", gone));
                 } catch (IOException e) {
                     reason = String.valueOf(e.getMessage());
+                    why = text("broken", reason);
                 }
                 if (reason != null) {
-                    out.add(ResourceLocation.tryBuild(namespace, kind.folder() + "/" + path));
+                    out.put(ResourceLocation.tryBuild(namespace, kind.folder() + "/" + path), why);
                     JesLog.warnOnce("override:" + file + "|" + reason, "Leaving out the edited structure file {}, the game can't load it: {}", file, reason);
                 }
             }
         }
 
-        static Set<ResourceLocation> findBroken(Path root) {
-            Set<ResourceLocation> out = new HashSet<>();
+        /** What's wrong without the words around it, which the sentence it goes in has too. */
+        private static Object detail(Component problem) {
+            return Outcome.says(problem, "files.invalid") && problem.getContents() instanceof TranslatableContents words && words.getArgs().length == 1
+                    ? words.getArgs()[0] : problem;
+        }
+
+        static Map<ResourceLocation, Component> findBroken(Path root) {
+            Map<ResourceLocation, Component> out = new HashMap<>();
             Path data = root.resolve("data");
             if (!Files.isDirectory(data)) {
                 return out;
@@ -229,7 +288,7 @@ public final class OverridePack implements RepositorySource {
                         problem = Component.literal(String.valueOf(e.getMessage()));
                     }
                     if (problem != null && location != null) {
-                        out.add(location);
+                        out.put(location, problem);
                         String reason = problem.getString();
                         JesLog.warnOnce("override:" + file + "|" + reason, "Leaving out the loot override {}, the game can't load it: {}", file, reason);
                     }

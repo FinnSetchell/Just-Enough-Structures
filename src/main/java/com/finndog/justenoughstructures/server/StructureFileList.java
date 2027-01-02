@@ -7,6 +7,7 @@ import com.finndog.justenoughstructures.loot.ScanParts;
 import com.finndog.justenoughstructures.overrides.LootOverrides;
 import com.finndog.justenoughstructures.overrides.Outcome;
 import com.finndog.justenoughstructures.overrides.PoolAliases;
+import com.finndog.justenoughstructures.overrides.Standing;
 import com.finndog.justenoughstructures.overrides.StructureFiles;
 import com.finndog.justenoughstructures.overrides.StructureFiles.Kind;
 import com.google.gson.JsonObject;
@@ -19,6 +20,7 @@ import java.util.Deque;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.TreeSet;
 import net.minecraft.core.Registry;
 import net.minecraft.core.registries.Registries;
@@ -41,10 +43,10 @@ public final class StructureFileList {
     }
 
     /**
-     * A file: how its edit stands, whether that waits for the world to be opened again, whether the
+     * A file: how its edit compares with the mod's file, how it stands with the game, whether the
      * structure can have a copy of its own, and every structure that uses it, itself among them.
      */
-    public record Row(Kind kind, ResourceLocation id, LootOverrides.Status status, boolean reopen, boolean copyable, List<ResourceLocation> users) {
+    public record Row(Kind kind, ResourceLocation id, LootOverrides.Status status, Standing standing, boolean copyable, List<ResourceLocation> users) {
     }
 
     /**
@@ -141,9 +143,64 @@ public final class StructureFileList {
         }
     }
 
+    /** Every edited file, with the structures that use it. */
+    static List<Row> edited(MinecraftServer server) {
+        ResourceManager resources = server.getResourceManager();
+        List<Row> out = new ArrayList<>();
+        Map<ResourceLocation, Map<String, String>> parts = LootIndexStore.partsByStructure();
+        Map<ResourceLocation, Set<ResourceLocation>> named = new TreeMap<>();
+        for (ResourceLocation structure : StructureFiles.statuses(resources, Kind.STRUCTURE).keySet()) {
+            Set<ResourceLocation> pools = new TreeSet<>();
+            Set<ResourceLocation> lists = new TreeSet<>();
+            addEdited(resources, structure, pools, lists);
+            Set<ResourceLocation> files = new TreeSet<>();
+            pools.forEach(pool -> files.add(StructureFiles.file(Kind.POOL, pool)));
+            lists.forEach(list -> files.add(StructureFiles.file(Kind.PROCESSORS, list)));
+            StructureFiles.editsNamedBy(resources, Kind.STRUCTURE, structure, Kind.BIOMES).forEach(tag -> files.add(StructureFiles.file(Kind.BIOMES, tag)));
+            named.put(structure, files);
+        }
+        for (Kind kind : Kind.values()) {
+            for (ResourceLocation id : StructureFiles.statuses(resources, kind).keySet()) {
+                Set<ResourceLocation> users = usersInGame(server, parts, kind, id);
+                named.forEach((structure, files) -> {
+                    if (files.contains(StructureFiles.file(kind, id))) {
+                        users.add(structure);
+                    }
+                });
+                out.add(row(server, kind, id, users, false));
+            }
+        }
+        return out;
+    }
+
+    /** The structures that use a file as the game has them now. */
+    private static Set<ResourceLocation> usersInGame(MinecraftServer server, Map<ResourceLocation, Map<String, String>> parts, Kind kind, ResourceLocation id) {
+        Set<ResourceLocation> users = new TreeSet<>();
+        switch (kind) {
+            case STRUCTURE -> users.add(id);
+            case SET -> {
+                StructureSet set = Regs.value(server.registryAccess().registryOrThrow(Registries.STRUCTURE_SET), id);
+                if (set != null) {
+                    set.structures().forEach(member -> member.structure().unwrapKey().ifPresent(key -> users.add(Ids.of(key))));
+                }
+            }
+            case BIOMES -> server.registryAccess().registryOrThrow(Registries.STRUCTURE).entrySet().forEach(entry -> {
+                if (entry.getValue().biomes().unwrapKey().map(TagKey::location).filter(id::equals).isPresent()) {
+                    users.add(Ids.of(entry.getKey()));
+                }
+            });
+            case POOL, PROCESSORS -> parts.forEach((structure, uses) -> {
+                if (uses.containsKey((kind == Kind.POOL ? ScanParts.POOL : ScanParts.PROCESSORS) + id)) {
+                    users.add(structure);
+                }
+            });
+        }
+        return users;
+    }
+
     private static Row row(MinecraftServer server, Kind kind, ResourceLocation id, Set<ResourceLocation> users, boolean copyable) {
         LootOverrides.Status status = StructureFiles.has(kind, id) ? StructureFiles.view(server.getResourceManager(), kind, id).status() : LootOverrides.Status.NONE;
-        return new Row(kind, id, status, PackToolsServer.waitsForReopening(kind, id), users.size() > 1 && copyable, List.copyOf(users));
+        return new Row(kind, id, status, StructureFiles.standing(server.getResourceManager(), kind, id), users.size() > 1 && copyable, List.copyOf(users));
     }
 
     private static Set<ResourceLocation> named(Map<String, String> parts, String prefix) {

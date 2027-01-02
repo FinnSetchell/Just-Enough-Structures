@@ -2,6 +2,7 @@ package com.finndog.justenoughstructures.client.screen;
 
 import com.finndog.justenoughstructures.overrides.JsonMerge;
 import com.finndog.justenoughstructures.overrides.LootOverrides;
+import com.finndog.justenoughstructures.overrides.Standing;
 import com.finndog.justenoughstructures.overrides.StructureFiles.Kind;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
@@ -28,6 +29,7 @@ public final class StructureEdit {
     private final EditHistory history = new EditHistory();
     private LootOverrides.View view;
     private Component problem;
+    private Standing standing = Standing.NONE;
     private JsonObject original;
     private JsonObject draft;
     /** What was typed as JSON, while it hasn't been read back into {@link #draft}. */
@@ -46,6 +48,15 @@ public final class StructureEdit {
     /** The file as the server last sent it, or null before it has. */
     public LootOverrides.View view() {
         return view;
+    }
+
+    /** How the file's edit stood with the game when the server last sent it. */
+    public Standing standing() {
+        return standing;
+    }
+
+    void stands(Standing with) {
+        standing = with;
     }
 
     /** Why the server wouldn't send the file, or null. */

@@ -10,6 +10,7 @@ import com.finndog.justenoughstructures.client.ClientRequests;
 import com.finndog.justenoughstructures.client.EmiHold;
 import com.finndog.justenoughstructures.client.PackToolsRequests;
 import com.finndog.justenoughstructures.network.JesNetwork;
+import com.finndog.justenoughstructures.overrides.StructureFiles;
 import com.finndog.justenoughstructures.server.PackToolsState;
 import com.mojang.blaze3d.platform.InputConstants;
 import java.util.ArrayList;
@@ -276,6 +277,15 @@ public final class PackToolsScreen extends BackdropScreen implements Nav.Page {
         Nav.remember();
         current().leaving();
         minecraft.setScreen(new StructureEditorScreen(this, structure));
+    }
+
+    /** Opens the editor on one of a structure's files. */
+    void editFile(ResourceLocation structure, StructureFiles.Kind kind, ResourceLocation id) {
+        Nav.remember();
+        current().leaving();
+        StructureEditorScreen editor = new StructureEditorScreen(this, structure);
+        minecraft.setScreen(editor);
+        editor.openFile(kind, id.toString());
     }
 
     /** Opens the editor on a new table, which can be named before it's saved. */

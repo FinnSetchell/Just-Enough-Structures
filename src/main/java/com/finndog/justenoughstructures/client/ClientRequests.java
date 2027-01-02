@@ -325,7 +325,7 @@ public final class ClientRequests {
         } else if (part.kind() == JesNetwork.KIND_FILES) {
             PackToolsRequests.onFiles(part.requestId(), buf);
         } else if (part.kind() == JesNetwork.KIND_FILE) {
-            PackToolsRequests.onTable(part.requestId(), buf);
+            PackToolsRequests.onFile(part.requestId(), buf);
         } else if (part.kind() == JesNetwork.KIND_EDIT_CHANGES) {
             EditCodecs.Changes changes = EditCodecs.read(buf);
             // An open list is brought up to date where it is. One sent as an update, after an undo or a

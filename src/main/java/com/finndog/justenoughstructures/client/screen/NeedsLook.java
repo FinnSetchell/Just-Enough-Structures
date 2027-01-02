@@ -3,6 +3,7 @@ package com.finndog.justenoughstructures.client.screen;
 import com.finndog.justenoughstructures.overrides.LootOverrides;
 import com.finndog.justenoughstructures.overrides.Misfits;
 import com.finndog.justenoughstructures.server.PackToolsState;
+import com.finndog.justenoughstructures.server.StructureFileList;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -15,7 +16,7 @@ import net.minecraft.resources.ResourceLocation;
 
 /**
  * What Pack tools' Overview lists as needing a look: each structure with saved changes that no longer
- * fit its pieces, and each loot table the mod changed under an edit. Kept apart from the screen, with
+ * fit its pieces, each loot table the mod changed under an edit, and each edited file the game leaves out. Kept apart from the screen, with
  * no client classes, so game tests can check it.
  */
 public final class NeedsLook {
@@ -76,9 +77,14 @@ public final class NeedsLook {
         return out;
     }
 
+    /** The structure files whose edit the game leaves out. */
+    public static List<StructureFileList.Row> files(PackToolsState state) {
+        return state.files().stream().filter(file -> file.standing().isLeftOut()).toList();
+    }
+
     /** How many things need a look, as the top bar says. */
     public static int count(PackToolsState state) {
-        return structures(state).size() + tables(state).size();
+        return structures(state).size() + tables(state).size() + files(state).size();
     }
 
     /** How many changes are saved to each piece, of every kind. */

@@ -25,6 +25,7 @@ import com.finndog.justenoughstructures.overrides.LootOverrides;
 import com.finndog.justenoughstructures.overrides.Misfits;
 import com.finndog.justenoughstructures.overrides.MobPatches;
 import com.finndog.justenoughstructures.overrides.SpawnerPatches;
+import com.finndog.justenoughstructures.overrides.Standing;
 import com.finndog.justenoughstructures.overrides.StructureFiles;
 import com.finndog.justenoughstructures.server.PackToolsState;
 import com.finndog.justenoughstructures.server.PieceSpots;
@@ -118,6 +119,8 @@ public final class PackToolsCodecs {
         writeCatalog(buf, state.hidden());
         writeList(buf, state.tables(), FriendlyByteBuf::writeResourceLocation);
         writeMap(buf, state.names(), FriendlyByteBuf::writeUtf, (b, ids) -> writeList(b, ids, FriendlyByteBuf::writeResourceLocation));
+        // After the rest, where JES 1.4.2 and older stop reading.
+        writeList(buf, state.files(), PackToolsCodecs::writeRow);
     }
 
     public static PackToolsState readTools(FriendlyByteBuf buf) {
@@ -155,7 +158,8 @@ public final class PackToolsCodecs {
         List<StructureCatalog.Entry> hidden = readCatalog(buf);
         List<ResourceLocation> tables = readList(buf, FriendlyByteBuf::readResourceLocation);
         Map<String, List<ResourceLocation>> names = readMap(buf, FriendlyByteBuf::readUtf, b -> readList(b, FriendlyByteBuf::readResourceLocation));
-        return new PackToolsState(settings, pending, overrides, patches, spawners, blocks, mobs, misfits, pieceStructures, structures, hidden, tables, names);
+        List<StructureFileList.Row> files = buf.isReadable() ? readList(buf, PackToolsCodecs::readRow) : List.of();
+        return new PackToolsState(settings, pending, overrides, patches, spawners, blocks, mobs, misfits, pieceStructures, structures, hidden, tables, names, files);
     }
 
     /** A changed block; a block goes by name rather than numeric id, as in a captured structure. */
@@ -232,6 +236,45 @@ public final class PackToolsCodecs {
         return new TableReply(new LootOverrides.View(id, readText(buf), readText(buf), readText(buf), status), null);
     }
 
+    /** One of a structure's files for the editor, as {@link TableReply} has a loot table, and how its edit stands. */
+    public record FileReply(TableReply file, Standing standing) {
+    }
+
+    public static void writeFile(FriendlyByteBuf buf, FileReply reply) {
+        writeTable(buf, reply.file());
+        writeStanding(buf, reply.standing());
+    }
+
+    public static FileReply readFile(FriendlyByteBuf buf) {
+        return new FileReply(readTable(buf), readStanding(buf));
+    }
+
+    private static void writeStanding(FriendlyByteBuf buf, Standing standing) {
+        buf.writeEnum(standing.use());
+        if (standing.isLeftOut()) {
+            writeComponent(buf, standing.why());
+        }
+    }
+
+    private static Standing readStanding(FriendlyByteBuf buf) {
+        Standing.Use use = buf.readEnum(Standing.Use.class);
+        return new Standing(use, use == Standing.Use.LEFT_OUT ? readComponent(buf) : null);
+    }
+
+    private static void writeRow(FriendlyByteBuf buf, StructureFileList.Row row) {
+        buf.writeEnum(row.kind());
+        buf.writeResourceLocation(row.id());
+        buf.writeEnum(row.status());
+        writeStanding(buf, row.standing());
+        buf.writeBoolean(row.copyable());
+        writeList(buf, row.users(), FriendlyByteBuf::writeResourceLocation);
+    }
+
+    private static StructureFileList.Row readRow(FriendlyByteBuf buf) {
+        return new StructureFileList.Row(buf.readEnum(StructureFiles.Kind.class), buf.readResourceLocation(), buf.readEnum(LootOverrides.Status.class),
+                readStanding(buf), buf.readBoolean(), readList(buf, FriendlyByteBuf::readResourceLocation));
+    }
+
     /** A structure's files for the editor's list, or the reason they can't be shown. */
     public record FilesReply(StructureFileList.Files files, Component problem) {
     }
@@ -243,14 +286,7 @@ public final class PackToolsCodecs {
             return;
         }
         buf.writeBoolean(reply.files().scanned());
-        writeList(buf, reply.files().rows(), (b, row) -> {
-            b.writeEnum(row.kind());
-            b.writeResourceLocation(row.id());
-            b.writeEnum(row.status());
-            b.writeBoolean(row.reopen());
-            b.writeBoolean(row.copyable());
-            writeList(b, row.users(), (c, user) -> c.writeResourceLocation(user));
-        });
+        writeList(buf, reply.files().rows(), PackToolsCodecs::writeRow);
         writeMap(buf, reply.files().names(), FriendlyByteBuf::writeUtf, (b, ids) -> writeList(b, ids, FriendlyByteBuf::writeResourceLocation));
         writeList(buf, reply.files().links(), (b, link) -> {
             b.writeResourceLocation(link.from());
@@ -264,8 +300,7 @@ public final class PackToolsCodecs {
             return new FilesReply(null, readComponent(buf));
         }
         boolean scanned = buf.readBoolean();
-        return new FilesReply(new StructureFileList.Files(readList(buf, b -> new StructureFileList.Row(b.readEnum(StructureFiles.Kind.class), b.readResourceLocation(),
-                b.readEnum(LootOverrides.Status.class), b.readBoolean(), b.readBoolean(), readList(b, c -> c.readResourceLocation()))), scanned,
+        return new FilesReply(new StructureFileList.Files(readList(buf, PackToolsCodecs::readRow), scanned,
                 readMap(buf, FriendlyByteBuf::readUtf, b -> readList(b, FriendlyByteBuf::readResourceLocation)),
                 readList(buf, b -> new PoolLinks.Link(b.readResourceLocation(), b.readResourceLocation(), b.readBoolean()))), null);
     }

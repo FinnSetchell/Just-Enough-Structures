@@ -60,6 +60,9 @@ public final class StructureFiles {
         }
     }
 
+    /** What the open world's game left out of the files it reads only as a world opens. */
+    private static volatile Map<ResourceLocation, OverridePack.LeftOut> leftOutAtOpening = Map.of();
+
     private static final Map<Kind, DatapackOverrides> FILES = new EnumMap<>(Kind.class);
 
     static {
@@ -81,9 +84,37 @@ public final class StructureFiles {
         return FILES.get(kind).view(resources, id);
     }
 
+    /** As a world opens, with the files it's read from. */
+    public static void opening(ResourceManager resources) {
+        leftOutAtOpening = OverridePack.leftOut(resources);
+    }
+
+    /** How a file's edit stands with the game, by what the game read and what was saved since. */
+    public static Standing standing(ResourceManager resources, Kind kind, ResourceLocation id) {
+        if (PackToolsServer.changed(kind, id)) {
+            return !kind.reloads() ? Standing.AFTER_REOPEN : has(kind, id) ? Standing.IN_USE : Standing.NONE;
+        }
+        if (!has(kind, id)) {
+            return Standing.NONE;
+        }
+        // A tag is read again on a /reload, so for one it's what the last left out.
+        Map<ResourceLocation, OverridePack.LeftOut> leftOut = kind.reloads() ? OverridePack.leftOut(resources) : leftOutAtOpening;
+        OverridePack.LeftOut out = leftOut.get(StructureFileCheck.file(kind.folder(), id));
+        if (out == null) {
+            return Standing.IN_USE;
+        }
+        boolean original = out.original() && original(resources, kind, id) != null;
+        return Standing.leftOut(Component.translatable("screen.justenoughstructures.files.left_out" + (original ? "" : ".nothing"), out.why()));
+    }
+
     /** The file as the mods and datapacks have it, or null if none of them has it. */
     static String original(ResourceManager resources, Kind kind, ResourceLocation id) {
         return FILES.get(kind).original(resources, id);
+    }
+
+    /** Where a file is in a datapack. */
+    public static ResourceLocation file(Kind kind, ResourceLocation id) {
+        return StructureFileCheck.file(kind.folder(), id);
     }
 
     /** Whether an edit of the file is saved, whether or not it's in use yet. */

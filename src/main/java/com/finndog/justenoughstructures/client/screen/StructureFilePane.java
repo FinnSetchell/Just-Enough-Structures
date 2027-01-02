@@ -1,6 +1,7 @@
 package com.finndog.justenoughstructures.client.screen;
 
 import com.finndog.justenoughstructures.overrides.LootOverrides;
+import com.finndog.justenoughstructures.overrides.Standing;
 import com.finndog.justenoughstructures.overrides.StructureFiles.Kind;
 import com.finndog.justenoughstructures.server.StructureFileList;
 import com.google.gson.JsonArray;
@@ -193,15 +194,16 @@ final class StructureFilePane {
 
     /** Draws a file's badge and its mark for unsaved changes, ending at {@code right}. Returns the x before them. */
     static int marks(GuiGraphics g, ToolsUi ui, StructureFileList.Row row, StructureEdit edit, int right, int y) {
-        ResourceLocation badge = switch (row.status()) {
+        boolean waits = row.standing().use() == Standing.Use.AFTER_REOPEN;
+        ResourceLocation badge = row.standing().isLeftOut() ? Icons.EDITED_BROKEN : switch (row.status()) {
             case BROKEN -> Icons.EDITED_BROKEN;
             case ORIGINAL_CHANGED, ORIGINAL_MISSING -> Icons.EDITED_CHANGED;
-            default -> row.reopen() ? Icons.AFTER_RELOAD : row.status() == LootOverrides.Status.ACTIVE ? Icons.EDITED : null;
+            default -> waits ? Icons.AFTER_RELOAD : row.status() == LootOverrides.Status.ACTIVE ? Icons.EDITED : null;
         };
         if (badge != null) {
             right -= Icons.SMALL;
             Gui.icon(g, badge, right, y, Icons.SMALL);
-            ui.tooltip(right, y - 2, Icons.SMALL, Icons.SMALL + 4, status(row.status(), row.reopen()));
+            ui.tooltip(right, y - 2, Icons.SMALL, Icons.SMALL + 4, status(row.status(), row.standing()));
             right -= 3;
         }
         if (edit != null && edit.dirty()) {
@@ -213,9 +215,13 @@ final class StructureFilePane {
         return right;
     }
 
-    /** How a file stands, in words. {@code reopen} is whether that waits for the world to be opened again. */
-    static Component status(LootOverrides.Status status, boolean reopen) {
-        return text("status." + (!reopen ? status.name().toLowerCase(Locale.ROOT) : status == LootOverrides.Status.NONE ? "removed" : "reopen"));
+    /** How a file stands, in words. */
+    static Component status(LootOverrides.Status status, Standing standing) {
+        return switch (standing.use()) {
+            case LEFT_OUT -> standing.why();
+            case AFTER_REOPEN -> text("status." + (status == LootOverrides.Status.NONE ? "removed" : "reopen"));
+            case NONE, IN_USE -> text("status." + status.name().toLowerCase(Locale.ROOT));
+        };
     }
 
     /** What a file is called: a pool or processor list by its name, and the others by what they're for, with the name too if there's more than one. */

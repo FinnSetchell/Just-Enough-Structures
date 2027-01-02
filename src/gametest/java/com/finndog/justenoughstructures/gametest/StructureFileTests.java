@@ -6,11 +6,13 @@ import static com.finndog.justenoughstructures.gametest.TestSupport.key;
 import com.finndog.justenoughstructures.Ids;
 import com.finndog.justenoughstructures.JustEnoughStructures;
 import com.finndog.justenoughstructures.Regs;
+import com.finndog.justenoughstructures.client.screen.NeedsLook;
 import com.finndog.justenoughstructures.loot.PoolLinks;
 import com.finndog.justenoughstructures.overrides.JesPack;
 import com.finndog.justenoughstructures.overrides.LootOverrides;
 import com.finndog.justenoughstructures.overrides.Outcome;
 import com.finndog.justenoughstructures.overrides.OverridePack;
+import com.finndog.justenoughstructures.overrides.Standing;
 import com.finndog.justenoughstructures.overrides.StructureFileCheck;
 import com.finndog.justenoughstructures.overrides.StructureFiles;
 import com.finndog.justenoughstructures.overrides.StructureFiles.Kind;
@@ -29,17 +31,20 @@ import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.EnumMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Consumer;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import net.minecraft.core.RegistryAccess;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.contents.TranslatableContents;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.packs.PackResources;
@@ -301,15 +306,21 @@ public final class StructureFileTests {
         inFreshFolder(dir -> {
             saves(helper, resources, Kind.SET, OUTPOSTS, StructureFiles.view(resources, Kind.SET, OUTPOSTS).original());
             saves(helper, resources, Kind.PROCESSORS, ROT, StructureFiles.view(resources, Kind.PROCESSORS, ROT).original());
-            Path root = Files.createTempDirectory("jes-filter");
-            Files.writeString(root.resolve("pack.mcmeta"), "{\"pack\": {\"pack_format\": 15, \"description\": \"\"}, \"filter\": {\"block\": "
-                    + "[{\"namespace\": \"minecraft\", \"path\": \"worldgen/structure/pillager_outpost.json\"}]}}");
-            Files.createDirectories(root.resolve("data"));
+            Path root = hidesTheOutpost();
             helper.assertTrue(used(resources).equals(Set.of("pillager_outposts", "outpost_rot")), "with nothing hidden, the world gets " + used(resources));
             helper.assertTrue(used(resources, pack("jes-filter", root)).equals(Set.of("outpost_rot")),
                     "with the outpost hidden, the world gets " + used(resources, pack("jes-filter", root)));
         });
         helper.succeed();
+    }
+
+    /** A datapack whose filter hides the outpost. */
+    private static Path hidesTheOutpost() throws IOException {
+        Path root = Files.createTempDirectory("jes-filter");
+        Files.writeString(root.resolve("pack.mcmeta"), "{\"pack\": {\"pack_format\": 15, \"description\": \"\"}, \"filter\": {\"block\": "
+                + "[{\"namespace\": \"minecraft\", \"path\": \"worldgen/structure/pillager_outpost.json\"}]}}");
+        Files.createDirectories(root.resolve("data"));
+        return root;
     }
 
     /** What keeps a file from being loaded without a mod that isn't there. Fabric 1.20.1 has none for structures' files. */
@@ -362,17 +373,110 @@ public final class StructureFileTests {
                 || !before.equals(StructureFiles.fingerprint(StructureFiles.view(resources, kind, id))), id + " looks the same once saved");
     }
 
+    /**
+     * An edit that's left out as a world opens says so, and why, instead of that it's in use. One saved
+     * since waits for the world to be opened again, whatever was left out before.
+     */
+    public static void leftOutEditsSayWhy(GameTestHelper helper) {
+        MinecraftServer server = helper.getLevel().getServer();
+        ResourceManager resources = server.getResourceManager();
+        ResourceLocation first = Ids.parse("jes_test/first");
+        ResourceLocation second = Ids.parse("jes_test/second");
+        try {
+            inFreshFolder(dir -> {
+                saves(helper, resources, Kind.PROCESSORS, ROT, StructureFiles.view(resources, Kind.PROCESSORS, ROT).original());
+                saves(helper, resources, Kind.SET, OUTPOSTS, StructureFiles.view(resources, Kind.SET, OUTPOSTS).original());
+                saves(helper, resources, Kind.POOL, FEATURES, StructureFiles.view(resources, Kind.POOL, FEATURES).original());
+                Path meta = dir.resolve("overrides.json");
+                JsonObject kept = JsonParser.parseString(Files.readString(meta)).getAsJsonObject();
+                JsonObject entry = kept.getAsJsonObject("worldgen/processor_list|" + ROT);
+                entry.add("mods", JsonParser.parseString("[\"a_mod_that_is_gone\"]"));
+                entry.add("mod_names", JsonParser.parseString("{\"a_mod_that_is_gone\": \"Some Mod\"}"));
+                Files.writeString(meta, kept.toString());
+                Files.writeString(dir.resolve("data/minecraft/worldgen/structure_set/pillager_outposts.json"), "{\"structures\": []}");
+                stands(helper, resources, Kind.PROCESSORS, ROT, "AFTER_REOPEN");
+                openedWith(resources);
+                stands(helper, resources, Kind.PROCESSORS, ROT, "left_out(left_out.mod_gone(Some Mod))");
+                stands(helper, resources, Kind.SET, OUTPOSTS, "left_out(left_out.broken(");
+                stands(helper, resources, Kind.POOL, FEATURES, "IN_USE");
+                stands(helper, resources, Kind.STRUCTURE, OUTPOST, "NONE");
+
+                List<StructureFileList.Row> look = NeedsLook.files(PackToolsServer.state(server));
+                helper.assertTrue(look.stream().map(StructureFileList.Row::id).toList().equals(List.of(OUTPOSTS, ROT)), "needing a look: " + look);
+                helper.assertTrue(look.get(0).users().equals(List.of(OUTPOST)), "the set is used by " + look.get(0).users());
+
+                saves(helper, resources, Kind.PROCESSORS, ROT, StructureFiles.view(resources, Kind.PROCESSORS, ROT).original());
+                stands(helper, resources, Kind.PROCESSORS, ROT, "AFTER_REOPEN");
+            });
+            inFreshFolder(dir -> {
+                saves(helper, resources, Kind.POOL, second, "{\"fallback\": \"minecraft:empty\", \"elements\": []}");
+                saves(helper, resources, Kind.POOL, first, "{\"fallback\": \"" + second + "\", \"elements\": []}");
+                saves(helper, resources, Kind.STRUCTURE, OUTPOST, edited(resources, Kind.STRUCTURE, OUTPOST, json -> json.addProperty("start_pool", first.toString())));
+                StructureFiles.undoSave(Kind.POOL, second);
+                openedWith(resources);
+                stands(helper, resources, Kind.POOL, first, "left_out.nothing(left_out.missing(left_out.what.pool(" + second + ")))");
+                stands(helper, resources, Kind.STRUCTURE, OUTPOST, "left_out(left_out.left_too(left_out.what.pool(" + first + ")))");
+            });
+            inFreshFolder(dir -> {
+                expect(helper, StructureFileList.copy(server, OUTPOST, Kind.BIOMES, BIOMES), "files.copied");
+                ResourceLocation copy = StructureFileList.copyId(OUTPOST, BIOMES);
+                Files.writeString(dir.resolve("data").resolve(copy.getNamespace()).resolve(Kind.BIOMES.folder()).resolve(copy.getPath() + ".json"),
+                        "{\"replace\": true, \"values\": [\"jes_test:gone\"]}");
+                openedWith(resources);
+                stands(helper, resources, Kind.STRUCTURE, OUTPOST, "left_out(left_out.left_too(left_out.what.copy(left_out.what.biomes(" + BIOMES + "))))");
+            });
+            inFreshFolder(dir -> {
+                saves(helper, resources, Kind.SET, OUTPOSTS, StructureFiles.view(resources, Kind.SET, OUTPOSTS).original());
+                openedWith(resources, pack("jes-filter", hidesTheOutpost()));
+                stands(helper, resources, Kind.SET, OUTPOSTS, "left_out(left_out.hidden(left_out.what.structure(" + OUTPOST + ")))");
+            });
+            //? if !fabric || >=1.21 {
+            /*inFreshFolder(dir -> {
+                JsonObject off = current(resources, Kind.STRUCTURE, OUTPOST);
+                JsonParser.parseString("{" + NEVER + "}").getAsJsonObject().entrySet().forEach(entry -> off.add(entry.getKey(), entry.getValue()));
+                saves(helper, resources, Kind.SET, OUTPOSTS, StructureFiles.view(resources, Kind.SET, OUTPOSTS).original());
+                saves(helper, resources, Kind.STRUCTURE, OUTPOST, off.toString());
+                openedWith(resources);
+                stands(helper, resources, Kind.SET, OUTPOSTS, "left_out(left_out.switched_off(left_out.what.structure(" + OUTPOST + ")))");
+                stands(helper, resources, Kind.STRUCTURE, OUTPOST, "left_out.nothing(left_out.conditions())");
+            });
+            *///?}
+        } finally {
+            PackToolsServer.forgetReopen();
+            StructureFiles.opening(resources);
+        }
+        helper.succeed();
+    }
+
+    /** As if a world had just been opened with the edits saved now. */
+    private static void openedWith(ResourceManager resources, PackResources... more) {
+        PackToolsServer.forgetReopen();
+        opened(resources, StructureFiles::opening, more);
+    }
+
+    /** Checks how a file's edit stands once it's been sent to a player: a use's name, or the start of why it's left out. */
+    private static void stands(GameTestHelper helper, ResourceManager resources, Kind kind, ResourceLocation id, String expected) {
+        PackToolsCodecs.FileReply reply = new PackToolsCodecs.FileReply(new PackToolsCodecs.TableReply(StructureFiles.view(resources, kind, id), null),
+                StructureFiles.standing(resources, kind, id));
+        var registries = helper.getLevel().registryAccess();
+        Standing read = PackToolsCodecs.readFile(Blobs.fromBytes(registries, Blobs.toBytes(registries, buf -> PackToolsCodecs.writeFile(buf, reply)))).standing();
+        String stands = read.isLeftOut() ? keys(read.why()) : read.use().name();
+        helper.assertTrue(stands.startsWith(expected), id + " stands as " + stands + ", not " + expected);
+    }
+
+    /** A text's keys and what's in them, as in "left_out(left_out.mod_gone(Some Mod))". */
+    private static String keys(Object text) {
+        if (!(text instanceof Component component) || !(component.getContents() instanceof TranslatableContents words)) {
+            return text instanceof Component component ? component.getString() : String.valueOf(text);
+        }
+        return words.getKey().substring(words.getKey().indexOf(".files.") + ".files.".length())
+                + Arrays.stream(words.getArgs()).map(StructureFileTests::keys).collect(Collectors.joining(", ", "(", ")"));
+    }
+
     /** The edits a world would open with, its other packs being the server's and these above them, by their names alone. */
     private static Set<String> used(ResourceManager resources, PackResources... more) {
-        List<Pack> packs = new ArrayList<>();
-        new OverridePack().loadPacks(packs::add);
-        List<PackResources> all = new ArrayList<>(resources.listPacks().filter(pack -> !JesPack.ID.equals(pack.packId())).toList());
-        all.addAll(List.of(more));
-        try (PackResources edits = packs.get(0).open()) {
-            all.add(edits);
-            // As the game makes one before it reads anything. The server's own packs stay open.
-            ResourceManager world = new MultiPackResourceManager(PackType.SERVER_DATA, all);
-            Set<String> out = new HashSet<>();
+        Set<String> out = new HashSet<>();
+        opened(resources, world -> {
             for (Kind kind : Kind.values()) {
                 world.listResources(kind.folder(), file -> file.getPath().endsWith(".json")).forEach((file, resource) -> {
                     if (JesPack.ID.equals(resource.sourcePackId())) {
@@ -380,7 +484,20 @@ public final class StructureFileTests {
                     }
                 });
             }
-            return out;
+        }, more);
+        return out;
+    }
+
+    /** Hands over the files a world would open with, as {@link #used} has them. */
+    private static void opened(ResourceManager resources, Consumer<ResourceManager> what, PackResources... more) {
+        List<Pack> packs = new ArrayList<>();
+        new OverridePack().loadPacks(packs::add);
+        List<PackResources> all = new ArrayList<>(resources.listPacks().filter(pack -> !JesPack.ID.equals(pack.packId())).toList());
+        all.addAll(List.of(more));
+        try (PackResources edits = packs.get(0).open()) {
+            all.add(edits);
+            // As the game makes one before it reads anything. The server's own packs stay open.
+            what.accept(new MultiPackResourceManager(PackType.SERVER_DATA, all));
         }
     }
 

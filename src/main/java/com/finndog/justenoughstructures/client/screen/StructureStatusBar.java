@@ -2,6 +2,7 @@ package com.finndog.justenoughstructures.client.screen;
 
 import com.finndog.justenoughstructures.network.JesNetwork;
 import com.finndog.justenoughstructures.overrides.LootOverrides;
+import com.finndog.justenoughstructures.overrides.Standing;
 import com.finndog.justenoughstructures.server.StructureFileList;
 import java.util.ArrayList;
 import java.util.List;
@@ -55,7 +56,7 @@ final class StructureStatusBar {
             return;
         }
         int kind = message != null ? kind(message) : kind(edit);
-        Component said = message != null ? message.text() : standing(edit, row);
+        Component said = message != null ? message.text() : standing(edit);
         int colour = message != null ? message.colour() : ToolsUi.statusColours(kind)[1];
         g.fill(x - EDGE, y, right + EDGE, y + HEIGHT, ToolsUi.statusColours(kind)[0]);
         if (!mapped) {
@@ -76,7 +77,8 @@ final class StructureStatusBar {
     }
 
     private static int kind(StructureEdit edit) {
-        return fresh(edit) ? ToolsUi.STATUS_NEW : unsaved(edit) ? ToolsUi.STATUS_CHANGED : ToolsSection.statusKind(edit.view().status());
+        return fresh(edit) ? ToolsUi.STATUS_NEW : unsaved(edit) ? ToolsUi.STATUS_CHANGED
+                : edit.standing().isLeftOut() ? ToolsUi.STATUS_BAD : ToolsSection.statusKind(edit.view().status());
     }
 
     private static boolean fresh(StructureEdit edit) {
@@ -86,19 +88,19 @@ final class StructureStatusBar {
     /** Whether being unsaved is what matters most: an edit that needs a look says that instead. */
     private static boolean unsaved(StructureEdit edit) {
         LootOverrides.Status status = edit.view().status();
-        return edit.dirty() && (status == LootOverrides.Status.NONE || status == LootOverrides.Status.ACTIVE);
+        return edit.dirty() && !edit.standing().isLeftOut() && (status == LootOverrides.Status.NONE || status == LootOverrides.Status.ACTIVE);
     }
 
-    private static Component standing(StructureEdit edit, StructureFileList.Row row) {
+    private static Component standing(StructureEdit edit) {
         LootOverrides.Status status = edit.view().status();
-        boolean reopen = row != null && row.reopen();
         if (fresh(edit)) {
             return text("status.new");
         }
         if (unsaved(edit)) {
             return Component.translatable("screen.justenoughstructures.editor.unsaved");
         }
-        return status == LootOverrides.Status.ACTIVE && edit.view().original() == null && !reopen ? text("status.own") : StructureFilePane.status(status, reopen);
+        return status == LootOverrides.Status.ACTIVE && edit.view().original() == null && edit.standing().use() == Standing.Use.IN_USE ? text("status.own")
+                : StructureFilePane.status(status, edit.standing());
     }
 
     /** What can be done about how the file stands. Returns the x before the buttons. */
