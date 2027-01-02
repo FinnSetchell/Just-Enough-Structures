@@ -89,11 +89,11 @@ public final class StructureFileTests {
         };
     }
 
-    private interface InFolder {
+    interface InFolder {
         void run(Path dir) throws IOException;
     }
 
-    private static void inFreshFolder(InFolder what) {
+    static void inFreshFolder(InFolder what) {
         try {
             Path dir = Files.createTempDirectory("jes-files");
             JesPack.setFolder(dir);

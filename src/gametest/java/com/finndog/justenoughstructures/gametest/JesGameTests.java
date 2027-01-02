@@ -2060,6 +2060,21 @@ public final class JesGameTests {
     }
 
     @GameTest(template = EMPTY_STRUCTURE, batch = "structure_files")
+    public void fileRequestsReadBack(GameTestHelper helper) {
+        StructureRequestTests.fileRequestsReadBack(helper);
+    }
+
+    @GameTest(template = EMPTY_STRUCTURE, batch = "structure_files")
+    public void fileRequestsAreAnswered(GameTestHelper helper) {
+        StructureRequestTests.fileRequestsAreAnswered(helper);
+    }
+
+    @GameTest(template = EMPTY_STRUCTURE, batch = "structure_files")
+    public void fileRequestsAreRefused(GameTestHelper helper) {
+        StructureRequestTests.fileRequestsAreRefused(helper);
+    }
+
+    @GameTest(template = EMPTY_STRUCTURE, batch = "structure_files")
     public void leftOutEditsSayWhy(GameTestHelper helper) {
         StructureFileTests.leftOutEditsSayWhy(helper);
     }
