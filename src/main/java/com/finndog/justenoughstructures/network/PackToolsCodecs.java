@@ -121,6 +121,7 @@ public final class PackToolsCodecs {
         writeMap(buf, state.names(), FriendlyByteBuf::writeUtf, (b, ids) -> writeList(b, ids, FriendlyByteBuf::writeResourceLocation));
         // After the rest, where JES 1.4.2 and older stop reading.
         writeList(buf, state.files(), PackToolsCodecs::writeRow);
+        buf.writeBoolean(state.scanned());
     }
 
     public static PackToolsState readTools(FriendlyByteBuf buf) {
@@ -159,7 +160,8 @@ public final class PackToolsCodecs {
         List<ResourceLocation> tables = readList(buf, FriendlyByteBuf::readResourceLocation);
         Map<String, List<ResourceLocation>> names = readMap(buf, FriendlyByteBuf::readUtf, b -> readList(b, FriendlyByteBuf::readResourceLocation));
         List<StructureFileList.Row> files = buf.isReadable() ? readList(buf, PackToolsCodecs::readRow) : List.of();
-        return new PackToolsState(settings, pending, overrides, patches, spawners, blocks, mobs, misfits, pieceStructures, structures, hidden, tables, names, files);
+        boolean scanned = !buf.isReadable() || buf.readBoolean();
+        return new PackToolsState(settings, pending, overrides, patches, spawners, blocks, mobs, misfits, pieceStructures, structures, hidden, tables, names, files, scanned);
     }
 
     /** A changed block; a block goes by name rather than numeric id, as in a captured structure. */

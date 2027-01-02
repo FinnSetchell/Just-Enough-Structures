@@ -847,6 +847,7 @@
   "screen.justenoughstructures.files.no_reply": "服务器没有回应。请返回后重试。",
   "screen.justenoughstructures.files.slow_reply": "服务器尚未回应，但操作仍可能完成。重试前请先检查文件。",
   "screen.justenoughstructures.files.not_scanned": "JES 仍在读取此结构的池，稍后可能会列出更多文件。",
+  "screen.justenoughstructures.files.users_not_scanned": "JES 仍在读取各个结构，其中可能有结构使用此文件。",
   "screen.justenoughstructures.files.unsaved": "%s 个文件未保存",
   "screen.justenoughstructures.files.unsaved_one": "1 个文件未保存",
   "screen.justenoughstructures.files.unsaved_other": "另有 1 个文件未保存",

@@ -905,6 +905,7 @@
   "screen.justenoughstructures.files.no_reply": "The server didn't answer. Go back and try again.",
   "screen.justenoughstructures.files.slow_reply": "The server hasn't answered yet. It may still do this, so check the file before trying again.",
   "screen.justenoughstructures.files.not_scanned": "JES is still reading this structure's pools, so more files may be listed soon.",
+  "screen.justenoughstructures.files.users_not_scanned": "JES is still reading the structures, so one of them may use this.",
   "screen.justenoughstructures.files.unsaved": "%s files not saved",
   "screen.justenoughstructures.files.unsaved_one": "1 file not saved",
   "screen.justenoughstructures.files.unsaved_other": "1 other file not saved",

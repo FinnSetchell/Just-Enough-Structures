@@ -18,8 +18,13 @@ import static com.finndog.justenoughstructures.gametest.scripted.StructureEditor
 import static com.finndog.justenoughstructures.gametest.scripted.StructureStatusScenario.bothSizes;
 import static com.finndog.justenoughstructures.gametest.scripted.StructureStatusScenario.remove;
 
+import com.finndog.justenoughstructures.Ids;
 import com.finndog.justenoughstructures.client.FoundIn;
 import com.finndog.justenoughstructures.overrides.StructureFiles.Kind;
+import com.finndog.justenoughstructures.server.PackToolsState;
+import com.finndog.justenoughstructures.server.StructureFileList;
+import java.util.List;
+import java.util.Map;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
 
@@ -136,6 +141,25 @@ final class StructureMistakesScenario {
                 .then(click())
                 .then(until(() -> Screens.tools(mc) != null && Screens.tools(mc).loaded(), 1200))
                 .then(settle(30, 400))
+                .then(until(() -> tools(mc).scanned(), 3000))
+                .then(check(() -> tools(mc).scanned(), () -> "the structures were never all read"))
+                // As before they were: it isn't known that the outpost uses its edited processor list, so that can't be deleted here.
+                .then(run(() -> {
+                    forgetUsers(mc);
+                    Screens.tools(mc).pickFor("overview", "files:" + ROT);
+                }))
+                .then(settle(20, 400))
+                .then(check(() -> tools(mc).files().stream().anyMatch(tools(mc)::mayBeUsed), () -> "the list was asked for again too soon"))
+                .then(check(() -> Screens.tools(mc).buttonAt(Component.translatable(FILES + "delete_edit").getString()) == null,
+                        () -> "an edit that may be used can be deleted from Pack tools"))
+                .then(bothSizes(mc, "sm09_still_reading"))
+                // With Pack tools left open, it asks again and lists it under the outpost.
+                .then(run(() -> Reflect.set(mc.screen, "sinceAsked", 0)))
+                .then(until(() -> tools(mc).scanned(), 400))
+                .then(check(() -> tools(mc).scanned() && tools(mc).files().stream().filter(file -> file.id().toString().equals(ROT))
+                        .allMatch(file -> file.users().contains(Ids.parse(OUTPOST))), () -> "the processor list isn't listed under the outpost"))
+                .then(run(() -> Screens.tools(mc).pickFor("overview", "files:" + OUTPOST)))
+                .then(settle(20, 400))
                 .then(bothSizes(mc, "sm07_your_edits"))
                 .then(run(() -> Screens.tools(mc).pickFor("structures", OUTPOST)))
                 .then(settle(20, 400))
@@ -161,6 +185,21 @@ final class StructureMistakesScenario {
                 .then(close(mc))
                 .then(run(() -> ThumbnailScenario.setScale(mc, scale[0])));
         return d;
+    }
+
+    private static PackToolsState tools(Minecraft mc) {
+        return (PackToolsState) Reflect.get(mc.screen, "state");
+    }
+
+    /** Gives Pack tools what the server sends before it has read any structure's pools, and keeps it from asking again for now. */
+    private static void forgetUsers(Minecraft mc) {
+        PackToolsState now = tools(mc);
+        List<StructureFileList.Row> files = now.files().stream().map(file -> file.kind() != Kind.PROCESSORS ? file
+                : new StructureFileList.Row(file.kind(), file.id(), file.status(), file.standing(), file.copyable(), List.of())).toList();
+        Reflect.set(mc.screen, "state", new PackToolsState(now.settings(), now.pending(), now.overrides(), now.patches(), now.spawners(), now.blocks(), now.mobs(),
+                now.misfits(), now.pieceStructures(), now.structures(), now.hidden(), now.tables(), now.names(), files, false));
+        ((Map<?, ?>) Reflect.get(mc.screen, "sections")).values().forEach(section -> Reflect.invoke(section, "stateChanged"));
+        Reflect.set(mc.screen, "sinceAsked", -100000);
     }
 
     private static String editFiles() {

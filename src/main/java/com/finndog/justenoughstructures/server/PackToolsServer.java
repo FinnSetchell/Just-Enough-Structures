@@ -209,7 +209,7 @@ public final class PackToolsServer {
         //?}
         return new PackToolsState(ServerConfig.get(), Set.copyOf(PENDING), LootOverrides.statuses(server.getResourceManager()),
                 ContainerPatches.all(), SpawnerPatches.all(), BlockPatches.all(), MobPatches.all(), Misfits.check(server.getStructureManager()),
-                LootIndexStore.structuresUsing(TemplatePatches.changed()), structures, hidden, tables, names, StructureFileList.edited(server));
+                LootIndexStore.structuresUsing(TemplatePatches.changed()), structures, hidden, tables, names, StructureFileList.edited(server), LootIndexStore.scanned());
     }
 
     //? if >=1.21.11 {

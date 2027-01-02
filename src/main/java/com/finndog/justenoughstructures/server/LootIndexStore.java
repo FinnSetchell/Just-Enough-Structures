@@ -718,6 +718,11 @@ public final class LootIndexStore {
         return known == null ? Map.of() : known.parts();
     }
 
+    /** Whether every structure has been scanned as the game has them now, so a file {@link #partsByStructure} has nowhere isn't used. Server thread only. */
+    public static boolean scanned() {
+        return scan != null;
+    }
+
     /**
      * For each of {@code templates}, the structures whose pieces can be it, as the last scan found them:
      * none before there's been a scan, or for a piece no structure uses any more. While the index is built,

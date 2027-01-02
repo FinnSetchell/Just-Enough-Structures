@@ -237,7 +237,7 @@ final class ToolsOverview extends ToolsSection {
         for (NeedsLook.Entry entry : NeedsLook.structures(state)) {
             out.add(structureEdit(state, entry));
         }
-        NeedsLook.files(state).forEach(file -> out.add(fileEdit(file)));
+        NeedsLook.files(state).forEach(file -> out.add(fileEdit(state, file)));
         Set<ResourceLocation> needLook = new HashSet<>(NeedsLook.tables(state));
         for (ResourceLocation table : NeedsLook.tables(state)) {
             out.add(tableEdit(table, state.overrides().get(table), true));
@@ -253,7 +253,7 @@ final class ToolsOverview extends ToolsSection {
         for (SpawnerPatches.Patch patch : state.spawners()) {
             out.add(spawnerEdit(state, patch));
         }
-        NeedsLook.edited(state).forEach((structure, files) -> out.add(filesEdit(structure, files)));
+        NeedsLook.edited(state).forEach((structure, files) -> out.add(filesEdit(state, structure, files)));
         Map<ResourceLocation, List<BlockPatches.Patch>> blocks = new TreeMap<>();
         state.blocks().forEach(patch -> blocks.computeIfAbsent(patch.template(), template -> new ArrayList<>()).add(patch));
         blocks.forEach((template, patches) -> out.add(blocksEdit(state, template, patches)));
@@ -312,23 +312,30 @@ final class ToolsOverview extends ToolsSection {
                 details, words);
     }
 
-    /** A structure's file whose edit the game leaves out: which structure's, and why. One no structure uses can only be deleted. */
-    private Edit fileEdit(StructureFileList.Row file) {
+    /** A structure's file whose edit the game leaves out: which structure's, and why. One no structure uses can only be deleted, once that's known. */
+    private Edit fileEdit(PackToolsState state, StructureFileList.Row file) {
         ResourceLocation structure = file.users().isEmpty() ? null : file.users().get(0);
         String kindName = Component.translatable("screen.justenoughstructures.files.kind." + file.kind().key()).getString();
         String fileName = new StructureFileNames(structure != null ? structure : file.id(), List.of()).of(file.kind(), file.id());
         String name = structure != null ? StructureNames.structure(structure) : fileName;
-        List<RowButton> buttons = List.of(structure != null ? RowButton.of("files.open", () -> screen.editFile(structure, file.kind(), file.id()))
-                : RowButton.of("files.delete_edit", () -> screen.removeFile(file)));
+        boolean unsure = state.mayBeUsed(file);
+        List<RowButton> buttons = structure != null ? List.of(RowButton.of("files.open", () -> screen.editFile(structure, file.kind(), file.id())))
+                : unsure ? List.of() : List.of(RowButton.of("files.delete_edit", () -> screen.removeFile(file)));
         return new Edit("file:" + file.kind().key() + ":" + file.id(), StructureNames.mod((structure != null ? structure : file.id()).getNamespace()), true,
                 EnumSet.of(Kind.STRUCTURES), Icon.item(StructureFilePane.icon(file.kind())), name, null, 0,
                 name.equals(fileName) ? kindName : kindName + ": " + fileName, file.id().toString(),
-                StructureFilePane.status(file.status(), file.standing()), ToolsUi.STATUS_BAD, buttons, null, List.of());
+                StructureFilePane.status(file.status(), file.standing()), ToolsUi.STATUS_BAD, buttons, unsure ? ToolsOverview::stillReading : null, List.of());
+    }
+
+    /** Says that it isn't known yet whether a structure uses the file above. Returns its height. */
+    private static int stillReading(GuiGraphics g, ToolsUi ui, int x, int y, int w) {
+        return ui.status(g, Component.translatable("screen.justenoughstructures.files.users_not_scanned"), x, y, w, ToolsUi.STATUS_PLAIN);
     }
 
     /** The edited files of a structure, or one file no structure uses: how many, and beside the list each with how it stands. */
-    private Edit filesEdit(ResourceLocation id, List<StructureFileList.Row> files) {
+    private Edit filesEdit(PackToolsState state, ResourceLocation id, List<StructureFileList.Row> files) {
         boolean used = !files.get(0).users().isEmpty();
+        boolean unsure = files.stream().anyMatch(state::mayBeUsed);
         if (used) {
             screen.wantThumbnail(id);
         }
@@ -340,12 +347,12 @@ final class ToolsOverview extends ToolsSection {
             int top = y;
             for (StructureFileList.Row file : files) {
                 Component status = StructureFilePane.status(file.status(), file.standing());
-                RowButton button = used ? RowButton.of("tools.edit", () -> screen.editFile(id, file.kind(), file.id()))
-                        : RowButton.of("files.delete_edit", () -> screen.removeFile(file));
+                List<RowButton> buttons = used ? List.of(RowButton.of("tools.edit", () -> screen.editFile(id, file.kind(), file.id())))
+                        : state.mayBeUsed(file) ? List.of() : List.of(RowButton.of("files.delete_edit", () -> screen.removeFile(file)));
                 y += row(g, ui, x, y, w, Icon.item(StructureFilePane.icon(file.kind())), StructureFilePane.label(files, names, StructureFilePane.key(file)),
-                        fileMark(file), ToolsUi.changed(), status.getString(), List.of(button), null, 0, false);
+                        fileMark(file), ToolsUi.changed(), status.getString(), buttons, null, 0, false);
             }
-            return y - top;
+            return y - top + (unsure ? stillReading(g, ui, x, y, w) : 0);
         };
         Component mark = files.stream().map(ToolsOverview::fileMark).filter(Objects::nonNull).findFirst().orElse(null);
         return new Edit("files:" + id, StructureNames.mod(id.getNamespace()), false, EnumSet.of(Kind.STRUCTURES),

@@ -25,6 +25,7 @@ import com.finndog.justenoughstructures.network.Requests;
 import com.finndog.justenoughstructures.overrides.FileChecks;
 import com.finndog.justenoughstructures.server.PackToolsAccess;
 import com.finndog.justenoughstructures.server.PackToolsServer;
+import com.finndog.justenoughstructures.server.LootIndexStore;
 import com.finndog.justenoughstructures.server.PackToolsState;
 import com.finndog.justenoughstructures.server.StructureFileList;
 import com.google.gson.JsonArray;
@@ -341,6 +342,26 @@ public final class StructureFileTests {
     private static void toldAt(GameTestHelper helper, Component said, String why, String place) {
         helper.assertTrue(said != null && key(said).endsWith(why) && Objects.equals(place, FileChecks.place(said)),
                 "expected " + why + " at " + place + " but got " + (said == null ? "nothing" : key(said) + " at " + FileChecks.place(said) + ": " + said.getString()));
+    }
+
+    /** Until every structure's pools have been read, an edited processor list or pool with no known structure isn't taken for one that none uses. */
+    public static void unreadStructuresMayUseFiles(GameTestHelper helper) {
+        PackToolsState now = PackToolsServer.state(helper.getLevel().getServer());
+        helper.assertTrue(now.scanned() == LootIndexStore.scanned(), "Pack tools says the structures are " + (now.scanned() ? "" : "not ") + "read");
+        for (Kind kind : Kind.values()) {
+            boolean pools = kind == Kind.POOL || kind == Kind.PROCESSORS;
+            for (boolean scanned : new boolean[]{false, true}) {
+                StructureFileList.Row alone = new StructureFileList.Row(kind, ROT, LootOverrides.Status.ACTIVE, Standing.AFTER_REOPEN, false, List.of());
+                StructureFileList.Row used = new StructureFileList.Row(kind, FEATURES, LootOverrides.Status.ACTIVE, Standing.AFTER_REOPEN, false, List.of(OUTPOST));
+                PackToolsState sent = new PackToolsState(now.settings(), Set.of(), Map.of(), List.of(), List.of(), List.of(), List.of(), List.of(), Map.of(), Map.of(),
+                        List.of(), List.of(), Map.of(), List.of(alone, used), scanned);
+                var registries = helper.getLevel().registryAccess();
+                PackToolsState read = PackToolsCodecs.readTools(Blobs.fromBytes(registries, Blobs.toBytes(registries, buf -> PackToolsCodecs.writeTools(buf, sent))));
+                helper.assertTrue(read.mayBeUsed(read.files().get(0)) == (pools && !scanned) && !read.mayBeUsed(read.files().get(1)),
+                        kind + " with the structures " + (scanned ? "" : "not ") + "read: " + read.mayBeUsed(read.files().get(0)) + ", " + read.mayBeUsed(read.files().get(1)));
+            }
+        }
+        helper.succeed();
     }
 
     /**

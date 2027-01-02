@@ -36,12 +36,14 @@ import net.minecraft.resources.ResourceLocation;
  * @param names      other ids only the server has, for the loot table editor to list: {@link #STRUCTURES},
  *                   {@link #STRUCTURE_TAGS}, {@link #PREDICATES}, {@link #ITEM_MODIFIERS} and, from 26.1, {@link #CLOCKS}
  * @param files      each structure file edited, or whose removed edit is still in use, how it stands, and the structures that use it
+ * @param scanned    whether every structure's pools have been read, so a pool or processor list with no structure is used by none
  */
 public record PackToolsState(ServerConfig.Settings settings, Set<String> pending, Map<ResourceLocation, LootOverrides.Status> overrides,
                              List<ContainerPatches.Patch> patches, List<SpawnerPatches.Patch> spawners, List<BlockPatches.Patch> blocks,
                              List<MobPatches.Patch> mobs, List<Misfits.Misfit> misfits, Map<ResourceLocation, List<ResourceLocation>> pieceStructures,
                              Map<ResourceLocation, Written> structures,
-                             List<StructureCatalog.Entry> hidden, List<ResourceLocation> tables, Map<String, List<ResourceLocation>> names, List<StructureFileList.Row> files) {
+                             List<StructureCatalog.Entry> hidden, List<ResourceLocation> tables, Map<String, List<ResourceLocation>> names, List<StructureFileList.Row> files,
+                             boolean scanned) {
     public static final String STRUCTURES = "structures";
     public static final String STRUCTURE_TAGS = "structure_tags";
     public static final String PREDICATES = "predicates";
@@ -84,6 +86,11 @@ public record PackToolsState(ServerConfig.Settings settings, Set<String> pending
     /** How many structure files wait for the world to be opened again. One that waits for a /reload first counts as that. */
     public int waitingToReopen() {
         return (int) files.stream().filter(file -> file.standing().use() == Standing.Use.AFTER_REOPEN).count();
+    }
+
+    /** Whether a structure may use this file though none is known to yet, as only reading every structure's pools tells. */
+    public boolean mayBeUsed(StructureFileList.Row file) {
+        return !scanned && file.users().isEmpty() && (file.kind() == StructureFiles.Kind.POOL || file.kind() == StructureFiles.Kind.PROCESSORS);
     }
 
     public StructureInfo info(ResourceLocation structure) {

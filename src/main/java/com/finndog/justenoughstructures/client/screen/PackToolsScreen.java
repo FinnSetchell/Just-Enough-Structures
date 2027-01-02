@@ -44,6 +44,7 @@ public final class PackToolsScreen extends BackdropScreen implements Nav.Page {
     static final ResourceLocation WRENCH = JustEnoughStructures.id("textures/gui/wrench.png");
     /** How long a message from the server stays in the title row. */
     private static final long MESSAGE_MILLIS = 8000;
+    private static final int ASK_AGAIN_TICKS = 100;
 
     /** The parts of Pack tools, down the left. */
     enum Section {
@@ -88,6 +89,8 @@ public final class PackToolsScreen extends BackdropScreen implements Nav.Page {
     /** Whether another screen has been over this one since it was last shown. */
     private boolean covered;
     private int seenStructures = ClientRequests.structureChanges();
+    /** How long ago the state was asked for, while it isn't known yet which structures use some edited file. */
+    private int sinceAsked;
     private int contentX, contentY, contentW, contentH;
 
     PackToolsScreen(Screen parent, Section section, Object selection) {
@@ -470,6 +473,11 @@ public final class PackToolsScreen extends BackdropScreen implements Nav.Page {
         // A new loot index knows which structures use each piece, so Needs a look can group by them.
         if (ClientIndex.latestIndex() != seenIndex) {
             seenIndex = ClientIndex.latestIndex();
+            refresh();
+        }
+        // The server finds out as it reads every structure's pools, which it may do without a new index.
+        if (section == Section.OVERVIEW && state != null && state.files().stream().anyMatch(state::mayBeUsed) && ++sinceAsked >= ASK_AGAIN_TICKS) {
+            sinceAsked = 0;
             refresh();
         }
         if (ClientRequests.structureChanges() != seenStructures) {

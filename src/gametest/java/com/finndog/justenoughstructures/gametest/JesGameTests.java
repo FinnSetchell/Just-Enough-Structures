@@ -2065,6 +2065,11 @@ public final class JesGameTests {
     }
 
     @GameTest(template = EMPTY_STRUCTURE, batch = "structure_files")
+    public void unreadStructuresMayUseFiles(GameTestHelper helper) {
+        StructureFileTests.unreadStructuresMayUseFiles(helper);
+    }
+
+    @GameTest(template = EMPTY_STRUCTURE, batch = "structure_files")
     public void fileRequestsReadBack(GameTestHelper helper) {
         StructureRequestTests.fileRequestsReadBack(helper);
     }
