@@ -85,6 +85,10 @@ final class ToolsStructures extends ToolsSection {
     @Override
     void select(Object selection) {
         selected = selection instanceof ResourceLocation id ? id : null;
+        if (selected != null && !matches(selected)) {
+            // Gone to from elsewhere, so it has to be in the list to be shown.
+            search.clear();
+        }
         // Even with none selected, the browser's structure is shown, and found in the list.
         revealSelected = true;
         detail.reset();
@@ -106,6 +110,10 @@ final class ToolsStructures extends ToolsSection {
     @Override
     void leaving() {
         saveText();
+    }
+
+    private boolean matches(ResourceLocation id) {
+        return search.matches(StructureNames.structure(id), id.toString());
     }
 
     /** The selected structure, or the browser's if none is selected yet. */
@@ -319,7 +327,7 @@ final class ToolsStructures extends ToolsSection {
         TreeMap<String, List<StructureCatalog.Entry>> byMod = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
         listed = 0;
         for (StructureCatalog.Entry e : all.values()) {
-            if (search.matches(StructureNames.structure(e.id()), e.id().toString())) {
+            if (matches(e.id())) {
                 listed++;
                 byMod.computeIfAbsent(StructureNames.mod(e.id().getNamespace()), m -> new ArrayList<>()).add(e);
             }
@@ -355,7 +363,8 @@ final class ToolsStructures extends ToolsSection {
             return;
         }
 
-        showDetail(g, ui, x + leftW + 6, y, detailWidth(w), h, shown == null ? null : all.get(shown), settings, state);
+        // One the search leaves out isn't shown either, so its buttons aren't taken for a listed one's. What's typed about it stays.
+        showDetail(g, ui, x + leftW + 6, y, detailWidth(w), h, shown == null || !matches(shown) ? null : all.get(shown), settings, state);
     }
 
     private void showDetail(GuiGraphics g, ToolsUi ui, int x, int y, int w, int h, StructureCatalog.Entry entry, ServerConfig.Settings settings,

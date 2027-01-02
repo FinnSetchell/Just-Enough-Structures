@@ -53,6 +53,14 @@ final class ToolsSearch {
         }
     }
 
+    /** Empties the box, so everything's listed. */
+    void clear() {
+        query = "";
+        if (box != null) {
+            box.setValue(query);
+        }
+    }
+
     /** What's typed, for knowing when a list has to be found again. */
     String query() {
         return query;
