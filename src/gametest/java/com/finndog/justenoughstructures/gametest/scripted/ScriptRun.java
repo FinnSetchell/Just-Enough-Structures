@@ -90,8 +90,13 @@ public final class ScriptRun {
             }
             case SCRIPT -> {
                 director.tick();
-                if (director.done() || stepTicks > 20 * 60 * Integer.getInteger("jes.autoshot.minutes", 10)) {
+                int minutes = Integer.getInteger("jes.autoshot.minutes", 10);
+                if (director.done()) {
                     end(mc, null);
+                } else if (stepTicks > 20 * 60 * minutes) {
+                    end(mc, "out of time");
+                    // Thrown, so the game doesn't close as if every check had been made and passed.
+                    throw new IllegalStateException("The script " + mode + " wasn't done after " + minutes + " minutes of ticks");
                 }
             }
             case DONE -> {
