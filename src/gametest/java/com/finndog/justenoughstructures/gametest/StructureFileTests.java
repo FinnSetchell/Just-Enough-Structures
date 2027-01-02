@@ -41,6 +41,8 @@ import java.util.Arrays;
 import java.util.EnumMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Objects;
+import java.util.function.Function;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Consumer;
@@ -301,6 +303,44 @@ public final class StructureFileTests {
         Component got = Messages.readEditReply(Blobs.fromBytes(helper.getLevel().registryAccess(), sent)).message();
         helper.assertTrue(key(got).endsWith(why) && place.equals(FileChecks.place(got)),
                 kind + " expected " + why + " at " + place + " but got " + key(got) + " at " + FileChecks.place(got) + ": " + got.getString());
+    }
+
+    /**
+     * A mod's type of structure or placement can do without what the game's own need, so what it leaves out
+     * isn't called empty in place of what's really wrong. What's there and blank or no number still is.
+     */
+    public static void moddedFilesMayLackFields(GameTestHelper helper) {
+        MinecraftServer server = helper.getLevel().getServer();
+        ResourceManager resources = server.getResourceManager();
+        Function<Consumer<JsonObject>, String> tower = change -> edited(resources, Kind.STRUCTURE, OUTPOST, json -> {
+            json.addProperty("type", "my_pack:tower");
+            json.remove("max_distance_from_center");
+            json.remove("start_height");
+            change.accept(json);
+        });
+        JsonElement missing = JsonParser.parseString(tower.apply(json -> json.addProperty("start_pool", "my_pack:none")));
+        toldAt(helper, StructureFileCheck.missing(Kind.STRUCTURE, missing, server, "my_pack:none"), "files.missing", "start_pool");
+        // No mod here has the type, which is all that's wrong.
+        toldAt(helper, StructureFileCheck.check(Kind.STRUCTURE, OUTPOST, tower.apply(json -> {
+        })), "files.invalid", null);
+        toldAt(helper, StructureFileCheck.check(Kind.STRUCTURE, OUTPOST, tower.apply(json -> json.addProperty("max_distance_from_center", ""))),
+                "files.field_empty", "max_distance_from_center");
+        toldAt(helper, StructureFileCheck.check(Kind.STRUCTURE, OUTPOST, tower.apply(json -> json.addProperty("size", "big"))), "files.not_a_number", "size");
+        // Something of the mod's own can be there in place of a number.
+        toldAt(helper, StructureFileCheck.check(Kind.STRUCTURE, OUTPOST, tower.apply(json -> json.add("size", new JsonObject()))), "files.invalid", null);
+        toldAt(helper, StructureFileCheck.check(Kind.SET, OUTPOSTS, edited(resources, Kind.SET, OUTPOSTS, json -> {
+            json.getAsJsonObject("placement").addProperty("type", "my_pack:spread");
+            json.getAsJsonObject("placement").remove("salt");
+        })), "files.invalid", null);
+        // The game's own still need them.
+        toldAt(helper, StructureFileCheck.check(Kind.STRUCTURE, OUTPOST, edited(resources, Kind.STRUCTURE, OUTPOST, json -> json.remove("max_distance_from_center"))),
+                "files.field_empty", "max_distance_from_center");
+        helper.succeed();
+    }
+
+    private static void toldAt(GameTestHelper helper, Component said, String why, String place) {
+        helper.assertTrue(said != null && key(said).endsWith(why) && Objects.equals(place, FileChecks.place(said)),
+                "expected " + why + " at " + place + " but got " + (said == null ? "nothing" : key(said) + " at " + FileChecks.place(said) + ": " + said.getString()));
     }
 
     /**

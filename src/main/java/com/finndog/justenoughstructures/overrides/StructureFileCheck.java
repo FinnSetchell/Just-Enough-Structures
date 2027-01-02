@@ -265,8 +265,11 @@ public final class StructureFileCheck {
                         : Component.translatable("screen.justenoughstructures.files.invalid", game));
     }
 
-    /** A name of something that isn't there, or what's wrong with the names first: the game takes an empty one for a name too. */
-    private static Component missing(Kind kind, JsonElement file, MinecraftServer server, String what) {
+    /**
+     * A name of something that isn't there, or what's wrong with the names first: the game takes an empty one for a name too.
+     * Open to the game tests, which have no mod's type of structure to save.
+     */
+    public static Component missing(Kind kind, JsonElement file, MinecraftServer server, String what) {
         return plain(kind, file, server, "").orElseGet(() -> FileChecks.placed("missing", what, FileChecks.find(file, what, ""), ""));
     }
 

@@ -2060,6 +2060,11 @@ public final class JesGameTests {
     }
 
     @GameTest(template = EMPTY_STRUCTURE, batch = "structure_files")
+    public void moddedFilesMayLackFields(GameTestHelper helper) {
+        StructureFileTests.moddedFilesMayLackFields(helper);
+    }
+
+    @GameTest(template = EMPTY_STRUCTURE, batch = "structure_files")
     public void fileRequestsReadBack(GameTestHelper helper) {
         StructureRequestTests.fileRequestsReadBack(helper);
     }

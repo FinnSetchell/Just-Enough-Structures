@@ -104,6 +104,11 @@ public final class FileChecks {
 
     private final MinecraftServer server;
     private final List<Found> found = new ArrayList<>();
+    /**
+     * Whether what's being looked at has to have each setting that's looked for, as the game's own types do.
+     * A mod's type can do without some of them, or keep something else there, so for one only what's there and is plainly wrong counts.
+     */
+    private boolean needed = true;
 
     private FileChecks(MinecraftServer server) {
         this.server = server;
@@ -150,9 +155,11 @@ public final class FileChecks {
 
     private void structure(JsonObject file) {
         name(file, "", "type", "type");
+        String type = full(string(file.get("type")));
+        needed = type.startsWith("minecraft:");
         ids(file.get("biomes"), "biomes", "biomes");
         filled(file, "", "step", "step");
-        if (file.has("start_pool") || full(string(file.get("type"))).equals("minecraft:jigsaw")) {
+        if (type.equals("minecraft:jigsaw") || !needed && file.has("start_pool")) {
             name(file, "", "start_pool", "start_pool");
             number(file, "", "size", "size");
             filled(file, "", "max_distance_from_center", "max_distance");
@@ -180,6 +187,7 @@ public final class FileChecks {
         }
         name(placement, "placement", "type", "type");
         String type = full(string(placement.get("type")));
+        needed = type.startsWith("minecraft:");
         if (type.equals("minecraft:random_spread")) {
             number(placement, "placement", "spacing", "spacing");
             number(placement, "placement", "separation", "separation");
@@ -259,12 +267,15 @@ public final class FileChecks {
         }
     }
 
-    /** Notes a setting that isn't there or is empty. {@code label} is what the form calls it. True if there's something in it. */
+    /** Notes a setting that's empty, or that isn't there and has to be. {@code label} is what the form calls it. True if there's something in it. */
     private boolean filled(JsonObject in, String path, String key, String label) {
         return filled(in.get(key), join(path, key), label);
     }
 
     private boolean filled(JsonElement value, String path, String label) {
+        if (value == null && !needed) {
+            return false;
+        }
         if (value == null || value.isJsonNull() || value instanceof JsonPrimitive text && text.isString() && text.getAsString().isBlank()) {
             found.add(new Found(path, "field_empty", Component.translatable(PREFIX + "field." + label)));
             return false;
@@ -273,7 +284,7 @@ public final class FileChecks {
     }
 
     private void number(JsonObject in, String path, String key, String label) {
-        if (filled(in, path, key, label) && !isNumber(in.get(key))) {
+        if (filled(in, path, key, label) && !isNumber(in.get(key)) && (needed || !string(in.get(key)).isEmpty())) {
             found.add(new Found(join(path, key), "not_a_number", Component.translatable(PREFIX + "field." + label)));
         }
     }
