@@ -209,7 +209,7 @@ final class StructureClicksScenario {
                 .then(until(() -> editor(mc).loaded(), 1200))
                 .then(settle(20, 400))
                 .then(run(() -> at[0] = pan(mc)))
-                .then(moveTo(() -> new int[]{mc.screen.width * 2 / 3, mc.screen.height / 2}, 10))
+                .then(moveTo(() -> betweenFiles(mc), 10))
                 .then(dragBy(40, 30, 15))
                 .then(dragBy(-60, -40, 15))
                 .then(pause(5))
@@ -432,6 +432,18 @@ final class StructureClicksScenario {
     private static int[] pan(Minecraft mc) {
         Object map = Reflect.get(mc.screen, "map");
         return new int[]{Reflect.getInt(map, "panX"), Reflect.getInt(map, "panY")};
+    }
+
+    /** Near the middle of the map but on no file, as pressing one opens it. */
+    private static int[] betweenFiles(Minecraft mc) {
+        int y = mc.screen.height / 2;
+        for (int x = mc.screen.width * 2 / 3; x > mc.screen.width / 3; x--) {
+            int at = x;
+            if (EditReview.spots(mc.screen).stream().noneMatch(spot -> at >= spot.x() - 3 && at <= spot.x() + spot.w() + 3 && y >= spot.y() && y <= spot.y() + spot.h())) {
+                return new int[]{x, y};
+            }
+        }
+        throw new IllegalStateException("No room between the files on the map");
     }
 
     private static boolean moved(int[] from, int[] to) {
