@@ -414,6 +414,7 @@ abstract class JsonForm<H extends JsonForm.Host> {
 
     /** Where something's wrong, which is outlined in red, or null. */
     private String wrong;
+    private boolean outlined;
 
     /** Whether what's wrong still has to be scrolled to. */
     boolean seeking;
@@ -421,11 +422,17 @@ abstract class JsonForm<H extends JsonForm.Host> {
     /** Outlines the field at a path in red and scrolls to it, or with null none. */
     void mark(String path) {
         wrong = path;
+        outlined = false;
         seeking = path != null;
     }
 
     String marked() {
         return wrong;
+    }
+
+    /** Whether a field has been outlined for it. Test hook for the scripted scenarios. */
+    boolean outlined() {
+        return outlined;
     }
 
     /** Outlines a field just drawn if it holds what's wrong, which may be further in, like a block state's name. */
@@ -436,6 +443,7 @@ abstract class JsonForm<H extends JsonForm.Host> {
         if (seeking && host.reveal(rect)) {
             seeking = false;
         }
+        outlined = true;
         int right = rect[0] + rect[2];
         int bottom = rect[1] + rect[3];
         g.fill(rect[0] - 1, rect[1] - 1, right + 1, rect[1] + 1, WRONG);
@@ -496,6 +504,7 @@ abstract class JsonForm<H extends JsonForm.Host> {
                 ui.tooltip(x, y, w, FIELD, name != null ? Component.literal(value) : text("not_in_game"));
             }
         }
+        outline(g, id, rect);
         ui.spot(x, y, w, FIELD, () -> host.edit(id, rect, value, commit, options));
         if (id.equals(pendingEdit) && host.reveal(rect)) {
             pendingEdit = null;

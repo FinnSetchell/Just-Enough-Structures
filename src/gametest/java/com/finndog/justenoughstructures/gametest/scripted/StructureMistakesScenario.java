@@ -6,6 +6,7 @@ import static com.finndog.justenoughstructures.gametest.scripted.Director.moveTo
 import static com.finndog.justenoughstructures.gametest.scripted.Director.pause;
 import static com.finndog.justenoughstructures.gametest.scripted.Director.pressBrowserKey;
 import static com.finndog.justenoughstructures.gametest.scripted.Director.run;
+import static com.finndog.justenoughstructures.gametest.scripted.Director.settle;
 import static com.finndog.justenoughstructures.gametest.scripted.Director.shoot;
 import static com.finndog.justenoughstructures.gametest.scripted.Director.until;
 import static com.finndog.justenoughstructures.gametest.scripted.EditReview.check;
@@ -85,7 +86,7 @@ final class StructureMistakesScenario {
                 // Values of the wrong kind, changed from the lists beside them.
                 .then(file(mc, Kind.STRUCTURE, OUTPOST, -1, null))
                 .then(run(() -> editor(mc).setValue("start_height", "{\"absolute\": \"high\"}")))
-                .then(pause(10))
+                .then(settle(10, 400))
                 .then(shoot("sm04_wrong_kind"))
                 .then(choose(mc, "start_height", "below_top"))
                 .then(check(() -> editor(mc).value("start_height").equals("{\"below_top\":0}"), () -> "the height became " + editor(mc).value("start_height")))
@@ -93,7 +94,7 @@ final class StructureMistakesScenario {
                 .then(run(() -> editor(mc).undoNow()))
                 .then(file(mc, Kind.POOL, FEATURES, 0, null))
                 .then(run(() -> editor(mc).setValue("elements.0.element", "\"odd\"")))
-                .then(pause(10))
+                .then(settle(10, 400))
                 .then(choose(mc, "elements.0.element.element_type", "minecraft:single_pool_element"))
                 .then(check(() -> editor(mc).value("elements.0.element").contains("single_pool_element"), () -> "the piece became " + editor(mc).value("elements.0.element")))
                 .then(run(() -> editor(mc).discard()))
@@ -107,14 +108,14 @@ final class StructureMistakesScenario {
                         before[0] = editor(mc).value("elements.0.weight");
                         editor(mc).setValue("elements.0.weight", "7");
                     }))
-                    .then(pause(10))
+                    .then(settle(10, 400))
                     .then(shoot("sm05_shared_changed"))
                     .then(moveTo(() -> EditReview.labelled(mc.screen, Component.translatable(FILES + "copy").getString()), 12))
                     .then(click())
                     .then(until(() -> editor(mc).said().equals(FILES + "copied") && editor(mc).loaded(), 600))
                     .then(check(() -> editor(mc).openId().contains("/-/") && editor(mc).value("elements.0.weight").equals("7"),
                             () -> "the copy is " + editor(mc).openId() + " with a weight of " + editor(mc).value("elements.0.weight") + ", and the bar says " + editor(mc).said()))
-                    .then(pause(20))
+                    .then(settle(20, 400))
                     .then(bothSizes(mc, "sm06_copied"))
                     .then(file(mc, Kind.POOL, GOLEMS, -1, null))
                     .then(check(() -> editor(mc).value("elements.0.weight").equals(before[0]) && !editor(mc).unsaved(),
@@ -134,17 +135,17 @@ final class StructureMistakesScenario {
                 .then(moveTo(() -> Screens.browser(mc).button("tools"), 10))
                 .then(click())
                 .then(until(() -> Screens.tools(mc) != null && Screens.tools(mc).loaded(), 1200))
-                .then(pause(30))
+                .then(settle(30, 400))
                 .then(bothSizes(mc, "sm07_your_edits"))
                 .then(run(() -> Screens.tools(mc).pickFor("structures", OUTPOST)))
-                .then(pause(20))
+                .then(settle(20, 400))
                 .then(check(() -> Screens.tools(mc).buttonAt(editFiles()) != null, () -> "the picked structure has no Edit files button"))
                 .then(run(() -> Screens.tools(mc).typeSearch("village")))
-                .then(pause(20))
+                .then(settle(20, 400))
                 .then(check(() -> Screens.tools(mc).buttonAt(editFiles()) == null, () -> "a structure the search leaves out is still shown beside it"))
                 .then(bothSizes(mc, "sm08_search_leaves_out"))
                 .then(run(() -> Screens.tools(mc).typeSearch("outpost")))
-                .then(pause(20))
+                .then(settle(20, 400))
                 .then(check(() -> Screens.tools(mc).buttonAt(editFiles()) != null, () -> "the picked structure didn't come back with the search"))
                 .then(run(() -> mc.setScreen(null)));
         if (COPIES) {
@@ -169,12 +170,12 @@ final class StructureMistakesScenario {
     /** Saves with the button, which is refused with these words and the field at this place in red. */
     private static Director.Action refused(Minecraft mc, String said, String place) {
         return chain(moveTo(() -> button(mc, "screen.justenoughstructures.editor.save"), 12), click(),
-                until(() -> editor(mc).said().equals(FILES + said), 400), pause(10),
-                check(() -> editor(mc).said().equals(FILES + said) && editor(mc).marked().startsWith(place) && editor(mc).unsaved(),
-                        () -> "saving said " + editor(mc).said() + " with " + editor(mc).marked() + " in red"));
+                until(() -> editor(mc).said().equals(FILES + said), 400), settle(10, 400),
+                check(() -> editor(mc).said().equals(FILES + said) && editor(mc).marked().startsWith(place) && editor(mc).outlined() && editor(mc).unsaved(),
+                        () -> "saving said " + editor(mc).said() + " with " + editor(mc).marked() + (editor(mc).outlined() ? " in red" : " not in red")));
     }
 
     private static Director.Action choose(Minecraft mc, String path, String option) {
-        return chain(moveTo(() -> editor(mc).fieldAt(path), 12), click(), pause(5), moveTo(() -> editor(mc).optionAt(option), 12), click(), pause(10));
+        return chain(moveTo(() -> editor(mc).fieldAt(path), 12), click(), pause(5), moveTo(() -> editor(mc).optionAt(option), 12), click(), settle(10, 400));
     }
 }

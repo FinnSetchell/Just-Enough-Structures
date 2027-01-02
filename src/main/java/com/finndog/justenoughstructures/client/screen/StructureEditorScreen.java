@@ -1122,6 +1122,11 @@ public final class StructureEditorScreen extends JsonFileEditorScreen implements
         return form.marked() == null ? "" : form.marked();
     }
 
+    /** Whether that outline has been drawn. */
+    public boolean outlined() {
+        return form.outlined();
+    }
+
     /** The lang key of the message in the bar, or nothing. */
     public String said() {
         return message != null && message.text().getContents() instanceof TranslatableContents contents ? contents.getKey() : "";
