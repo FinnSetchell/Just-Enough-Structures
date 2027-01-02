@@ -106,6 +106,9 @@ public final class StructureEditorScreen extends JsonFileEditorScreen implements
     private int reloads = ClientRequests.reloads();
     private int sinceListed;
     private int waited;
+    /** How long the open file, and what links the files on the map, have been waited for. */
+    private int fileWaited;
+    private int linksWaited;
     private Component loadProblem;
     private StructureStatusBar.Message message;
     private String searched = "";
@@ -302,6 +305,7 @@ public final class StructureEditorScreen extends JsonFileEditorScreen implements
         if (!key.equals(picked)) {
             message = null;
             rawBox = null;
+            fileWaited = 0;
         }
         if (mode == Mode.MAP) {
             mode = Mode.FORM;
@@ -577,6 +581,7 @@ public final class StructureEditorScreen extends JsonFileEditorScreen implements
         mode = wanted;
         if (wanted == Mode.MAP) {
             links = null;
+            linksWaited = 0;
             edits.open(ownKey());
             map.centreOn(row -> StructureFilePane.key(row).equals(picked));
             list();
@@ -799,6 +804,13 @@ public final class StructureEditorScreen extends JsonFileEditorScreen implements
         super.tick();
         if (rows == null && loadProblem == null && ++waited > NO_REPLY_TICKS) {
             loadProblem = Component.translatable(PREFIX + "no_reply");
+        }
+        StructureEdit open = current();
+        if (open != null && open.view() == null && open.problem() == null && ++fileWaited > NO_REPLY_TICKS) {
+            open.failed(Component.translatable(PREFIX + "no_reply"));
+        }
+        if (mode == Mode.MAP && links == null) {
+            linksWaited++;
         }
         // While the server reads the structure's pools, there may be more to list.
         if (rows != null && !scanned && ++sinceListed >= RELIST_TICKS) {
@@ -1132,7 +1144,9 @@ public final class StructureEditorScreen extends JsonFileEditorScreen implements
         } else if (edit == null || edit.view() == null) {
             loading(g, "loading");
         } else if (mode == Mode.MAP) {
-            if (links == null) {
+            if (links == null && linksWaited > NO_REPLY_TICKS) {
+                Gui.wrapped(g, font, Component.translatable(PREFIX + "no_reply"), formX, contentTop + 4, formW, ToolsUi.bad());
+            } else if (links == null) {
                 loading(g, "map_loading");
             } else {
                 map.render(g, ui, look, formX, contentTop, formW, contentBottom - contentTop);

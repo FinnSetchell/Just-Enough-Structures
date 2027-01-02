@@ -28,7 +28,7 @@ final class StructureDefaults {
         return out;
     }
 
-    /** A piece of another kind, keeping what the two kinds share. */
+    /** A piece of another kind, keeping what the two kinds share. {@code from} is null if what's there isn't a piece. */
     static JsonObject element(JsonObject from, String type) {
         List<String> singles = List.of("minecraft:single_pool_element", "minecraft:legacy_single_pool_element");
         if (singles.contains(type) && singles.contains(full(JsonPaths.string(from, "element_type", "")))) {
@@ -38,6 +38,10 @@ final class StructureDefaults {
             return same;
         }
         JsonObject out = JsonForm.object("element_type", type);
+        if (from == null) {
+            // What was there wasn't a piece at all.
+            from = new JsonObject();
+        }
         String projection = JsonPaths.string(from, "projection", "rigid");
         switch (type) {
             case "minecraft:empty_pool_element" -> {
@@ -173,7 +177,7 @@ final class StructureDefaults {
     static JsonObject height(JsonObject from, String picked) {
         String anchor = anchor(from);
         if (ANCHORS.contains(picked)) {
-            return JsonForm.object(picked, anchor == null ? 0 : from.get(anchor).getAsInt());
+            return JsonForm.object(picked, anchor != null && from.get(anchor) instanceof JsonPrimitive number && number.isNumber() ? number.getAsInt() : 0);
         }
         JsonObject out = JsonForm.object("type", picked);
         boolean range = from.has("min_inclusive") && from.has("max_inclusive");
