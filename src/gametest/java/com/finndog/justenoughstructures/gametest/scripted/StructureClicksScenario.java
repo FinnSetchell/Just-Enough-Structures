@@ -34,6 +34,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Comparator;
 import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
 import java.util.function.Supplier;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.ConfirmScreen;
@@ -56,9 +57,29 @@ final class StructureClicksScenario {
     private StructureClicksScenario() {
     }
 
-    static Director build(Minecraft mc) {
-        int[] scale = new int[1];
+    /** Typing and choosing: the list, the form and the JSON view. */
+    static Director fields(Minecraft mc) {
         String[] was = new String[1];
+        return scene(mc, d -> {
+            pool(mc, d, was);
+            fields(mc, d, was);
+            json(mc, d);
+        });
+    }
+
+    /** Getting around: the map, the bar, leaving, a long list and an older server. Apart, as a slow game runs out of time for both. */
+    static Director around(Minecraft mc) {
+        return scene(mc, d -> {
+            map(mc, d);
+            bar(mc, d);
+            leaving(mc, d);
+            longList(mc, d);
+            olderServer(mc, d);
+        });
+    }
+
+    private static Director scene(Minecraft mc, Consumer<Director> parts) {
+        int[] scale = new int[1];
         Director d = new Director(mc);
         d.then(until(FoundIn::ready, 6000))
                 .then(run(() -> {
@@ -67,14 +88,7 @@ final class StructureClicksScenario {
                 }))
                 .then(open(mc, "pillager_outpost"))
                 .then(until(() -> editor(mc).allListed(), 4000));
-        pool(mc, d, was);
-        fields(mc, d, was);
-        json(mc, d);
-        map(mc, d);
-        bar(mc, d);
-        leaving(mc, d);
-        longList(mc, d);
-        olderServer(mc, d);
+        parts.accept(d);
         d.then(run(() -> {
             mc.setScreen(null);
             ThumbnailScenario.setScale(mc, scale[0]);

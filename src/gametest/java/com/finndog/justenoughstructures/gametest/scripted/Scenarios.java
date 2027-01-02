@@ -129,7 +129,8 @@ public final class Scenarios {
             case "structure_editor_reopen" -> StructureReopenScenario.build(mc);
             case "structure_status" -> StructureStatusScenario.build(mc);
             case "structure_mistakes" -> StructureMistakesScenario.build(mc);
-            case "structure_clicks" -> StructureClicksScenario.build(mc);
+            case "structure_clicks" -> StructureClicksScenario.fields(mc);
+            case "structure_around" -> StructureClicksScenario.around(mc);
             //? if ftbquests {
             case "ftb_quests" -> FtbQuestsScenario.build(mc);
             //?}
