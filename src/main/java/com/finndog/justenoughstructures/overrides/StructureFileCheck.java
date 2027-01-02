@@ -34,6 +34,7 @@ import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.packs.resources.ResourceManager;
+import net.minecraft.tags.TagFile;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.levelgen.structure.Structure;
@@ -238,7 +239,8 @@ public final class StructureFileCheck {
                 }
             }
         }
-        return null;
+        // The rest of it, like whether it replaces the files under it: the game drops a tag with a file it can't read.
+        return problem(TagFile.CODEC, JsonOps.INSTANCE, tag).map(StructureFileCheck::cantLoad).orElse(null);
     }
 
     private static Component cantLoad(String why) {

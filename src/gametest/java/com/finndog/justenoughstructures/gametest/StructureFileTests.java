@@ -219,6 +219,11 @@ public final class StructureFileTests {
                     .addProperty("processor_type", "minecraft:no_such_processor"), "files.invalid");
             refused(helper, resources, Kind.BIOMES, json -> json.getAsJsonArray("values").add("minecraft:no_such_biome"), "files.missing");
             refused(helper, resources, Kind.BIOMES, json -> json.getAsJsonArray("values").add("#" + BIOMES), "files.tag_in_itself");
+            // Before 1.21 the game takes a wrong kind of value here as if it was left out.
+            //? if >=1.21 {
+            /*refused(helper, resources, Kind.BIOMES, json -> json.addProperty("replace", "maybe"), "files.invalid");
+            refused(helper, resources, Kind.BIOMES, json -> json.getAsJsonArray("values").add(JsonParser.parseString("{\"id\": \"minecraft:plains\", \"required\": \"maybe\"}")), "files.invalid");
+            *///?}
             refused(helper, resources, Kind.PROCESSORS, json -> json.getAsJsonArray("processors").add(becomes("minecraft:goldblock")), "files.block_missing");
             refused(helper, resources, Kind.PROCESSORS, json -> json.getAsJsonArray("processors").add(JsonParser.parseString(
                     "{\"processor_type\": \"minecraft:block_ignore\", \"blocks\": [" + blockState("minecraft:no_such_block") + "]}")), "files.block_missing");
