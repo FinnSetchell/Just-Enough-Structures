@@ -8,6 +8,7 @@ import static com.finndog.justenoughstructures.gametest.scripted.Director.pause;
 import static com.finndog.justenoughstructures.gametest.scripted.Director.pressBrowserKey;
 import static com.finndog.justenoughstructures.gametest.scripted.Director.pressKey;
 import static com.finndog.justenoughstructures.gametest.scripted.Director.run;
+import static com.finndog.justenoughstructures.gametest.scripted.Director.settle;
 import static com.finndog.justenoughstructures.gametest.scripted.Director.shoot;
 import static com.finndog.justenoughstructures.gametest.scripted.Director.type;
 import static com.finndog.justenoughstructures.gametest.scripted.Director.until;
@@ -116,7 +117,7 @@ final class StructureClicksScenario {
                 .then(press(mc, () -> labelled(mc, FILES + "all_pieces")))
                 .then(press(mc, () -> editor(mc).fieldAt("fallback")))
                 .then(type("pillager_outpost/base", 2))
-                .then(pause(10))
+                .then(settle(10, 400))
                 .then(shoot("sk02_suggestions"))
                 .then(pressKey(InputConstants.KEY_DOWN))
                 .then(pressKey(InputConstants.KEY_UP))
@@ -162,7 +163,7 @@ final class StructureClicksScenario {
                 .then(file(mc, Kind.BIOMES, BIOMES, -1, null))
                 .then(run(() -> was[0] = editor(mc).value("values")))
                 .then(press(mc, () -> labelled(mc, EDITOR + "add")))
-                .then(pause(10))
+                .then(settle(10, 400))
                 .then(type("minecraft:swamp", 2))
                 .then(pause(5))
                 .then(pressKey(InputConstants.KEY_RETURN))
@@ -187,12 +188,12 @@ final class StructureClicksScenario {
                 .then(shoot("sk04_broken_json"))
                 .then(press(mc, () -> EditReview.widget(mc.screen, "revertButton")))
                 .then(until(() -> mc.screen instanceof ConfirmScreen, 40))
-                .then(pause(25))
+                .then(settle(25, 400))
                 .then(press(mc, () -> button(mc, "gui.no")))
                 .then(expect(() -> editor(mc) != null && editor(mc).unsaved(), () -> "No dropped the JSON"))
                 .then(press(mc, () -> EditReview.widget(mc.screen, "revertButton")))
                 .then(until(() -> mc.screen instanceof ConfirmScreen, 40))
-                .then(pause(25))
+                .then(settle(25, 400))
                 .then(press(mc, () -> button(mc, "gui.yes")))
                 .then(expect(() -> editor(mc) != null && !editor(mc).unsaved() && editor(mc).said().equals(FILES + "reverted"), () -> "Yes left the JSON unsaved"));
     }
@@ -201,10 +202,10 @@ final class StructureClicksScenario {
     private static void map(Minecraft mc, Director d) {
         int[][] at = new int[1][];
         d.then(run(() -> ThumbnailScenario.setScale(mc, 4)))
-                .then(pause(10))
+                .then(settle(10, 400))
                 .then(press(mc, () -> button(mc, FILES + "map")))
                 .then(until(() -> editor(mc).loaded(), 1200))
-                .then(pause(20))
+                .then(settle(20, 400))
                 .then(run(() -> at[0] = pan(mc)))
                 .then(moveTo(() -> new int[]{mc.screen.width * 2 / 3, mc.screen.height / 2}, 10))
                 .then(dragBy(40, 30, 15))
@@ -219,7 +220,7 @@ final class StructureClicksScenario {
                 .then(expect(() -> moved(at[0], pan(mc)), () -> "the wheel didn't move the map"))
                 .then(shoot("sk05_map_moved"))
                 .then(run(() -> ThumbnailScenario.setScale(mc, 2)))
-                .then(pause(20))
+                .then(settle(20, 400))
                 .then(press(mc, () -> mapped(mc, "Base Plates")))
                 .then(until(() -> editor(mc).loaded(), 400))
                 .then(expect(() -> editor(mc).openId().endsWith("base_plates") && editor(mc).fieldAt("fallback") != null, () -> "the map opened " + editor(mc).openId()));
@@ -264,12 +265,12 @@ final class StructureClicksScenario {
         d.then(typeIn(mc, WEIGHT, "8"))
                 .then(press(mc, () -> button(mc, EDITOR + "back")))
                 .then(until(() -> mc.screen instanceof ConfirmScreen, 40))
-                .then(pause(25))
+                .then(settle(25, 400))
                 .then(press(mc, () -> button(mc, "gui.no")))
                 .then(expect(() -> editor(mc) != null && editor(mc).value(WEIGHT).equals("8"), () -> "No didn't go back to the editor"))
                 .then(pressKey(InputConstants.KEY_ESCAPE))
                 .then(until(() -> mc.screen instanceof ConfirmScreen, 40))
-                .then(pause(25))
+                .then(settle(25, 400))
                 .then(press(mc, () -> button(mc, "gui.yes")))
                 .then(until(() -> mc.screen == null, 60))
                 .then(check(() -> mc.screen == null, () -> "Yes left " + mc.screen + " open"));
@@ -280,12 +281,12 @@ final class StructureClicksScenario {
         double[] at = new double[1];
         d.then(open(mc, "village_plains"))
                 .then(until(() -> editor(mc).allListed(), 4000))
-                .then(pause(20))
+                .then(settle(20, 400))
                 .then(run(() -> ThumbnailScenario.setScale(mc, 4)))
-                .then(pause(20))
+                .then(settle(20, 400))
                 .then(moveTo(() -> new int[]{40, mc.screen.height / 2}, 10))
                 .then(wheel(-3))
-                .then(pause(10))
+                .then(settle(10, 400))
                 .then(expect(() -> listScroll(mc) > 0, () -> "the wheel didn't move the list"))
                 .then(run(() -> at[0] = listScroll(mc)))
                 .then(moveTo(() -> listBar(mc), 10))
@@ -295,7 +296,7 @@ final class StructureClicksScenario {
                 .then(shoot("sk08_list_scrolled"))
                 .then(press(mc, () -> EditReview.widget(mc.screen, "search")))
                 .then(type("streets", 2))
-                .then(pause(10))
+                .then(settle(10, 400))
                 .then(expect(() -> listScroll(mc) == 0 && named(mc, "Streets") != null, () -> "the search didn't find the streets"))
                 .then(shoot("sk09_list_searched"))
                 .then(press(mc, () -> named(mc, "Streets")))
@@ -304,10 +305,10 @@ final class StructureClicksScenario {
                 // The form scrolls too, and takes the box being typed in with it.
                 .then(moveTo(() -> new int[]{mc.screen.width * 2 / 3, mc.screen.height / 2}, 10))
                 .then(wheel(-3))
-                .then(pause(10))
+                .then(settle(10, 400))
                 .then(expect(() -> editor(mc).fieldAt("fallback") == null || editor(mc).fieldAt("fallback")[1] < 60, () -> "the wheel didn't move the form"))
                 .then(run(() -> ThumbnailScenario.setScale(mc, 2)))
-                .then(pause(10))
+                .then(settle(10, 400))
                 .then(close(mc));
     }
 
@@ -321,16 +322,16 @@ final class StructureClicksScenario {
                 .then(click())
                 .then(until(() -> Screens.tools(mc) != null && Screens.tools(mc).loaded(), 1200))
                 .then(run(() -> Screens.tools(mc).pickFor("structures", OUTPOST)))
-                .then(pause(20))
+                .then(settle(20, 400))
                 .then(check(() -> Screens.tools(mc).buttonAt(label) != null, () -> "Edit files can't be pressed"))
                 .then(run(() -> had[0] = features(0)))
-                .then(pause(10))
+                .then(settle(10, 400))
                 .then(check(() -> Screens.tools(mc).buttonAt(label) == null, () -> "Edit files can be pressed on an older server"))
                 .then(moveTo(() -> EditReview.spots(mc.screen).stream().filter(spot -> label.equals(spot.label())).findFirst().orElseThrow().centre(), 10))
-                .then(pause(10))
+                .then(settle(10, 400))
                 .then(shoot("sk10_older_server"))
                 .then(click())
-                .then(pause(10))
+                .then(settle(10, 400))
                 .then(check(() -> Screens.tools(mc) != null, () -> "the greyed button opened " + mc.screen))
                 .then(run(() -> features(had[0])));
     }
@@ -363,7 +364,7 @@ final class StructureClicksScenario {
     }
 
     private static Director.Action press(Minecraft mc, Supplier<int[]> target) {
-        return chain(moveTo(target, 10), click(), pause(5));
+        return chain(moveTo(target, 10), click(), settle(5, 400));
     }
 
     private static Director.Action expect(BooleanSupplier ok, Supplier<String> problem) {
@@ -372,7 +373,7 @@ final class StructureClicksScenario {
 
     /** Clicks a field, types over what it holds, and presses Enter. */
     private static Director.Action typeIn(Minecraft mc, String path, String text) {
-        return chain(press(mc, () -> editor(mc).fieldAt(path)), type(text, 2), pressKey(InputConstants.KEY_RETURN), pause(5));
+        return chain(press(mc, () -> editor(mc).fieldAt(path)), type(text, 2), pressKey(InputConstants.KEY_RETURN), settle(5, 400));
     }
 
     private static int[] labelled(Minecraft mc, String key) {

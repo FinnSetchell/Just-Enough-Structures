@@ -3,9 +3,9 @@ package com.finndog.justenoughstructures.gametest.scripted;
 import static com.finndog.justenoughstructures.gametest.scripted.Director.chain;
 import static com.finndog.justenoughstructures.gametest.scripted.Director.click;
 import static com.finndog.justenoughstructures.gametest.scripted.Director.moveTo;
-import static com.finndog.justenoughstructures.gametest.scripted.Director.pause;
 import static com.finndog.justenoughstructures.gametest.scripted.Director.pressBrowserKey;
 import static com.finndog.justenoughstructures.gametest.scripted.Director.run;
+import static com.finndog.justenoughstructures.gametest.scripted.Director.settle;
 import static com.finndog.justenoughstructures.gametest.scripted.Director.shoot;
 import static com.finndog.justenoughstructures.gametest.scripted.Director.until;
 import static com.finndog.justenoughstructures.gametest.scripted.EditReview.check;
@@ -59,7 +59,7 @@ final class StructureStatusScenario {
                 .then(until(() -> editor(mc).stands().equals("IN_USE"), 2400))
                 .then(check(() -> editor(mc).stands().equals("IN_USE") && editor(mc).said().isEmpty(),
                         () -> "after the reload the biomes stand as " + editor(mc).stands() + ", and the bar says " + editor(mc).said()))
-                .then(pause(20))
+                .then(settle(20, 400))
                 .then(shoot("st02_reloaded"))
                 // New to the Nether, which was opened without outposts.
                 .then(run(() -> editor(mc).setValue("values", "[\"minecraft:plains\", \"minecraft:nether_wastes\"]")))
@@ -71,7 +71,7 @@ final class StructureStatusScenario {
                 .then(run(StructureStatusScenario::loseTheMod))
                 .then(run(() -> editor(mc).showView("map")))
                 .then(until(() -> editor(mc).loaded(), 1200))
-                .then(pause(20))
+                .then(settle(20, 400))
                 .then(shoot("st04_map_waiting"))
                 .then(close(mc))
                 .then(StructureReopenScenario.closeAndOpen(mc, new ArrayList<>()))
@@ -84,7 +84,7 @@ final class StructureStatusScenario {
                 .then(bothSizes(mc, "st05_left_out"))
                 .then(run(() -> editor(mc).showView("map")))
                 .then(until(() -> editor(mc).loaded(), 1200))
-                .then(pause(20))
+                .then(settle(20, 400))
                 .then(shoot("st06_map_left_out"))
                 .then(close(mc))
                 .then(pressBrowserKey())
@@ -92,7 +92,7 @@ final class StructureStatusScenario {
                 .then(moveTo(() -> Screens.browser(mc).button("tools"), 10))
                 .then(click())
                 .then(until(() -> Screens.tools(mc) != null && EditReview.spots(mc.screen).stream().anyMatch(spot -> openLabel().equals(spot.label())), 1200))
-                .then(pause(20))
+                .then(settle(20, 400))
                 .then(bothSizes(mc, "st07_needs_a_look"))
                 .then(moveTo(() -> EditReview.labelled(mc.screen, openLabel()), 12))
                 .then(click())
@@ -118,7 +118,7 @@ final class StructureStatusScenario {
                 until(() -> !editor(mc).unsaved() && editor(mc).stands().equals(stands), 400),
                 check(() -> editor(mc).said().equals(FILES + said) && editor(mc).stands().equals(stands),
                         () -> "saving said " + editor(mc).said() + ", and the file stands as " + editor(mc).stands()),
-                pause(20));
+                settle(20, 400));
     }
 
     static Director.Action remove(Minecraft mc, Kind kind, String id) {
@@ -129,8 +129,8 @@ final class StructureStatusScenario {
 
     /** A picture at GUI scale 2, and one as in a small window. */
     static Director.Action bothSizes(Minecraft mc, String name) {
-        return chain(shoot(name), run(() -> ThumbnailScenario.setScale(mc, SMALL)), pause(20), shoot(name + "_small"),
-                run(() -> ThumbnailScenario.setScale(mc, 2)), pause(10));
+        return chain(shoot(name), run(() -> ThumbnailScenario.setScale(mc, SMALL)), settle(20, 400), shoot(name + "_small"),
+                run(() -> ThumbnailScenario.setScale(mc, 2)), settle(10, 400));
     }
 
     /** As if the processors had been edited with a mod that's been taken out since. */

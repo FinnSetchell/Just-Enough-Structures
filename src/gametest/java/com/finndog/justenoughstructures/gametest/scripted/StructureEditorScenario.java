@@ -5,6 +5,7 @@ import static com.finndog.justenoughstructures.gametest.scripted.Director.click;
 import static com.finndog.justenoughstructures.gametest.scripted.Director.moveTo;
 import static com.finndog.justenoughstructures.gametest.scripted.Director.pause;
 import static com.finndog.justenoughstructures.gametest.scripted.Director.run;
+import static com.finndog.justenoughstructures.gametest.scripted.Director.settle;
 import static com.finndog.justenoughstructures.gametest.scripted.Director.shoot;
 import static com.finndog.justenoughstructures.gametest.scripted.Director.until;
 import static com.finndog.justenoughstructures.gametest.scripted.EditReview.check;
@@ -53,10 +54,10 @@ final class StructureEditorScenario {
                 .then(run(() -> editor(mc).undoNow()))
                 .then(check(() -> editor(mc).value(WEIGHT).equals(before[0]), () -> "undo left the weight at " + editor(mc).value(WEIGHT)))
                 .then(run(() -> editor(mc).setValue(WEIGHT, "9")))
-                .then(pause(10))
+                .then(settle(10, 400))
                 .then(shoot("se08_changed"))
                 .then(run(() -> editor(mc).changesNow()))
-                .then(pause(20))
+                .then(settle(20, 400))
                 .then(shoot("se09_changes"))
                 .then(run(() -> mc.screen.onClose()))
                 .then(until(() -> mc.screen instanceof StructureEditorScreen, 60))
@@ -64,7 +65,7 @@ final class StructureEditorScenario {
                 .then(click())
                 .then(until(() -> !editor(mc).unsaved() && !editor(mc).said().isEmpty(), 400))
                 .then(check(() -> editor(mc).said().equals(FILES + "saved"), () -> "saving said " + editor(mc).said()))
-                .then(pause(20))
+                .then(settle(20, 400))
                 .then(shoot("se10_saved"))
                 // What the game can't load is refused, and stays unsaved.
                 .then(run(() -> {
@@ -78,7 +79,7 @@ final class StructureEditorScenario {
                 .then(check(() -> !editor(mc).unsaved(), () -> "undoing back to what's saved still counts as unsaved"))
                 .then(moveTo(() -> button(mc, "screen.justenoughstructures.editor.json"), 12))
                 .then(click())
-                .then(pause(20))
+                .then(settle(20, 400))
                 .then(shoot("se12_json"))
                 // In a new world with many mods, the pools are read a while after the player joins.
                 .then(until(() -> editor(mc).allListed(), 4000))
@@ -86,7 +87,7 @@ final class StructureEditorScenario {
                 .then(moveTo(() -> button(mc, FILES + "map"), 12))
                 .then(click())
                 .then(until(() -> editor(mc).loaded(), 600))
-                .then(pause(20))
+                .then(settle(20, 400))
                 .then(shoot("se13_map"))
                 .then(file(mc, Kind.POOL, FEATURES, -1, null))
                 .then(run(() -> editor(mc).removeNow()))
@@ -98,7 +99,7 @@ final class StructureEditorScenario {
                 .then(file(mc, Kind.POOL, "minecraft:village/plains/houses", -1, "se14_village_pool"))
                 .then(run(() -> editor(mc).showView("map")))
                 .then(until(() -> editor(mc).loaded(), 1200))
-                .then(pause(20))
+                .then(settle(20, 400))
                 .then(shoot("se15_village_map"))
                 .then(close(mc));
         return d;
@@ -108,14 +109,14 @@ final class StructureEditorScenario {
         return chain(run(() -> mc.setScreen(new StructureEditorScreen(null, Ids.parse(structure)))),
                 until(() -> editor(mc) != null && editor(mc).loaded(), 1200),
                 check(() -> editor(mc).loaded(), () -> "the files of " + structure + " never came"),
-                pause(20));
+                settle(20, 400));
     }
 
     static Director.Action file(Minecraft mc, Kind kind, String id, int part, String shot) {
         return chain(run(() -> editor(mc).pickFile(kind, id, part)),
                 until(() -> editor(mc).loaded(), 400),
                 check(() -> editor(mc).loaded(), () -> id + " never came"),
-                pause(15),
+                settle(15, 400),
                 shot == null ? pause(1) : shoot(shot));
     }
 
