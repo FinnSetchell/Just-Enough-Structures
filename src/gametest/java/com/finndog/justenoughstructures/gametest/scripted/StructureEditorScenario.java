@@ -130,7 +130,7 @@ final class StructureEditorScenario {
         return mc.screen instanceof StructureEditorScreen editor ? editor : null;
     }
 
-    private static int[] button(Minecraft mc, String key) {
+    static int[] button(Minecraft mc, String key) {
         String label = Component.translatable(key).getString();
         for (GuiEventListener child : mc.screen.children()) {
             if (child instanceof AbstractWidget w && w.getMessage().getString().equals(label)) {

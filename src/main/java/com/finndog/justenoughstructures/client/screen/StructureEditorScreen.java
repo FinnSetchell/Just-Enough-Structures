@@ -1106,6 +1106,17 @@ public final class StructureEditorScreen extends JsonFileEditorScreen implements
         step(false);
     }
 
+    /** The middle of a field of the form as last drawn, or null if it isn't shown. */
+    public int[] fieldAt(String path) {
+        int[] rect = fieldRects.get(path);
+        return rect == null ? null : new int[]{rect[0] + rect[2] / 2, rect[1] + rect[3] / 2};
+    }
+
+    /** The middle of an option in the open list, or null. */
+    public int[] optionAt(String option) {
+        return choice == null ? null : choice.centre(option);
+    }
+
     /** The place in the file whose field is outlined in red, or nothing. */
     public String marked() {
         return form.marked() == null ? "" : form.marked();

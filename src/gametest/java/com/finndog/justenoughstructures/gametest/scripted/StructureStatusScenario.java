@@ -121,14 +121,14 @@ final class StructureStatusScenario {
                 pause(20));
     }
 
-    private static Director.Action remove(Minecraft mc, Kind kind, String id) {
+    static Director.Action remove(Minecraft mc, Kind kind, String id) {
         return chain(file(mc, kind, id, -1, null), run(() -> editor(mc).removeNow()),
                 until(() -> editor(mc).said().endsWith("removed"), 400),
                 check(() -> editor(mc).said().endsWith("removed"), () -> "removing the edit said " + editor(mc).said()));
     }
 
     /** A picture at GUI scale 2, and one as in a small window. */
-    private static Director.Action bothSizes(Minecraft mc, String name) {
+    static Director.Action bothSizes(Minecraft mc, String name) {
         return chain(shoot(name), run(() -> ThumbnailScenario.setScale(mc, SMALL)), pause(20), shoot(name + "_small"),
                 run(() -> ThumbnailScenario.setScale(mc, 2)), pause(10));
     }
