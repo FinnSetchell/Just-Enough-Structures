@@ -328,6 +328,7 @@
   "screen.justenoughstructures.tools.used_by_more": "used by %s and %s more",
   "screen.justenoughstructures.tools.used_by_none": "no structure uses it yet",
   "screen.justenoughstructures.tools.after_reload": "after /reload",
+  "screen.justenoughstructures.tools.after_reopen": "once the world is opened again",
 
   "_comment.pack_tools_loot": "Pack tools: Loot tables",
   "screen.justenoughstructures.tools.search_tables": "Search loot tables",
@@ -357,6 +358,7 @@
   "screen.justenoughstructures.tools.changed": "%s > %s",
   "screen.justenoughstructures.tools.blocks_changed": "Blocks changed: %s",
   "screen.justenoughstructures.tools.mobs_changed": "Mobs changed: %s",
+  "screen.justenoughstructures.tools.files_changed": "Files changed: %s",
   "screen.justenoughstructures.tools.misfit.block": "Block at %s",
   "screen.justenoughstructures.tools.misfit.container": "Container at %s",
   "screen.justenoughstructures.tools.misfit.spawner": "Spawner at %s",

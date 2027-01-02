@@ -82,6 +82,20 @@ public final class NeedsLook {
         return state.files().stream().filter(file -> file.standing().isLeftOut()).toList();
     }
 
+    /**
+     * The other edited structure files, by the structure they're listed under: the first that uses each,
+     * so that each is there once. One that none uses is under its own name.
+     */
+    public static Map<ResourceLocation, List<StructureFileList.Row>> edited(PackToolsState state) {
+        Map<ResourceLocation, List<StructureFileList.Row>> out = new TreeMap<>();
+        for (StructureFileList.Row file : state.files()) {
+            if (!file.standing().isLeftOut()) {
+                out.computeIfAbsent(file.users().isEmpty() ? file.id() : file.users().get(0), id -> new ArrayList<>()).add(file);
+            }
+        }
+        return out;
+    }
+
     /** How many things need a look, as the top bar says. */
     public static int count(PackToolsState state) {
         return structures(state).size() + tables(state).size() + files(state).size();

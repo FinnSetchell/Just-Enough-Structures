@@ -12,6 +12,7 @@ import com.finndog.justenoughstructures.client.PackToolsRequests;
 import com.finndog.justenoughstructures.network.JesNetwork;
 import com.finndog.justenoughstructures.overrides.StructureFiles;
 import com.finndog.justenoughstructures.server.PackToolsState;
+import com.finndog.justenoughstructures.server.StructureFileList;
 import com.mojang.blaze3d.platform.InputConstants;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -286,6 +287,11 @@ public final class PackToolsScreen extends BackdropScreen implements Nav.Page {
         StructureEditorScreen editor = new StructureEditorScreen(this, structure);
         minecraft.setScreen(editor);
         editor.openFile(kind, id.toString());
+    }
+
+    /** Removes the edit of a file no structure uses, which the editor can't be opened on. */
+    void removeFile(StructureFileList.Row file) {
+        PackToolsRequests.fileAction(file.kind(), file.id(), file.id(), JesNetwork.ACTION_REMOVE).thenAccept(reply -> replied(reply, "removed"));
     }
 
     /** Opens the editor on a new table, which can be named before it's saved. */

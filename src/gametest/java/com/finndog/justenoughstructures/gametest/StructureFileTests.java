@@ -558,6 +558,8 @@ public final class StructureFileTests {
                 state = PackToolsServer.state(server);
                 helper.assertTrue(state.waitingToReopen() == 2, "with an edit removed, " + state.waitingToReopen() + " wait for the world");
                 helper.assertTrue(state.files().stream().map(StructureFileList.Row::id).toList().equals(List.of(OUTPOSTS, FEATURES, BIOMES)), "the files are " + state.files());
+                Map<ResourceLocation, List<StructureFileList.Row>> listed = NeedsLook.edited(state);
+                helper.assertTrue(listed.values().stream().mapToInt(List::size).sum() == 3 && listed.get(OUTPOST).size() >= 2, "Your edits lists " + listed);
                 PackToolsServer.forgetReopen();
                 helper.assertTrue(PackToolsServer.state(server).waitingToReopen() == 0, "opened again, something still waits");
             });

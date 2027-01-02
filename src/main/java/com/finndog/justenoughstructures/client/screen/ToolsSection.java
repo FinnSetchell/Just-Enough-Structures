@@ -370,7 +370,7 @@ abstract class ToolsSection {
             case "screen.justenoughstructures.loot.edited" -> Icons.EDITED;
             case "screen.justenoughstructures.loot.edited_changed" -> Icons.EDITED_CHANGED;
             case "screen.justenoughstructures.loot.edited_broken" -> Icons.EDITED_BROKEN;
-            case "screen.justenoughstructures.tools.after_reload" -> Icons.AFTER_RELOAD;
+            case "screen.justenoughstructures.tools.after_reload", "screen.justenoughstructures.tools.after_reopen" -> Icons.AFTER_RELOAD;
             case "screen.justenoughstructures.tools.mark.notes" -> Icons.NOTES;
             case "screen.justenoughstructures.tools.mark.secret" -> Icons.SECRET;
             default -> null;

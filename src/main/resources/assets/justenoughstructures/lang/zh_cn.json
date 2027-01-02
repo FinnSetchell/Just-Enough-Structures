@@ -305,6 +305,8 @@
   "screen.justenoughstructures.tools.used_by_more": "被 %s 等 %s 个使用",
   "screen.justenoughstructures.tools.used_by_none": "尚无结构使用",
   "screen.justenoughstructures.tools.after_reload": "在 /reload 后",
+  "screen.justenoughstructures.tools.after_reopen": "重新打开世界后",
+  "screen.justenoughstructures.tools.files_changed": "已更改的文件：%s",
 
   "_comment.pack_tools_loot": "数据包工具：战利品表",
   "screen.justenoughstructures.tools.search_tables": "搜索战利品表",

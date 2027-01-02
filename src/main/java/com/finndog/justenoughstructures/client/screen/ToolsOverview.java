@@ -15,6 +15,7 @@ import java.util.EnumSet;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.TreeMap;
 import net.minecraft.client.Minecraft;
@@ -36,7 +37,7 @@ import net.minecraft.world.level.block.state.BlockState;
 final class ToolsOverview extends ToolsSection {
     /** What the chips over the list show. A structure that needs a look counts as each kind of change it holds. */
     private enum Kind {
-        ALL("filter.all"), LOOT("kind.loot"), CHESTS("section.chests"), SPAWNERS("section.spawners"), PIECES("kind.pieces");
+        ALL("filter.all"), LOOT("kind.loot"), CHESTS("section.chests"), SPAWNERS("section.spawners"), PIECES("kind.pieces"), STRUCTURES("section.structures");
 
         private final String key;
 
@@ -252,6 +253,7 @@ final class ToolsOverview extends ToolsSection {
         for (SpawnerPatches.Patch patch : state.spawners()) {
             out.add(spawnerEdit(state, patch));
         }
+        NeedsLook.edited(state).forEach((structure, files) -> out.add(filesEdit(structure, files)));
         Map<ResourceLocation, List<BlockPatches.Patch>> blocks = new TreeMap<>();
         state.blocks().forEach(patch -> blocks.computeIfAbsent(patch.template(), template -> new ArrayList<>()).add(patch));
         blocks.forEach((template, patches) -> out.add(blocksEdit(state, template, patches)));
@@ -318,9 +320,43 @@ final class ToolsOverview extends ToolsSection {
         String name = structure != null ? StructureNames.structure(structure) : fileName;
         List<RowButton> buttons = structure == null ? List.of() : List.of(RowButton.of("files.open", () -> screen.editFile(structure, file.kind(), file.id())));
         return new Edit("file:" + file.kind().key() + ":" + file.id(), StructureNames.mod((structure != null ? structure : file.id()).getNamespace()), true,
-                EnumSet.noneOf(Kind.class), Icon.item(StructureFilePane.icon(file.kind())), name, null, 0,
+                EnumSet.of(Kind.STRUCTURES), Icon.item(StructureFilePane.icon(file.kind())), name, null, 0,
                 name.equals(fileName) ? kindName : kindName + ": " + fileName, file.id().toString(),
                 StructureFilePane.status(file.status(), file.standing()), ToolsUi.STATUS_BAD, buttons, null, List.of());
+    }
+
+    /** The edited files of a structure, or one file no structure uses: how many, and beside the list each with how it stands. */
+    private Edit filesEdit(ResourceLocation id, List<StructureFileList.Row> files) {
+        boolean used = !files.get(0).users().isEmpty();
+        if (used) {
+            screen.wantThumbnail(id);
+        }
+        StructureFileNames names = new StructureFileNames(id, files);
+        String count = Component.translatable("screen.justenoughstructures.tools.files_changed", files.size()).getString();
+        List<String> words = new ArrayList<>();
+        files.forEach(file -> words.addAll(List.of(file.id().toString(), StructureFilePane.label(files, names, StructureFilePane.key(file)))));
+        Details details = (g, ui, x, y, w) -> {
+            int top = y;
+            for (StructureFileList.Row file : files) {
+                Component status = StructureFilePane.status(file.status(), file.standing());
+                RowButton button = used ? RowButton.of("tools.edit", () -> screen.editFile(id, file.kind(), file.id()))
+                        : RowButton.of("files.delete_edit", () -> screen.removeFile(file));
+                y += row(g, ui, x, y, w, Icon.item(StructureFilePane.icon(file.kind())), StructureFilePane.label(files, names, StructureFilePane.key(file)),
+                        fileMark(file), ToolsUi.changed(), status.getString(), List.of(button), null, 0, false);
+            }
+            return y - top;
+        };
+        Component mark = files.stream().map(ToolsOverview::fileMark).filter(Objects::nonNull).findFirst().orElse(null);
+        return new Edit("files:" + id, StructureNames.mod(id.getNamespace()), false, EnumSet.of(Kind.STRUCTURES),
+                used ? Icon.structure(id) : Icon.item(StructureFilePane.icon(files.get(0).kind())),
+                used ? StructureNames.structure(id) : names.of(files.get(0).kind(), id), mark, ToolsUi.changed(), count, id.toString(),
+                Component.literal(count), ToolsUi.STATUS_GOOD, List.of(), details, words);
+    }
+
+    /** The mark after a file's name while it waits, or null. */
+    private static Component fileMark(StructureFileList.Row file) {
+        return !file.standing().use().waits() ? null : Component.translatable("screen.justenoughstructures.tools."
+                + (file.standing().use().needsReload() ? "after_reload" : "after_reopen"));
     }
 
     /** An edited table: where it's used, its status, and what can be done with it. */
