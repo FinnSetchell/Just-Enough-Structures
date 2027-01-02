@@ -1,6 +1,7 @@
 package com.finndog.justenoughstructures.overrides;
 
 import com.finndog.justenoughstructures.JesLog;
+import com.finndog.justenoughstructures.server.BiomeReach;
 import com.finndog.justenoughstructures.server.JesServer;
 import com.finndog.justenoughstructures.server.PackToolsServer;
 import com.google.gson.JsonArray;
@@ -91,17 +92,23 @@ public final class StructureFiles {
 
     /** How a file's edit stands with the game, by what the game read and what was saved since. */
     public static Standing standing(ResourceManager resources, Kind kind, ResourceLocation id) {
-        if (PackToolsServer.changed(kind, id)) {
-            return !kind.reloads() ? Standing.AFTER_REOPEN : has(kind, id) ? Standing.IN_USE : Standing.NONE;
+        MinecraftServer server = JesServer.running();
+        boolean reopen = !kind.reloads() ? PackToolsServer.changed(kind, id)
+                : server != null && PackToolsServer.changedSinceOpened(id) && BiomeReach.needsReopening(server, id);
+        if (kind.reloads() && PackToolsServer.changed(kind, id)) {
+            return reopen ? Standing.AFTER_RELOAD_AND_REOPEN : Standing.AFTER_RELOAD;
+        }
+        if (!kind.reloads() && reopen) {
+            return Standing.AFTER_REOPEN;
         }
         if (!has(kind, id)) {
-            return Standing.NONE;
+            return reopen ? Standing.AFTER_REOPEN : Standing.NONE;
         }
         // A tag is read again on a /reload, so for one it's what the last left out.
         Map<ResourceLocation, OverridePack.LeftOut> leftOut = kind.reloads() ? OverridePack.leftOut(resources) : leftOutAtOpening;
         OverridePack.LeftOut out = leftOut.get(StructureFileCheck.file(kind.folder(), id));
         if (out == null) {
-            return Standing.IN_USE;
+            return reopen ? Standing.AFTER_REOPEN : Standing.IN_USE;
         }
         boolean original = out.original() && original(resources, kind, id) != null;
         return Standing.leftOut(Component.translatable("screen.justenoughstructures.files.left_out" + (original ? "" : ".nothing"), out.why()));

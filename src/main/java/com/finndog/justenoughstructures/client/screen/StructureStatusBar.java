@@ -38,6 +38,9 @@ final class StructureStatusBar {
         void merge();
 
         void showChanges();
+
+        /** Runs /reload, for a file that waits for one. */
+        void reload();
     }
 
     private final Font font;
@@ -60,6 +63,9 @@ final class StructureStatusBar {
         int colour = message != null ? message.colour() : ToolsUi.statusColours(kind)[1];
         g.fill(x - EDGE, y, right + EDGE, y + HEIGHT, ToolsUi.statusColours(kind)[0]);
         if (!mapped) {
+            if (edit.standing().use().needsReload()) {
+                right = button(g, Component.translatable("screen.justenoughstructures.tools.reload"), right, y, actions::reload);
+            }
             if (message == null) {
                 right = row != null && row.users().size() > 1 ? shared(g, row, right, y, x + font.width(said) + 10) : right;
             }

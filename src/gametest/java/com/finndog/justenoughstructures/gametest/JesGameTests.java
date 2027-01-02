@@ -2025,6 +2025,11 @@ public final class JesGameTests {
     }
 
     @GameTest(template = EMPTY_STRUCTURE, batch = "structure_files")
+    public void biomeEditsWaitForReload(GameTestHelper helper) {
+        StructureFileTests.biomeEditsWaitForReload(helper);
+    }
+
+    @GameTest(template = EMPTY_STRUCTURE, batch = "structure_files")
     public void leftOutEditsSayWhy(GameTestHelper helper) {
         StructureFileTests.leftOutEditsSayWhy(helper);
     }

@@ -73,6 +73,11 @@ public final class StructureEdits {
         edits.clear();
     }
 
+    /** Every file that's been opened. */
+    public List<StructureEdit> opened() {
+        return List.copyOf(edits.values());
+    }
+
     public void discard() {
         edits.values().forEach(StructureEdit::discard);
     }
@@ -97,16 +102,17 @@ public final class StructureEdits {
         StructureEdit edit = left.get(0);
         String json = edit.json();
         store.save(edit, json).thenAccept(reply -> {
-            if (Outcome.says(reply, "files.saved") || Outcome.says(reply, "files.saved_biomes")) {
+            boolean newPlace = Outcome.says(reply, "files.saved_biomes_reopen");
+            if (newPlace || Outcome.says(reply, "files.saved") || Outcome.says(reply, "files.saved_biomes")) {
                 edit.saved(json);
                 CompletableFuture<Void> fetched = store.fetch(edit);
                 left.remove(0);
                 if (left.isEmpty()) {
                     // Not before the file is back, as the next save says which version it was made from.
                     fetched.thenRun(() -> saving = false);
-                    then.all(done + 1, reply, reopen);
+                    then.all(done + 1, reply, reopen || newPlace);
                 } else {
-                    saveNext(left, done + 1, 0, reopen, then);
+                    saveNext(left, done + 1, 0, reopen || newPlace, then);
                 }
             } else if (Outcome.says(reply, "files.missing") && putBack + 1 < left.size()) {
                 left.add(left.remove(0));

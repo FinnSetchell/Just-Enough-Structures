@@ -194,16 +194,19 @@ final class StructureFilePane {
 
     /** Draws a file's badge and its mark for unsaved changes, ending at {@code right}. Returns the x before them. */
     static int marks(GuiGraphics g, ToolsUi ui, StructureFileList.Row row, StructureEdit edit, int right, int y) {
-        boolean waits = row.standing().use() == Standing.Use.AFTER_REOPEN;
         ResourceLocation badge = row.standing().isLeftOut() ? Icons.EDITED_BROKEN : switch (row.status()) {
             case BROKEN -> Icons.EDITED_BROKEN;
             case ORIGINAL_CHANGED, ORIGINAL_MISSING -> Icons.EDITED_CHANGED;
-            default -> waits ? Icons.AFTER_RELOAD : row.status() == LootOverrides.Status.ACTIVE ? Icons.EDITED : null;
+            default -> row.standing().use().waits() ? Icons.AFTER_RELOAD : row.status() == LootOverrides.Status.ACTIVE ? Icons.EDITED : null;
         };
         if (badge != null) {
             right -= Icons.SMALL;
             Gui.icon(g, badge, right, y, Icons.SMALL);
-            ui.tooltip(right, y - 2, Icons.SMALL, Icons.SMALL + 4, status(row.status(), row.standing()));
+            ui.tooltip(right, y - 2, Icons.SMALL, Icons.SMALL + 4, switch (row.standing().use()) {
+                case AFTER_RELOAD -> text("waits.reload");
+                case AFTER_RELOAD_AND_REOPEN -> text("waits.reload_reopen");
+                default -> status(row.status(), row.standing());
+            });
             right -= 3;
         }
         if (edit != null && edit.dirty()) {
@@ -220,6 +223,8 @@ final class StructureFilePane {
         return switch (standing.use()) {
             case LEFT_OUT -> standing.why();
             case AFTER_REOPEN -> text("status." + (status == LootOverrides.Status.NONE ? "removed" : "reopen"));
+            case AFTER_RELOAD -> text("status." + (status == LootOverrides.Status.NONE ? "removed_reload" : "reload"));
+            case AFTER_RELOAD_AND_REOPEN -> text("status." + (status == LootOverrides.Status.NONE ? "removed_reload_reopen" : "reload_reopen"));
             case NONE, IN_USE -> text("status." + status.name().toLowerCase(Locale.ROOT));
         };
     }

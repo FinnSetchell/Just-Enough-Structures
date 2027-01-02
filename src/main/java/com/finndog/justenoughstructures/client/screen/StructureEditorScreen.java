@@ -1,5 +1,6 @@
 package com.finndog.justenoughstructures.client.screen;
 
+import com.finndog.justenoughstructures.client.ClientRequests;
 import com.finndog.justenoughstructures.client.PackToolsRequests;
 import com.finndog.justenoughstructures.loot.PoolLinks;
 import com.finndog.justenoughstructures.network.JesNetwork;
@@ -100,6 +101,8 @@ public final class StructureEditorScreen extends JsonFileEditorScreen implements
     private int listsAsked;
     private int listShown;
     private int busyFor;
+    /** The server's reloads as of when the files were last fetched. */
+    private int reloads = ClientRequests.reloads();
     private int sinceListed;
     private int waited;
     private Component loadProblem;
@@ -141,6 +144,11 @@ public final class StructureEditorScreen extends JsonFileEditorScreen implements
             @Override
             public void showChanges() {
                 StructureEditorScreen.this.showChanges();
+            }
+
+            @Override
+            public void reload() {
+                reloadNow();
             }
         });
         this.names = new StructureFileNames(structure, List.of());
@@ -239,31 +247,34 @@ public final class StructureEditorScreen extends JsonFileEditorScreen implements
 
     /** Gets a file from the server. {@code afresh} shows it as it is there, dropping what's typed here. */
     private CompletableFuture<Void> fetch(StructureEdit edit, boolean afresh) {
-        return PackToolsRequests.file(edit.key().kind(), edit.key().id()).thenAccept(sent -> {
-            PackToolsCodecs.TableReply reply = sent.file();
-            if (reply.problem() != null) {
-                edit.failed(reply.problem());
-                return;
-            }
-            boolean first = edit.view() == null;
-            if (edit == current() && edit.outdated(reply.view())) {
-                // What's being typed counts as changed here, so the file stays as it's shown.
-                commitEditing();
-            }
-            boolean newer = edit.outdated(reply.view());
-            edit.loaded(reply.view(), afresh);
-            edit.stands(sent.standing());
-            if (added.stream().anyMatch(row -> StructureFilePane.key(row).equals(edit.key()))) {
-                relist();
-            }
-            if (edit.key().equals(ownKey())) {
-                layMap();
-            }
-            // After a save there's nothing new to lay out, and doing so would take the text box from whoever is typing.
-            if (edit == current() && showing() && (first || afresh || newer)) {
-                rebuildWidgets();
-            }
-        });
+        return PackToolsRequests.file(edit.key().kind(), edit.key().id()).thenAccept(sent -> take(edit, sent, afresh));
+    }
+
+    /** Takes in a file the server sent. */
+    private void take(StructureEdit edit, PackToolsCodecs.FileReply sent, boolean afresh) {
+        PackToolsCodecs.TableReply reply = sent.file();
+        if (reply.problem() != null) {
+            edit.failed(reply.problem());
+            return;
+        }
+        boolean first = edit.view() == null;
+        if (edit == current() && edit.outdated(reply.view())) {
+            // What's being typed counts as changed here, so the file stays as it's shown.
+            commitEditing();
+        }
+        boolean newer = edit.outdated(reply.view());
+        edit.loaded(reply.view(), afresh);
+        edit.stands(sent.standing());
+        if (added.stream().anyMatch(row -> StructureFilePane.key(row).equals(edit.key()))) {
+            relist();
+        }
+        if (edit.key().equals(ownKey())) {
+            layMap();
+        }
+        // After a save there's nothing new to lay out, and doing so would take the text box from whoever is typing.
+        if (edit == current() && showing() && (first || afresh || newer)) {
+            rebuildWidgets();
+        }
     }
 
     private StructureEdit current() {
@@ -705,6 +716,30 @@ public final class StructureEditorScreen extends JsonFileEditorScreen implements
         });
     }
 
+    /** Has the server run /reload, which a saved biome tag waits for. */
+    private void reloadNow() {
+        PackToolsRequests.reloadServer().thenAccept(reply -> {
+            if (reply.message() != null) {
+                note(reply.message(), ToolsUi.changed());
+            }
+        });
+    }
+
+    /** After a /reload: asks again how each file stands. One with unsaved changes stays as it is, so a save still tells of a newer one. */
+    private void reloaded() {
+        message = null;
+        for (StructureEdit edit : edits.opened()) {
+            PackToolsRequests.file(edit.key().kind(), edit.key().id()).thenAccept(sent -> {
+                if (edit.dirty() || edit == current() && editingId != null) {
+                    edit.stands(sent.standing());
+                } else {
+                    take(edit, sent, false);
+                }
+            });
+        }
+        list();
+    }
+
     private void showChanges() {
         commitEditing();
         StructureEdit edit = current();
@@ -728,6 +763,11 @@ public final class StructureEditorScreen extends JsonFileEditorScreen implements
             edits.giveUp();
             acting = false;
             note(Component.translatable(PREFIX + "no_reply"), ToolsUi.bad());
+        }
+        // Not while a file is being saved or acted on, as that fetches it too.
+        if (reloads != ClientRequests.reloads() && !edits.saving() && !acting) {
+            reloads = ClientRequests.reloads();
+            reloaded();
         }
         updateButtons();
         if (rawBox != null) {

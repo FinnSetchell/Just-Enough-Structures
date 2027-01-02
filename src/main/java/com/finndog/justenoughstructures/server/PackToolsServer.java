@@ -78,6 +78,8 @@ public final class PackToolsServer {
     private static final Set<String> PENDING = ConcurrentHashMap.newKeySet();
     /** Structure files saved since the world was opened that the game only reads as one opens, so a /reload leaves them waiting. */
     private static final Set<String> REOPEN = ConcurrentHashMap.newKeySet();
+    /** Biome tags saved since the world was opened, whether or not there's been a /reload since. */
+    private static final Set<ResourceLocation> TAGS = ConcurrentHashMap.newKeySet();
     /** The last read of the pieces' spots and what it was for, kept until the scan changes or a /reload. Server thread only. */
     private static SpotsRead spotsRead;
     /** The last read of where a structure's pools lead, kept the same way. Server thread only. */
@@ -100,6 +102,9 @@ public final class PackToolsServer {
     /** Notes a saved structure file, which is used from the next /reload or, for most kinds, once the world is opened again. */
     public static void waiting(StructureFiles.Kind kind, ResourceLocation id) {
         (kind.reloads() ? PENDING : REOPEN).add(PackToolsState.fileKey(kind, id));
+        if (kind.reloads()) {
+            TAGS.add(id);
+        }
     }
 
     /** Whether a saved structure file waits for the world to be opened again. */
@@ -110,6 +115,11 @@ public final class PackToolsServer {
     /** Whether a structure file was saved or its edit removed since the game last read it. */
     public static boolean changed(StructureFiles.Kind kind, ResourceLocation id) {
         return (kind.reloads() ? PENDING : REOPEN).contains(PackToolsState.fileKey(kind, id));
+    }
+
+    /** Whether a biome tag was saved or its edit removed since the world was opened. */
+    public static boolean changedSinceOpened(ResourceLocation tag) {
+        return TAGS.contains(tag);
     }
 
     /** Whether anything saved, an edit or the container switch, is waiting for a /reload to take effect. */
@@ -133,6 +143,7 @@ public final class PackToolsServer {
     /** Nothing waits for the world to be opened again: it's closing, or a test saved what no world will use. */
     public static void forgetReopen() {
         REOPEN.clear();
+        TAGS.clear();
     }
 
     /** After a /reload, or when the server starts, everything saved is in use. */
@@ -572,7 +583,14 @@ public final class PackToolsServer {
                 return Component.translatable("screen.justenoughstructures.files.changed_since");
             }
             Outcome saved = StructureFiles.save(Players.server(player).getResourceManager(), kind, id, json);
-            return !saved.done() ? saved.message() : Component.translatable(kind.reloads() ? "screen.justenoughstructures.files.saved_biomes" : "screen.justenoughstructures.files.saved");
+            if (!saved.done()) {
+                return saved.message();
+            }
+            return Component.translatable("screen.justenoughstructures.files." + switch (StructureFiles.standing(Players.server(player).getResourceManager(), kind, id).use()) {
+                case AFTER_RELOAD -> "saved_biomes";
+                case AFTER_RELOAD_AND_REOPEN -> "saved_biomes_reopen";
+                default -> "saved";
+            });
         });
     }
 

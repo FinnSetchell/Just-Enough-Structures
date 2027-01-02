@@ -15,12 +15,27 @@ public record Standing(Use use, Component why) {
         /** Saved or removed since the world was opened, which is when the game reads it. */
         AFTER_REOPEN,
         /** Left out as the game read it, as it couldn't be used. */
-        LEFT_OUT
+        LEFT_OUT,
+        /** Saved or removed since the last /reload, which is when the game reads it. */
+        AFTER_RELOAD,
+        /** The same, and it also lets a structure where only opening the world again can put it. */
+        AFTER_RELOAD_AND_REOPEN;
+
+        public boolean needsReload() {
+            return this == AFTER_RELOAD || this == AFTER_RELOAD_AND_REOPEN;
+        }
+
+        public boolean waits() {
+            return needsReload() || this == AFTER_REOPEN;
+        }
     }
 
     public static final Standing NONE = new Standing(Use.NONE, null);
     public static final Standing IN_USE = new Standing(Use.IN_USE, null);
     public static final Standing AFTER_REOPEN = new Standing(Use.AFTER_REOPEN, null);
+
+    public static final Standing AFTER_RELOAD = new Standing(Use.AFTER_RELOAD, null);
+    public static final Standing AFTER_RELOAD_AND_REOPEN = new Standing(Use.AFTER_RELOAD_AND_REOPEN, null);
 
     public static Standing leftOut(Component why) {
         return new Standing(Use.LEFT_OUT, why);

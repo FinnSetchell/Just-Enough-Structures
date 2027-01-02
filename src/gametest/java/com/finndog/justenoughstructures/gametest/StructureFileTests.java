@@ -55,6 +55,7 @@ import net.minecraft.server.packs.repository.Pack;
 import net.minecraft.server.packs.resources.MultiPackResourceManager;
 import net.minecraft.server.packs.resources.ResourceManager;
 import net.minecraft.tags.TagKey;
+import net.minecraft.world.level.Level;
 //? if >=1.21 {
 /*import java.util.Optional;
 import net.minecraft.server.packs.PackLocationInfo;
@@ -448,6 +449,48 @@ public final class StructureFileTests {
         helper.succeed();
     }
 
+    /**
+     * A saved biome tag waits for a /reload before it's in use, and for the world to be opened again too
+     * if it lets a structure into a dimension that was opened without it, as its own copy does.
+     */
+    public static void biomeEditsWaitForReload(GameTestHelper helper) {
+        MinecraftServer server = helper.getLevel().getServer();
+        ResourceManager resources = server.getResourceManager();
+        PackToolsServer.forgetReopen();
+        try {
+            inFreshFolder(dir -> {
+                stands(helper, resources, Kind.BIOMES, BIOMES, "NONE");
+                saves(helper, resources, Kind.BIOMES, BIOMES, "{\"replace\": true, \"values\": [\"minecraft:desert\"]}");
+                stands(helper, resources, Kind.BIOMES, BIOMES, "AFTER_RELOAD");
+                PackToolsServer.reloaded();
+                stands(helper, resources, Kind.BIOMES, BIOMES, "IN_USE");
+
+                helper.assertTrue(server.getLevel(Level.NETHER) != null, "the test server has no Nether");
+                saves(helper, resources, Kind.BIOMES, BIOMES, "{\"replace\": true, \"values\": [\"#minecraft:is_nether\"]}");
+                stands(helper, resources, Kind.BIOMES, BIOMES, "AFTER_RELOAD_AND_REOPEN");
+                PackToolsServer.reloaded();
+
+                helper.assertTrue(StructureFiles.remove(resources, Kind.BIOMES, BIOMES).done(), "the edit wasn't removed");
+                stands(helper, resources, Kind.BIOMES, BIOMES, "AFTER_RELOAD");
+                PackToolsServer.reloaded();
+                stands(helper, resources, Kind.BIOMES, BIOMES, "NONE");
+            });
+            inFreshFolder(dir -> {
+                expect(helper, StructureFileList.copy(server, OUTPOST, Kind.BIOMES, BIOMES), "files.copied");
+                ResourceLocation copy = StructureFileList.copyId(OUTPOST, BIOMES);
+                stands(helper, resources, Kind.BIOMES, copy, "AFTER_RELOAD_AND_REOPEN");
+                PackToolsServer.reloaded();
+                stands(helper, resources, Kind.BIOMES, copy, "AFTER_REOPEN");
+                PackToolsServer.forgetReopen();
+                stands(helper, resources, Kind.BIOMES, copy, "IN_USE");
+            });
+        } finally {
+            PackToolsServer.reloaded();
+            PackToolsServer.forgetReopen();
+        }
+        helper.succeed();
+    }
+
     /** As if a world had just been opened with the edits saved now. */
     private static void openedWith(ResourceManager resources, PackResources... more) {
         PackToolsServer.forgetReopen();
@@ -461,7 +504,7 @@ public final class StructureFileTests {
         var registries = helper.getLevel().registryAccess();
         Standing read = PackToolsCodecs.readFile(Blobs.fromBytes(registries, Blobs.toBytes(registries, buf -> PackToolsCodecs.writeFile(buf, reply)))).standing();
         String stands = read.isLeftOut() ? keys(read.why()) : read.use().name();
-        helper.assertTrue(stands.startsWith(expected), id + " stands as " + stands + ", not " + expected);
+        helper.assertTrue(read.isLeftOut() ? stands.startsWith(expected) : stands.equals(expected), id + " stands as " + stands + ", not " + expected);
     }
 
     /** A text's keys and what's in them, as in "left_out(left_out.mod_gone(Some Mod))". */
